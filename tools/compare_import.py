@@ -64,6 +64,18 @@ def main():
                 bad.append(f"{folder}/{f}: not in the Python pack")
             elif open(os.path.join(gd, f), "rb").read() != open(pf, "rb").read():
                 bad.append(f"{folder}/{f}: differs")
+    # Single files: the enemy stats and each stage's data tables.
+    singles = ["enemies.json"] + [os.path.join("art", f) for f in sorted(os.listdir(os.path.join(game, "art")))
+                                  if f.endswith(".stage.json")] if os.path.isdir(os.path.join(game, "art")) else []
+    for rel in singles:
+        gf, pf = os.path.join(game, rel), os.path.join(py, rel)
+        if not os.path.exists(gf):
+            continue
+        files += 1
+        if not os.path.exists(pf):
+            bad.append(f"{rel}: not in the Python pack")
+        elif open(gf, "rb").read() != open(pf, "rb").read():
+            bad.append(f"{rel}: differs")
     for line in bad[:30]:
         print("  " + line)
     print(f"{len(stages)} stages, {rooms} rooms, {files} other files compared: {'identical' if not bad else str(len(bad)) + ' differences'}")

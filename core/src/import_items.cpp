@@ -14,6 +14,7 @@
 #include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/json.h"
+#include "import_json_out.h"
 
 namespace rq {
 namespace {
@@ -22,62 +23,6 @@ namespace fs = std::filesystem;
 uint32_t num(const Json& v) {
   if (v.is_number()) return uint32_t(v.n);
   return uint32_t(std::stoul(v.as_string("0"), nullptr, 0));
-}
-
-// items.json is written the way Python's json.dump(..., indent=1) lays it
-// out, so it can be compared byte for byte with the reference converter.
-struct Doc {
-  enum Kind { kInt, kText, kList, kRecord } kind = kInt;
-  long long n = 0;
-  std::string s;
-  std::vector<Doc> list;
-  std::vector<std::pair<std::string, Doc>> fields;
-
-  static Doc of(long long v) { Doc d; d.n = v; return d; }
-  static Doc of(const std::string& v) { Doc d; d.kind = kText; d.s = v; return d; }
-  static Doc record() { Doc d; d.kind = kRecord; return d; }
-  static Doc array() { Doc d; d.kind = kList; return d; }
-  Doc& add(const std::string& k, Doc v) { fields.emplace_back(k, std::move(v)); return *this; }
-};
-
-void quote(std::string& out, const std::string& s) {
-  out += '"';
-  for (unsigned char c : s) {
-    if (c == '"' || c == '\\') { out += '\\'; out += char(c); }
-    else if (c < 0x20 || c > 0x7E) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); out += b; }
-    else out += char(c);
-  }
-  out += '"';
-}
-
-void emit(std::string& out, const Doc& d, int depth) {
-  const std::string pad(size_t(depth + 1), ' '), end(size_t(depth), ' ');
-  switch (d.kind) {
-    case Doc::kInt: out += std::to_string(d.n); break;
-    case Doc::kText: quote(out, d.s); break;
-    case Doc::kList:
-      if (d.list.empty()) { out += "[]"; break; }
-      out += "[\n";
-      for (size_t i = 0; i < d.list.size(); ++i) {
-        out += pad;
-        emit(out, d.list[i], depth + 1);
-        out += i + 1 < d.list.size() ? ",\n" : "\n";
-      }
-      out += end + "]";
-      break;
-    case Doc::kRecord:
-      if (d.fields.empty()) { out += "{}"; break; }
-      out += "{\n";
-      for (size_t i = 0; i < d.fields.size(); ++i) {
-        out += pad;
-        quote(out, d.fields[i].first);
-        out += ": ";
-        emit(out, d.fields[i].second, depth + 1);
-        out += i + 1 < d.fields.size() ? ",\n" : "\n";
-      }
-      out += end + "}";
-      break;
-  }
 }
 
 // Text readers. A name is in the game's own code: each character stored
@@ -160,67 +105,67 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
   auto s32 = [&](uint32_t a) { return static_cast<long long>(int32_t(dra.u32(a))); };
 
   // Hand equipment: 0x34 bytes each.
-  Doc hand = Doc::array();
+  JsonOut hand = JsonOut::array();
   const uint32_t hand_at = num(cfg["hand"]), hand_size = num(cfg["hand_size"]);
   for (int i = 0; i < cfg["hand_count"].as_int(); ++i) {
     const uint32_t r = hand_at + uint32_t(i) * hand_size;
     if (!dra.has(r, 50)) { error = "items: hand table is outside DRA.BIN"; return false; }
     const int category = dra.u8(r + 14);
-    Doc it = Doc::record();
-    it.add("id", Doc::of(i))
-        .add("name", Doc::of(coded_text(dra, dra.u32(r))))
-        .add("description", Doc::of(described_text(dra, dra.u32(r + 4), sjis)))
-        .add("attack", Doc::of(s16(r + 8)))
-        .add("defense", Doc::of(s16(r + 10)))
-        .add("element", Doc::of(u16(r + 12)))
-        .add("category", Doc::of(category))
-        .add("category_name", Doc::of(name_from(cfg["categories"], category)))
-        .add("weapon", Doc::of(u8(r + 15)))
-        .add("player_anim", Doc::of(u8(r + 18)))
-        .add("lock", Doc::of(u8(r + 21)))
-        .add("consumable", Doc::of(u8(r + 25)))
-        .add("invincibility", Doc::of(u8(r + 26)))
-        .add("mp", Doc::of(u16(r + 36)))
-        .add("stun", Doc::of(u16(r + 38)))
-        .add("hit_type", Doc::of(u16(r + 40)))
-        .add("hit_effect", Doc::of(u16(r + 42)))
-        .add("icon", Doc::of(u16(r + 44)))
-        .add("icon_palette", Doc::of(u16(r + 46)))
-        .add("critical", Doc::of(u16(r + 48)))
-        .add("special", Doc::of(u8(r + 24)));
+    JsonOut it = JsonOut::record();
+    it.add("id", JsonOut::of(i))
+        .add("name", JsonOut::of(coded_text(dra, dra.u32(r))))
+        .add("description", JsonOut::of(described_text(dra, dra.u32(r + 4), sjis)))
+        .add("attack", JsonOut::of(s16(r + 8)))
+        .add("defense", JsonOut::of(s16(r + 10)))
+        .add("element", JsonOut::of(u16(r + 12)))
+        .add("category", JsonOut::of(category))
+        .add("category_name", JsonOut::of(name_from(cfg["categories"], category)))
+        .add("weapon", JsonOut::of(u8(r + 15)))
+        .add("player_anim", JsonOut::of(u8(r + 18)))
+        .add("lock", JsonOut::of(u8(r + 21)))
+        .add("consumable", JsonOut::of(u8(r + 25)))
+        .add("invincibility", JsonOut::of(u8(r + 26)))
+        .add("mp", JsonOut::of(u16(r + 36)))
+        .add("stun", JsonOut::of(u16(r + 38)))
+        .add("hit_type", JsonOut::of(u16(r + 40)))
+        .add("hit_effect", JsonOut::of(u16(r + 42)))
+        .add("icon", JsonOut::of(u16(r + 44)))
+        .add("icon_palette", JsonOut::of(u16(r + 46)))
+        .add("critical", JsonOut::of(u16(r + 48)))
+        .add("special", JsonOut::of(u8(r + 24)));
     hand.list.push_back(std::move(it));
   }
 
   // Body equipment (armour, helmets, cloaks, rings): 0x20 bytes each.
-  Doc body = Doc::array();
+  JsonOut body = JsonOut::array();
   const uint32_t body_at = num(cfg["body"]), body_size = num(cfg["body_size"]);
   for (int i = 0; i < cfg["body_count"].as_int(); ++i) {
     const uint32_t r = body_at + uint32_t(i) * body_size;
     if (!dra.has(r, 30)) { error = "items: body table is outside DRA.BIN"; return false; }
     const int kind = dra.u16(r + 28);
-    Doc stats = Doc::array();
-    for (uint32_t k = 0; k < 4; ++k) stats.list.push_back(Doc::of(s8(r + 12 + k)));
-    Doc it = Doc::record();
-    it.add("id", Doc::of(i))
-        .add("name", Doc::of(coded_text(dra, dra.u32(r))))
-        .add("description", Doc::of(described_text(dra, dra.u32(r + 4), sjis)))
-        .add("attack", Doc::of(s16(r + 8)))
-        .add("defense", Doc::of(s16(r + 10)))
+    JsonOut stats = JsonOut::array();
+    for (uint32_t k = 0; k < 4; ++k) stats.list.push_back(JsonOut::of(s8(r + 12 + k)));
+    JsonOut it = JsonOut::record();
+    it.add("id", JsonOut::of(i))
+        .add("name", JsonOut::of(coded_text(dra, dra.u32(r))))
+        .add("description", JsonOut::of(described_text(dra, dra.u32(r + 4), sjis)))
+        .add("attack", JsonOut::of(s16(r + 8)))
+        .add("defense", JsonOut::of(s16(r + 10)))
         .add("stats", std::move(stats))
-        .add("weak", Doc::of(u16(r + 16)))
-        .add("resist", Doc::of(u16(r + 18)))
-        .add("immune", Doc::of(u16(r + 20)))
-        .add("absorb", Doc::of(u16(r + 22)))
-        .add("icon", Doc::of(u16(r + 24)))
-        .add("icon_palette", Doc::of(u16(r + 26)))
-        .add("equip_type", Doc::of(kind))
-        .add("equip_type_name", Doc::of(name_from(cfg["equip_types"], kind)));
+        .add("weak", JsonOut::of(u16(r + 16)))
+        .add("resist", JsonOut::of(u16(r + 18)))
+        .add("immune", JsonOut::of(u16(r + 20)))
+        .add("absorb", JsonOut::of(u16(r + 22)))
+        .add("icon", JsonOut::of(u16(r + 24)))
+        .add("icon_palette", JsonOut::of(u16(r + 26)))
+        .add("equip_type", JsonOut::of(kind))
+        .add("equip_type_name", JsonOut::of(name_from(cfg["equip_types"], kind)));
     body.list.push_back(std::move(it));
   }
 
   // The menu's text: a table of pointers whose first entry is the first
   // string (stored in the game's text code).
-  Doc menu = Doc::array();
+  JsonOut menu = JsonOut::array();
   {
     std::vector<uint8_t> first;
     for (char c : cfg["menu_first_string"].as_string()) first.push_back(uint8_t(c - 0x20));
@@ -230,13 +175,13 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
     for (int j = 0; table && j < cfg["menu_string_max"].as_int() && dra.has(table + 4 * uint32_t(j), 4); ++j) {
       const uint32_t p = dra.u32(table + 4 * uint32_t(j));
       if (!dra.has(p)) break;
-      menu.list.push_back(Doc::of(coded_text(dra, p)));
+      menu.list.push_back(JsonOut::of(coded_text(dra, p)));
     }
   }
 
   // Relics: name, description (plain text), icon and palette; the table is
   // found through its first name.
-  Doc relics = Doc::array();
+  JsonOut relics = JsonOut::array();
   {
     std::vector<uint8_t> first;
     for (char c : cfg["relic_first_name"].as_string()) first.push_back(uint8_t(c));
@@ -247,19 +192,19 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
     for (int j = 0; table && j < cfg["relic_count"].as_int(); ++j) {
       const uint32_t r = table + uint32_t(j) * size;
       if (!dra.has(r, 12) || !dra.has(dra.u32(r))) break;
-      Doc it = Doc::record();
-      it.add("id", Doc::of(j))
-          .add("name", Doc::of(trimmed(described_text(dra, dra.u32(r), sjis))))
-          .add("description", Doc::of(described_text(dra, dra.u32(r + 4), sjis)))
-          .add("icon", Doc::of(u16(r + 8)))
-          .add("icon_palette", Doc::of(u16(r + 10)));
+      JsonOut it = JsonOut::record();
+      it.add("id", JsonOut::of(j))
+          .add("name", JsonOut::of(trimmed(described_text(dra, dra.u32(r), sjis))))
+          .add("description", JsonOut::of(described_text(dra, dra.u32(r + 4), sjis)))
+          .add("icon", JsonOut::of(u16(r + 8)))
+          .add("icon_palette", JsonOut::of(u16(r + 10)));
       relics.list.push_back(std::move(it));
     }
   }
 
   // Experience needed for each level, found by its first values; the HP
   // each level adds, by tens.
-  Doc exp = Doc::array(), level_hp = Doc::array();
+  JsonOut exp = JsonOut::array(), level_hp = JsonOut::array();
   {
     std::vector<uint8_t> start;
     for (const Json& v : cfg["exp_start"].a)
@@ -267,12 +212,12 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
     const uint32_t at = find_bytes(dra, start);
     const int levels = cfg["exp_levels"].as_int();
     if (at && dra.has(at, size_t(levels) * 4))
-      for (int k = 0; k < levels; ++k) exp.list.push_back(Doc::of(s32(at + 4 * uint32_t(k))));
+      for (int k = 0; k < levels; ++k) exp.list.push_back(JsonOut::of(s32(at + 4 * uint32_t(k))));
     const uint32_t hp = num(cfg["level_hp"]);
-    for (int k = 0; k < cfg["level_hp_count"].as_int(); ++k) level_hp.list.push_back(Doc::of(s32(hp + 4 * uint32_t(k))));
+    for (int k = 0; k < cfg["level_hp_count"].as_int(); ++k) level_hp.list.push_back(JsonOut::of(s32(hp + 4 * uint32_t(k))));
   }
 
-  Doc all = Doc::record();
+  JsonOut all = JsonOut::record();
   const size_t hand_n = hand.list.size(), body_n = body.list.size(), menu_n = menu.list.size(),
                relic_n = relics.list.size(), exp_n = exp.list.size();
   all.add("hand", std::move(hand))
@@ -282,7 +227,7 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
       .add("exp_next", std::move(exp))
       .add("level_hp", std::move(level_hp));
   std::string text;
-  emit(text, all, 0);
+  json_emit(text, all, 0, 1);
   {
     std::ofstream f(out / "items.json", std::ios::binary | std::ios::trunc);
     f << text;

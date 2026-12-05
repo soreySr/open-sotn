@@ -1,0 +1,18 @@
+{
+ "_about": "The enemy table in DRA.BIN: 0x28 bytes an entry (name pointer, hit points, attack, element, defence, hitbox state, weaknesses, strengths, immunities, absorptions, level, experience, rare and uncommon drops and their rates, hitbox half-width and half-height, flags). Only the enemies the engine has a behaviour for are written, by their pack name; ids are the table's entry numbers. bite and shot name another entry whose attack (and for shots, element and hitbox) the enemy also uses. Output: enemies.json at the pack's top.",
+ "table": "0x800A8900",
+ "entry_size": "0x28",
+ "enemies": {
+  "zombie": {"id": "0x06E", "behavior": "zombie"},
+  "bat": {"id": "0x040", "behavior": "bat"},
+  "warg": {"id": "0x0AF", "behavior": "warg", "bite": "0x0B0"},
+  "merman": {"id": "0x01B", "behavior": "merman", "shot": "0x01C"},
+  "merman2": {"id": "0x01D", "behavior": "merman2", "shot": "0x01E"},
+  "bone_scimitar": {"id": "0x069", "behavior": "bone_scimitar"},
+  "skeleton": {"id": "0x04B", "behavior": "skeleton", "shot": "0x04C"},
+  "blood_skeleton": {"id": "0x046", "behavior": "blood_skeleton"},
+  "bloody_zombie": {"id": "0x00D", "behavior": "bloody_zombie"},
+  "axe_knight": {"id": "0x0F6", "behavior": "axe_knight", "shot": "0x18F"},
+  "spittlebone": {"id": "0x051", "behavior": "spittlebone", "shot": "0x052"}
+ }
+}

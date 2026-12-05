@@ -86,6 +86,14 @@ bool import_menus(DiscImage& disc, const std::string& content_dir, const std::st
 // pictures (sprites/subweapons.txt, .isprites), as content/importer/extras.json says.
 bool import_extras(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads the stats of the enemies the engine has a behaviour for into
+// `pack_dir`/enemies.json, as content/importer/enemies.json says.
+bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
+// Reads each stage's water areas, room prizes, entity set-ups and breakable
+// types into `pack_dir`/art/<stage>.stage.json, as content/importer/stage_data.json says.
+bool import_stage_data(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

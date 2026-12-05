@@ -167,6 +167,10 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   if (!import_menus(disc, content_dir, pack.string(), error)) return false;
   if (!import_extras(disc, content_dir, pack.string(), error)) return false;
 
+  report("Enemies and stage data", 0.7f);
+  if (!import_enemies(disc, content_dir, pack.string(), error)) return false;
+  if (!import_stage_data(disc, content_dir, pack.string(), error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
