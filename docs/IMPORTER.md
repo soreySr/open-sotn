@@ -25,6 +25,7 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Save coffin, red door, sub-weapons and spells (`import_extras.cpp`, `content/importer/extras.json`) | done |
 | Enemy stats (`import_enemies.cpp`, `enemies.json`); stage data tables (`import_stage_data.cpp`, `stage_data.json`) | done |
 | Cutscenes: scripts, event lists, portraits, speakers, spoken line lengths, actor animations (`import_cutscene.cpp`, `cutscene.json`; no BIOS) | done |
+| pack.json names everything imported (sprite sets, objects, items, menu, map, save coffin, enemies, stage data); the game's import alone plays identically to the Python pack (gameplay hashes and frames, every room with the sweep, idle and tour scripts) | done |
 | Sound effects and music | to do |
 | Import screen and first-run flow in the app | to do |
 

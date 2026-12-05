@@ -283,8 +283,9 @@ struct RoomOut {
 
 bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& stages_json,
                   std::string& start, std::string& error) {
-  Json settings, types;
-  for (auto [file, out] : {std::pair{"rooms.json", &settings}, std::pair{"object_types.json", &types}}) {
+  Json settings, types, sprite_cfg;
+  for (auto [file, out] : {std::pair{"rooms.json", &settings}, std::pair{"object_types.json", &types},
+                           std::pair{"sprites.json", &sprite_cfg}}) {
     std::ifstream f(fs::path(content_dir) / "importer" / file, std::ios::binary);
     std::stringstream ss;
     ss << f.rdbuf();
@@ -527,6 +528,10 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
     if (lit) stages << ",\n      \"lit_tiles\": \"art/" << stage << ".lit.tiles\"";
     if (hall) stages << ",\n      \"hall_tiles\": \"art/" << stage << ".hall.tiles\"";
     if (pages) stages << ",\n      \"pages\": \"art/" << stage << ".pages\"";
+    // The stage's objects in colour (import_sprite_sets) and its data tables
+    // (import_stage_data), written later in the import.
+    if (sprite_cfg["object_sets"]["stages"].has(stage)) stages << ",\n      \"sprites\": \"objects/" << stage << "_ovl1\"";
+    stages << ",\n      \"data\": \"art/" << stage << ".stage.json\"";
     stages << ",\n      \"music\": " << stage_music(dra, stage_table, stage);
     if (!first_tp) stages << ",\n      \"teleports\": [" << tp.str() << "\n      ]";
     stages << "\n    }";

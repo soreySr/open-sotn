@@ -150,8 +150,8 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   std::string stages, start;
   if (!import_rooms(disc, content_dir, pack.string(), stages, start, error)) return false;
 
-  // (The sprites folder joins pack.json once every file the game reads
-  // from it is imported: the engine takes the folder as a whole.)
+  // (pack.json names the sprites folder and the rest once all are written,
+  // below: the engine takes the sprites folder as a whole.)
   report("Animation sets", 0.4f);
   if (!import_sprite_sets(disc, content_dir, pack.string(), error)) return false;
 
@@ -179,7 +179,15 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
     pj << "{\n  \"format\": 1,\n  \"id\": \"disc\",\n  \"name\": \"Your disc (" << id.serial
        << ")\",\n  \"start\": \"" << start << "\",\n  \"stages\": " << stages
-       << ",\n  \"player_anims\": \"player/alucard.anim\",\n  \"tables\": \"tables.json\"\n}\n";
+       << ",\n  \"enemy_defs\": \"enemies.json\""
+       << ",\n  \"candle_sprites\": \"objects/dra3.sprites\""
+       << ",\n  \"castle_map\": \"map/castle.rqmap\""
+       << ",\n  \"save_coffin\": \"objects/save_coffin.txt\""
+       << ",\n  \"player_anims\": \"player/alucard.anim\""
+       << ",\n  \"sprite_sets\": \"sprites\""
+       << ",\n  \"items\": \"sprites/items.json\""
+       << ",\n  \"menu\": \"menu/menu.rqmn\""
+       << ",\n  \"tables\": \"tables.json\"\n}\n";
     if (!pj) { error = "cannot write " + (pack / "pack.json").string(); return false; }
   }
   report("Done", 1.0f);
