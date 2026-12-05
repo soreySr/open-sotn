@@ -48,6 +48,12 @@ void place_game_graphics(Vram& vram, const Memory& dra, const std::vector<uint8_
 // picks one) unpacked into video memory.
 void apply_graphics_list(Vram& vram, const Memory& dra, uint32_t lists, int number);
 
+// A picture kept as palette indices (RQIX): each frame is a few
+// rectangles, each with its palette number and one index byte a pixel.
+struct IndexPart { int x, y, w, h, palette; std::vector<uint8_t> index; };
+using IndexFrame = std::vector<IndexPart>;
+bool write_index_set(const std::string& path, const std::vector<IndexFrame>& frames);
+
 // A console colour as ARGB: 0 stays 0 (see-through); otherwise alpha 0x7F
 // if its blend bit is set, 0xFF if not.
 uint32_t console_argb(uint16_t c);

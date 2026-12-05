@@ -65,6 +65,12 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
 bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
                             std::string& error);
 
+// Reads the item tables, relics, the menu's text, the level tables, the
+// item icons and their palettes, the menu font and Alucard's portrait into
+// `pack_dir`/sprites (items.json, items.isprites, items.palettes,
+// menu.isprites), as content/importer/items.json says.
+bool import_items(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

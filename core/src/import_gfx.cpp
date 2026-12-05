@@ -1,5 +1,7 @@
 #include "requiem/import_gfx.h"
 
+#include <fstream>
+
 namespace rq {
 
 int Vram::texel4(int page, int u, int v) const {
@@ -132,6 +134,23 @@ std::vector<uint32_t> StageGraphics::tile(int page, int cell, int palette, bool 
       out[size_t(y * 16 + x)] = console_argb(ix < palettes.size() ? palettes[ix] : 0);
     }
   return out;
+}
+
+bool write_index_set(const std::string& path, const std::vector<IndexFrame>& frames) {
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  auto u16 = [&](int v) { const char b[2] = {char(v & 0xFF), char((v >> 8) & 0xFF)}; f.write(b, 2); };
+  f.write("RQIX", 4);
+  const uint32_t n = uint32_t(frames.size());
+  const char c[4] = {char(n), char(n >> 8), char(n >> 16), char(n >> 24)};
+  f.write(c, 4);
+  for (const IndexFrame& fr : frames) {
+    u16(int(fr.size()));
+    for (const IndexPart& p : fr) {
+      u16(p.x); u16(p.y); u16(p.w); u16(p.h); u16(p.palette);
+      f.write(reinterpret_cast<const char*>(p.index.data()), std::streamsize(p.index.size()));
+    }
+  }
+  return bool(f);
 }
 
 }  // namespace rq

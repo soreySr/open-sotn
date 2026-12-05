@@ -35,8 +35,8 @@ uint32_t num(const Json& v) {
 }
 int16_t s16(const Memory& m, uint32_t a) { return int16_t(m.u16(a)); }
 
-struct Part { int x, y, w, h, palette; std::vector<uint8_t> index; };
-using Frame = std::vector<Part>;
+using Part = IndexPart;
+using Frame = IndexFrame;
 constexpr int kMaxFrames = 256;
 
 Frame read_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift) {
@@ -85,22 +85,7 @@ std::vector<Frame> read_set(const Memory& m, uint32_t list, const Vram& vram, in
   return frames;
 }
 
-bool write_set(const fs::path& path, const std::vector<Frame>& frames) {
-  std::ofstream f(path, std::ios::binary | std::ios::trunc);
-  auto u16 = [&](int v) { const char b[2] = {char(v & 0xFF), char((v >> 8) & 0xFF)}; f.write(b, 2); };
-  f.write("RQIX", 4);
-  const uint32_t n = uint32_t(frames.size());
-  const char c[4] = {char(n), char(n >> 8), char(n >> 16), char(n >> 24)};
-  f.write(c, 4);
-  for (const Frame& fr : frames) {
-    u16(int(fr.size()));
-    for (const Part& p : fr) {
-      u16(p.x); u16(p.y); u16(p.w); u16(p.h); u16(p.palette);
-      f.write(reinterpret_cast<const char*>(p.index.data()), std::streamsize(p.index.size()));
-    }
-  }
-  return bool(f);
-}
+bool write_set(const fs::path& path, const std::vector<Frame>& frames) { return write_index_set(path.string(), frames); }
 
 // One of the stage program's graphics banks drawn into video memory: a kind
 // word (4: compressed; 1, 2, 3: raw 4, 8 or 16 bits a pixel), then entries

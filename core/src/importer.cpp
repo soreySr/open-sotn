@@ -159,6 +159,9 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   if (!import_player(disc, content_dir, pack.string(), error)) return false;
   if (!import_weapon_pictures(disc, content_dir, pack.string(), error)) return false;
 
+  report("Items and the menu", 0.6f);
+  if (!import_items(disc, content_dir, pack.string(), error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
