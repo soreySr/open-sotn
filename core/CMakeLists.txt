@@ -41,6 +41,7 @@ add_library(requiem_core STATIC
   src/standin.cpp
   src/game_tables.cpp
   src/disc_image.cpp
+  src/importer.cpp
   src/shield.cpp
   src/castle_map.cpp
   src/front_end.cpp

@@ -1,5 +1,6 @@
 // requiem_disc: looks inside a disc image with the importer's own reader.
 //
+//   requiem_disc identify CUE          which release it is, and whether it can be imported
 //   requiem_disc list CUE              every file: path, first sector, size, form
 //   requiem_disc verify CUE DIR        compares each file with a copy in DIR
 //   requiem_disc extract CUE DIR       writes every file into DIR
@@ -13,13 +14,14 @@
 #include <vector>
 
 #include "requiem/disc_image.h"
+#include "requiem/importer.h"
 
 using namespace rq;
 namespace fs = std::filesystem;
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::fprintf(stderr, "usage: requiem_disc list|verify|extract CUE [DIR]\n");
+    std::fprintf(stderr, "usage: requiem_disc identify|list|verify|extract CUE [DIR]\n");
     return 2;
   }
   const std::string cmd = argv[1];
@@ -28,6 +30,16 @@ int main(int argc, char** argv) {
   if (!disc.open(argv[2], err)) {
     std::fprintf(stderr, "error: %s\n", err.c_str());
     return 1;
+  }
+  if (cmd == "identify") {
+    DiscId id;
+    if (!identify_disc(disc, id, err)) {
+      std::fprintf(stderr, "error: %s\n", err.c_str());
+      return 1;
+    }
+    std::printf("serial %s, fingerprint %s: %s\n", id.serial.c_str(), id.fingerprint.c_str(),
+                id.supported ? "supported" : id.problem.c_str());
+    return id.supported ? 0 : 1;
   }
   if (cmd == "list") {
     std::printf("volume %s, %zu tracks\n", disc.volume_id().c_str(), disc.tracks().size());

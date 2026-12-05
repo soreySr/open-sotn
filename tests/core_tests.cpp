@@ -11,6 +11,7 @@
 #include <string>
 
 #include "requiem/disc_image.h"
+#include "requiem/importer.h"
 #include "requiem/game_tables.h"
 #include "requiem/game.h"
 #include "requiem/cutscene.h"
@@ -88,6 +89,29 @@ static void test_cue_sheet() {
             t[1].file_offset == 150 * 2352,
         "tracks, files and the pregap");
   CHECK(!parse_cue("FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2048\n", "", t, err), "cooked tracks refused");
+}
+
+static void test_import_manifest() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_manifest_test";
+  fs::remove_all(dir);
+  CHECK(!cache_is_current(dir.string()), "no cache yet: import needed");
+  CacheManifest m;
+  m.importer = IMPORTER_VERSION;
+  m.serial = "SLUS-00067";
+  m.fingerprint = "0123456789abcdef";
+  std::string err;
+  CHECK(write_manifest(dir.string(), m, err), "manifest written: %s", err.c_str());
+  CacheManifest back;
+  CHECK(read_manifest(dir.string(), back) && back.importer == m.importer && back.serial == m.serial &&
+            back.fingerprint == m.fingerprint,
+        "manifest read back");
+  CHECK(cache_is_current(dir.string()), "a cache from this importer is used");
+  m.importer = IMPORTER_VERSION - 1;
+  write_manifest(dir.string(), m, err);
+  CHECK(!cache_is_current(dir.string()), "an older importer's cache is imported again");
+  CHECK(fingerprint_of({{1, 2}, {3}}) != fingerprint_of({{1}, {2, 3}}), "fingerprints keep files apart");
+  fs::remove_all(dir);
 }
 
 static void test_room_parsing() {
@@ -4431,6 +4455,7 @@ int main() {
 
   test_room_parsing();
   test_cue_sheet();
+  test_import_manifest();
   if (have_tables) test_room_transition();
   test_stage_teleport();
   test_stage_einit();
