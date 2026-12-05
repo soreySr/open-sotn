@@ -330,6 +330,7 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
     const Json& cfg = settings["per_stage"][stage];
     const Json& names = types["stages"][stage];
     std::vector<RoomOut> rooms;
+    bool warned_objects = false;
     for (size_t i = 0; i < st.rooms.size(); ++i) {
       const StageFile::Room& r = st.rooms[i];
       if (!r.is_room() || size_t(r.layers) >= st.layer_sets.size()) continue;
@@ -375,6 +376,9 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
           }
       if (cfg["exit_right"].has(key)) ro.exit_right = cfg["exit_right"][key].as_string();
       const bool place_objects = !cfg.has("objects") || cfg["objects"].type != Json::Type::Bool || cfg["objects"].b;
+      if (!place_objects && !warned_objects && (warned_objects = true))
+        std::fprintf(stderr, "note: %s's placed objects are not imported yet (docs/IMPORTER.md, open items)\n",
+                     stage.c_str());
       if (place_objects && size_t(r.layout) < st.layouts.size())
         for (const StageFile::Placement& p : st.layouts[size_t(r.layout)]) {
           const std::string tk = std::to_string(p.type);

@@ -1,0 +1,34 @@
+# The importer
+
+The game imports the player's own disc on first launch (CLAUDE.md,
+"Decisions"). The C++ importer lives in `core/src/import*.cpp`,
+`disc_image.cpp` and `stage_file.cpp`; where things are on the disc, and
+per-stage choices, are in `content/importer/*.json`. The Python converters in
+`tools/` are the reference each part is checked against
+(`tools/compare_import.py`).
+
+## Families
+
+| Family | Status |
+| --- | --- |
+| Disc reading, identification, manifest | done |
+| Game tables (`tables.json`) | done |
+| Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0) |
+| Sprites and palettes | in progress |
+| Sound effects and music | to do |
+| Import screen and first-run flow in the app | to do |
+
+## Open items (must not be dropped)
+
+- **np3, the second version of the Castle Entrance: its objects.** The
+  disc places 147 objects in np3's rooms (44 candles, torches, doors and
+  more). The decomp tool's extraction never had them, so np3 has always been
+  played with none. The importer reads them, but leaves them off
+  (`"objects": false` for np3 in `content/importer/rooms.json`) because np3's
+  object type numbers have no engine names yet (`object_types.json` has none
+  for np3), and turning them on changes how np3 plays. To do: name np3's
+  object types (they may be numbered differently from no3's), turn its
+  objects on, and check np3 plays as the original does. The importer prints
+  a reminder while this is open.
+- **More stages.** The stage reader handles all 46 stages and boss areas;
+  each stage added needs its entry in `content/importer/rooms.json`.

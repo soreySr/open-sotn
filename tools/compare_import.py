@@ -50,9 +50,23 @@ def main():
     extra = [f for f in os.listdir(os.path.join(game, "rooms")) if not os.path.exists(os.path.join(py, "rooms", f))]
     if extra:
         bad.append(f"rooms only in the game's import: {', '.join(sorted(extra))}")
+    # Folders of files the game's import writes so far, compared byte for byte
+    # with the same files in the Python pack.
+    files = 0
+    for folder in ("sprites", "objects", "player", "map", "menu"):
+        gd = os.path.join(game, folder)
+        if not os.path.isdir(gd):
+            continue
+        for f in sorted(os.listdir(gd)):
+            pf = os.path.join(py, folder, f)
+            files += 1
+            if not os.path.exists(pf):
+                bad.append(f"{folder}/{f}: not in the Python pack")
+            elif open(os.path.join(gd, f), "rb").read() != open(pf, "rb").read():
+                bad.append(f"{folder}/{f}: differs")
     for line in bad[:30]:
         print("  " + line)
-    print(f"{len(stages)} stages, {rooms} rooms compared: {'identical' if not bad else str(len(bad)) + ' differences'}")
+    print(f"{len(stages)} stages, {rooms} rooms, {files} other files compared: {'identical' if not bad else str(len(bad)) + ' differences'}")
     return 1 if bad else 0
 
 

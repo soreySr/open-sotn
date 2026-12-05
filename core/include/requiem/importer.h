@@ -49,6 +49,11 @@ bool import_tables(DiscImage& disc, const std::string& map_path, const std::stri
 bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& stages_json,
                   std::string& start, std::string& error);
 
+// Reads the animation sets and colour tables content/importer/sprites.json
+// names into `pack_dir`/sprites (RQIX, RQPL).
+bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
+                        std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

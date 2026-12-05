@@ -150,6 +150,11 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   std::string stages, start;
   if (!import_rooms(disc, content_dir, pack.string(), stages, start, error)) return false;
 
+  // (The sprites folder joins pack.json once every file the game reads
+  // from it is imported: the engine takes the folder as a whole.)
+  report("Animation sets", 0.4f);
+  if (!import_sprite_sets(disc, content_dir, pack.string(), error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
