@@ -146,11 +146,16 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
                      (pack / "tables.json").string(), error))
     return false;
 
+  report("Rooms and tiles", 0.2f);
+  std::string stages, start;
+  if (!import_rooms(disc, content_dir, pack.string(), stages, start, error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
     pj << "{\n  \"format\": 1,\n  \"id\": \"disc\",\n  \"name\": \"Your disc (" << id.serial
-       << ")\",\n  \"tables\": \"tables.json\"\n}\n";
+       << ")\",\n  \"start\": \"" << start << "\",\n  \"stages\": " << stages
+       << ",\n  \"tables\": \"tables.json\"\n}\n";
     if (!pj) { error = "cannot write " + (pack / "pack.json").string(); return false; }
   }
   report("Done", 1.0f);

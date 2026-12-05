@@ -43,6 +43,8 @@ add_library(requiem_core STATIC
   src/disc_image.cpp
   src/importer.cpp
   src/stage_file.cpp
+  src/import_gfx.cpp
+  src/import_rooms.cpp
   src/shield.cpp
   src/castle_map.cpp
   src/front_end.cpp

@@ -43,6 +43,12 @@ bool cache_is_current(const std::string& cache_dir);
 // ({"id": [numbers...]}, as tools/convert_tables.py writes).
 bool import_tables(DiscImage& disc, const std::string& map_path, const std::string& out_file, std::string& error);
 
+// Reads the stages' rooms and tile pictures (content/importer/rooms.json says
+// which stages and where things are) into `pack_dir`: rooms/<id>.json and
+// art/<stage>.*. Gives the pack.json "stages" object and the start room.
+bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& stages_json,
+                  std::string& start, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);
