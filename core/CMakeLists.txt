@@ -48,6 +48,7 @@ add_library(requiem_core STATIC
   src/import_extras.cpp
   src/import_gfx.cpp
   src/import_rooms.cpp
+  src/import_sounds.cpp
   src/import_sprites.cpp
   src/import_stage_data.cpp
   src/import_hud.cpp

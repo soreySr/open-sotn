@@ -99,6 +99,11 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
 // content/importer/cutscene.json says. No BIOS needed.
 bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads every sound bank (decoded to WAV, with bank.txt), the effect table
+// and the effects' note scripts into `pack_dir`/audio, as
+// content/importer/sounds.json says.
+bool import_sounds(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

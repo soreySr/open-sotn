@@ -1,0 +1,15 @@
+{
+ "_about": "Sound effects: every sound bank on the disc (a .VH header and .VB samples in the PlayStation's 4-bit ADPCM), each decoded into <BANK>/vag_NN.wav (16-bit mono, 44100 Hz) and <BANK>/bank.txt; plus the effect table (sfx.txt) and the note scripts of the bank-9 effects (scripts.txt). Output: the pack's audio/ folder.",
+ "_dra_banks": "banks whose header is inside DRA.BIN (at that DRA address) with the samples in a file of their own; SD_COMMON is the shared effects bank",
+ "dra_banks": {"SD_COMMON": ["0x800B107C", "SD_J010.VB"]},
+ "_sfx": "the effect table: 7 bytes an effect (bank, program, note, volume (signed), mode, tone, priority), the first being effect 0x600; anchors are known effects [id, bank, program] that catch a misaligned table",
+ "sfx_table": "0x800BF554",
+ "sfx_table_end": "0x800C097B",
+ "sfx_first": "0x600",
+ "sfx_anchors": [["0x67A", 9, 0], ["0x67B", 9, 1], ["0x686", 9, 11], ["0x687", 9, 12]],
+ "_scripts": "bank-9 effects play short note scripts: a table of pointers; each step 6 signed bytes (bank, program, note, tone, volume, frames to wait), ended by bank -1",
+ "script_bank": 9,
+ "scripts": "0x800C1ECC",
+ "script_max_steps": 64,
+ "sample_rate": 44100
+}
