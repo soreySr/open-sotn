@@ -22,7 +22,8 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Items, relics, menu text, level tables, item icons, menu font and portrait (`import_items.cpp`, `content/importer/items.json`) | done |
 | HUD pictures, layout, sub-weapon icons, MP gauge, announcement text, mist cloud (`import_hud.cpp`, `content/importer/hud.json`) | done |
 | Title screen and file menus (`import_menus.cpp`, `content/importer/menu.json`); castle map (`map.json`) | done |
-| Still to port: save coffin, red door, cutscenes, sub-weapons, enemy stats, stage data | to do |
+| Save coffin, red door, sub-weapons and spells (`import_extras.cpp`, `content/importer/extras.json`) | done |
+| Still to port: cutscenes, enemy stats, stage data | to do |
 | Sound effects and music | to do |
 | Import screen and first-run flow in the app | to do |
 

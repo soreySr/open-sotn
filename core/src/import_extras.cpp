@@ -1,0 +1,241 @@
+// Importing smaller pieces: the save coffin's shapes and texture
+// (objects/save_coffin.txt), the red doors' pictures (sprites/red_door.isprites)
+// and the sub-weapons' and spells' stats and pictures (sprites/subweapons.txt,
+// subweapons.isprites). Where things are comes from
+// content/importer/extras.json. Output matches tools/convert_save_coffin.py,
+// convert_red_door.py and convert_subweapons.py.
+#include <cstdio>
+#include <tuple>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "requiem/import_gfx.h"
+#include "requiem/importer.h"
+#include "requiem/json.h"
+
+namespace rq {
+namespace {
+namespace fs = std::filesystem;
+
+uint32_t num(const Json& v) {
+  if (v.is_number()) return uint32_t(v.n);
+  return uint32_t(std::stoul(v.as_string("0"), nullptr, 0));
+}
+
+bool load_config(const std::string& content_dir, const char* file, Json& out, std::string& error) {
+  std::ifstream f(fs::path(content_dir) / "importer" / file, std::ios::binary);
+  std::stringstream ss;
+  ss << f.rdbuf();
+  if (!f || !parse_json(ss.str(), out, error)) { error = std::string("importer/") + file + ": " + error; return false; }
+  return true;
+}
+
+int s16(const Memory& m, uint32_t a) { return int16_t(m.u16(a)); }
+
+// Which corner (8 bytes each from `base`) a pointer names, rounding down.
+long long corner_of(uint32_t p, uint32_t base) {
+  const long long d = (long long)p - (long long)base;
+  return d >= 0 ? d / 8 : -((-d + 7) / 8);
+}
+
+// Rows of three corner pointers, as corner numbers; false if one points
+// anywhere but a corner.
+bool corner_rows(const Memory& dra, uint32_t table, int rows, uint32_t base, int count, std::string& out,
+                 std::string& error) {
+  for (int r = 0; r < rows; ++r)
+    for (int k = 0; k < 3; ++k) {
+      const uint32_t at = table + 12 * uint32_t(r) + 4 * uint32_t(k);
+      const uint32_t p = dra.has(at, 4) ? dra.u32(at) : 0;
+      const long long i = corner_of(p, base);
+      if (i < 0 || i >= count || (p - base) % 8) {
+        char b[96];
+        std::snprintf(b, sizeof b, "unexpected corner pointer %#x in table %#x", p, table);
+        error = b;
+        return false;
+      }
+      out += ' ' + std::to_string(i);
+    }
+  return true;
+}
+
+}  // namespace
+
+bool import_extras(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error) {
+  Json cfg, rooms_cfg, sprites_cfg;
+  if (!load_config(content_dir, "extras.json", cfg, error) || !load_config(content_dir, "rooms.json", rooms_cfg, error) ||
+      !load_config(content_dir, "sprites.json", sprites_cfg, error))
+    return false;
+  std::vector<uint8_t> dra_bytes, f_game;
+  if (!disc.read_file("DRA.BIN", dra_bytes, error) || !disc.read_file("BIN/F_GAME.BIN", f_game, error)) return false;
+  const Memory dra{&dra_bytes, kDraBase};
+  Vram vram;
+  place_game_graphics(vram, dra, f_game, num(rooms_cfg["dra"]["game_block_x"]));
+  const fs::path sprites = fs::path(pack_dir) / "sprites", objects = fs::path(pack_dir) / "objects";
+  std::error_code ec;
+  fs::create_directories(sprites, ec);
+  fs::create_directories(objects, ec);
+  const size_t palettes = num(cfg["f_game_palettes"]);
+  auto game_colour = [&](uint32_t n, int i) {
+    const size_t o = palettes + size_t(n - 0x100) * 32 + size_t(i) * 2;
+    return o + 1 < f_game.size() ? uint16_t(f_game[o] | f_game[o + 1] << 8) : uint16_t(0);
+  };
+
+  // --- The save coffin: a gem that morphs into a coffin.
+  {
+    const Json& c = cfg["save_coffin"];
+    const uint32_t gem = num(c["gem"]), coffin = num(c["coffin"]);
+    const int gem_n = c["gem_corners"].as_int(), coffin_n = c["coffin_corners"].as_int();
+    if (!dra.has(gem, size_t(gem_n) * 8) || !dra.has(coffin, size_t(coffin_n) * 8)) {
+      error = "save coffin: corners are outside DRA.BIN";
+      return false;
+    }
+    auto corners = [&](uint32_t base, int n) {
+      std::string s;
+      for (int i = 0; i < n; ++i)
+        for (uint32_t k = 0; k < 3; ++k) s += ' ' + std::to_string(s16(dra, base + 8 * uint32_t(i) + 2 * k));
+      return s;
+    };
+    std::string text = "# The save coffin (tools/convert_save_coffin.py)\n";
+    text += "gem" + corners(gem, gem_n) + "\n";
+    text += "coffin" + corners(coffin, coffin_n) + "\n";
+    std::string rows;
+    if (!corner_rows(dra, num(c["gem_tris"]), c["gem_tri_count"].as_int(), gem, gem_n, rows, error)) return false;
+    text += "gem_tris" + rows + "\n";
+    rows.clear();
+    if (!corner_rows(dra, num(c["coffin_tris"]), c["coffin_tri_count"].as_int(), coffin, coffin_n, rows, error)) return false;
+    text += "coffin_tris" + rows + "\n";
+    rows.clear();
+    if (!corner_rows(dra, num(c["edges"]), c["edge_count"].as_int(), coffin, coffin_n, rows, error)) return false;
+    text += "edges" + rows + "\n";
+    for (auto [key, name, base] : {std::tuple{"morph_from", "morph_from", gem}, std::tuple{"morph_to", "morph_to", coffin}}) {
+      text += name;
+      for (int k = 0; k < c["morph_count"].as_int(); ++k) {
+        const uint32_t at = num(c[key]) + 4 * uint32_t(k);
+        text += ' ' + std::to_string(corner_of(dra.has(at, 4) ? dra.u32(at) : 0, base));
+      }
+      text += "\n";
+    }
+    text += "uv";
+    for (int k = 0; k < c["uv_count"].as_int(); ++k) {
+      const uint32_t at = num(c["uv"]) + uint32_t(k);
+      text += ' ' + std::to_string((dra.has(at) ? dra.u8(at) : 0) + 0x80);
+    }
+    text += "\npalette";
+    for (int i = 0; i < 16; ++i) {
+      char b[8];
+      std::snprintf(b, sizeof b, " %04x", game_colour(num(c["palette"]), i));
+      text += b;
+    }
+    const int tp = int(num(c["texture_page"])), tu = c["texture_u"].as_int(), tv = c["texture_v"].as_int(),
+              ts = c["texture_size"].as_int();
+    text += "\ntexture " + std::to_string(ts) + " " + std::to_string(ts) + "\n";
+    static const char hex[] = "0123456789abcdef";
+    for (int v = 0; v < ts; ++v) {
+      for (int u = 0; u < ts; ++u) text += hex[vram.texel4(tp, tu + u, tv + v) & 15];
+      text += "\n";
+    }
+    std::ofstream f(objects / "save_coffin.txt", std::ios::binary | std::ios::trunc);
+    f << text;
+    if (!f) { error = "cannot write save_coffin.txt"; return false; }
+  }
+
+  // --- The red door: frame 1 the swinging leaf, frame 2 the shut door.
+  {
+    const Json& c = cfg["red_door"];
+    const int page = int(num(c["page"])), u0 = c["u"].as_int(), v0 = c["v"].as_int(), size = c["size"].as_int();
+    IndexPart leaf{0, 0, size, size, 0, {}};
+    bool lit = false;
+    for (int v = 0; v < size; ++v)
+      for (int u = 0; u < size; ++u) {
+        leaf.index.push_back(uint8_t(vram.texel4(page, u0 + u, v0 + v)));
+        lit |= leaf.index.back() != 0;
+      }
+    if (!lit) { error = "the red door's leaf is empty: is this the US release's F_GAME.BIN?"; return false; }
+    const uint32_t banks = num(sprites_cfg["dra_sprite_banks"]);
+    const uint32_t bank = dra.u32(banks + 4 * num(c["shut_set"]));
+    const uint32_t frame_at = dra.has(bank + 4 * num(c["shut_frame"]), 4) ? dra.u32(bank + 4 * num(c["shut_frame"])) : 0;
+    IndexFrame shut = dra.has(frame_at, 2) ? read_index_frame(dra, frame_at, vram, 0) : IndexFrame{};
+    if (shut.empty()) { error = "the shut red door's frame is empty"; return false; }
+    if (!write_index_set((sprites / "red_door.isprites").string(), {{}, {std::move(leaf)}, std::move(shut)})) {
+      error = "cannot write red_door.isprites";
+      return false;
+    }
+  }
+
+  // --- Sub-weapons and spells: stats, then pictures.
+  {
+    const Json& c = cfg["subweapons"];
+    std::ostringstream t;
+    char b[160];
+    t << "# sub N ATTACK HEARTS ELEMENT CHAIN INVINCIBLE STUN ANIM BLUEPRINT HITEFFECT CRASH (g_SubwpnDefs)\n";
+    for (int n = 0; n < c["count"].as_int(); ++n) {
+      const uint32_t r = num(c["table"]) + uint32_t(n) * num(c["size"]);
+      if (!dra.has(r, 20)) { error = "sub-weapon table is outside DRA.BIN"; return false; }
+      std::snprintf(b, sizeof b, "sub %d %d %d 0x%x %d %d %d %d %d %d %d\n", n, s16(dra, r), s16(dra, r + 2), dra.u16(r + 4),
+                    dra.u8(r + 6), dra.u8(r + 7), dra.u16(r + 8), dra.u8(r + 10), dra.u8(r + 11), dra.u16(r + 14),
+                    dra.u8(r + 16));
+      t << b;
+    }
+    t << "# spell N ATTACK MP ELEMENT INVINCIBLE STUN HITBOXSTATE HITEFFECT (g_SpellDefs)\n";
+    for (int n = 0; n < c["spell_count"].as_int(); ++n) {
+      const uint32_t r = num(c["spells"]) + uint32_t(n) * num(c["spell_size"]) + 12;
+      if (!dra.has(r, 14)) { error = "spell table is outside DRA.BIN"; return false; }
+      std::snprintf(b, sizeof b, "spell %d %d %d 0x%x %d %d %d %d\n", n, s16(dra, r + 12), dra.u8(r), dra.u16(r + 10),
+                    dra.u8(r + 1), dra.u16(r + 2), dra.u16(r + 4), dra.u16(r + 6));
+      t << b;
+    }
+    std::ofstream f(sprites / "subweapons.txt", std::ios::binary | std::ios::trunc);
+    f << t.str();
+    if (!f) { error = "cannot write subweapons.txt"; return false; }
+
+    std::vector<IndexFrame> frames(1);
+    auto part = [](int x, int y, int w, int h, int pal) { return IndexPart{x, y, w, h, pal, {}}; };
+    {  // the dagger, as drawn facing right: x along v (reversed), y along u
+      const Json& d = c["dagger"];
+      const int w = d["w"].as_int(), h = d["h"].as_int(), page = int(num(d["page"]));
+      IndexPart p = part(-w / 2, -h / 2, w, h, int(num(d["palette"])));
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) p.index.push_back(uint8_t(vram.texel4(page, int(num(d["u"])) + y, int(num(d["v"])) - x)));
+      frames.push_back({std::move(p)});
+    }
+    {  // the holy water's flames: turned the other way
+      const Json& d = c["flames"];
+      const int w = d["w"].as_int(), h = d["h"].as_int(), page = int(num(d["page"])), off = int(num(d["offset"]));
+      for (const Json& cell : d["cells"].a) {
+        const int bu = cell.a[0].as_int() + off, bv = cell.a[1].as_int() + off;
+        IndexPart p = part(-w / 2, -h, w, h, int(num(d["palette"])));
+        for (int y = 0; y < h; ++y)
+          for (int x = 0; x < w; ++x) p.index.push_back(uint8_t(vram.texel4(page, bu - 1 - y, bv + x)));
+        frames.push_back({std::move(p)});
+      }
+    }
+    {  // the stopwatch
+      const Json& d = c["stopwatch"];
+      const int w = d["w"].as_int(), h = d["h"].as_int(), page = int(num(d["page"]));
+      IndexPart p = part(-w / 2, -h / 2, w, h, int(num(d["palette"])));
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) p.index.push_back(uint8_t(vram.texel4(page, int(num(d["u"])) + x, int(num(d["v"])) + y)));
+      frames.push_back({std::move(p)});
+    }
+    {  // the stopwatch's digits
+      const Json& d = c["digits"];
+      const int w = d["w"].as_int(), h = d["h"].as_int(), page = int(num(d["page"]));
+      for (int k = 0; k < d["count"].as_int(); ++k) {
+        IndexPart p = part(0, 0, w, h, int(num(d["palette"])));
+        for (int y = 0; y < h; ++y)
+          for (int x = 0; x < w; ++x)
+            p.index.push_back(uint8_t(vram.texel4(page, int(num(d["u"])) + k * d["step"].as_int() + x, int(num(d["v"])) + y)));
+        frames.push_back({std::move(p)});
+      }
+    }
+    if (!write_index_set((sprites / "subweapons.isprites").string(), frames)) {
+      error = "cannot write subweapons.isprites";
+      return false;
+    }
+  }
+  std::printf("save_coffin.txt, red_door.isprites, subweapons.txt, subweapons.isprites\n");
+  return true;
+}
+
+}  // namespace rq

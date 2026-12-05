@@ -1,0 +1,30 @@
+{
+ "_about": "Smaller pieces read from DRA.BIN and F_GAME.BIN (palettes from 0x100 at F_GAME.BIN offset 0x40000): the save coffin's shapes and texture, the red doors' pictures, and the sub-weapons' and spells' stats and pictures.",
+ "f_game_palettes": "0x40000",
+ "save_coffin": {
+  "_about": "Corners are (x, y, z) s16 triples 8 bytes apart; triangle and edge tables are rows of three corner pointers; the morph tables are pointers; uv bytes are stored 0x80 lower. Output: objects/save_coffin.txt.",
+  "gem": "0x800A31B0", "gem_corners": 12,
+  "coffin": "0x800A3330", "coffin_corners": 14,
+  "gem_tris": "0x800A3210", "gem_tri_count": 24,
+  "coffin_tris": "0x800A33A0", "coffin_tri_count": 24,
+  "edges": "0x800A34C0", "edge_count": 18,
+  "morph_from": "0x800A3598", "morph_to": "0x800A35D0", "morph_count": 14,
+  "uv": "0x800A3728", "uv_count": 144,
+  "palette": "0x1F1",
+  "texture_page": "0x1B", "texture_u": 128, "texture_v": 128, "texture_size": 128
+ },
+ "red_door": {
+  "_about": "Frame 1: the swinging leaf, a square cut from texture page 0x1F; frame 2: the shut door edge-on, DRA's shared animation set 7, frame 1. Output: sprites/red_door.isprites.",
+  "page": "0x1F", "u": 128, "v": 32, "size": 64,
+  "shut_set": 7, "shut_frame": 1
+ },
+ "subweapons": {
+  "_about": "Sub-weapon stats (0x14 bytes each) and spell stats (0x1C each; the numbers start 12 bytes in); pictures: the dagger (drawn turned: x along v reversed, y along u), the holy water flames (turned the other way), the stopwatch, and its digits. Output: sprites/subweapons.txt, subweapons.isprites.",
+  "table": "0x800A4A00", "count": 13, "size": "0x14",
+  "spells": "0x800A8410", "spell_count": 32, "spell_size": "0x1C",
+  "dagger": {"page": "0x1C", "u": "0x18", "v": "0x17", "w": 24, "h": 8, "palette": "0x1AB"},
+  "flames": {"page": "0x1A", "cells": [[28, 0], [28, 16], [28, 32], [28, 48], [60, 0], [60, 16], [60, 32], [60, 48]], "offset": "0x80", "w": 16, "h": 28, "palette": "0x1B2"},
+  "stopwatch": {"page": "0x1E", "u": "0x98", "v": "0xC0", "w": 16, "h": 24, "palette": "0x17F"},
+  "digits": {"page": "0x1A", "u": 0, "v": "0x40", "step": 8, "w": 6, "h": 9, "count": 10, "palette": "0x186"}
+ }
+}

@@ -53,6 +53,8 @@ void apply_graphics_list(Vram& vram, const Memory& dra, uint32_t lists, int numb
 struct IndexPart { int x, y, w, h, palette; std::vector<uint8_t> index; };
 using IndexFrame = std::vector<IndexPart>;
 bool write_index_set(const std::string& path, const std::vector<IndexFrame>& frames);
+// One animation frame's parts cut from video memory, flips and trims applied.
+IndexFrame read_index_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift);
 
 // A console colour as ARGB: 0 stays 0 (see-through); otherwise alpha 0x7F
 // if its blend bit is set, 0xFF if not.

@@ -153,4 +153,40 @@ bool write_index_set(const std::string& path, const std::vector<IndexFrame>& fra
   return bool(f);
 }
 
+// A frame of an animation set: a count, then 22-byte parts (flags, x, y,
+// w, h, palette, texture area, left, top, right, bottom); the texture
+// area plus `shift` picks the page and its quarter.
+IndexFrame read_index_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift) {
+  IndexFrame out;
+  const int count = m.u16(ptr);
+  if (count > 32) return out;
+  for (int k = 0; k < count; ++k) {
+    const uint32_t p = ptr + 2 + 22 * uint32_t(k);
+    if (!m.has(p, 22)) break;
+    const int flags = int16_t(m.u16(p));
+    int px = int16_t(m.u16(p + 2)), py = int16_t(m.u16(p + 4)), w = int16_t(m.u16(p + 6)), h = int16_t(m.u16(p + 8));
+    const int palette = m.u16(p + 10);
+    const int area = (int16_t(m.u16(p + 12)) + shift) & 0xFFFF;
+    int left = int16_t(m.u16(p + 14)), top = int16_t(m.u16(p + 16)), right = int16_t(m.u16(p + 18)), bottom = int16_t(m.u16(p + 20));
+    const int page = area >> 2, du = (area & 1) ? 128 : 0, dv = (area & 2) ? 128 : 0;
+    // Trimmed edges: flags 4/8 the right/bottom, 0x10/0x20 the left/top;
+    // a trimmed side that faces the flip moves the part by a pixel.
+    if (flags & 4) { --w; --right; if (flags & 2) ++px; }
+    if (flags & 8) { --h; --bottom; if (flags & 1) ++py; }
+    if (flags & 0x10) { --w; ++left; if (!(flags & 2)) ++px; }
+    if (flags & 0x20) { --h; ++top; if (!(flags & 1)) ++py; }
+    if (w <= 0 || h <= 0 || w > 256 || h > 256) continue;
+    IndexPart part{px, py, w, h, palette, {}};
+    part.index.reserve(size_t(w * h));
+    for (int yy = 0; yy < h; ++yy)
+      for (int xx = 0; xx < w; ++xx) {
+        const int u = (flags & 2) ? right - 1 - xx : left + xx;  // flag 2: mirrored across, 1: up and down
+        const int v = (flags & 1) ? bottom - 1 - yy : top + yy;
+        part.index.push_back(uint8_t(vram.texel4(page, (u + du) & 0xFF, (v + dv) & 0xFF)));
+      }
+    out.push_back(std::move(part));
+  }
+  return out;
+}
+
 }  // namespace rq

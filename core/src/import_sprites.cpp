@@ -39,38 +39,7 @@ using Part = IndexPart;
 using Frame = IndexFrame;
 constexpr int kMaxFrames = 256;
 
-Frame read_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift) {
-  Frame out;
-  const int count = m.u16(ptr);
-  if (count > 32) return out;
-  for (int k = 0; k < count; ++k) {
-    const uint32_t p = ptr + 2 + 22 * uint32_t(k);
-    if (!m.has(p, 22)) break;
-    const int flags = s16(m, p);
-    int px = s16(m, p + 2), py = s16(m, p + 4), w = s16(m, p + 6), h = s16(m, p + 8);
-    const int palette = m.u16(p + 10);
-    const int area = (s16(m, p + 12) + shift) & 0xFFFF;
-    int left = s16(m, p + 14), top = s16(m, p + 16), right = s16(m, p + 18), bottom = s16(m, p + 20);
-    const int page = area >> 2, du = (area & 1) ? 128 : 0, dv = (area & 2) ? 128 : 0;
-    // Trimmed edges: flags 4/8 the right/bottom, 0x10/0x20 the left/top;
-    // a trimmed side that faces the flip moves the part by a pixel.
-    if (flags & 4) { --w; --right; if (flags & 2) ++px; }
-    if (flags & 8) { --h; --bottom; if (flags & 1) ++py; }
-    if (flags & 0x10) { --w; ++left; if (!(flags & 2)) ++px; }
-    if (flags & 0x20) { --h; ++top; if (!(flags & 1)) ++py; }
-    if (w <= 0 || h <= 0 || w > 256 || h > 256) continue;
-    Part part{px, py, w, h, palette, {}};
-    part.index.reserve(size_t(w * h));
-    for (int yy = 0; yy < h; ++yy)
-      for (int xx = 0; xx < w; ++xx) {
-        const int u = (flags & 2) ? right - 1 - xx : left + xx;  // flag 2: mirrored across, 1: up and down
-        const int v = (flags & 1) ? bottom - 1 - yy : top + yy;
-        part.index.push_back(uint8_t(vram.texel4(page, (u + du) & 0xFF, (v + dv) & 0xFF)));
-      }
-    out.push_back(std::move(part));
-  }
-  return out;
-}
+Frame read_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift) { return read_index_frame(m, ptr, vram, shift); }
 
 // A set: up to 256 frame addresses; a 0 is an empty frame, and the list
 // ends where an address leads outside the file.

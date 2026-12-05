@@ -81,6 +81,11 @@ bool import_hud(DiscImage& disc, const std::string& content_dir, const std::stri
 // as content/importer/menu.json and map.json say.
 bool import_menus(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads the save coffin (objects/save_coffin.txt), the red doors' pictures
+// (sprites/red_door.isprites) and the sub-weapons' and spells' stats and
+// pictures (sprites/subweapons.txt, .isprites), as content/importer/extras.json says.
+bool import_extras(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

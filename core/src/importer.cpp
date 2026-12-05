@@ -165,6 +165,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
 
   report("The title screen, menus and map", 0.65f);
   if (!import_menus(disc, content_dir, pack.string(), error)) return false;
+  if (!import_extras(disc, content_dir, pack.string(), error)) return false;
 
   // The pack names what has been imported.
   {
