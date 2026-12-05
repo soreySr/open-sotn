@@ -23,6 +23,7 @@ add_library(requiem_core STATIC
   src/pickups.cpp
   src/sound.cpp
   src/sound_io.cpp
+  src/xa_audio.cpp
   src/render.cpp
   src/sprites.cpp
   src/status.cpp
@@ -54,6 +55,7 @@ add_library(requiem_core STATIC
   src/import_hud.cpp
   src/import_items.cpp
   src/import_menus.cpp
+  src/import_music.cpp
   src/import_player.cpp
   src/shield.cpp
   src/castle_map.cpp

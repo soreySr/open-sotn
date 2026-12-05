@@ -80,7 +80,7 @@ Each folder is scanned for subfolders that contain a `pack.json`.
 | `player_anims` | Alucard's animation data. The pictures are read from the `.sprites` file of the same name beside it, and the hand equipment and weapon data from `weapons.txt` in the same folder (`tools/convert_weapons.py`). |
 | `enemy_defs` | A JSON file of enemy definitions (see Enemies below). |
 | `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`tools/convert_sounds.py`). Without it, the game is silent. |
-| `music` | Folder of songs and voice lines with `music.txt` (`tools/convert_music.py`). |
+| `music` | Folder of songs and voice lines with `music.txt` (entry, file, volume, then). A song file is a WAV (`tools/convert_music.py`, or your own) or, as the game's importer writes them, `.rqxa`: the disc's compressed streamed audio, decoded when the song starts (`core/include/requiem/xa_audio.h`). |
 | `menu` | The title screen and file menu's pictures (RQMN, `tools/convert_menu.py`). |
 | `tables` | The game's number tables (`tools/convert_tables.py`): `{"id": [numbers...]}`. Each table named replaces what earlier packs set. The ids and lengths are listed in `docs/ASSET_IDS.md`. |
 | `rooms` | Folder of room files. Default `rooms`. |

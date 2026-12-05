@@ -22,6 +22,16 @@ struct DiscId {
   std::string problem;       // for people, when not supported
 };
 
+// Progress for a progress screen: what is being done, and how far along
+// the whole import is (0 to 1).
+using ImportProgress = void (*)(void* user, const char* what, float done);
+
+// Copies each song and spoken line, still compressed, into
+// `pack_dir`/music (xa_NNN.rqxa, music.txt), as content/importer/music.json
+// says; reports progress from `from` to `to`.
+bool import_music(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
+                  ImportProgress progress, void* user, float from, float to, std::string& error);
+
 // Reads the disc's serial and fingerprint and judges whether it can be
 // imported. False only when the disc can't be read at all.
 bool identify_disc(DiscImage& disc, DiscId& out, std::string& error);
@@ -103,10 +113,6 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
 // and the effects' note scripts into `pack_dir`/audio, as
 // content/importer/sounds.json says.
 bool import_sounds(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
-
-// Progress for a progress screen: what is being done, and how far along
-// the whole import is (0 to 1).
-using ImportProgress = void (*)(void* user, const char* what, float done);
 
 // Imports the disc at `cue_path` into `cache_dir`: checks the disc, writes
 // <cache>/packs/disc/ (pack.json and what it names), and writes the

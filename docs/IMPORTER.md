@@ -27,10 +27,15 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Cutscenes: scripts, event lists, portraits, speakers, spoken line lengths, actor animations (`import_cutscene.cpp`, `cutscene.json`; no BIOS) | done |
 | pack.json names everything imported (sprite sets, objects, items, menu, map, save coffin, enemies, stage data); the game's import alone plays identically to the Python pack (gameplay hashes and frames, every room with the sweep, idle and tour scripts) | done |
 | Sound effects: every sound bank (WAV + bank.txt), sfx.txt, scripts.txt (`import_sounds.cpp`, `sounds.json`) | done |
-| Music and spoken lines | to do |
+| Music and spoken lines: 562 songs kept compressed (`music/xa_NNN.rqxa`, ~376 MB instead of ~1.4 GB of WAV) and decoded when a song starts; music.txt (`import_music.cpp`, `music.json`, `xa_audio.cpp`). Every song decodes to the same samples as `convert_music.py`'s WAV (`tools/compare_music.cpp`) | done |
 | Import screen and first-run flow in the app | to do |
 
 ## Decisions
+
+- **Music stays compressed.** The importer copies each song's streamed audio
+  sectors out of the disc as they are (`.rqxa`, about 376 MB) rather than
+  decoding to WAV (about 1.4 GB); the engine decodes a song when it starts.
+  Mods may still ship WAVs.
 
 - **No BIOS needed.** The US dialogue's letters live in the PlayStation BIOS,
   not on the game disc. The importer doesn't ask for it: cutscenes draw

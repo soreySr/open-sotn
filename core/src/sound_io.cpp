@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "requiem/sound.h"
+#include "requiem/xa_audio.h"
 
 namespace rq {
 namespace {
@@ -137,7 +138,17 @@ bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicT
   auto read = [&](const MusicLibrary::Entry& e, MusicTrack& t) {
     t = MusicTrack{};
     t.volume = std::min(127, std::max(0, e.volume)) / 127.f * 0.8f;
-    return read_wav(std::filesystem::path(lib.dir) / e.file, t.pcm, &t.rate);
+    const std::filesystem::path path = std::filesystem::path(lib.dir) / e.file;
+    if (path.extension() == ".rqxa") {  // kept compressed by the importer: decode it now
+      std::ifstream f(path, std::ios::binary | std::ios::ate);
+      if (!f) return false;
+      std::vector<uint8_t> bytes(static_cast<size_t>(f.tellg()));
+      f.seekg(0);
+      if (!f.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()))) return false;
+      int channels = 2;
+      return decode_xa_song(bytes, t.pcm, t.rate, channels);
+    }
+    return read_wav(path, t.pcm, &t.rate);
   };
   if (!read(it->second, first)) return false;
   loop = MusicTrack{};

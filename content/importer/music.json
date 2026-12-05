@@ -1,0 +1,9 @@
+{
+ "_about": "Songs and spoken lines: the game's music table in DRA.BIN (16 bytes an entry: the 8-sector group a song starts in within the stream file, its length in 1/60 s (0 or less: no song), file and channel numbers, volume, a byte, then what follows: 1 play once and the next entry loops, 0 loop, 2 play once). Music ID n is entry n - 0x300. The stream file's 8 channels take turns a sector each. Each distinct song is copied, still compressed, into music/xa_NNN.rqxa (core/include/requiem/xa_audio.h), with music.txt listing the entries.",
+ "table": "0x800BD224",
+ "table_end": "0x800BF554",
+ "stream": "SD/XA_STR1",
+ "channels": 8,
+ "_sectors_per_frame": "a channel's sectors per 1/60 s: 37800 samples a second / (60 * 2016 samples a sector)",
+ "sectors_per_frame": 0.3125
+}

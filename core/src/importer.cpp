@@ -177,6 +177,9 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   report("Sound effects", 0.8f);
   if (!import_sounds(disc, content_dir, pack.string(), error)) return false;
 
+  report("Music", 0.85f);
+  if (!import_music(disc, content_dir, pack.string(), progress, user, 0.85f, 0.99f, error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
@@ -191,6 +194,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
        << ",\n  \"items\": \"sprites/items.json\""
        << ",\n  \"menu\": \"menu/menu.rqmn\""
        << ",\n  \"sounds\": \"audio\""
+       << ",\n  \"music\": \"music\""
        << ",\n  \"tables\": \"tables.json\"\n}\n";
     if (!pj) { error = "cannot write " + (pack / "pack.json").string(); return false; }
   }
