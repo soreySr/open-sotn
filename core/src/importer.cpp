@@ -163,6 +163,9 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   if (!import_items(disc, content_dir, pack.string(), error)) return false;
   if (!import_hud(disc, content_dir, pack.string(), error)) return false;
 
+  report("The title screen, menus and map", 0.65f);
+  if (!import_menus(disc, content_dir, pack.string(), error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);

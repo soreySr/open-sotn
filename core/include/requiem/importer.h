@@ -76,6 +76,11 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
 // (hud.isprites, hud.palettes, hud.txt), as content/importer/hud.json says.
 bool import_hud(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads the title screen's and the file menus' pictures into
+// `pack_dir`/menu/menu.rqmn and the castle map into `pack_dir`/map/castle.rqmap,
+// as content/importer/menu.json and map.json say.
+bool import_menus(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

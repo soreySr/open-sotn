@@ -1,0 +1,43 @@
+{
+ "_about": "The title screen's and the file menus' pictures (the SEL stage). Video memory is filled from F_*.BIN-style files (128 x 128 4-bit blocks, four per texture page: top-left, top-right, bottom-left, bottom-right) starting at x 0x200. Each picture: name, video memory (title or menu), texture page, u, v, width, height, bits (4 or 8; wider than a page carries on into the next), and its colours: [\"vram\", palette, count] reads palette n at x 0x200 + (n % 16) * 16, y 0xF0 + n / 16; [\"sel\", offset, count] reads SEL.BIN at that file offset. Output: menu/menu.rqmn.",
+ "vram": {
+  "title": [["BIN/F_TITLE0.BIN", 512, 0], ["BIN/F_TITLE1.BIN", 512, 256]],
+  "menu": [["ST/SEL/F_SEL.BIN", 512, 0]]
+ },
+ "sel_file": "ST/SEL/SEL.BIN",
+ "pictures": [
+  ["title_bg", "title", "0x88", 0, 0, 512, 240, 8, ["vram", "0x10", 256]],
+  ["title_logo", "title", "0x8C", 0, 0, 512, 136, 8, ["vram", "0x00", 256]],
+  ["title_press0", "title", "0x18", 128, "0xB0", 128, 16, 4, ["vram", "0x20", 16]],
+  ["title_press1", "title", "0x18", 128, "0xC0", 128, 16, 4, ["vram", "0x20", 16]],
+  ["title_press2", "title", "0x18", 128, "0xD0", 32, 16, 4, ["vram", "0x20", 16]],
+  ["title_line0", "title", "0x18", 128, 144, 128, 8, 4, ["vram", "0x21", 16]],
+  ["title_line1", "title", "0x18", 128, 152, 128, 8, 4, ["vram", "0x21", 16]],
+  ["title_line2", "title", "0x18", 128, 160, 128, 8, 4, ["vram", "0x21", 16]],
+  ["title_line3", "title", "0x18", 128, 168, 100, 8, 4, ["vram", "0x21", 16]],
+  ["title_shine0", "title", "0x18", 0, 0, 255, 144, 4, ["vram", "0x22", 16]],
+  ["title_shine1", "title", "0x19", 0, 0, 255, 144, 4, ["vram", "0x22", 16]],
+  ["title_shine2", "title", "0x1A", 0, 0, 255, 144, 4, ["vram", "0x22", 16]],
+  ["title_shine3", "title", "0x1B", 0, 0, 255, 144, 4, ["vram", "0x22", 16]],
+  ["menu_bg", "menu", "0x89", 0, 0, 384, 240, 8, ["sel", "0xCDB4", 256]],
+  ["font16", "menu", "0x0C", "0x80", "0xB0", 128, 80, 4, ["sel", "0xCD54", 16]],
+  ["digits8", "menu", "0x0C", 176, 120, 80, 8, 4, ["sel", "0xCD54", 16]],
+  ["header", "menu", "0x0D", 0, 0, 144, 72, 4, ["sel", "0xCD74", 16]],
+  ["name_window", "menu", "0x0C", 0, "0x50", 160, 48, 4, ["sel", "0xCD94", 16]],
+  ["grid_window0", "menu", "0x0D", 0, "0x78", 128, 120, 4, ["sel", "0xCD94", 16]],
+  ["grid_window1", "menu", "0x0D", "0x80", "0x78", 128, 120, 4, ["sel", "0xCD94", 16]],
+  ["grid_window2", "menu", "0x0D", "0xE0", 0, 32, 120, 4, ["sel", "0xCD94", 16]],
+  ["letter_cursor", "menu", "0x0D", 0, "0x48", 32, 32, 4, ["sel", "0x7A4", 16]],
+  ["text_cursor", "menu", "0x0C", "0xF0", "0xF0", 15, 15, 4, ["sel", "0xCD54", 16]],
+  ["summary_window", "menu", "0x0C", 0, 0, 176, 80, 4, ["sel", "0xCD94", 16]],
+  ["card_window0", "menu", "0x0C", 176, 0, 80, 120, 4, ["sel", "0xCD94", 16]],
+  ["card_window1", "menu", "0x0D", 144, 0, 80, 120, 4, ["sel", "0xCD94", 16]],
+  ["block_free", "menu", "0x0C", 128, 128, 16, 16, 4, ["sel", "0xCD54", 16]],
+  ["block_used", "menu", "0x0C", 144, 128, 16, 16, 4, ["sel", "0xCD54", 16]]
+ ],
+ "_icons": "the save icons: 4-bit pixels (low half first) in SEL.BIN, 16 x 48 each (three 16 x 16 frames), each with its own palette",
+ "icons": {"count": 16, "pixels": "0xAE4", "pixels_step": "0x180", "palettes": "0x8E4", "palettes_step": "0x20", "w": 16, "h": 48},
+ "_palettes": "extra colour sets: the font's three, and the original's glowing palettes 0x203 and 0x204 as their colour sets (SEL.BIN offsets)",
+ "palettes": [["font", "0xCD54"], ["font1", "0xCD74"], ["font2", "0xCD94"], ["glow_a", "0x764"], ["glow_b", "0x784"],
+              ["cursor0", "0x7A4"], ["cursor1", "0x7C4"], ["cursor2", "0x7E4"], ["cursor3", "0x804"]]
+}

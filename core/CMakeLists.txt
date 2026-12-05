@@ -48,6 +48,7 @@ add_library(requiem_core STATIC
   src/import_sprites.cpp
   src/import_hud.cpp
   src/import_items.cpp
+  src/import_menus.cpp
   src/import_player.cpp
   src/shield.cpp
   src/castle_map.cpp

@@ -1,0 +1,10 @@
+{
+ "_about": "The castle map: F_MAP.BIN (disc root, 256 x 256 4-bit, 0x8000 bytes) as the blueprint; the map's palette and the cursor (a 32 x 32 picture on texture page 0x1A with its palette) from F_GAME.BIN (palettes from 0x100 at file offset 0x40000). Output: map/castle.rqmap.",
+ "blueprint": "F_MAP.BIN",
+ "blueprint_size": "0x8000",
+ "f_game_palettes": "0x40000",
+ "map_palette": "0x1C0",
+ "cursor_palette": "0x170",
+ "cursor_page": "0x1A",
+ "cursor_size": 32
+}
