@@ -2,6 +2,7 @@
 //
 //   requiem_disc identify CUE          which release it is, and whether it can be imported
 //   requiem_disc import CUE CACHE      imports the disc into a disc cache, as the game does
+//   requiem_disc stage CUE FILE OUT    a stage program's rooms, layers, tiles and objects as JSON
 //   requiem_disc list CUE              every file: path, first sector, size, form
 //   requiem_disc verify CUE DIR        compares each file with a copy in DIR
 //   requiem_disc extract CUE DIR       writes every file into DIR
@@ -16,6 +17,7 @@
 
 #include "requiem/disc_image.h"
 #include "requiem/importer.h"
+#include "requiem/stage_file.h"
 
 using namespace rq;
 namespace fs = std::filesystem;
@@ -42,6 +44,76 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "error: %s\n", err.c_str());
       return 1;
     }
+    return 0;
+  }
+  if (cmd == "stage") {
+    if (argc < 5) {
+      std::fprintf(stderr, "stage needs a file on the disc and an output file\n");
+      return 2;
+    }
+    std::vector<uint8_t> bin;
+    StageFile st;
+    if (!disc.read_file(argv[3], bin, err) || !st.parse(bin, err)) {
+      std::fprintf(stderr, "error: %s\n", err.c_str());
+      return 1;
+    }
+    std::ofstream o(argv[4]);
+    auto hex = [](const uint8_t* p, size_t n) {
+      static const char* d = "0123456789abcdef";
+      std::string s;
+      for (size_t i = 0; i < n; ++i) { s += d[p[i] >> 4]; s += d[p[i] & 15]; }
+      return s;
+    };
+    o << "{\"rooms\": [";
+    for (size_t i = 0; i < st.rooms.size(); ++i) {
+      const auto& r = st.rooms[i];
+      o << (i ? "," : "") << "[" << r.left << "," << r.top << "," << r.right << "," << r.bottom << "," << r.layers << ","
+        << r.tile_set << "," << r.gfx << "," << r.layout << "]";
+    }
+    auto layer = [&](const StageFile::Layer& l) {
+      o << "{\"tilemap\": " << l.tilemap << ", \"tile_set\": " << l.tile_set << ", \"left\": " << l.left
+        << ", \"top\": " << l.top << ", \"right\": " << l.right << ", \"bottom\": " << l.bottom
+        << ", \"scroll\": " << l.scroll_mode << ", \"high\": "
+        << (l.hide_on_map | l.save_room << 1 | l.loading_room << 2 | l.unused_flag << 3) << ", \"z\": " << l.z
+        << ", \"flags\": " << l.flags << "}";
+    };
+    o << "],\n\"layer_sets\": [";
+    for (size_t i = 0; i < st.layer_sets.size(); ++i) {
+      const auto& s = st.layer_sets[i];
+      o << (i ? "," : "") << "\n{\"fg\": ";
+      if (s.has_fg) layer(s.fg); else o << "null";
+      o << ", \"bg\": ";
+      if (s.has_bg) layer(s.bg); else o << "null";
+      o << "}";
+    }
+    o << "],\n\"tilemaps\": {";
+    bool first = true;
+    for (const auto& [a, t] : st.tilemaps) {
+      o << (first ? "" : ",") << "\n\"" << a << "\": \""
+        << hex(reinterpret_cast<const uint8_t*>(t.data()), t.size() * 2) << "\"";
+      first = false;
+    }
+    o << "},\n\"tile_sets\": {";
+    first = true;
+    for (const auto& [a, t] : st.tile_sets) {
+      o << (first ? "" : ",") << "\n\"" << a << "\": [\"" << hex(t.pictures.data(), t.pictures.size()) << "\", \""
+        << hex(t.pages.data(), t.pages.size()) << "\", \"" << hex(t.palettes.data(), t.palettes.size()) << "\", \""
+        << hex(t.collisions.data(), t.collisions.size()) << "\"]";
+      first = false;
+    }
+    o << "},\n\"layouts\": [";
+    for (size_t i = 0; i < st.layouts.size(); ++i) {
+      o << (i ? "," : "") << "\n[";
+      for (size_t k = 0; k < st.layouts[i].size(); ++k) {
+        const auto& p = st.layouts[i][k];
+        o << (k ? "," : "") << "[" << p.x << "," << p.y << "," << p.type << "," << p.spawn_flags << "," << p.slot << ","
+          << p.spawn_id << "," << p.params << "]";
+      }
+      o << "]";
+    }
+    o << "]}\n";
+    std::printf("%zu rooms, %zu layer sets, %zu tilemaps, %zu tile sets, %zu object layouts\n", st.rooms.size(),
+                st.layer_sets.size(), st.tilemaps.size(), st.tile_sets.size(), st.layouts.size());
     return 0;
   }
   if (cmd == "identify") {
