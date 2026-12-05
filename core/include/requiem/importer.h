@@ -71,6 +71,11 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
 // menu.isprites), as content/importer/items.json says.
 bool import_items(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads the HUD's pictures and layout, the sub-weapon icons, the MP gauge,
+// the announcement text and the mist cloud into `pack_dir`/sprites
+// (hud.isprites, hud.palettes, hud.txt), as content/importer/hud.json says.
+bool import_hud(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

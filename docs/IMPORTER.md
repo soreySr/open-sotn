@@ -20,7 +20,8 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Hand equipment and weapon attack data (`player/weapons.txt`) | done |
 | Weapon pictures and palettes (`sprites/weapon*.isprites`, `weapons.palettes`, `weapon_sprites.txt`) | done |
 | Items, relics, menu text, level tables, item icons, menu font and portrait (`import_items.cpp`, `content/importer/items.json`) | done |
-| Still to port: HUD, menu, castle map, save coffin, red door, cutscenes, sub-weapons, enemy stats, stage data | to do |
+| HUD pictures, layout, sub-weapon icons, MP gauge, announcement text, mist cloud (`import_hud.cpp`, `content/importer/hud.json`) | done |
+| Still to port: menu, castle map, save coffin, red door, cutscenes, sub-weapons, enemy stats, stage data | to do |
 | Sound effects and music | to do |
 | Import screen and first-run flow in the app | to do |
 
