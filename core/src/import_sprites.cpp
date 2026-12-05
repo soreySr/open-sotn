@@ -10,7 +10,9 @@
 // its edges. Video memory is rebuilt the way the game fills it: F_GAME.BIN
 // at boot, then the stage's tile pages and one of the stage program's
 // graphics banks.
+#include <algorithm>
 #include <array>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -163,6 +165,70 @@ int find_bank(const Memory& ovl, uint32_t list, int shift, uint32_t banks) {
   return -1;
 }
 
+// Pictures as finished colours (RQOB): per frame a u16 part count; per part
+// i16 x, i16 y, u16 width, u16 height, then width x height ARGB pixels.
+struct ColourPart { int x, y, w, h; std::vector<uint32_t> px; };
+using ColourFrame = std::vector<ColourPart>;
+
+bool write_colour_set(const fs::path& path, const std::vector<ColourFrame>& frames) {
+  std::vector<uint8_t> b{'R', 'Q', 'O', 'B'};
+  auto u16 = [&](int v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
+  auto u32 = [&](uint32_t v) { for (int k = 0; k < 4; ++k) b.push_back(uint8_t(v >> (8 * k))); };
+  u32(uint32_t(frames.size()));
+  for (const ColourFrame& f : frames) {
+    u16(int(f.size()));
+    for (const ColourPart& p : f) {
+      u16(p.x); u16(p.y); u16(p.w); u16(p.h);
+      for (uint32_t c : p.px) u32(c);
+    }
+  }
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  return bool(f.write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size())));
+}
+
+// A frame's parts in colour. `palette_of` gives a part's 16 colours (empty:
+// the part is left out); `override` (non-0) replaces every part's palette;
+// `shift` moves the texture page on. Same rectangle layout and trimming as
+// read_frame, without its size limit.
+template <class PaletteOf>
+ColourFrame colour_frame(const Memory& m, uint32_t ptr, const Vram& vram, int override, int shift, PaletteOf palette_of) {
+  ColourFrame out;
+  const int count = m.u16(ptr);
+  if (count > 32) return out;
+  for (int k = 0; k < count; ++k) {
+    const uint32_t p = ptr + 2 + 22 * uint32_t(k);
+    if (!m.has(p, 22)) break;
+    const int flags = s16(m, p);
+    int px = s16(m, p + 2), py = s16(m, p + 4), w = s16(m, p + 6), h = s16(m, p + 8);
+    const int palette = override ? override : s16(m, p + 10);
+    const int area = s16(m, p + 12) + shift;
+    int left = s16(m, p + 14), top = s16(m, p + 16), right = s16(m, p + 18), bottom = s16(m, p + 20);
+    const int page = area >> 2, du = (area & 1) ? 128 : 0, dv = (area & 2) ? 128 : 0;
+    if (flags & 4) { --w; --right; if (flags & 2) ++px; }
+    if (flags & 8) { --h; --bottom; if (flags & 1) ++py; }
+    if (flags & 0x10) { --w; ++left; if (!(flags & 2)) ++px; }
+    if (flags & 0x20) { --h; ++top; if (!(flags & 1)) ++py; }
+    std::vector<uint16_t> pal = palette_of(palette);
+    if (w <= 0 || h <= 0 || pal.empty()) continue;
+    // A shifted texture area (the Castle Entrance's upper castle wall) takes
+    // in a few texels of a neighbouring tree and bush, which this palette
+    // leaves as the placeholder green 0x03E0: those are see-through.
+    if (shift)
+      for (uint16_t& c : pal)
+        if (c == 0x03E0) c = 0;
+    ColourPart part{px, py, w, h, {}};
+    part.px.reserve(size_t(w * h));
+    for (int yy = 0; yy < h; ++yy)
+      for (int xx = 0; xx < w; ++xx) {
+        const int u = (flags & 2) ? right - 1 - xx : left + xx;
+        const int v = (flags & 1) ? bottom - 1 - yy : top + yy;
+        part.px.push_back(console_argb(pal[size_t(vram.texel4(page, (u + du) & 0xFF, (v + dv) & 0xFF))]));
+      }
+    out.push_back(std::move(part));
+  }
+  return out;
+}
+
 }  // namespace
 
 bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
@@ -183,6 +249,39 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
   std::error_code ec;
   fs::create_directories(out, ec);
   const uint32_t sprite_banks_at = num(cfg["header"]["sprite_banks"]), gfx_banks_at = num(cfg["header"]["gfx_banks"]);
+  // The shared palettes 0x100-0x1FF, from F_GAME.BIN.
+  auto game_palette = [&](int n) {
+    std::vector<uint16_t> p;
+    if (n < 0x100 || n >= 0x200) return p;
+    for (int k = 0; k < 16; ++k) {
+      const size_t o = 0x40000 + size_t(n - 0x100) * 32 + size_t(k) * 2;
+      p.push_back(uint16_t(f_game[o] | f_game[o + 1] << 8));
+    }
+    return p;
+  };
+  const fs::path objects = fs::path(pack_dir) / "objects";
+  fs::create_directories(objects, ec);
+  // DRA.BIN's shared sets in colour, over F_GAME.BIN's video memory (with a
+  // DRA graphics list for some). A set's frame list ends at the first
+  // address that leads nowhere.
+  {
+    const Json& oc = cfg["object_sets"];
+    for (const auto& [key, list] : oc["dra"].o) {
+      Vram v = game_vram;
+      if (list.is_number()) apply_graphics_list(v, dra, num(rooms_cfg["dra"]["gfx_lists"]), list.as_int());
+      const uint32_t frames_at = dra.u32(num(cfg["dra_sprite_banks"]) + 4 * uint32_t(std::stoul(key)));
+      std::vector<ColourFrame> frames;
+      for (int i = 0; i < oc["dra_max_frames"].as_int() && dra.has(frames_at + 4 * uint32_t(i), 4); ++i) {
+        const uint32_t p = dra.u32(frames_at + 4 * uint32_t(i));
+        if (i > 0 && !dra.has(p, 2)) break;
+        frames.push_back(dra.has(p, 2) ? colour_frame(dra, p, v, 0, 0, game_palette) : ColourFrame{});
+      }
+      if (!write_colour_set(objects / ("dra" + key + ".sprites"), frames)) {
+        error = "cannot write dra" + key + ".sprites";
+        return false;
+      }
+    }
+  }
 
   for (const auto& [stage, scfg] : cfg["stages"].o) {
     std::string up = stage;
@@ -266,6 +365,38 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       if (!write_set(out / (stage + "_" + name + ".isprites"), frames)) {
         error = "cannot write " + stage + "_" + name + ".isprites";
         return false;
+      }
+    }
+    // The stage's animation set 1 in colour (background objects), over the
+    // stage's tile pages and graphics bank 1 alone, in each variant.
+    if (cfg["object_sets"]["stages"].has(stage)) {
+      Vram v;
+      for (int y = 0; y < 256; ++y)
+        for (int x = 0x200; x < 0x400; ++x) v.set(x, y, gfx.vram_word(x, y));
+      apply_stage_bank(v, ovl, ovl.u32(kStageBase + gfx_banks_at), 1);
+      auto stage_palette = [&](int n) {
+        std::vector<uint16_t> p;
+        if (n >= 0 && size_t(n) * 16 + 16 <= gfx.palettes.size()) {
+          p.assign(gfx.palettes.begin() + n * 16, gfx.palettes.begin() + n * 16 + 16);
+          if (std::any_of(p.begin(), p.end(), [](uint16_t c) { return c != 0; })) return p;
+        }
+        return game_palette(n);
+      };
+      const uint32_t set1 = ovl.has(sets + 4, 4) ? ovl.u32(sets + 4) : 0;
+      std::vector<uint32_t> pointers;
+      for (int i = 0; i < cfg["object_sets"]["stage_max_frames"].as_int() && ovl.has(set1 + 4 * uint32_t(i), 4); ++i) {
+        const uint32_t p = ovl.u32(set1 + 4 * uint32_t(i));
+        if (p && !ovl.has(p, 2)) break;
+        pointers.push_back(p);
+      }
+      for (const Json& var : cfg["object_sets"]["stages"][stage].a) {
+        const int override = int(num(var.a[0])), shift = var.a[1].as_int();
+        std::vector<ColourFrame> frames;
+        for (uint32_t p : pointers) frames.push_back(p ? colour_frame(ovl, p, v, override, shift, stage_palette) : ColourFrame{});
+        char suffix[16] = "";
+        if (override) std::snprintf(suffix, sizeof suffix, "_p%02x", override);
+        std::string name = stage + "_ovl1" + suffix + (shift ? "_t" + std::to_string(shift) : "");
+        if (!write_colour_set(objects / (name + ".sprites"), frames)) { error = "cannot write " + name + ".sprites"; return false; }
       }
     }
     // DRA.BIN's shared sets, drawn over this stage's video memory with the

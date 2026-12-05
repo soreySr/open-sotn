@@ -304,5 +304,45 @@
     "sealed_door": 2
    }
   }
+ },
+ "object_sets": {
+  "_about": "Pictures as finished colours (RQOB, objects/): DRA.BIN's shared sets (set -> the DRA graphics list that fills video memory for it, or null), and each stage's animation set 1 drawn with [palette override (0: each part's own), texture page shift] variants.",
+  "dra": {
+   "3": null,
+   "6": 4,
+   "12": 3
+  },
+  "dra_max_frames": 64,
+  "stages": {
+   "no3": [
+    [
+     0,
+     0
+    ],
+    [
+     "0x68",
+     0
+    ],
+    [
+     "0x69",
+     0
+    ],
+    [
+     "0x49",
+     0
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "nz0": [
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "stage_max_frames": 128
  }
 }
