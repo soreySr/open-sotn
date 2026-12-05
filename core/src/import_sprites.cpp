@@ -13,9 +13,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -413,6 +415,219 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       }
     }
   }
+  return true;
+}
+
+namespace {
+
+// --- Weapon pictures --------------------------------------------------------
+
+// Which value a weapon file has in a table of value -> [files].
+int weapon_lookup(const Json& table, int file, int fallback) {
+  for (const auto& [value, files] : table.o)
+    for (const Json& f : files.a)
+      if (f.as_int() == file) return int(std::stoul(value, nullptr, 0));
+  return fallback;
+}
+
+// A plausible frame: 1-32 rectangles, each with sane flags, size, palette,
+// texture area and a texture rectangle matching its size.
+bool weapon_frame_ok(const Memory& prg, uint32_t p) {
+  if (!prg.has(p, 2) || (p & 1)) return false;
+  const int n = prg.u16(p);
+  if (n < 1 || n > 32 || !prg.has(p + 2, size_t(22 * n))) return false;
+  for (int k = 0; k < n; ++k) {
+    const uint32_t q = p + 2 + 22 * uint32_t(k);
+    const int flags = s16(prg, q), w = s16(prg, q + 6), h = s16(prg, q + 8), clut = s16(prg, q + 10),
+              area = s16(prg, q + 12), left = s16(prg, q + 14), top = s16(prg, q + 16), right = s16(prg, q + 18),
+              bottom = s16(prg, q + 20);
+    if (!(flags >= 0 && flags < 0x400 && w > 0 && w <= 256 && h > 0 && h <= 256 && clut >= 0 && clut < 0x40 &&
+          area >= 0 && area < 16))
+      return false;
+    if (!(left >= 0 && left < right && right <= 256 && top >= 0 && top < bottom && bottom <= 256)) return false;
+    if (std::abs((right - left) - w) > 1 || std::abs((bottom - top) - h) > 1) return false;
+  }
+  return true;
+}
+
+// The weapon's animation set, found by its shape: a 0 (frame 0 is empty),
+// then frame addresses (or 0s) of plausible frames. The first list long
+// enough that has every frame the weapon's poses use; else the first long
+// enough one.
+std::optional<std::pair<uint32_t, int>> find_weapon_set(const Memory& prg, const std::set<int>& needed) {
+  const uint32_t end = prg.base + uint32_t(prg.bytes->size());
+  const int most = needed.empty() ? 0 : *needed.rbegin();
+  std::optional<std::pair<uint32_t, int>> best;
+  for (uint32_t a = prg.base; a < end - 8; a += 4) {
+    if (prg.u32(a) != 0) continue;
+    int n = 1;
+    while (prg.has(a + 4 * uint32_t(n), 4) && n < 512) {
+      const uint32_t p = prg.u32(a + 4 * uint32_t(n));
+      if (p == 0 || weapon_frame_ok(prg, p)) ++n;
+      else break;
+    }
+    if (n <= most) continue;
+    bool all = true;
+    for (int f : needed)
+      if (f && !prg.u32(a + 4 * uint32_t(f))) all = false;
+    if (all) return std::pair{a, n};
+    if (!best) best = std::pair{a, n};
+  }
+  return best;
+}
+
+// The weapon palette table's address, read from the palette-loading
+// function's code (the program table's slot `slot`): the first word loaded
+// through an address built from a lui and an added index.
+std::optional<uint32_t> weapon_palette_table(const Memory& prg, uint32_t slot) {
+  const uint32_t fn = prg.u32(prg.base + slot), end = prg.base + uint32_t(prg.bytes->size());
+  if (!prg.has(fn, 4)) return std::nullopt;
+  std::map<int, uint32_t> high;  // registers holding an address's upper half
+  std::set<int> indexed;         // ... with an index added
+  for (uint32_t k = 0; k < 80 && prg.has(fn + 4 * k, 4); ++k) {
+    const uint32_t w = prg.u32(fn + 4 * k);
+    const int op = int(w >> 26), rs = int(w >> 21 & 31), rt = int(w >> 16 & 31), rd = int(w >> 11 & 31);
+    const int32_t imm = int16_t(w & 0xFFFF);
+    if (op == 0x0F) {  // lui
+      high[rt] = (w & 0xFFFF) << 16;
+    } else if (op == 0 && (w & 0x3F) == 0x21) {  // addu
+      const auto a = high.find(rs), b = high.find(rt);
+      if (a != high.end() || b != high.end()) {
+        high[rd] = a != high.end() ? a->second : b->second;
+        indexed.insert(rd);
+      } else {
+        high.erase(rd);
+      }
+    } else if ((op == 0x23 || op == 0x09 || op == 0x25 || op == 0x21) && high.count(rs)) {  // lw, addiu, lhu, lh
+      const uint32_t addr = high[rs] + uint32_t(imm);
+      if (op == 0x23 && indexed.count(rs) && addr >= prg.base && addr < end) return addr;
+      if (op == 0x09) high[rt] = addr & 0xFFFF0000;
+    } else if (op == 0 && (w & 0x3F) == 0x08) {  // jr
+      break;
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
+                            std::string& error) {
+  Json cfg;
+  {
+    std::ifstream f(fs::path(content_dir) / "importer" / "player.json", std::ios::binary);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    if (!f || !parse_json(ss.str(), cfg, error)) { error = "importer/player.json: " + error; return false; }
+  }
+  const Json& wc = cfg["weapon_pictures"];
+  std::vector<uint8_t> weapons;
+  if (!disc.read_file("BIN/WEAPON0.BIN", weapons, error)) return false;
+  // Which palette sets each weapon file's items load, and which frames its
+  // poses use: from the weapon data imported beside the player.
+  std::map<int, std::set<int>> sets;
+  std::map<int, std::set<int>> needed;
+  {
+    std::ifstream f(fs::path(pack_dir) / "player" / "weapons.txt");
+    std::map<int, int> file_of_item;
+    std::string line;
+    while (std::getline(f, line)) {
+      std::istringstream in(line);
+      std::string word;
+      in >> word;
+      if (word == "equip") {
+        int id, attack, defense, element, category, wid;
+        in >> id >> attack >> defense >> element >> category >> wid;
+        if (wid >= 0) file_of_item[id] = wid / 8;
+      } else if (word == "epal") {
+        int id, pal;
+        in >> id >> pal;
+        if (file_of_item.count(id)) sets[file_of_item[id]].insert(pal);
+      } else if (word == "wframes") {
+        int wid, variant, frame;
+        in >> wid >> variant;
+        while (in >> frame) needed[wid / 8].insert(frame);
+      }
+    }
+  }
+  const uint32_t block = num(cfg["weapon_block"]), chr = num(wc["chr_size"]);
+  const fs::path out = fs::path(pack_dir) / "sprites";
+  std::error_code ec;
+  fs::create_directories(out, ec);
+  std::vector<std::pair<int, std::array<uint16_t, 16>>> palettes;
+  std::ostringstream info;
+  info << "# wset FILE UNK5A BLEND PALETTE_OFFSET  (palettes: 0x2000 + file * 0x100 + set * 0x20 + n)\n";
+  for (const auto& [n, pal_sets] : sets) {
+    if ((size_t(n) + 1) * block > weapons.size()) continue;
+    const std::vector<uint8_t> program(weapons.begin() + long(size_t(n) * block + chr),
+                                       weapons.begin() + long((size_t(n) + 1) * block));
+    const Memory prg{&program, num(wc["program_base"])};
+    // The file's pictures where both hands' copies go.
+    Vram vram;
+    for (int y0 : {0x100, 0x180})
+      for (int r = 0; r < 128; ++r)
+        for (int k = 0; k < 64; ++k) {
+          const size_t o = size_t(n) * block + size_t(r) * 128 + size_t(k) * 2;
+          vram.set(0x240 + k, y0 + r, uint16_t(weapons[o] | weapons[o + 1] << 8));
+        }
+    const int shift = weapon_lookup(wc["unk5a"], n, int(num(wc["unk5a_default"])));
+    const auto found = find_weapon_set(prg, needed[n]);
+    if (!found) continue;
+    const auto [at, count] = *found;
+    // Parts flagged 0x100 draw in front of Alucard, the rest just behind
+    // him: two sets, frame 0 empty in both.
+    std::vector<Frame> back(1), front(1);
+    for (int f = 1; f < count; ++f) {
+      const uint32_t p = prg.u32(at + 4 * uint32_t(f));
+      Frame b, fr;
+      if (p)
+        for (int k = 0; k < prg.u16(p); ++k) {
+          std::vector<uint8_t> one{1, 0};  // one rectangle at a time, each with its own flags
+          one.insert(one.end(), prg.at(p + 2 + 22 * uint32_t(k)), prg.at(p + 2 + 22 * uint32_t(k)) + 22);
+          Frame part = read_frame(Memory{&one, 0}, 0, vram, shift);
+          Frame& into = (prg.u16(p + 2 + 22 * uint32_t(k)) & 0x100) ? fr : b;
+          into.insert(into.end(), part.begin(), part.end());
+        }
+      back.push_back(std::move(b));
+      front.push_back(std::move(fr));
+    }
+    char name[32];
+    std::snprintf(name, sizeof name, "weapon%02d", n);
+    if (!write_set(out / (std::string(name) + ".isprites"), back) ||
+        !write_set(out / (std::string(name) + "_front.isprites"), front)) {
+      error = std::string("cannot write ") + name;
+      return false;
+    }
+    // Each palette set the items load: 24 palettes from the table entry.
+    const auto table = weapon_palette_table(prg, num(wc["palette_function_slot"]));
+    for (int c : pal_sets) {
+      const uint32_t src = table && prg.has(*table + 4 * uint32_t(c), 4) ? prg.u32(*table + 4 * uint32_t(c)) : 0;
+      if (!prg.has(src, 1)) continue;
+      for (int k = 0; k < wc["palettes_per_set"].as_int() && prg.has(src + 32 * uint32_t(k), 32); ++k) {
+        std::array<uint16_t, 16> cols{};
+        for (int i = 0; i < 16; ++i) cols[size_t(i)] = prg.u16(src + 32 * uint32_t(k) + 2 * uint32_t(i));
+        palettes.push_back({int(num(wc["palette_base"])) + n * 0x100 + c * 0x20 + k, cols});
+      }
+    }
+    info << "wset " << n << " " << shift << " " << weapon_lookup(wc["blend"], n, 0) << " "
+         << weapon_lookup(wc["palette_offset"], n, 0) << "\n";
+  }
+  {
+    std::vector<uint8_t> b{'R', 'Q', 'P', 'L'};
+    for (int k = 0; k < 4; ++k) b.push_back(uint8_t(palettes.size() >> (8 * k)));
+    for (const auto& [n, p] : palettes) {
+      b.push_back(uint8_t(n));
+      b.push_back(uint8_t(n >> 8));
+      for (uint16_t c : p) { b.push_back(uint8_t(c)); b.push_back(uint8_t(c >> 8)); }
+    }
+    std::ofstream f(out / "weapons.palettes", std::ios::binary | std::ios::trunc);
+    if (!f.write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size()))) {
+      error = "cannot write weapons.palettes";
+      return false;
+    }
+  }
+  std::ofstream f(out / "weapon_sprites.txt", std::ios::binary | std::ios::trunc);
+  if (!(f << info.str())) { error = "cannot write weapon_sprites.txt"; return false; }
   return true;
 }
 

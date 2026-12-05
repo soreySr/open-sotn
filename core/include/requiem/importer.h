@@ -59,6 +59,12 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
 // weapons.txt), as content/importer/player.json says.
 bool import_player(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads each weapon file's pictures (behind and in front of Alucard) and the
+// items' weapon palettes into `pack_dir`/sprites, using the weapon data
+// import_player wrote (call it after import_player).
+bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
+                            std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

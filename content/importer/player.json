@@ -1,17 +1,115 @@
 {
  "_about": "Where the importer finds Alucard's animations, frames and pictures, and the hand equipment and weapon attack data, on the US disc (addresses in DRA.BIN, which loads at 0x800A0000, and ARC_F.BIN at 0x8013C000; WEAPON0.BIN holds one block per weapon file, loaded at 0x80176000).",
  "arc_base": "0x8013C000",
- "anims": "0x800B01B8", "anim_count": 256,
+ "anims": "0x800B01B8",
+ "anim_count": 256,
  "shared_runs": "0x800B0594",
  "hitboxes": "0x800B0130",
  "frames": "0x800CF324",
  "player_palette": "0x40000",
- "bat_frames": "0x800CFE48", "bat_frame_count": 18,
- "wolf_frames": "0x800D5868", "wolf_frame_count": 92,
+ "bat_frames": "0x800CFE48",
+ "bat_frame_count": 18,
+ "wolf_frames": "0x800D5868",
+ "wolf_frame_count": 92,
  "wolf_texture_base": "0x7E",
- "game_palettes": "0x800DB1F4", "game_palette_count": 14,
+ "game_palettes": "0x800DB1F4",
+ "game_palette_count": 14,
  "wolf_palette": "0x104",
- "equipment": "0x800A4B04", "equipment_size": "0x34",
- "weapon_block": "0x7000", "weapon_base": "0x80176000",
- "shield_anims": 14
+ "equipment": "0x800A4B04",
+ "equipment_size": "0x34",
+ "weapon_block": "0x7000",
+ "weapon_base": "0x80176000",
+ "shield_anims": 14,
+ "weapon_pictures": {
+  "_about": "Each weapon file's pictures (the first 0x4000 bytes of its block, placed at x 0x240, y 0x100 and 0x180 of video memory) and program (loaded at 0x8017A000). Per file: how its attack draws (decomp: each w_0NN.c's EntityWeaponAttack): blend mode, texture page shift (unk5A, default 0x64) and palette offset from 0x110; lists of file numbers.",
+  "chr_size": "0x4000",
+  "program_base": "0x8017A000",
+  "palette_base": "0x2000",
+  "palette_function_slot": "0x1C",
+  "palettes_per_set": 24,
+  "blend": {
+   "0x30": [
+    0,
+    1,
+    3,
+    4,
+    5,
+    6,
+    7,
+    18,
+    19,
+    20,
+    36,
+    40,
+    41,
+    42,
+    43,
+    47,
+    48,
+    49,
+    50,
+    51,
+    53,
+    54,
+    55,
+    56,
+    57
+   ],
+   "0x10": [
+    11,
+    15,
+    16,
+    34,
+    35
+   ],
+   "0x70": [
+    30
+   ]
+  },
+  "unk5a": {
+   "0x66": [
+    8,
+    9,
+    10,
+    11,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    45,
+    52,
+    58
+   ],
+   "0x65": [
+    47
+   ]
+  },
+  "unk5a_default": "0x64",
+  "palette_offset": {
+   "0x18": [
+    8,
+    9,
+    10,
+    11,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    52,
+    58
+   ],
+   "0xC": [
+    14
+   ],
+   "0xA": [
+    16
+   ]
+  }
+ }
 }

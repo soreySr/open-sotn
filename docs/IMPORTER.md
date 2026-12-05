@@ -16,7 +16,10 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0) |
 | Sprites and palettes: colour tables, animation sets, pictures cut from texture pages, shared sets (`sprites/`) | done |
 | Sprites and palettes: object pictures in colour (`objects/`: shared sets 3, 6, 12; stage set 1 and its variants) | done |
-| Sprites and palettes: still to port: Alucard (`convert_player`), weapons (`convert_weapons`, `convert_weapon_sprites`), items (`convert_items`), HUD, menu, castle map, save coffin, red door, cutscenes, sub-weapons, enemy stats, stage data | to do |
+| Alucard: animations, frames, pictures, bat and wolf (`player/alucard.anim`, `alucard.sprites`) | done |
+| Hand equipment and weapon attack data (`player/weapons.txt`) | done |
+| Weapon pictures and palettes (`sprites/weapon*.isprites`, `weapons.palettes`, `weapon_sprites.txt`) | done |
+| Still to port: items (`convert_items`), HUD, menu, castle map, save coffin, red door, cutscenes, sub-weapons, enemy stats, stage data | to do |
 | Sound effects and music | to do |
 | Import screen and first-run flow in the app | to do |
 

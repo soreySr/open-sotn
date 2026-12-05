@@ -157,6 +157,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
 
   report("Alucard and the weapons", 0.5f);
   if (!import_player(disc, content_dir, pack.string(), error)) return false;
+  if (!import_weapon_pictures(disc, content_dir, pack.string(), error)) return false;
 
   // The pack names what has been imported.
   {
