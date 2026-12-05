@@ -1,0 +1,32 @@
+{
+ "_about": "Each stage's cutscene scripts and tables, in its program (ST/<STAGE>/<STAGE>.BIN, loaded at 0x80180000); offsets are file offsets: [offset, count]. A script is opcodes below 0x20 (with the operand byte counts below) and text bytes from 0x20; addresses in it are 20-bit offsets from 0x80100000. Event lists are entries of two bytes, an event kind and its bytes, ending 0xFF 0xFF. Each spoken line's length comes from DRA.BIN's streamed-audio table (16 bytes an entry; sound IDs from 0x300). Actor animations are (frames, picture) pairs ending 0 0 or 0xFF, padded to 4 bytes. No BIOS is needed: the dialogue uses the menu font. Output: sprites/<stage>_cutscene.bin (RQCS 2) and <stage>_portraits.isprites.",
+ "script_base": "0x80100000",
+ "portrait_w": 48,
+ "portrait_h": 72,
+ "xa_table": "0x800BD224",
+ "xa_first_sound": "0x300",
+ "operands": [0, 0, 1, 1, 0, 2, 0, 2, 0, 2, 0, 0, 4, 0, 4, 4, 1, 1, 0, 5, 2, 0, 1, 0, 1],
+ "op_end": 0,
+ "op_play_sound": 9,
+ "op_set_events": 12,
+ "op_load_portrait": 19,
+ "op_sound_2": 20,
+ "event_sizes": [6, 1, 1, 1],
+ "stages": {
+  "no3": {
+   "scripts": ["0x4CE0"],
+   "portrait_palettes": ["0x1A30", 2],
+   "text_palettes": ["0x1A38", 2],
+   "sweep": ["0x1A3C", 72],
+   "names": ["0x1ACC", 2]
+  },
+  "nz0": {
+   "scripts": ["0x3B0C"],
+   "portrait_palettes": ["0x13D0", 2],
+   "text_palettes": ["0x13D8", 2],
+   "sweep": ["0x13DC", 72],
+   "names": ["0x146C", 2],
+   "actor_anims": ["0x1474", 11]
+  }
+ }
+}

@@ -24,7 +24,7 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Title screen and file menus (`import_menus.cpp`, `content/importer/menu.json`); castle map (`map.json`) | done |
 | Save coffin, red door, sub-weapons and spells (`import_extras.cpp`, `content/importer/extras.json`) | done |
 | Enemy stats (`import_enemies.cpp`, `enemies.json`); stage data tables (`import_stage_data.cpp`, `stage_data.json`) | done |
-| Still to port: cutscenes | to do |
+| Cutscenes: scripts, event lists, portraits, speakers, spoken line lengths, actor animations (`import_cutscene.cpp`, `cutscene.json`; no BIOS) | done |
 | Sound effects and music | to do |
 | Import screen and first-run flow in the app | to do |
 

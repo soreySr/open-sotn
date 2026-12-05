@@ -94,6 +94,11 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
 // types into `pack_dir`/art/<stage>.stage.json, as content/importer/stage_data.json says.
 bool import_stage_data(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads each stage's cutscene scripts, tables and portraits into
+// `pack_dir`/sprites (<stage>_cutscene.bin, <stage>_portraits.isprites), as
+// content/importer/cutscene.json says. No BIOS needed.
+bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);
