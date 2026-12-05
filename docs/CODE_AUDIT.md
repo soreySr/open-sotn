@@ -9,7 +9,7 @@ implementation of the behaviour (CLAUDE.md, "Code")?
 `tools/find_game_tables.py` lists every numeric table in `core/` and
 searches the disc's files for it byte for byte. 183 of 209 were found on the
 disc. 180 of those are now `GameTable`s filled from the player's disc
-(`core/include/requiem/game_tables.h`, `tools/game_tables_map.json`,
+(`core/include/requiem/game_tables.h`, `content/importer/game_tables.json`,
 `tools/convert_tables.py`, pack key `tables`). The other 3 (the player's
 collision sensor points in `player.h`) stay in code as mechanics: the engine
 can't move anything without them.

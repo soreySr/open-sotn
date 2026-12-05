@@ -63,7 +63,7 @@ All code in this project is original, written for this project. Requiem is meant
 - Matching the original's behavior exactly (same frame timings, same 16.16 values, same results) is the goal and is fine. Matching its code is not.
 - Short comments that point to where a behavior is documented (for example a decomp function name or file) are fine, so the behavior can be checked later.
 - Documentation, videos, recordings and our own BizHawk traces may be used the same way: as references for behavior.
-- Values that are game *content* (enemy stats, drops, room layouts, text, sound tables, animation sequences, hitbox tables, geometry) belong in importer output read from the user's disc, not in the engine's source. A number table the game stores as data is declared as a `GameTable` (`core/include/requiem/game_tables.h`) and its place on the disc goes in `tools/game_tables_map.json`. `tools/find_game_tables.py` finds tables that slipped into the source.
+- Values that are game *content* (enemy stats, drops, room layouts, text, sound tables, animation sequences, hitbox tables, geometry) belong in importer output read from the user's disc, not in the engine's source. A number table the game stores as data is declared as a `GameTable` (`core/include/requiem/game_tables.h`) and its place on the disc goes in `content/importer/game_tables.json`. `tools/find_game_tables.py` finds tables that slipped into the source.
 - Check new or changed code with `tools/similarity_check.py <decomp dir> --only <file>`. A function that scores near its decomp counterpart (see `docs/CODE_AUDIT.md` for how to read the scores) follows the decomp's code too closely: rewrite it in our own structure.
 
 ## Build notes

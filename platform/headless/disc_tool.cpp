@@ -1,6 +1,7 @@
 // requiem_disc: looks inside a disc image with the importer's own reader.
 //
 //   requiem_disc identify CUE          which release it is, and whether it can be imported
+//   requiem_disc import CUE CACHE      imports the disc into a disc cache, as the game does
 //   requiem_disc list CUE              every file: path, first sector, size, form
 //   requiem_disc verify CUE DIR        compares each file with a copy in DIR
 //   requiem_disc extract CUE DIR       writes every file into DIR
@@ -21,7 +22,7 @@ namespace fs = std::filesystem;
 
 int main(int argc, char** argv) {
   if (argc < 3) {
-    std::fprintf(stderr, "usage: requiem_disc identify|list|verify|extract CUE [DIR]\n");
+    std::fprintf(stderr, "usage: requiem_disc import|identify|list|verify|extract CUE [DIR]\n");
     return 2;
   }
   const std::string cmd = argv[1];
@@ -30,6 +31,18 @@ int main(int argc, char** argv) {
   if (!disc.open(argv[2], err)) {
     std::fprintf(stderr, "error: %s\n", err.c_str());
     return 1;
+  }
+  if (cmd == "import") {
+    if (argc < 4) {
+      std::fprintf(stderr, "import needs a cache folder\n");
+      return 2;
+    }
+    auto show = [](void*, const char* what, float done) { std::printf("[%3d%%] %s\n", int(done * 100), what); };
+    if (!import_disc(argv[2], REQUIEM_CONTENT_DIR, argv[3], show, nullptr, err)) {
+      std::fprintf(stderr, "error: %s\n", err.c_str());
+      return 1;
+    }
+    return 0;
   }
   if (cmd == "identify") {
     DiscId id;

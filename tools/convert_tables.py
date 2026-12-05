@@ -3,7 +3,7 @@
 
 The engine contains no game data tables (core/include/requiem/game_tables.h);
 it loads them from a pack's "tables" file. This converter reads each one from
-your own disc at the place tools/game_tables_map.json gives and writes them
+your own disc at the place content/importer/game_tables.json gives and writes them
 all as JSON, {"id": [numbers...]}.
 
     tools/convert_tables.py DISC_DIR OUT_FILE
@@ -25,7 +25,7 @@ def main():
         sys.exit(__doc__)
     disc, out = sys.argv[1], sys.argv[2]
     here = os.path.dirname(os.path.abspath(__file__))
-    tables = json.load(open(os.path.join(here, "game_tables_map.json")))["tables"]
+    tables = json.load(open(os.path.join(here, "..", "content", "importer", "game_tables.json")))["tables"]
     files, result = {}, {}
     for tid, t in tables.items():
         path = os.path.join(disc, t["file"])

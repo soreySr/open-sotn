@@ -72,7 +72,7 @@ Number tables the original stores as data: animation sequences, per-frame
 hitboxes, scenery layouts, geometry, stat tables. Each is a `GameTable` in
 the engine (`core/include/requiem/game_tables.h`), named
 `<source file>.<table>`, for example `enemy.warg_boxes`.
-`tools/game_tables_map.json` lists every id with where it is on the disc,
+`content/importer/game_tables.json` lists every id with where it is on the disc,
 its number type and its length. The engine fills them from the packs'
 `tables` files. Until then every entry is zero, and code that needs real
 values checks `loaded()`. For example, without `status.exp_next` there are

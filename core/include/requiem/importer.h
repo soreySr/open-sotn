@@ -38,6 +38,22 @@ bool write_manifest(const std::string& cache_dir, const CacheManifest& m, std::s
 // the player chose; re-importing a different disc is their choice).
 bool cache_is_current(const std::string& cache_dir);
 
+// Reads the game's number tables from the disc at the places the table map
+// gives (content/importer/game_tables.json) into a tables file
+// ({"id": [numbers...]}, as tools/convert_tables.py writes).
+bool import_tables(DiscImage& disc, const std::string& map_path, const std::string& out_file, std::string& error);
+
+// Progress for a progress screen: what is being done, and how far along
+// the whole import is (0 to 1).
+using ImportProgress = void (*)(void* user, const char* what, float done);
+
+// Imports the disc at `cue_path` into `cache_dir`: checks the disc, writes
+// <cache>/packs/disc/ (pack.json and what it names), and writes the
+// manifest last, so a cache is only ever current once complete.
+// `content_dir` is the engine's content folder (for the importer's maps).
+bool import_disc(const std::string& cue_path, const std::string& content_dir, const std::string& cache_dir,
+                 ImportProgress progress, void* user, std::string& error);
+
 // FNV-1a, 64 bits, as 16 hex digits: enough to tell revisions apart.
 std::string fingerprint_of(const std::vector<std::vector<uint8_t>>& parts);
 

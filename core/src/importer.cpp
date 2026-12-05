@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include "requiem/json.h"
@@ -72,6 +73,92 @@ bool identify_disc(DiscImage& disc, DiscId& out, std::string& error) {
   }
   out.supported = true;
   return true;
+}
+
+bool import_tables(DiscImage& disc, const std::string& map_path, const std::string& out_file, std::string& error) {
+  std::ifstream mf(map_path, std::ios::binary);
+  if (!mf) { error = "cannot open the table map " + map_path; return false; }
+  std::stringstream ss;
+  ss << mf.rdbuf();
+  Json map;
+  if (!parse_json(ss.str(), map, error) || !map["tables"].is_object()) {
+    error = map_path + ": not a table map";
+    return false;
+  }
+  struct Kind { int bytes; bool is_signed; };
+  const std::map<std::string, Kind> kinds = {{"u8", {1, false}},  {"s8", {1, true}},  {"u16", {2, false}},
+                                             {"s16", {2, true}},  {"u32", {4, false}}, {"s32", {4, true}}};
+  std::map<std::string, std::vector<uint8_t>> files;  // each disc file read once
+  std::ostringstream out;
+  out << "{\n";
+  bool first = true;
+  for (const auto& [id, t] : map["tables"].o) {
+    const std::string file = t["file"].as_string();
+    const auto kind = kinds.find(t["type"].as_string());
+    const long long offset = (long long)t["offset"].n, count = (long long)t["count"].n;
+    if (kind == kinds.end() || offset < 0 || count <= 0) { error = id + ": bad map entry"; return false; }
+    if (!files.count(file) && !disc.read_file(file, files[file], error)) return false;
+    const std::vector<uint8_t>& data = files[file];
+    const long long end = offset + count * kind->second.bytes;
+    if (end > (long long)data.size()) { error = id + ": past the end of " + file; return false; }
+    out << (first ? "" : ",\n") << " \"" << id << "\": [";
+    first = false;
+    for (long long k = 0; k < count; ++k) {
+      const uint8_t* p = data.data() + offset + k * kind->second.bytes;
+      uint32_t u = 0;
+      for (int b = 0; b < kind->second.bytes; ++b) u |= uint32_t(p[b]) << (8 * b);
+      long long v = u;
+      if (kind->second.is_signed) {
+        const int bits = 8 * kind->second.bytes;
+        if (u >> (bits - 1)) v = (long long)u - (1ll << bits);
+      }
+      out << (k ? ", " : "") << v;
+    }
+    out << "]";
+  }
+  out << "\n}\n";
+  std::ofstream f(out_file, std::ios::binary | std::ios::trunc);
+  if (!f || !(f << out.str())) { error = "cannot write " + out_file; return false; }
+  return true;
+}
+
+bool import_disc(const std::string& cue_path, const std::string& content_dir, const std::string& cache_dir,
+                 ImportProgress progress, void* user, std::string& error) {
+  namespace fs = std::filesystem;
+  auto report = [&](const char* what, float done) { if (progress) progress(user, what, done); };
+  report("Reading the disc", 0.0f);
+  DiscImage disc;
+  if (!disc.open(cue_path, error)) return false;
+  DiscId id;
+  if (!identify_disc(disc, id, error)) return false;
+  if (!id.supported) { error = id.problem; return false; }
+
+  // A fresh pack folder; the old manifest goes first so a half-made cache
+  // is never taken for a finished one.
+  std::error_code ec;
+  fs::remove(fs::path(cache_dir) / "manifest.json", ec);
+  const fs::path pack = fs::path(cache_dir) / "packs" / "disc";
+  fs::create_directories(pack, ec);
+  if (ec) { error = "cannot make " + pack.string() + ": " + ec.message(); return false; }
+
+  report("Game tables", 0.1f);
+  if (!import_tables(disc, (fs::path(content_dir) / "importer" / "game_tables.json").string(),
+                     (pack / "tables.json").string(), error))
+    return false;
+
+  // The pack names what has been imported.
+  {
+    std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
+    pj << "{\n  \"format\": 1,\n  \"id\": \"disc\",\n  \"name\": \"Your disc (" << id.serial
+       << ")\",\n  \"tables\": \"tables.json\"\n}\n";
+    if (!pj) { error = "cannot write " + (pack / "pack.json").string(); return false; }
+  }
+  report("Done", 1.0f);
+  CacheManifest m;
+  m.importer = IMPORTER_VERSION;
+  m.serial = id.serial;
+  m.fingerprint = id.fingerprint;
+  return write_manifest(cache_dir, m, error);
 }
 
 bool read_manifest(const std::string& cache_dir, CacheManifest& out) {
