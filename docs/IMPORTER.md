@@ -20,6 +20,15 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Sound effects and music | to do |
 | Import screen and first-run flow in the app | to do |
 
+## Decisions
+
+- **No BIOS needed.** The US dialogue's letters live in the PlayStation BIOS,
+  not on the game disc. The importer doesn't ask for it: cutscenes draw
+  their letters with the menu font from the disc, as they always have here
+  (the engine falls back to it when there is no `dialogue_font`), so a
+  player needs nothing but their disc. `tools/convert_cutscene.py --bios`
+  stays a developer option.
+
 ## Open items (must not be dropped)
 
 - **np3, the second version of the Castle Entrance: its objects.** The

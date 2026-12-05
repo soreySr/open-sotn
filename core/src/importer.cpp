@@ -155,12 +155,15 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   report("Animation sets", 0.4f);
   if (!import_sprite_sets(disc, content_dir, pack.string(), error)) return false;
 
+  report("Alucard and the weapons", 0.5f);
+  if (!import_player(disc, content_dir, pack.string(), error)) return false;
+
   // The pack names what has been imported.
   {
     std::ofstream pj(pack / "pack.json", std::ios::binary | std::ios::trunc);
     pj << "{\n  \"format\": 1,\n  \"id\": \"disc\",\n  \"name\": \"Your disc (" << id.serial
        << ")\",\n  \"start\": \"" << start << "\",\n  \"stages\": " << stages
-       << ",\n  \"tables\": \"tables.json\"\n}\n";
+       << ",\n  \"player_anims\": \"player/alucard.anim\",\n  \"tables\": \"tables.json\"\n}\n";
     if (!pj) { error = "cannot write " + (pack / "pack.json").string(); return false; }
   }
   report("Done", 1.0f);

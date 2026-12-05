@@ -54,6 +54,11 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
 bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir,
                         std::string& error);
 
+// Reads Alucard's animations and pictures and the hand equipment with each
+// weapon's attack data into `pack_dir`/player (alucard.anim, alucard.sprites,
+// weapons.txt), as content/importer/player.json says.
+bool import_player(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Progress for a progress screen: what is being done, and how far along
 // the whole import is (0 to 1).
 using ImportProgress = void (*)(void* user, const char* what, float done);

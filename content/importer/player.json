@@ -1,0 +1,17 @@
+{
+ "_about": "Where the importer finds Alucard's animations, frames and pictures, and the hand equipment and weapon attack data, on the US disc (addresses in DRA.BIN, which loads at 0x800A0000, and ARC_F.BIN at 0x8013C000; WEAPON0.BIN holds one block per weapon file, loaded at 0x80176000).",
+ "arc_base": "0x8013C000",
+ "anims": "0x800B01B8", "anim_count": 256,
+ "shared_runs": "0x800B0594",
+ "hitboxes": "0x800B0130",
+ "frames": "0x800CF324",
+ "player_palette": "0x40000",
+ "bat_frames": "0x800CFE48", "bat_frame_count": 18,
+ "wolf_frames": "0x800D5868", "wolf_frame_count": 92,
+ "wolf_texture_base": "0x7E",
+ "game_palettes": "0x800DB1F4", "game_palette_count": 14,
+ "wolf_palette": "0x104",
+ "equipment": "0x800A4B04", "equipment_size": "0x34",
+ "weapon_block": "0x7000", "weapon_base": "0x80176000",
+ "shield_anims": 14
+}
