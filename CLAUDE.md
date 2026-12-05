@@ -43,7 +43,7 @@ AI-generated art for **original** characters, enemies, items and levels is fine 
 - **The goal is the full game.** Once a player imports their disc, every stage, character, boss, item and system must work as in the original. Stand-ins exist so the engine can be built and tested without a disc. Playing without a disc is a developer and test mode, not a separate game.
 - **Stand-in art is simple shapes, nothing more.** Use boxes, circles and outlines, in a flat color with at most a label or arrow, sized to the real asset and placed at the same anchor. Don't spend time or tokens on detailed or AI-generated replacements. Stand-ins only need to show what something is and where it is. Generating them with code is better than drawing them by hand.
 - **Pictures never change gameplay.** Timing, hitboxes and collision come from tables, never from pictures, so a game played with `--standins` must behave exactly like one with art. Run `tools/standin_sweep.sh` after changing how anything is drawn or loaded.
-- **Importer:** Python first, by turning the existing `tools/convert_*.py` scripts into one importer. It is ported to C++ inside the app later, so players don't need Python.
+- **Importer:** built into the game in C++. On first launch with no imported data, before the main menu, the game asks for the player's own .cue/.bin dump, checks it is the right disc, and extracts and decodes everything into its per-user folder with a progress screen. Later launches use that cache; the game re-imports only when the disc or the importer version changes. The Python converters in `tools/` are the reference: each C++ importer piece must produce output identical to theirs from the same disc.
 
 ## Mods and custom content
 
