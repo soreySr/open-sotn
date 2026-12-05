@@ -1,0 +1,80 @@
+#pragma once
+// Hit detection shared by the player, enemies and effects.
+//
+// Everything that can hit or be hit is reduced to axis-aligned rectangles in
+// room pixels: a hurtbox (where a thing can be hit) and, while it is
+// attacking, an attack box (what it hits). A hit happens when an attack box
+// overlaps a hurtbox. Each player swing carries an id, so one swing hits a
+// given enemy once, however many frames the boxes overlap.
+//
+// Health and damage: the player has HP, MP and hearts (PlayerStats); hits
+// take HP off the player and off enemies, and floating numbers show it.
+#include <cstdint>
+
+namespace rq {
+
+struct Rect {
+  int x = 0, y = 0, w = 0, h = 0;  // left, top, size; w or h <= 0: nothing
+  bool empty() const { return w <= 0 || h <= 0; }
+  int right() const { return x + w; }
+  int bottom() const { return y + h; }
+};
+
+inline bool overlaps(const Rect& a, const Rect& b) {
+  return !a.empty() && !b.empty() && a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+}
+
+// A rectangle given relative to a body centre facing right, placed in the
+// room for a body at (cx, cy) facing either way.
+inline Rect place(const Rect& rel, int cx, int cy, bool facing_left) {
+  Rect r = rel;
+  r.x = facing_left ? cx - rel.x - rel.w : cx + rel.x;
+  r.y = cy + rel.y;
+  return r;
+}
+
+// One attack's timing and reach. Frames count from the button press:
+// `startup` frames of wind-up, then `active` frames when the box can hit,
+// then `recovery` frames before the next attack (or, on the ground, any
+// movement) is allowed.
+struct AttackSpec {
+  int startup, active, recovery;
+  Rect box;            // relative to the body centre, facing right
+  Rect crouch_box;     // the same swing from a crouch
+  int total() const { return startup + active + recovery; }
+};
+
+// The player's stats. STAND-IN: these starting values are placeholders
+// close to the original's new game, not read from it; the real ones (and
+// level-ups, equipment) come from the disc with the inventory.
+struct PlayerStats {
+  int hp = 70, max_hp = 70;
+  int mp = 20, max_mp = 20;
+  int hearts = 50, max_hearts = 50;
+  int gold = 0;
+};
+
+// STAND-IN damage values until weapons, spells and enemies come from the disc.
+namespace damage {
+constexpr int SWORD = 10;     // the basic sword's hit
+constexpr int FIREBALL = 8;   // the bat's fireball
+constexpr int SPIKES = 10;    // touching spikes
+}  // namespace damage
+
+// Frames from 0 HP to coming back (the screen fades out meanwhile). Ours.
+constexpr int DEATH_FRAMES = 120;
+
+namespace attacks {
+// Alucard's basic sword, before the inventory exists.
+// STAND-IN: these numbers are placeholders chosen to feel right, NOT the
+// original's. The real timing and reach of each weapon come from that
+// weapon's data on the disc (its animation and hitbox), which the converter
+// doesn't read yet. Replace this once it does.
+constexpr AttackSpec BASIC_SWORD = {
+    4, 6, 10,
+    {6, -16, 36, 14},  // in front of the chest
+    {6, 0, 36, 12},    // low, from a crouch
+};
+}  // namespace attacks
+
+}  // namespace rq

@@ -1,0 +1,339 @@
+#pragma once
+// Enemies and the short-lived things they leave behind (explosions, puffs,
+// splashes, flying bones, shots, dropped items).
+//
+// The Castle Entrance's enemies are re-implemented from the decompilation
+// (sotn-decomp: src/st/e_zombie.h, e_bat.h, e_bone_scimitar.h, e_merman.h,
+// e_merman2.h, src/st/no3/e_warg.c) with our own code: each has the
+// original's steps, timings, sensors and animations, picks frames from its
+// animation set on your disc (tools/convert_sprite_sets.py), and keeps its
+// hitbox the way the original does (per pose for the warg and the sword
+// skeleton). Positions are room pixels (the original uses the screen).
+//
+// Facing: sets are drawn facing left, and the original's facingLeft flag
+// (here `flip`) turns an enemy to face right. So `flip` true = facing right.
+//
+// The test enemies (dummy, walker) are original shapes for checking the
+// combat code.
+#include <algorithm>
+#include <cstdlib>
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+#include "requiem/combat.h"
+#include "requiem/fixed.h"
+
+namespace rq {
+
+struct Room;
+struct TwinLink;
+
+enum class EnemyKind : uint8_t {
+  Dummy,   // stands still; for testing hits
+  Walker,  // paces back and forth, turning at walls and ledges
+  Zombie,  // the floor zombie: drops in, rises, shuffles, sinks at a wall or ledge
+  Bat,     // hangs until the player is near below, drops, dives, flies on in a wave
+  Warg,    // paces near where it landed, turns to face the player, growls and lunges
+  BoneScimitar,  // sword skeleton: keeps its distance, slashes, hops walls and gaps
+  Merman,   // swims, leaps out onto the floor, walks, spits a fireball or lunges
+  Merman2,  // swims, leaps out spinning, walks, breathes a water blast and slides back
+  Skeleton, // bone thrower: keeps its distance, lobs bones on a timer, hops walls and gaps
+  BloodSkeleton,  // walks back and forth; struck down it collapses, then rebuilds itself
+  BloodyZombie,   // ambles, chases Alucard when his back is turned, slashes; bleeds when hit
+  AxeKnight,      // steps toward and away, throws axes standing or ducking; falls to pieces
+  Spittlebone,    // crawls round floors, walls and ceilings; spits acid from the ceiling
+  GlobeTable,     // a table with a globe: one hit breaks it and drops the room's item
+  Container,      // the laboratory's flame tables, relic jars and life-max tank: a hit breaks them for their prize
+  Ornament,       // a still picture the room places (the red-eyed busts)
+  Cloche,         // a glass cloche of liquid holding a sub-weapon: a hit shatters it
+  TwinGround,     // a twin boss fight's ground fighter (twin_boss.h)
+  TwinFlyer,      // a twin boss fight's flyer: swoops, strafes, carries its partner
+  // Things enemies make (no behaviour of their own in packs):
+  Fireball,        // the merman's fireball (hurts on contact; a hit destroys it)
+  WaterBlast,      // merman 2's breath (hurts on contact)
+  FlameSpit,       // merman 2's harmless flames
+  SkeletonBone,    // the skeleton's thrown bone (hurts on contact; a hit destroys it)
+  KnightAxe,       // the axe knight's axe (flies out and comes back; a hit breaks it)
+  Spit,            // the spittlebone's acid drop (hurts; splashes where it lands)
+  TwinWeapon,      // the ground twin's weapon: its reach while held, then thrown away
+  TwinGroundShot,  // the ground twin's shot from its weapon
+  TwinFlyerShot,   // the flyer's small shot
+  TwinFlyerBigShot,// the flyer's big shot (enraged), leaving a fading trail
+  TwinTrail,       // a fading copy of the big shot (no hitbox)
+  Explosion,       // the shared explosion (animation set 2 of DRA.BIN)
+  ExplosionVariant,// small explosions (the warg's dust)
+  GreyPuff,        // dust puff (DRA set 5)
+  IntenseExplosion,// the doors' and the stairway's bright puff (DRA set 5, added)
+  PuffOpaque,      // explosion puffs (the zombie's, merman 2's)
+  PuffTrans,       // the warg's death puffs
+  BonePart,        // the sword skeleton's bones flying apart
+  SkeletonPiece,   // the skeleton's pieces flying apart
+  BloodDrip,       // a drop of blood falling from the bloody zombie's knife
+  BloodSplatter,   // blood sprayed when the bloody zombie is hit or dies
+  KnightPiece,     // a piece of the axe knight's armour bouncing on the floor
+  SpittlePiece,    // a piece of a beaten spittlebone
+  WallDebris,      // rubble from the laboratory's secret wall: bounces, then crumbles
+  JarShine,        // the shine on a relic jar's glass (drawn added)
+  ClocheGlass,     // a piece of a shattered cloche
+  ClocheBubble,    // a bubble rising in a cloche's liquid
+  BurningDrop,     // a drop of a cloche's liquid, burning as it falls
+  AcidDrop,        // a drop of the spit's splash
+  JumpBubble,      // drops shed by a merman leaping out of the water
+  WaterSplash,     // the splash where a merman breaks the surface
+  HighSplash,      // a column of spray in that splash
+  SplashDrop,      // a drop of water flying from the splash
+  MermanBurst,     // the merman's death burst
+  DeadMerman,      // merman 2's melting pieces
+  PrizeDrop,       // hearts, money, sub-weapons, vessels (DRA set 3)
+  EquipDrop,       // equipment and other items (drawn with the item's icon)
+};
+// The names behaviours go by in packs ("behavior" in an enemy definition).
+const char* enemy_kind_name(EnemyKind k);
+bool enemy_kind_from_name(const std::string& name, EnemyKind& out);
+
+namespace enemy_tuning {
+constexpr fx GRAVITY      = FX(22.0 / 128);
+constexpr fx MAX_FALL     = FX(7.0);
+constexpr fx WALK_SPEED   = FX(0.5);
+constexpr fx KNOCKBACK    = FX(2.0);     // the test enemies are pushed away when hit
+constexpr fx KNOCK_DECEL  = FX(0.125);
+constexpr int STAGGER_FRAMES = 16;
+constexpr int FLASH_FRAMES   = 15;       // the original's hit flash (flags & 0xF)
+}  // namespace enemy_tuning
+
+// The original's entity flags (decomp include/game.h) that the engine uses.
+namespace eflag {
+constexpr uint32_t BLOOD = 0x10;               // cut hits draw blood
+constexpr uint32_t DROP_A = 0x400, DROP_B = 0x800;  // may drop something (chance by which)
+constexpr uint32_t COUNTS_KILL = 0x1000;
+constexpr uint32_t NOT_AN_ENEMY = 0x01000000;
+constexpr uint32_t KEEP_ALIVE = 0x04000000;    // stays when off screen
+constexpr uint32_t DESTROY_BARELY_OFF = 0x40000000;
+constexpr uint32_t DESTROY_OFF = 0x80000000u;
+}  // namespace eflag
+
+// An enemy's stats, from a pack's enemy definitions (docs/CONTENT_PACKS.md):
+// the vanilla ones come from your disc (tools/convert_enemies.py), others
+// can reuse a behaviour with their own numbers.
+struct EnemyDef {
+  std::string name;
+  EnemyKind behavior = EnemyKind::Dummy;
+  int hp = 0;          // 0: can't be defeated
+  int attack = 0;      // damage on contact, before the player's defence
+  int defense = 0;
+  int element = 0;     // its attack's element bits
+  int half_w = 8, half_h = 16;  // the hitbox, as in the original's table
+  int level = 0, exp = 0;
+  int bite_attack = 0;  // a second attack's damage (the warg's lunge)
+  int weak = 0, strong = 0, immune = 0, absorb = 0;  // element bits
+  int hitbox_state = 3;
+  int rare_item = 0, uncommon_item = 0;  // drop ids (under 0x80 prizes, from 0x80 items)
+  int rare_rate = 0, uncommon_rate = 0;  // out of 256
+  uint32_t flags = eflag::DROP_B | eflag::COUNTS_KILL | eflag::DESTROY_OFF;
+  std::string title;
+  // A shot it fires (the mermen's): attack, element and hitbox.
+  int shot_attack = 0, shot_element = 0, shot_w = 6, shot_h = 3;
+  // A second, bigger shot (the twin flyer's when enraged).
+  int big_shot_attack = 0, big_shot_element = 0, big_shot_w = 10, big_shot_h = 10;
+};
+using EnemyDefs = std::map<std::string, EnemyDef>;
+// The test enemies (dummy, walker), and STAND-IN numbers for the Castle
+// Entrance's enemies for when no pack defines them.
+EnemyDefs builtin_enemy_defs();
+// Adds or replaces definitions from a pack's JSON object of name -> fields.
+struct Json;
+bool add_enemy_defs(const Json& j, EnemyDefs& defs, std::string& error);
+
+struct Enemy;
+// What an enemy sees of the world each frame, and where it puts what it
+// makes (new entities, sound effects).
+// The volume (1-127) and pan (-8..8) the original's PlaySfxPositional gives
+// a sound made at a screen position; false when it is too far off to hear.
+inline bool positional_level(int screen_x, int screen_y, int& vol, int& pan) {
+  // Measured from the middle of the screen (128, 128). The pan grows a step
+  // per 32 px beyond the middle 32 px, up to 8 either side. The volume
+  // drops half a step per px of distance across beyond 96 px (less what is
+  // left of that margin), plus distance up or down beyond 112 px.
+  const int across = screen_x - 128;
+  const int far_x = std::abs(across), far_y = std::abs(screen_y - 128);
+  const int steps = std::clamp((far_x - 32) >> 5, 0, 8);
+  pan = across < 0 ? -steps : steps;
+  const int quiet = (far_x - 96) + std::max(far_y - 112, 0);
+  vol = 127 - (std::max(quiet, 0) >> 1);
+  return vol > 0;
+}
+
+// The pan (-8..8) the stage water effects give a sound at a screen x:
+// (x - 120) / 16.
+inline int water_pan(int screen_x) { return std::clamp((screen_x - 120) >> 4, -8, 8); }
+
+struct EnemyContext {
+  const Room* room = nullptr;
+  int player_x = 0, player_y = 0;   // room px
+  int cam_x = 0, cam_y = 0;
+  uint32_t timer = 0;               // the game's frame counter (g_Timer)
+  std::function<int()> random;      // the original's Random(): 0..255
+  std::vector<Enemy>* spawned = nullptr;
+  std::vector<int>* sounds = nullptr;
+  // The stage's water (the original's g_WaterXTbl entry the mermen use):
+  // surface and bottom, room y.
+  int water_top = 440, water_bottom = 512;
+  bool player_facing_left = false;  // which way Alucard faces (the bloody zombie checks)
+  // The stage's entity set-ups (the original's EInit table, from
+  // tools/convert_stage_data.py): animation set, first frame, unk5A,
+  // palette, enemy id. An enemy takes its pictures and palette from the
+  // entry with its enemy id, so it draws right in every stage; without the
+  // table it keeps the Castle Entrance's numbers.
+  const std::vector<std::array<int, 5>>* einit = nullptr;
+  const std::vector<int>* prizes = nullptr;  // the stage's room items (PrizeDrops)
+  uint32_t relics_found = 0;                 // Relics::found (a relic jar doesn't release one already had)
+  TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
+  // The entry for an enemy id, or nullptr.
+  const std::array<int, 5>* init_for(int enemy_id) const {
+    if (!einit) return nullptr;
+    for (const auto& e : *einit)
+      if (e[4] == enemy_id) return &e;
+    return nullptr;
+  }
+  int rnd() const { return random ? random() & 0xFF : 0; }
+  void sfx(int id) const { if (sounds && id) sounds->push_back(id); }
+  // An effect by where it is on screen (the original's PlaySfxPositional:
+  // quieter away from the middle, panned to its side). Encoded as for
+  // Game::take_sound_events_with_levels().
+  void sfx_at(int id, int screen_x, int screen_y) const {
+    if (!sounds || !id) return;
+    int vol = 0, pan = 0;
+    if (positional_level(screen_x, screen_y, vol, pan)) sounds->push_back(id | vol << 16 | (pan + 9) << 24);
+  }
+};
+
+struct Enemy {
+  EnemyKind kind = EnemyKind::Dummy;
+  std::string def_name;   // which definition it came from (drops, experience)
+  fx x = 0, y = 0;        // position (room px)
+  fx vx = 0, vy = 0;
+  bool flip = false;      // the original's facingLeft: true = facing right
+  bool facing_left() const { return !flip; }
+  bool on_ground = false;
+  // The hitbox: half sizes, and the centre's offset (x toward where it faces
+  // away from when unflipped, as the original's hitboxOffX; y down).
+  int half_w = 8, half_h = 16;
+  int off_back = 0, off_y = 0;
+  int hitbox_state = 3;   // 1 touches the player, 2 takes hits; 0 none
+  int flash = 0;          // the original's hit flash (flags & 0xF)
+  int flash_kind = 0;     // which palettes it flickers between (by element)
+  int hit_effect = 0;     // palette to go back to
+  int stun = 0;           // frames frozen by the weapon that hit it
+  int stagger = 0;        // the test walker's knockback
+  std::array<int, 5> immune_for{};  // per attacker (0 sword, 1 fireball, 2 touch, 3 sub-weapons, 4 shield): frames before it can hit again
+  uint32_t last_swing = 0;
+  uint32_t hits = 0;
+  int hit_flags = 0;      // the original's hitFlags this frame (1-3 by damage)
+  int hp = 0, max_hp = 0; // max_hp 0: can't be defeated (the dummy)
+  int contact_damage = 0; // attack value against the player
+  int element = 0;        // its attack's element
+  int bite_damage = 0;    // attack of its second box (the warg's jaws)
+  bool defeated = false;  // the original's FLAG_DEAD: runs its death next update
+  bool gone = false;      // removed at the end of the frame
+  uint32_t age = 0;
+  uint32_t flags = 0;     // the original's entity flags (eflag)
+  int params = 0;         // the room object's or spawner's parameters
+  int object = -1;        // the room object it came from (-1: none)
+  int z = 0x88;           // draw priority (the player is 0x94)
+  // The original's state: step, sub-step, animation (pose index and timer
+  // in AnimateEntity), the frame shown and how it's drawn.
+  int step = 0, step_s = 0;
+  int pose = 0, pose_timer = 0;
+  int anim_set = 0;       // 0x8000 | n: the stage's set n; n: DRA.BIN's set n
+  int frame = 0;          // animCurFrame (0: nothing)
+  // The twin bosses' pictures (twin_boss.h): their `frame` holds a twin_pose
+  // the behaviour reads, so the set's frame shown is kept apart, with the
+  // animation playing it (art_anim -1: a held frame) and the base palette.
+  int art = 0, art_anim = -1, art_pose = 0, art_timer = 0, art_pal = 0;
+  int palette = 0;
+  int blend = 0;          // blend_mode
+  int opacity = -1;       // ENTITY_OPACITY shade (-1 off)
+  int scale_x = 0x100, scale_y = 0x100, rotate = 0;
+  // Behaviour scratch (the original's ext fields).
+  int timer = 0, timer2 = 0, sub = 0, anchor = 0, attack_timer = 0, delay = 0, cycle = 0;
+  // A second point an enemy carries along (the spittlebone's guide point
+  // crawling ahead of it): position, speed and its own crawl state.
+  fx aux_x = 0, aux_y = 0, aux_vx = 0, aux_vy = 0;
+  int aux_state = 0, crawl = 0, turn = 0, turn_left = 0;
+  bool held = false;      // a prize drop still floating in its cloche (no pickup, no falling)
+  int alpha = 0, death_x = 0, death_y = 0, spin = 0, pal2 = 0;
+  bool underwater = false, ignore_col = false, backward = false;
+  fx ax = 0, ay = 0;      // extra velocities (the bat's wave, the puffs' drift)
+  int item = 0;           // drops: what it is; shots: unused
+  int life = 0;           // drops: frames before it vanishes
+
+  Rect body() const {
+    if (half_w <= 0 || half_h <= 0) return Rect{};
+    const int cx = fx_floor(x) + (flip ? -off_back : off_back);
+    return Rect{cx - half_w, fx_floor(y) + off_y - half_h, half_w * 2, half_h * 2};
+  }
+  bool hurts_on_contact() const {
+    return (hitbox_state & 1) && stagger == 0 && !body().empty() && !defeated && contact_damage > 0;
+  }
+  bool can_be_hit() const { return (hitbox_state & 2) && !defeated && !body().empty(); }
+  bool is_merman() const { return kind == EnemyKind::Merman || kind == EnemyKind::Merman2; }
+  bool is_effect() const { return kind >= EnemyKind::Explosion && kind <= EnemyKind::DeadMerman; }
+  bool is_drop() const { return kind == EnemyKind::PrizeDrop || kind == EnemyKind::EquipDrop; }
+  bool dying() const { return defeated && !gone; }
+  // A second box (the warg's jaws): hurts on contact for bite_damage and,
+  // like the body, takes hits. Empty when there is none.
+  Rect bite_box() const;
+
+  void update(EnemyContext& ctx);
+  // A hit from the given side for `damage` HP (the test enemies' and the
+  // generic part: the game applies the original's rules around it).
+  void take_hit(bool from_right, int damage = 0);
+  // Back-compat for tests: update with just the room and the player.
+  void update(const Room& room, int player_x = 0, int player_y = 0, uint32_t random = 0);
+};
+
+// A new enemy whose feet (or, for the original's enemies, whose position)
+// rest on the given point (room pixels).
+Enemy make_enemy(EnemyKind kind, int feet_x, int feet_y);
+Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y);
+
+// Hearts, money and other prizes (item < 0x80), or equipment (item - 0x80:
+// a hand item, or from 169 on armour and accessories), dropping from (x, y)
+// as the original's prize and equipment drops do: `pop` throws it up first
+// (an enemy's drop); a broken candle's just falls. `persistent`: stays until
+// picked up (the guards' swords).
+Enemy make_drop(int item, int x, int y, bool persistent = false, bool pop = true);
+// The shared explosion at a point (params as the original's E_EXPLOSION).
+Enemy make_explosion(int x, int y, int params, int z = 0x88);
+// The original's EntityIntenseExplosion: DRA set 5 rising 0.25 px a frame,
+// a frame every 2, gone after 36; palette 0x170 added, or with any of
+// params' bits 0xF0 palette 0x195 mixed half; priority params >> 8 (if any)
+// plus 8.
+Enemy make_intense_explosion(int x, int y, int params, int z = 0x88);
+// The splash where something breaks the water's surface (the merman's, and
+// Alucard's going in: EntitySplashWater): spray columns and drops.
+Enemy make_water_splash(int x, int surface_y, int z = 0x94);
+
+// Original numbers some callers need.
+namespace zombie {
+constexpr int SPAWN_ABOVE = 48;  // zombies drop in this far above the spawner
+}
+namespace merman {
+// The spawner (the original's for its one room): every 64 frames, when the
+// player is below y 256, a merman of either kind rises at y 496 within 128
+// px of the player across (not outside x 64-704); at most 10.
+constexpr int SPAWN_EVERY = 64, SPAWN_BELOW = 256, SPAWN_Y = 496, SPAWN_MIN_X = 0x40, SPAWN_MAX_X = 0x2C0;
+constexpr int MAX_ALIVE = 10;
+}  // namespace merman
+
+// Prize drop items (the original's ITEMDROP_ ids under 0x80).
+namespace prize {
+constexpr int SMALL_HEART = 0, BIG_HEART = 1, GOLD_1 = 2, GOLD_10 = 11, HEART_VESSEL = 12, DUMMY = 13;
+constexpr int SUBWEAPON_FIRST = 14, SUBWEAPON_LAST = 22, LIFE_VESSEL = 23;
+int gold(int item);  // money an item gives (0 if not money)
+}  // namespace prize
+
+}  // namespace rq

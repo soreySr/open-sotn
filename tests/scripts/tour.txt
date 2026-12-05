@@ -1,0 +1,21 @@
+# A tour of the test hall with the original game's movement rules: a short hop
+# up the stairs, onto the one-way ledge, a held jump (with the slow-gravity
+# float at the top) onto the pillar, across to the next ledges, then a walk off
+# the high ledge to show the straight-down ledge drop.
+# Frame counts are exact for the current physics; if movement changes, this
+# script (and the determinism hash) changes with it.
+30 NONE            # settle after spawn
+88 RIGHT           # walk until the first stair blocks the wall sensors
+8 RIGHT+JUMP       # short hop: releasing early caps the rise
+32 RIGHT           # land on the stairs and walk
+4 RIGHT
+16 RIGHT+JUMP      # up through the one-way ledge
+40 RIGHT
+30 RIGHT+JUMP      # held through the apex: floats onto the pillar
+46 RIGHT
+30 RIGHT+JUMP      # hop down-right to the middle ledge
+50 RIGHT
+10 RIGHT
+40 RIGHT+JUMP      # up to the high ledge
+60 RIGHT           # walk off the end: speed drops, fall starts at 2 px/frame
+40 NONE

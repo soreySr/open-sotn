@@ -1,0 +1,212 @@
+// Save files; see save.h.
+#include "requiem/save.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace rq {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+template <class Seq>
+std::string join(const Seq& v) {
+  std::string s;
+  for (const auto& x : v) s += (s.empty() ? "" : " ") + std::to_string(int(x));
+  return s;
+}
+
+template <class Seq>
+bool split(const std::string& text, Seq& out) {
+  std::istringstream in(text);
+  for (auto& x : out) {
+    long v;
+    if (!(in >> v)) return false;
+    x = static_cast<std::remove_reference_t<decltype(x)>>(v);
+  }
+  return true;
+}
+
+uint32_t relic_bits(const Relics& r) {
+  uint32_t on = 0;
+  for (int n = 0; n < 32; ++n)
+    if (const bool* b = r.by_number(n); b && *b) on |= 1u << n;
+  return on;
+}
+
+}  // namespace
+
+std::string save_to_text(const SaveData& s) {
+  std::ostringstream o;
+  const Status& st = s.status;
+  o << "requiem_save " << s.version << "\n";
+  o << "name " << s.name << "\n";
+  o << "icon " << s.icon << "\n";
+  o << "level " << st.level << "\nexp " << st.exp << "\n";
+  o << "hp " << st.hp << " " << st.hp_max << "\nmp " << st.mp << " " << st.mp_max << "\n";
+  o << "hearts " << st.hearts << " " << st.hearts_max << "\ngold " << st.gold << "\n";
+  o << "stats " << join(st.stats_base) << "\n";
+  o << "equipment " << join(st.equipment) << "\n";
+  o << "hand_count " << join(st.hand_count) << "\nhand_order " << join(st.hand_order) << "\n";
+  o << "body_count " << join(st.body_count) << "\nbody_order " << join(st.body_order) << "\n";
+  o << "subweapon " << st.subweapon << "\nkills " << st.kills << "\nrooms " << st.rooms << "\n";
+  o << "frames " << st.frames << "\n";
+  o << "relics_found " << s.relics.found << "\nrelics_on " << relic_bits(s.relics) << "\n";
+  const CastleFlags& c = s.castle;
+  o << "castle " << c.cavern << " " << c.heart << " " << c.weights << " " << c.jewel_steps << " " << c.jewel_open
+    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << "\n";
+  o << "map_squares " << s.map.squares << "\nmap ";
+  static const char* hex = "0123456789abcdef";
+  for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
+  o << "\n";
+  o << "robbed " << s.robbed << "\ncastle_turned_on " << s.castle_turned_on << "\nopening_done " << s.opening_done
+    << "\n";
+  if (!s.room.empty()) o << "room " << s.room << " " << s.x << " " << s.y << " " << s.facing_left << "\n";
+  return o.str();
+}
+
+bool save_from_text(const std::string& text, SaveData& out, std::string& error) {
+  SaveData s;
+  std::istringstream in(text);
+  std::string line;
+  bool header = false;
+  int line_no = 0;
+  while (std::getline(in, line)) {
+    ++line_no;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty() || line[0] == '#') continue;
+    const size_t sp = line.find(' ');
+    const std::string key = line.substr(0, sp), val = sp == std::string::npos ? "" : line.substr(sp + 1);
+    std::istringstream v(val);
+    Status& st = s.status;
+    bool ok = true;
+    if (key == "requiem_save") { header = true; ok = bool(v >> s.version); }
+    else if (key == "name") s.name = val.substr(0, kNameLength);
+    else if (key == "icon") ok = bool(v >> s.icon) && s.icon >= 0 && s.icon < 16;
+    else if (key == "level") ok = bool(v >> st.level);
+    else if (key == "exp") ok = bool(v >> st.exp);
+    else if (key == "hp") ok = bool(v >> st.hp >> st.hp_max);
+    else if (key == "mp") ok = bool(v >> st.mp >> st.mp_max);
+    else if (key == "hearts") ok = bool(v >> st.hearts >> st.hearts_max);
+    else if (key == "gold") ok = bool(v >> st.gold);
+    else if (key == "stats") ok = split(val, st.stats_base);
+    else if (key == "equipment") ok = split(val, st.equipment);
+    else if (key == "hand_count") ok = split(val, st.hand_count);
+    else if (key == "hand_order") ok = split(val, st.hand_order);
+    else if (key == "body_count") ok = split(val, st.body_count);
+    else if (key == "body_order") ok = split(val, st.body_order);
+    else if (key == "subweapon") ok = bool(v >> st.subweapon);
+    else if (key == "kills") ok = bool(v >> st.kills);
+    else if (key == "rooms") ok = bool(v >> st.rooms);
+    else if (key == "frames") ok = bool(v >> st.frames);
+    else if (key == "relics_found") ok = bool(v >> s.relics.found);
+    else if (key == "relics_on") {
+      uint32_t on = 0;
+      ok = bool(v >> on);
+      for (int n = 0; ok && n < 32; ++n)
+        if (bool* b = s.relics.by_number(n)) *b = (on >> n) & 1;
+    } else if (key == "castle") {
+      int a, b, c, d, e, f, g = 0, w = 0, fl = 0, cn = 0, tw = 0, mm = 0;
+      ok = bool(v >> a >> b >> c >> d >> e >> f);
+      // Older saves stop after the stairway or the laboratory's name.
+      if (ok && !(v >> g)) g = 0;
+      if (ok && !(v >> w >> fl)) w = fl = 0;
+      if (ok && !(v >> cn)) cn = 0;
+      if (ok && !(v >> tw)) tw = 0;
+      if (ok && !(v >> mm)) mm = 0;
+      if (ok) {
+        s.castle = CastleFlags{a != 0, b != 0, c != 0, d, e != 0, f != 0, false, g != 0, w != 0, fl != 0, cn != 0};
+        s.castle.lab_twins = tw != 0;
+        s.castle.met_maria = mm != 0;
+      }
+    } else if (key == "map_squares") ok = bool(v >> s.map.squares);
+    else if (key == "map") {
+      ok = val.size() == s.map.bits.size() * 2;
+      for (size_t i = 0; ok && i < s.map.bits.size(); ++i) {
+        unsigned b = 0;
+        ok = std::sscanf(val.c_str() + i * 2, "%2x", &b) == 1;
+        s.map.bits[i] = uint8_t(b);
+      }
+    } else if (key == "robbed") ok = bool(v >> s.robbed);
+    else if (key == "castle_turned_on") ok = bool(v >> s.castle_turned_on);
+    else if (key == "opening_done") ok = bool(v >> s.opening_done);
+    else if (key == "room") ok = bool(v >> s.room >> s.x >> s.y >> s.facing_left);
+    // Unknown keys are left for later versions.
+    if (!ok) { error = "line " + std::to_string(line_no) + ": bad '" + key + "'"; return false; }
+  }
+  if (!header) { error = "not a Requiem save"; return false; }
+  out = std::move(s);
+  return true;
+}
+
+std::string SaveStore::path(int slot) const {
+  char name[32];
+  std::snprintf(name, sizeof name, "slot_%02d.sav", slot);
+  return (fs::path(dir_) / name).string();
+}
+
+void SaveStore::scan() {
+  for (auto& s : slots_) s.reset();
+  if (dir_.empty()) return;
+  for (int i = 0; i < kSaveSlots; ++i) {
+    std::ifstream f(path(i));
+    if (!f) continue;
+    std::stringstream text;
+    text << f.rdbuf();
+    SaveData s;
+    std::string err;
+    if (save_from_text(text.str(), s, err)) slots_[size_t(i)] = std::move(s);
+  }
+}
+
+bool SaveStore::any() const {
+  for (const auto& s : slots_)
+    if (s) return true;
+  return false;
+}
+
+bool SaveStore::write(int slot, const SaveData& s, std::string& error) {
+  if (slot < 0 || slot >= kSaveSlots) { error = "no such slot"; return false; }
+  slots_[size_t(slot)] = s;
+  if (dir_.empty()) return true;  // kept in memory only
+  std::error_code ec;
+  fs::create_directories(dir_, ec);
+  const std::string p = path(slot), tmp = p + ".tmp";
+  {
+    std::ofstream f(tmp, std::ios::trunc);
+    if (!f) { error = "cannot write " + tmp; return false; }
+    f << save_to_text(s);
+    if (!f) { error = "cannot write " + tmp; return false; }
+  }
+  fs::rename(tmp, p, ec);  // replaces the old file in one step
+  if (ec) { error = "cannot replace " + p + ": " + ec.message(); return false; }
+  return true;
+}
+
+FrontSettings SaveStore::load_settings() const {
+  FrontSettings s;
+  if (dir_.empty()) return s;
+  std::ifstream f((fs::path(dir_) / "settings.txt").string());
+  std::string key, value;
+  while (f >> key >> value) {
+    if (key == "music") s.music = std::clamp(std::atoi(value.c_str()), 0, 10);
+    else if (key == "sound") s.sound = std::clamp(std::atoi(value.c_str()), 0, 10);
+    else if (key == "aspect") s.widescreen = value != "4:3";
+  }
+  return s;
+}
+
+bool SaveStore::save_settings(const FrontSettings& s) const {
+  if (dir_.empty()) return false;
+  std::error_code ec;
+  fs::create_directories(dir_, ec);
+  std::ofstream f((fs::path(dir_) / "settings.txt").string(), std::ios::trunc);
+  f << "music " << s.music << "\nsound " << s.sound << "\naspect " << (s.widescreen ? "16:9" : "4:3") << "\n";
+  return bool(f);
+}
+
+}  // namespace rq

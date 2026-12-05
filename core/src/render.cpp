@@ -1,0 +1,1846 @@
+// Placeholder software renderer.
+//
+// Everything here is drawn procedurally so the project has zero art assets of
+// its own yet. Once the asset extractor exists, tiles and sprites will come
+// from texture pages and palettes instead, but the rule stays the same: the
+// core draws into a Framebuffer, and platforms only display it.
+#include "render.h"
+#include "requiem/game_tables.h"
+#include "requiem/standin.h"
+#include "requiem/twin_boss.h"
+
+#include "requiem/scenery.h"
+#include "requiem/pine_trees.h"
+#include "requiem/castle_bridge.h"
+
+#include <algorithm>
+#include <cmath>
+#include <array>
+#include <cstdint>
+#include <vector>
+
+#include "requiem/collision.h"
+#include "requiem/font.h"
+#include "requiem/trig.h"
+#include "requiem/transform_fx.h"
+#include "requiem/red_door.h"
+#include "requiem/death_encounter.h"
+#include "requiem/castle_mechanisms.h"
+#include "requiem/status.h"
+#include <cstdio>
+#include <string>
+
+namespace rq {
+
+extern const SpriteBank* g_sprite_bank;  // defined below
+extern std::string g_sprite_stage;
+
+// Where the original's screen sits in the picture (set_screen_offset).
+int g_screen_off = 0;
+const std::vector<RoomForeground>* g_room_fgs = nullptr;  // set per frame (set_room_foregrounds)
+const std::map<int, ObjectSprites>* g_shared_sets = nullptr;
+namespace {
+
+uint32_t hash32(uint32_t v) {
+  v ^= v >> 16; v *= 0x7feb352d; v ^= v >> 15; v *= 0x846ca68b; v ^= v >> 16;
+  return v;
+}
+
+uint32_t lerp_color(uint32_t a, uint32_t b, int t, int n) {
+  auto ch = [&](uint8_t x, uint8_t y) { return uint8_t(x + (int(y) - int(x)) * t / n); };
+  return rgb(ch(red(a), red(b)), ch(green(a), green(b)), ch(blue(a), blue(b)));
+}
+
+void draw_background(Framebuffer& fb, int cam_x, int cam_y) {
+  const uint32_t top = rgb(22, 12, 38), bottom = rgb(6, 4, 12);
+  for (int y = 0; y < fb.height(); ++y) fb.fill_rect(0, y, fb.width(), 1, lerp_color(top, bottom, y, fb.height()));
+
+  // Moon (barely moves: very distant).
+  const int mx = 196 - cam_x / 32, my = 44 - cam_y / 32, r = 16;
+  for (int dy = -r; dy <= r; ++dy)
+    for (int dx = -r; dx <= r; ++dx) {
+      int d2 = dx * dx + dy * dy;
+      if (d2 <= r * r) fb.put(mx + dx, my + dy, d2 > (r - 2) * (r - 2) ? rgb(190, 180, 150) : rgb(226, 218, 192));
+    }
+
+  // Far silhouette of spires at 1/4 scroll speed.
+  const uint32_t sil = rgb(30, 20, 46);
+  const int scroll = cam_x / 4;
+  for (int sx = 0; sx < fb.width(); ++sx) {
+    int wx = sx + scroll;
+    int seg = wx / 20, local = ((wx % 20) + 20) % 20;
+    uint32_t h = hash32(uint32_t(seg) * 2654435761u);
+    int height = 50 + int(h % 70);
+    int spire_half = 3 + int((h >> 8) % 4);
+    int dist = local < 10 ? 10 - local : local - 9;  // distance from segment centre
+    int col_top = fb.height() - height;
+    if (dist > spire_half) col_top += 18 + int((h >> 12) % 20);   // lower walls between spires
+    else col_top -= (spire_half - dist) * 3;                       // pointed roof
+    col_top -= cam_y / 8;
+    for (int y = col_top < 0 ? 0 : col_top; y < fb.height(); ++y) fb.put(sx, y, sil);
+  }
+}
+
+// Tiles are drawn straight from collision: every pixel is classified the way
+// the player's sensors see it, so what you see is exactly what you collide
+// with. (Real tile graphics come later, from the extracted assets.)
+void draw_tile(Framebuffer& fb, const Room& room, int tx, int ty, int sx, int sy) {
+  using namespace fx_bits;
+  if (room.code(tx, ty) == 0) return;
+  for (int ly = 0; ly < TILE_SIZE; ++ly) {
+    for (int lx = 0; lx < TILE_SIZE; ++lx) {
+      const int px = tx * TILE_SIZE + lx, py = ty * TILE_SIZE + ly;
+      const uint32_t e = classify(room, px, py).effects;
+      uint32_t c;
+      if (e & HURT) {
+        const int d = lx % 4 < 2 ? lx % 4 : 3 - lx % 4;
+        if (ly < 12 - d * 10) continue;
+        c = ly > 13 ? rgb(70, 70, 80) : rgb(200, 200, 215);
+      } else if (e & MIST_ONLY) {
+        if (!(lx % 4 == 1 || ly == 0 || ly == 15)) continue;
+        c = rgb(120, 120, 135);
+      } else if (e & FROM_ABOVE) {
+        c = (py & 15) == 0 ? rgb(156, 108, 62) : rgb(116, 76, 42);
+      } else if (e & WATER) {
+        const uint32_t under = fb.get(sx + lx, sy + ly);
+        c = rgb(uint8_t(red(under) / 2), uint8_t(green(under) / 2 + 30), uint8_t(blue(under) / 2 + 90));
+      } else if (e & SOLID) {
+        const bool edge = !(classify(room, px, py - 1).effects & SOLID);  // top surface
+        const int bx = (ly < 8) ? lx : (lx + 8) % 16;
+        const bool mortar = ly == 0 || ly == 8 || bx == 0;
+        if (edge) c = rgb(104, 108, 136);
+        else if (!(e & SIDE)) c = rgb(84, 86, 110);  // floor you can't bump into sideways
+        else c = mortar ? rgb(30, 30, 44) : ((hash32(uint32_t(py * 4096 + px)) & 15) == 0 ? rgb(48, 50, 70) : rgb(62, 64, 88));
+      } else {
+        continue;
+      }
+      fb.put(sx + lx, sy + ly, c);
+    }
+  }
+}
+
+// The player as a plain box covering the collision body (sensors from 22 px
+// above to 24 px below the centre, 7 px either side), with a notch showing
+// which way it faces. Crouching draws the lower half; state sets the colour.
+// Stand-in figure for the player when the original's animation data is
+// loaded: a plain capsule filling the current frame's box (so it grows,
+// shrinks and shifts with every pose exactly as the original's frames do),
+// a darker outline, and a small bright notch on the side being faced.
+// Deliberately abstract: it shows size, position and facing, not a likeness.
+// The box and picture lists for the set the current animation draws from
+// (the wolf's frames are drawn piece by piece, by draw_wolf).
+const std::vector<PlayerAnimData::Box>* frame_boxes(const PlayerAnimData& d, FrameSet set) {
+  if (set == FrameSet::Bat) return &d.bat_frames;
+  if (set == FrameSet::Alucard) return &d.frames;
+  return nullptr;
+}
+const std::vector<PlayerAnimData::Picture>* frame_pictures(const PlayerAnimData& d, FrameSet set) {
+  if (set == FrameSet::Bat) return &d.bat_pictures;
+  if (set == FrameSet::Alucard) return &d.pictures;
+  return nullptr;
+}
+
+// The bat's frames sit lower by the drift still to come after changing from
+// a crouch, so the picture stays put while the body sinks into place (the
+// original rewrites the frame's offset each frame the same way).
+int frame_drop(const Player& pl, FrameSet set) { return set == FrameSet::Bat ? pl.bat_drift : 0; }
+
+bool draw_player_standin(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  const PlayerAnimData* d = pl.anim.data;
+  const int f = pl.anim.frame();
+  const FrameSet set = frame_set_of(pl.anim.anim);
+  const auto* boxes = d ? frame_boxes(*d, set) : nullptr;
+  if (!boxes || f < 0 || f >= int(boxes->size()) || (*boxes)[size_t(f)].w <= 0) return false;
+  PlayerAnimData::Box b = (*boxes)[size_t(f)];
+  b.y = int16_t(b.y + frame_drop(pl, set));
+  const int x0 = pl.facing_left ? cx - b.x - b.w + 1 : cx + b.x;
+  const int y0 = cy + b.y;
+  const uint32_t fill = rgb(70, 150, 170), edge = rgb(20, 50, 60), mark = rgb(240, 230, 140);
+  const int r = b.w < 8 || b.h < 8 ? 1 : 3;  // rounded corners
+  for (int y = 0; y < b.h; ++y)
+    for (int x = 0; x < b.w; ++x) {
+      const int dx = x < r ? r - x : (x >= b.w - r ? x - (b.w - r - 1) : 0);
+      const int dy = y < r ? r - y : (y >= b.h - r ? y - (b.h - r - 1) : 0);
+      if (dx * dx + dy * dy > r * r) continue;
+      const bool border = x == 0 || y == 0 || x == b.w - 1 || y == b.h - 1 || (dx * dx + dy * dy > (r - 1) * (r - 1) && (dx || dy));
+      fb.put(x0 + x, y0 + y, border ? edge : fill);
+    }
+  // Facing notch, a third of the way down the box.
+  const int ny = y0 + b.h / 3;
+  const int nx = pl.facing_left ? x0 + 1 : x0 + b.w - 3;
+  fb.fill_rect(nx, ny, 2, 3, mark);
+  return true;
+}
+
+// The current frame's picture from your disc, placed in the frame's box and
+// mirrored when facing left.
+bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, FrameSet set, int f) {
+  const PlayerAnimData* d = pl.anim.data;
+  const auto* pics = d ? frame_pictures(*d, set) : nullptr;
+  const auto* boxes = d ? frame_boxes(*d, set) : nullptr;
+  if (!pics || f < 0 || f >= int(pics->size()) || (*pics)[size_t(f)].w <= 0) return false;
+  const PlayerAnimData::Box b = (*boxes)[size_t(f)];
+  const PlayerAnimData::Picture& pic = (*pics)[size_t(f)];
+  const int x0 = pl.facing_left ? cx - b.x - b.w + 1 : cx + b.x;
+  const int y0 = cy + b.y + frame_drop(pl, set);
+  for (int y = 0; y < pic.h; ++y)
+    for (int x = 0; x < pic.w; ++x) {
+      const uint32_t c = pic.pixels[size_t(y) * size_t(pic.w) + size_t(x)];
+      if (c >> 24) fb.put(x0 + (pl.facing_left ? pic.w - 1 - x : x), y0 + y, c);
+    }
+  return true;
+}
+bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  return draw_player_picture(fb, pl, cx, cy, frame_set_of(pl.anim.anim), pl.anim.frame());
+}
+
+// --- the wolf -------------------------------------------------------------
+
+// Where pixels go: the framebuffer, or the wolf's snapshot for after-images.
+struct Canvas {
+  Framebuffer* fb = nullptr;
+  uint32_t* pixels = nullptr;  // snapshot: 64 x 64
+  int w = 0, h = 0;
+  void put(int x, int y, uint32_t c) const {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    if (pixels) { pixels[y * w + x] = c; return; }
+    fb->put(x, y, c);
+  }
+};
+
+// One rectangle of a wolf frame, drawn with its piece at (ox, oy), mirrored
+// when facing left and, for pieces that turn, rotated about the piece's pivot.
+void draw_wolf_part(const Canvas& cv, const PlayerAnimData::Part& part, const WolfBody::Pose& pose, int ox, int oy,
+                    bool flip) {
+  const PlayerAnimData::Box b = part.box;
+  const PlayerAnimData::Picture& pic = part.picture;
+  const bool has_pic = pic.w == b.w && pic.h == b.h && pic.w > 0;
+  const int x0 = flip ? ox - b.x - b.w + 1 : ox + b.x;
+  const int y0 = oy + b.y;
+  auto texel = [&](int sx, int sy) -> uint32_t {
+    if (flip) sx = b.w - 1 - sx;
+    if (!has_pic) return rgb(110, 115, 135) | 0xFF000000u;  // no pictures: plain box
+    return pic.pixels[size_t(sy) * size_t(pic.w) + size_t(sx)];
+  };
+  const int turn = pose.rotates ? (flip ? -pose.turn : pose.turn) & 0xFFF : 0;
+  if (turn == 0) {
+    for (int y = 0; y < b.h; ++y)
+      for (int x = 0; x < b.w; ++x) {
+        const uint32_t c = texel(x, y);
+        if (c >> 24) cv.put(x0 + x, y0 + y, c);
+      }
+    return;
+  }
+  // Rotated: map every pixel near the rectangle back onto it. Work in half
+  // pixels so pixel centres line up.
+  const int px = flip ? ox - pose.pivot_x : ox + pose.pivot_x, py = oy + pose.pivot_y;
+  const int c = icos(turn), s = isin(turn);
+  const int reach = b.w + b.h + 2 + std::abs(x0 - px) + std::abs(y0 - py);
+  for (int y = py - reach; y <= py + reach; ++y)
+    for (int x = px - reach; x <= px + reach; ++x) {
+      const int64_t dx = 2 * (x - px) + 1, dy = 2 * (y - py) + 1;
+      // Undo the turn (clockwise on screen for positive angles).
+      const int64_t ux = (dx * c + dy * s), uy = (-dx * s + dy * c);  // half pixels x 4096
+      const int64_t fx2 = ux + int64_t(2 * (px - x0)) * 4096, fy2 = uy + int64_t(2 * (py - y0)) * 4096;
+      if (fx2 < 0 || fy2 < 0) continue;
+      const int sx = int(fx2 / 8192), sy = int(fy2 / 8192);
+      if (sx >= b.w || sy >= b.h) continue;
+      const uint32_t col = texel(sx, sy);
+      if (col >> 24) cv.put(x, y, col);
+    }
+}
+
+// Every piece of the wolf in the original's depth order: deeper pieces
+// first; at the same depth the player's frame and earlier pieces end up on
+// top, and so do a frame's earlier rectangles.
+// front_frame: the frame for the player's own piece (-1: the current one).
+void draw_wolf_pieces(const Canvas& cv, const Player& pl, int cx, int cy, int front_frame = -1) {
+  const PlayerAnimData* d = pl.anim.data;
+  if (!d) return;
+  struct Item { int depth, piece, part; const PlayerAnimData::Part* p; WolfBody::Pose pose; };
+  std::vector<Item> items;
+  auto add = [&](int piece, const WolfBody::Pose& pose) {
+    if (pose.frame <= 0 || pose.frame >= int(d->wolf_frames.size())) return;
+    const auto& parts = d->wolf_frames[size_t(pose.frame)];
+    for (size_t k = 0; k < parts.size(); ++k)
+      items.push_back({pose.depth + (parts[k].raised ? 4 : 0), piece, int(k), &parts[k], pose});
+  };
+  WolfBody::Pose front;
+  front.x = pl.x;
+  front.y = pl.y;
+  front.frame = front_frame >= 0 ? front_frame : pl.anim.frame();
+  add(0, front);
+  for (int i = 0; i < WolfBody::PieceCount; ++i) add(i + 1, pl.wolf_body.pieces[i]);
+  std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+    if (a.depth != b.depth) return a.depth < b.depth;
+    if (a.piece != b.piece) return a.piece > b.piece;
+    return a.part > b.part;
+  });
+  const int wx = fx_floor(pl.x), wy = fx_floor(pl.y);
+  for (const Item& it : items)
+    draw_wolf_part(cv, *it.p, it.pose, cx + fx_floor(it.pose.x) - wx, cy + fx_floor(it.pose.y) - wy, pl.facing_left);
+}
+
+// The 64 x 64 snapshot of the wolf that its after-images are drawn from:
+// the player's centre sits at (44, 24) facing right, (20, 24) facing left.
+void wolf_snapshot(const Player& pl, uint32_t* out) {
+  std::fill(out, out + 64 * 64, 0u);
+  Canvas cv;
+  cv.pixels = out;
+  cv.w = cv.h = 64;
+  draw_wolf_pieces(cv, pl, pl.facing_left ? 0x14 : 0x2C, 0x18);
+}
+
+// The snapshot drawn at (sx, sy), shaded by colours interpolated from the
+// four corners (128 = unchanged), and added in at a quarter strength the
+// way the original's translucent primitives are.
+void draw_snapshot(Framebuffer& fb, const uint32_t* snap, int sx, int sy, const int (&corner)[4][3]) {
+  constexpr int N = 63;
+  for (int y = 0; y < N; ++y)
+    for (int x = 0; x < N; ++x) {
+      const uint32_t c = snap[y * 64 + x];
+      if (!(c >> 24)) continue;
+      const int X = sx + x, Y = sy + y;
+      if (X < 0 || Y < 0 || X >= fb.width() || Y >= fb.height()) continue;
+      int shade[3];
+      for (int k = 0; k < 3; ++k) {
+        const int top = corner[0][k] + (corner[1][k] - corner[0][k]) * x / (N - 1);
+        const int bottom = corner[2][k] + (corner[3][k] - corner[2][k]) * x / (N - 1);
+        shade[k] = top + (bottom - top) * y / (N - 1);
+      }
+      const uint32_t b = fb.get(X, Y);
+      auto add = [](int back, int front, int s) {
+        const int v = back + front * s / 128 / 4;
+        return uint8_t(v > 255 ? 255 : v);
+      };
+      fb.put(X, Y, rgb(add(red(b), red(c), shade[0]), add(green(b), green(c), shade[1]), add(blue(b), blue(c), shade[2])));
+    }
+}
+
+// The wolf. While it forms and turns back, the transformation effect
+// ripples these pieces (draw_player, transform_fx.h). Faster than 3 px/frame
+// the pieces are hidden and only a blue-white glowing copy shows, plus the
+// after-images left behind.
+bool draw_wolf(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  const PlayerAnimData* d = pl.anim.data;
+  if (!d || d->wolf_frames.empty() || frame_set_of(pl.anim.anim) != FrameSet::Wolf) return false;
+  const WolfBody& w = pl.wolf_body;
+  const int speed = pl.vx < 0 ? -pl.vx : pl.vx;
+  const bool trails = std::any_of(std::begin(w.trails), std::end(w.trails), [](const WolfBody::Trail& t) { return t.state == 3; });
+  const bool fast = speed > FX(3);
+  std::array<uint32_t, 64 * 64> snap;
+  if (trails || fast) wolf_snapshot(pl, snap.data());
+
+  const int off_x = cx - fx_floor(pl.x), off_y = cy - fx_floor(pl.y);
+  for (const WolfBody::Trail& t : w.trails) {
+    if (t.state != 3) continue;
+    const int c[4][3] = {{t.left, t.left, t.left}, {t.right, t.right, t.right},
+                         {t.left, t.left, t.left}, {t.right, t.right, t.right}};
+    draw_snapshot(fb, snap.data(), t.x + off_x, t.y + off_y, c);
+  }
+
+  Canvas cv;
+  cv.fb = &fb;
+  cv.w = fb.width();
+  cv.h = fb.height();
+  if (!fast) {
+    draw_wolf_pieces(cv, pl, cx, cy);
+    return true;
+  }
+  int k = (speed - FX(3)) >> 8;
+  if (k > 0x7F) k = 0x7F;
+  const int hi = 0x80 + k, lo = 0x80 - k;
+  // Corners: top-left, top-right, bottom-left, bottom-right (r, g, b).
+  int c[4][3];
+  if (!pl.facing_left) {
+    const int v[4][3] = {{lo, lo, 0xFF}, {hi, hi, lo}, {lo, lo, 0xFF}, {hi, hi, 0xFF}};
+    std::copy(&v[0][0], &v[0][0] + 12, &c[0][0]);
+  } else {
+    const int v[4][3] = {{hi, hi, hi}, {lo, lo, 0xFF}, {hi, hi, 0xFF}, {lo, lo, 0xFF}};
+    std::copy(&v[0][0], &v[0][0] + 12, &c[0][0]);
+  }
+  draw_snapshot(fb, snap.data(), cx + (pl.facing_left ? -0x14 : -0x2C), cy - 0x18, c);
+  return true;
+}
+
+bool g_player_hidden = false;  // set per frame by Game::render (set_player_hidden)
+
+// The player's picture as it stands this frame, without the transformation
+// effect.
+const TransformFx* g_transform_fx = nullptr;  // set per frame by Game::render (set_transform_fx)
+
+// A pose that shows no frame of its own (the original's frame 0, as in the
+// form-change animation 0xCA).
+bool blank_frame(const Player& pl) {
+  const PlayerAnimData* d = pl.anim.data;
+  if (!d) return false;
+  const FrameSet set = frame_set_of(pl.anim.anim);
+  if (set == FrameSet::Wolf) return false;
+  const auto* boxes = frame_boxes(*d, set);
+  const int f = pl.anim.frame();
+  return !boxes || f <= 0 || f >= int(boxes->size()) || (*boxes)[size_t(f)].w <= 0;
+}
+
+// While a change ripples over a blank pose, the form being left stays in
+// view: its last frame, as the change began (TransformFx::held_*).
+bool draw_held_form(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  const TransformFx* t = g_transform_fx;
+  if (!t || !t->rippling() || t->held_set < 0 || !blank_frame(pl)) return false;
+  const FrameSet set = FrameSet(t->held_set);
+  if (set == FrameSet::Wolf) {
+    const PlayerAnimData* d = pl.anim.data;
+    if (d->wolf_frames.empty()) return false;
+    Canvas cv;
+    cv.fb = &fb;
+    cv.w = fb.width();
+    cv.h = fb.height();
+    draw_wolf_pieces(cv, pl, cx, cy, t->held_frame);
+    return true;
+  }
+  return draw_player_picture(fb, pl, cx, cy, set, t->held_frame);
+}
+
+void draw_player_plain(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  if (pl.state == PlayerState::Wolf && draw_wolf(fb, pl, cx, cy)) return;
+  if (frame_set_of(pl.anim.anim) == FrameSet::Wolf && pl.anim.data && !pl.anim.data->wolf_frames.empty()) return;
+  if (draw_held_form(fb, pl, cx, cy)) return;
+  if (draw_player_picture(fb, pl, cx, cy)) return;
+  if (draw_player_standin(fb, pl, cx, cy)) return;
+  // With the original's animation data loaded, a pose without a frame draws
+  // nothing, as in the original; the shapes below are for running without it.
+  if (pl.anim.data && !pl.anim.data->frames.empty()) return;
+  uint32_t body = rgb(64, 170, 180);
+  switch (pl.state) {
+    case PlayerState::Jump:
+    case PlayerState::Fall:     body = rgb(90, 140, 220); break;
+    case PlayerState::Crouch:   body = rgb(180, 140, 70); break;
+    case PlayerState::HighJump: body = rgb(200, 90, 200); break;
+    default: break;
+  }
+  if (pl.state == PlayerState::Stand && pl.sub == sub::BACKDASH) body = rgb(210, 110, 80);
+  if (pl.state == PlayerState::Bat || pl.state == PlayerState::UnmorphBat) {
+    // The box follows the current floor and ceiling sensors, so it visibly
+    // grows back when turning back from a bat.
+    body = (pl.state == PlayerState::Bat && pl.sub == sub::BAT_SMASH) ? rgb(240, 80, 80) : rgb(150, 110, 210);
+    if (pl.state == PlayerState::Bat && pl.sub == sub::BAT_ENTER) body = rgb(110, 90, 150);
+  }
+  const int top = cy + pl.sense.ceiling[1];
+  const int bottom = cy + pl.sense.floor[1] - 1;
+  if (pl.state == PlayerState::Mist || pl.state == PlayerState::UnmorphMist) {
+    // Mist: a soft, see-through cloud filling the current sensor box.
+    for (int yy = top - 3; yy <= bottom + 3; ++yy)
+      for (int xx = cx - sensors::WALL_X - 3; xx <= cx + sensors::WALL_X + 3; ++xx) {
+        const uint32_t c = fb.get(xx, yy);
+        const bool core = yy >= top && yy <= bottom && xx >= cx - sensors::WALL_X && xx <= cx + sensors::WALL_X;
+        const int a = core ? 70 : 30;
+        auto mix = [&](int v) { return uint8_t(v + (215 - v) * a / 255); };
+        fb.put(xx, yy, rgb(mix(red(c)), mix(green(c)), mix(blue(c))));
+      }
+    fb.put(cx, cy, rgb(20, 20, 20));
+    return;
+  }
+  if (pl.state == PlayerState::Wolf || pl.state == PlayerState::UnmorphWolf) {
+    // Wolf: the collision box, plus a lighter head/tail strip so its length
+    // and facing read at a glance (the strip is drawing only).
+    body = rgb(120, 125, 140);
+    if (pl.state == PlayerState::Wolf && pl.sub == sub::WOLF_MOVE && pl.wolf_mode == sub::WOLF_RUNNING) body = rgb(90, 160, 220);
+    if (pl.state == PlayerState::Wolf && pl.sub == sub::WOLF_MOVE && pl.wolf_mode == sub::WOLF_CHARGING) body = rgb(240, 80, 80);
+    if (pl.state == PlayerState::Wolf && pl.sub == sub::WOLF_ENTER) body = rgb(90, 90, 105);
+    const int f = pl.facing_left ? -1 : 1;
+    fb.fill_rect(cx - sensors::WALL_X, top, sensors::WALL_X * 2 + 1, bottom - top + 1, body);
+    const int head_x = f > 0 ? cx + sensors::WALL_X + 1 : cx - sensors::WALL_X - 9;
+    const int tail_x = f > 0 ? cx - sensors::WALL_X - 12 : cx + sensors::WALL_X + 1;
+    fb.fill_rect(head_x, top + 2, 9, 9, rgb(170, 175, 190));
+    fb.fill_rect(tail_x, top + 4, 12, 4, rgb(95, 100, 115));
+    fb.put(cx, cy, rgb(20, 20, 20));
+    return;
+  }
+  fb.fill_rect(cx - sensors::WALL_X, top, sensors::WALL_X * 2 + 1, bottom - top + 1, body);
+  const int nx = pl.facing_left ? cx - sensors::WALL_X : cx + sensors::WALL_X - 3;
+  fb.fill_rect(nx, top + 4, 4, 4, rgb(250, 240, 200));
+  fb.put(cx, cy, rgb(20, 20, 20));  // centre point
+}
+
+// The player as drawn: through the transformation effect while it plays
+// (rippled in place of the picture, or the flash over it).
+void draw_player(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  if (g_player_hidden) return;
+  if (!g_transform_fx || !g_transform_fx->active()) { draw_player_plain(fb, pl, cx, cy); return; }
+  static Framebuffer scratch(1, 1);
+  draw_with_transform_fx(fb, scratch, *g_transform_fx,
+                         [&](Framebuffer& canvas) { draw_player_plain(canvas, pl, cx, cy); });
+}
+
+// Mix one pixel the way the PlayStation's semi-transparency modes do.
+uint32_t blend(uint32_t back, uint32_t front, int mode) {
+  auto mix = [mode](int b, int f) {
+    int v;
+    switch (mode) {
+      case 0x00: v = (b + f) / 2; break;  // half and half
+      case 0x20: v = b + f; break;        // add
+      case 0x40: v = b - f; break;        // subtract
+      default:   v = b + f / 4; break;    // add a quarter
+    }
+    return uint8_t(v < 0 ? 0 : (v > 255 ? 255 : v));
+  };
+  return rgb(mix(red(back), red(front)), mix(green(back), green(front)), mix(blue(back), blue(front)));
+}
+
+// Blit one 16x16 tile picture. See-through pixels are skipped; pixels with
+// the blend bit are mixed in when the layer is semi-transparent.
+void blit_tile(Framebuffer& fb, const uint32_t* px, int sx, int sy, int flags) {
+  const bool semi = flags & layer::SEMI_TRANS;
+  const int mode = flags & layer::BLEND_MASK;
+  for (int y = 0; y < 16; ++y)
+    for (int x = 0; x < 16; ++x) {
+      const uint32_t c = px[y * 16 + x];
+      if (!(c >> 24)) continue;
+      const int fx = sx + x, fy = sy + y;
+      if (fx < 0 || fy < 0 || fx >= fb.width() || fy >= fb.height()) continue;
+      if (semi && (c >> 24) != 0xFF) fb.put(fx, fy, blend(fb.get(fx, fy), c, mode));
+      else fb.put(fx, fy, c | 0xFF000000u);
+    }
+}
+
+// Draw a tile layer of w x h tiles scrolled to (scroll_x, scroll_y), the way
+// the original walks its layers: tiles before the layer's start or past its
+// end are simply not drawn, unless the layer wraps every 16 tiles.
+void draw_layer(Framebuffer& fb, const Tileset& ts, const std::vector<uint16_t>& ids, int w, int h,
+                int scroll_x, int scroll_y, int flags, const ShadeTiles* shade = nullptr, int state = -1) {
+  if (state < 0) shade = nullptr;
+  const bool wrap = flags & layer::WRAP_BG;
+  const int sub_x = scroll_x & 15, sub_y = scroll_y & 15;
+  int start_tx = scroll_x >> 4, start_ty = scroll_y >> 4;
+  if (wrap) { start_tx &= 15; start_ty &= 15; }
+  for (int i = 0, y0 = -sub_y; y0 < fb.height(); ++i, y0 += TILE_SIZE) {
+    int ty = start_ty + i;
+    if (wrap) ty &= 15;
+    if (ty < 0) continue;
+    if (ty >= h) break;
+    for (int j = 0, x0 = -sub_x; x0 < fb.width(); ++j, x0 += TILE_SIZE) {
+      int tx = start_tx + j;
+      if (wrap) tx &= 15;
+      if (tx < 0) continue;
+      if (tx >= w) break;
+      const int id = ids[size_t(ty) * w + tx];
+      const uint32_t* px = shade ? shade->tile(id, state) : nullptr;
+      if (!px) px = ts.tile(id);
+      if (px) blit_tile(fb, px, x0, y0, flags);
+    }
+  }
+}
+
+// --- widening a fixed background ------------------------------------------
+//
+// A background that stays still (scroll mode 0) and doesn't repeat is one
+// 256 px screen wide in the original: in a wider view it leaves bare strips
+// at either side. Requiem's own addition (allowed for scenery by the
+// project's rules): each side is filled from the layer itself. Repeating it
+// as it is would show a hard seam where its right edge meets its left (the
+// first Castle Entrance room's clouds: 62 against 8 between neighbouring
+// columns), so each strip starts as the layer's own edge reflected (seamless
+// by construction) and fades over kBgFade px into the layer repeated, so the
+// reflection isn't left to show for long. The original 256 px are drawn
+// untouched. Built once per room and tile set, drawing only.
+namespace {
+constexpr int kBgExtend = 256, kBgFade = 48;
+struct BgExtension {
+  const Tileset* tiles = nullptr;
+  std::string room;
+  const uint16_t* ids = nullptr;
+  int w = 0, h = 0;
+  std::vector<uint32_t> left, right;  // kBgExtend x h each; left's column 0 is the farthest out
+};
+std::vector<BgExtension> g_bg_ext;
+
+const BgExtension& bg_extension(const Room& room, const Tileset& ts) {
+  for (const BgExtension& e : g_bg_ext)
+    if (e.tiles == &ts && e.room == room.id && e.ids == room.bg.data()) return e;
+  if (g_bg_ext.size() > 8) g_bg_ext.erase(g_bg_ext.begin());
+  BgExtension e;
+  e.tiles = &ts;
+  e.room = room.id;
+  e.ids = room.bg.data();
+  e.w = room.bg_width * 16;
+  e.h = room.bg_height * 16;
+  std::vector<uint32_t> img(size_t(e.w) * size_t(e.h), 0);
+  for (int ty = 0; ty < room.bg_height; ++ty)
+    for (int tx = 0; tx < room.bg_width; ++tx) {
+      const uint32_t* t = ts.tile(room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)]);
+      if (!t) continue;
+      for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) img[size_t(ty * 16 + y) * size_t(e.w) + size_t(tx * 16 + x)] = t[y * 16 + x];
+    }
+  auto at = [&](int x, int y) { x %= e.w; if (x < 0) x += e.w; return img[size_t(y) * size_t(e.w) + size_t(x)]; };
+  // The fade's choice between two pixels when one is see-through: a 4 x 4
+  // ordered pattern, so the cloud edges thin out rather than cut off.
+  static constexpr int kBayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+  auto mix = [&](uint32_t a, uint32_t b, int t, int x, int y) -> uint32_t {  // t: 0 all a, 256 all b
+    const bool oa = a >> 24, ob = b >> 24;
+    if (!oa && !ob) return 0;
+    if (oa != ob) return (t * 16 / 256 > kBayer[(y & 3) * 4 + (x & 3)]) ? b : a;
+    auto ch = [t](int u, int v) { return uint8_t((u * (256 - t) + v * t) / 256); };
+    const uint32_t alpha = ((a >> 24) == 0xFF || (b >> 24) == 0xFF) ? 0xFF000000u : (a & 0xFF000000u);
+    return alpha | uint32_t(ch(red(a), red(b))) << 16 | uint32_t(ch(green(a), green(b))) << 8 | ch(blue(a), blue(b));
+  };
+  e.left.assign(size_t(kBgExtend) * size_t(e.h), 0);
+  e.right.assign(size_t(kBgExtend) * size_t(e.h), 0);
+  for (int d = 1; d <= kBgExtend; ++d) {
+    const int t = std::min(256, d * 256 / kBgFade);
+    for (int y = 0; y < e.h; ++y) {
+      // Right: d px past the last column; reflected is column w - d, repeated is column d - 1.
+      e.right[size_t(y) * kBgExtend + size_t(d - 1)] = mix(at(e.w - d, y), at(d - 1, y), t, d, y);
+      // Left: d px before the first column; reflected is column d - 1, repeated is column w - d.
+      e.left[size_t(y) * kBgExtend + size_t(kBgExtend - d)] = mix(at(d - 1, y), at(e.w - d, y), t, d, y);
+    }
+  }
+  g_bg_ext.push_back(std::move(e));
+  return g_bg_ext.back();
+}
+
+// The two strips beside a fixed background drawn at (sx, sy) on screen.
+void draw_bg_extension(Framebuffer& fb, const BgExtension& e, int sx, int sy, int flags) {
+  const bool semi = flags & layer::SEMI_TRANS;
+  const int mode = flags & layer::BLEND_MASK;
+  auto strip = [&](const std::vector<uint32_t>& px, int x0) {
+    for (int y = 0; y < e.h; ++y) {
+      const int fy = sy + y;
+      if (fy < 0 || fy >= fb.height()) continue;
+      for (int x = 0; x < kBgExtend; ++x) {
+        const int fx = x0 + x;
+        if (fx < 0 || fx >= fb.width()) continue;
+        const uint32_t c = px[size_t(y) * kBgExtend + size_t(x)];
+        if (!(c >> 24)) continue;
+        if (semi && (c >> 24) != 0xFF) fb.put(fx, fy, blend(fb.get(fx, fy), c, mode));
+        else fb.put(fx, fy, c | 0xFF000000u);
+      }
+    }
+  };
+  if (sx > 0) strip(e.left, sx - kBgExtend);
+  if (sx + e.w < fb.width()) strip(e.right, sx + e.w);
+}
+}  // namespace
+
+// Where the background layer is scrolled to, from the room's scroll position
+// and the background's scroll mode (the original's parallax rules; a few of
+// them have extra offsets in specific stages).
+void background_scroll(const Room& room, int cam_x, int cam_y, int& bx, int& by) {
+  // Per scroll mode, how the background follows the camera on each axis
+  // (1: with it, 2: at half speed, 0: not at all) and what is added to y.
+  struct Follow { int x_div, y_div, y_add; };
+  static constexpr Follow kModes[8] = {
+      {0, 0, 4},     // unknown modes: fixed
+      {1, 1, 0},     // 1: with the camera
+      {2, 2, 0x76},  // 2: half speed, lowered
+      {2, 1, 0},     // 3: half speed across only
+      {1, 2, 0},     // 4: half speed down only
+      {2, 2, 0},     // 5: half speed both ways
+      {2, 2, 0},     // 6: half speed, bottoms of room and background lined up (below)
+      {2, 0, 4},     // 7: half speed across, fixed down
+  };
+  const int mode = room.bg_scroll_mode >= 1 && room.bg_scroll_mode <= 7 ? room.bg_scroll_mode : 0;
+  const Follow& f = kModes[mode];
+  int y_add = f.y_add;
+  if (mode == 6) y_add = (room.bg_height / 16 - room.height / 16 + 1) * 128;
+  bx = f.x_div ? cam_x / f.x_div : 0;
+  by = (f.y_div ? cam_y / f.y_div : 0) + y_add;
+  // Stage-specific offsets.
+  const bool rdai = room.stage == "rdai";
+  if (mode == 4 && room.stage == "rchi") by += 0x80;
+  if (rdai && (mode == 5 || mode == 6)) bx += 0x80;
+  if (rdai && mode == 6) by = cam_y / 2;
+}
+
+// --- background bushes and trees ------------------------------------------
+//
+// Outdoor rooms of the Castle Entrance place "background_bushes" and
+// "background_trees" objects. Following the original, each draws rows of
+// pictures cut from the stage's last texture page, spaced along a repeating
+// pattern and shifted by a perspective projection of the object's position
+// on screen (screen distance 0x400, each row at its own depth), so nearer
+// rows slide past faster. Bushes don't move vertically; trees do. They sit
+// in front of the background layer and behind the foreground.
+// Only objects that are alive draw (see Game::object_alive); without that
+// information, the one nearest the middle of the screen of each kind does.
+namespace {
+
+constexpr int kScenePage = 7;  // the stage's last texture page (the game's 0xF)
+
+struct UVWH { int u, v, w, h; };
+// Texture rectangles (u, v, w, h).
+const GameTable<std::array<int, 4>> kBushPics("render.bush_pics", 6);
+const GameTable<std::array<int, 4>> kBushTops("render.bush_tops", 2);
+UVWH uvwh(const std::array<int, 4>& r) { return {r[0], r[1], r[2], r[3]}; }
+// Each row's pattern: picture, then the distance to the next one.
+const GameTable<int> kBushRow0("render.bush_row0", 12);
+constexpr int kBushRow1[] = {3, 63};
+constexpr int kBushRow2[] = {4, 64, 4, 96};
+const GameTable<int> kBushRow3("render.bush_row3", 6);
+struct BushRow { const int* pattern; int len; int depth, priority, clut, repeat, top_clut; };
+const BushRow kBushRows[] = {
+    {kBushRow0, 12, 0xC0, 0x5E, 0x17, 0x80, -1},
+    {kBushRow1, 2, 0x200, 0x5B, 0x14, 0x3F, -1},
+    {kBushRow2, 4, 0x140, 0x5D, 0x3C, 0xA0, 0x17},
+    {kBushRow3, 6, 0x1C0, 0x5C, 0x3C, 0xD0, 0x49},
+};
+const GameTable<std::array<int, 2>> kTreeDepth("render.tree_depth", 4);  // depth, x shift
+constexpr int kTreeClut[4] = {0x15, 0x46, 0x47, 0x48};
+
+// Screen position of a point at depth z, as the PlayStation's projection
+// works it out: offset + 0x400 * v / (z + 0x400).
+int project(int v, int z, int offset) { return offset + (0x400 * v) / (z + 0x400); }
+
+// C's remainder (rounds toward zero), as the original uses it.
+int c_mod(int a, int b) { return a % b; }
+
+void blit_page(Framebuffer& fb, const ScenePages& pages, int clut, bool lit, const UVWH& t, int x0, int y0) {
+  const ScenePages::Page* pg = pages.find(kScenePage, clut, lit);
+  if (!pg) return;
+  for (int y = 0; y < t.h; ++y) {
+    const int sy = y0 + y;
+    if (sy < 0 || sy >= fb.height()) continue;
+    for (int x = 0; x < t.w; ++x) {
+      const int sx = x0 + x;
+      if (sx < 0 || sx >= fb.width()) continue;
+      const int u = t.u + x, v = t.v + y;
+      if (u > 255 || v > 255) continue;
+      const uint32_t c = pg->pixels[size_t(v) * 256 + size_t(u)];
+      if (c >> 24) fb.put(sx, sy, c | 0xFF000000u);
+    }
+  }
+}
+
+const Room::Object* nearest_object(const Room& room, const char* name, int match_mask, int match, int cam_x,
+                                   const std::vector<int>* alive) {
+  const Room::Object* best = nullptr;
+  int best_d = 0;
+  for (size_t i = 0; i < room.objects.size(); ++i) {
+    const Room::Object& o = room.objects[i];
+    if (o.name != name || (o.params & match_mask) != match) continue;
+    if (alive && (i >= alive->size() || (*alive)[i] < 0)) continue;
+    const int d = std::abs(o.x - (cam_x + ORIGINAL_SCREEN_W / 2));  // nearest the original screen's centre
+    if (!best || d < best_d) { best = &o; best_d = d; }
+  }
+  return best;
+}
+
+// cam_x here is the original's camera; g_screen_off moves the result into
+// the picture, and the rows carry on to its right edge.
+void draw_bushes(Framebuffer& fb, const Room& room, const Room::Object& o, int cam_x, int cam_y, bool lit) {
+  const int sx = o.x - cam_x, sy = o.y - cam_y;
+  const int tx = o.params ? sx - 0x200 : sx + 0x200;
+  // Rows in the original's priority order: lower draws first.
+  const int order[4] = {1, 3, 2, 0};
+  for (int i : order) {
+    const BushRow& row = kBushRows[i];
+    int x = c_mod(int16_t(project(tx, row.depth, 0x80)), row.repeat) - row.repeat;
+    int k = 0;
+    // The pattern runs on from its start, so a wider picture starts it further
+    // left by whole repeats (the pattern's own length) and ends further right.
+    int lead = 0;
+    for (int j = 0; j < row.len; j += 2) lead += row.pattern[j + 1];
+    while (x + g_screen_off > -0x40) x -= lead;
+    x += g_screen_off;
+    while (x < fb.width() + 0x40) {
+      const UVWH t = uvwh(kBushPics[row.pattern[k]]);
+      blit_page(fb, *room.pages, row.clut, lit, t, x - t.w / 2, sy - t.h);
+      if (row.top_clut >= 0) {
+        const UVWH top = uvwh(kBushTops[i - 2]);
+        blit_page(fb, *room.pages, row.top_clut, lit, top, x - top.w / 2, sy - t.h - top.h);
+      }
+      x += row.pattern[k + 1];
+      k = (k + 2) % row.len;
+    }
+  }
+}
+
+void draw_trees(Framebuffer& fb, const Room& room, const Room::Object& o, int cam_x, int cam_y, bool lit) {
+  const int layer = o.params & 0xF;
+  if (layer > 3) return;
+  const int z = kTreeDepth[layer][0];
+  const int off_y = (o.params & 0x100) ? 0x98 : 0x80;
+  const int px = project(o.x - cam_x - 128, z, 0x80);
+  const int py = project(o.y - cam_y - 128, z, off_y);
+  int x = c_mod(int16_t(px), 64) - 64 - kTreeDepth[layer][1] + g_screen_off;
+  while (x > -64) x -= 64;
+  const UVWH t = {0xBF, 0x80, 64, 56};
+  for (; x < fb.width() + 64; x += 64) blit_page(fb, *room.pages, kTreeClut[layer], lit, t, x, py - 56);
+}
+
+// A textured four-cornered picture the way the PlayStation draws one: two
+// triangles (corners 0-1-2 and 1-3-2) with the texture stretched across each
+// without perspective correction. Colour 0 is see-through.
+void draw_textured_quad(Framebuffer& fb, const ScenePages::Page& pg, const double (&x)[4], const double (&y)[4],
+                        const int (&u)[4], const int (&v)[4]) {
+  auto tri = [&](int a, int b, int c) {
+    const double area = (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a]);
+    if (area == 0) return;
+    const int minx = std::max(0, int(std::floor(std::min({x[a], x[b], x[c]}))));
+    const int maxx = std::min(fb.width() - 1, int(std::ceil(std::max({x[a], x[b], x[c]}))));
+    const int miny = std::max(0, int(std::floor(std::min({y[a], y[b], y[c]}))));
+    const int maxy = std::min(fb.height() - 1, int(std::ceil(std::max({y[a], y[b], y[c]}))));
+    for (int py = miny; py <= maxy; ++py)
+      for (int px = minx; px <= maxx; ++px) {
+        const double cx = px + 0.5, cy = py + 0.5;
+        const double w1 = ((x[c] - x[a]) * (cy - y[a]) - (cx - x[a]) * (y[c] - y[a])) / -area;
+        const double w2 = ((cx - x[a]) * (y[b] - y[a]) - (x[b] - x[a]) * (cy - y[a])) / -area;
+        const double w0 = 1 - w1 - w2;
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        const int tu = int(w0 * u[a] + w1 * u[b] + w2 * u[c]) & 0xFF;
+        const int tv = int(w0 * v[a] + w1 * v[b] + w2 * v[c]) & 0xFF;
+        const uint32_t col = pg.pixels[size_t(tv) * 256 + size_t(tu)];
+        if (col >> 24) fb.put(px, py, col | 0xFF000000u);
+      }
+  };
+  tri(0, 1, 2);
+  tri(1, 3, 2);
+}
+
+// The shutting window's two panels, each hinged on one side of the window,
+// turned about the vertical axis and seen in perspective (screen distance
+// 0x400, 0x400 deep), the way the original projects them.
+void draw_shutting_window(Framebuffer& fb, const Room& room, const Prop& p, int cam_x, int cam_y) {
+  const ScenePages::Page* pg = room.pages ? room.pages->find(kScenePage, 0x0D, false) : nullptr;
+  if (!pg) return;
+  const int ox = p.x - cam_x, oy = p.y - cam_y;
+  for (int panel = 0; panel < 2; ++panel) {
+    const int width = panel == 0 ? 25 : -25;   // panel 0 opens to the right of its hinge, 1 to the left
+    const int hinge = panel == 0 ? -24 : 25;
+    const int turn = panel == 0 ? -p.angle : p.angle;
+    const double c = icos(turn) / 4096.0, s = isin(turn) / 4096.0;
+    const int corner_x[4] = {0, width, 0, width}, corner_y[4] = {-120, -120, 0, 0};
+    double sx[4], sy[4];
+    for (int k = 0; k < 4; ++k) {
+      const double X = corner_x[k] * c + hinge, Z = -corner_x[k] * s + 0x400;
+      sx[k] = ox + 0x400 * X / Z;
+      sy[k] = oy + 0x400 * corner_y[k] / Z;
+    }
+    const int u[4] = {0x9C, 0x84, 0x9C, 0x84}, v[4] = {4, 4, 0x7C, 0x7C};
+    draw_textured_quad(fb, *pg, sx, sy, u, v);
+  }
+}
+
+void draw_parallax(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool lit, const std::vector<int>* alive) {
+  if (!room.pages) return;
+  // Trees (priority 0x5A) behind the bushes (0x5B-0x5E); farthest first.
+  for (int layer = 3; layer >= 0; --layer) {
+    for (int flag : {0, 0x100}) {
+      if (const Room::Object* o = nearest_object(room, "background_trees", 0x10F, flag | layer, cam_x, alive))
+        draw_trees(fb, room, *o, cam_x, cam_y, lit);
+    }
+  }
+  if (const Room::Object* o = nearest_object(room, "background_bushes", 0, 0, cam_x, alive))
+    draw_bushes(fb, room, *o, cam_x, cam_y, lit);
+}
+
+// --- background blocks -------------------------------------------------------
+//
+// Blocks (bg_blocks.h) are drawn by draw priority among the room's layers and
+// the player: below 0x5A behind the parallax trees and bushes; then up to
+// the foreground layer's priority behind the room's tiles; then up to the
+// player's (148) in front of the tiles; the rest in front of the player.
+constexpr int kParallaxZ = 0x5A;  // the background trees' priority (bushes 0x5B-0x5E, windows 0x5F)
+
+// The foreground layer's priority. Without the converter's value, 0x60:
+// ASSUMED, just above the parallax scenery.
+int fg_layer_z(const Room& room) { return room.fg_z >= 0 ? room.fg_z : 0x60; }
+
+// One block's current picture from the stage's animation set, as the
+// original draws it: each part where the frame puts it (facing right), in
+// the kind's palette; shaded kinds scaled by opacity / 128 (0x80 = as is);
+// blend-bit pixels added in for additive kinds, solid otherwise. Kinds drawn
+// "scaled" use the block's scale, which nothing sets (so nothing is drawn).
+void draw_block(Framebuffer& fb, const BgBlock& b, const StageSprites& sprites) {
+  const BlockStyle* st = block_style(b.params);
+  if (!st) return;
+  if ((st->draw_flags & (BlockStyle::SCALE_X | BlockStyle::SCALE_Y)) && b.scale == 0) return;
+  const ObjectSprites* set = sprites.find((st->palette & 0x8000) ? (st->palette & 0x7FFF) : 0, st->unk5a);
+  if (!set || b.frame < 0 || b.frame >= int(set->frames.size())) return;
+  const int sx = fx_floor(b.x) + g_screen_off, sy = fx_floor(b.y);  // screen-space: the original's screen
+  const bool shade = st->draw_flags & BlockStyle::SHADE;
+  for (const ObjectSprites::Part& part : set->frames[size_t(b.frame)])
+    for (int y = 0; y < part.h; ++y) {
+      const int fy = sy + part.y + y;
+      if (fy < 0 || fy >= fb.height()) continue;
+      for (int x = 0; x < part.w; ++x) {
+        const int fx = sx + part.x + x;
+        if (fx < 0 || fx >= fb.width()) continue;
+        uint32_t c = part.pixels[size_t(y) * part.w + x];
+        if (!(c >> 24)) continue;
+        if (shade) {
+          auto k = [&](int v) { const int s = v * b.opacity / 0x80; return uint8_t(s > 255 ? 255 : s); };
+          c = (c & 0xFF000000u) | (uint32_t(k(red(c))) << 16) | (uint32_t(k(green(c))) << 8) | k(blue(c));
+        }
+        if (st->additive && (c >> 24) != 0xFF) fb.put(fx, fy, blend(fb.get(fx, fy), c, 0x20));
+        else fb.put(fx, fy, c | 0xFF000000u);
+      }
+    }
+}
+
+// The blocks with priority in [z0, z1), lowest first.
+void draw_blocks(Framebuffer& fb, const std::vector<BgBlock>* blocks, const StageSprites* sprites, int z0, int z1) {
+  if (!blocks || !sprites) return;
+  std::vector<std::pair<int, size_t>> order;  // (priority, index): ties keep their order
+  for (size_t i = 0; i < blocks->size(); ++i)
+    if (const BlockStyle* st = block_style((*blocks)[i].params); st && st->z >= z0 && st->z < z1) order.push_back({st->z, i});
+  std::sort(order.begin(), order.end());
+  for (const auto& [z, i] : order) draw_block(fb, (*blocks)[i], *sprites);
+}
+
+}  // namespace
+
+// The room's own artwork: background layer, then foreground layer. Behind
+// them, black, or in rooms with background lightning the night sky's colour
+// (brighter during a flash, when the lit tile pictures are used too). The
+// sky colours are the original's.
+// The lightning's bolt and cloud for the frame being drawn (set by render_world).
+const std::vector<SkyFlash>* g_sky_flashes = nullptr;
+int g_hall_shade = -1;
+
+int g_sky_angle = -1, g_glare = 0;
+
+// EntityDeathSkySwirl: a 512-unit square (its texture: 256 x 128) lying flat
+// 192 units above the eye and 512 ahead, turning about the vertical; seen
+// with a projection distance of 256 from the original screen's (128, 192),
+// each point tinted (0x80, 0xC0, 0xF0) and fogged towards (96, 96, 96) with
+// distance (fog from 256), texels times tint / 128. The original cuts the
+// square into 64 quads; this maps every pixel back onto it instead.
+void draw_sky_swirl(Framebuffer& fb, int angle) {
+  if (!g_sprite_bank) return;
+  const SpriteSet* sky = g_sprite_bank->find(g_sprite_stage + "_death_sky");
+  if (!sky || !sky->has_frame(1)) return;
+  const SpriteSet::Part& tex = sky->frames[1][0];
+  const auto* pal = g_sprite_bank->palettes.find(tex.palette);
+  if (!pal) return;
+  const double c = icos(angle) / 4096.0, sn = isin(angle) / 4096.0;
+  const int cx = 128 + g_screen_off, cy = 192;
+  for (int y = 0; y < std::min(fb.height(), cy); ++y) {
+    const double z = 49152.0 / double(cy - y);       // depth of the plane on this row
+    double p = 1.0 - 256.0 / z;                       // the fog: none at 256
+    p = p < 0 ? 0 : p > 1 ? 1 : p;
+    const double tr = 0x80 + p * (96 - 0x80), tg = 0xC0 + p * (96 - 0xC0), tb = 0xF0 + p * (96 - 0xF0);
+    const double pz = z - 512;
+    for (int x = 0; x < fb.width(); ++x) {
+      const double px = (x + 0.5 - cx) * z / 256.0;
+      // Back to the square's own coordinates (undoing RotMatrixY).
+      const double qx = c * px - sn * pz, qz = sn * px + c * pz;
+      if (qx < -256 || qx >= 256 || qz < -256 || qz >= 256) continue;
+      const int u = std::clamp(int((qx + 256) * tex.w / 512), 0, tex.w - 1);
+      const int v = std::clamp(int((qz + 256) * tex.h / 512), 0, tex.h - 1);
+      const uint16_t col = (*pal)[tex.index[size_t(v * tex.w + u)] & 15];
+      if (!col) continue;
+      const uint32_t t = psx_rgb(col);
+      fb.put(x, y, rgb(uint8_t(std::min(255.0, red(t) * tr / 128)), uint8_t(std::min(255.0, green(t) * tg / 128)),
+                       uint8_t(std::min(255.0, blue(t) * tb / 128))));
+    }
+  }
+}
+
+// The manager's glare: grey added to everything drawn so far.
+void add_glare(Framebuffer& fb, int k) {
+  for (int y = 0; y < fb.height(); ++y)
+    for (int x = 0; x < fb.width(); ++x) {
+      const uint32_t c = fb.get(x, y);
+      fb.put(x, y, rgb(uint8_t(std::min(255, red(c) + k)), uint8_t(std::min(255, green(c) + k)),
+                       uint8_t(std::min(255, blue(c) + k))));
+    }
+}
+
+// The castle's mechanisms (castle_mechanisms.h), set for the frame drawn.
+const Mechanisms* g_mechs = nullptr;
+const StageSprites* g_mech_set = nullptr;
+const Tileset* g_mech_tiles = nullptr;
+int g_mech_cam_y = 0;
+
+// One frame of the stage's set 1 at (sx, sy): mirrored when it faces left,
+// turned (4096 a turn) and scaled (0x100 as is) about that point.
+void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int sx, int sy, bool mirror, int rotate,
+                     int scale) {
+  if (frame <= 0 || frame >= int(set.frames.size())) return;
+  const bool plain = (rotate & 0xFFF) == 0 && scale == 0x100;
+  const double cs = icos(rotate) / 4096.0, sn = isin(rotate) / 4096.0, k = scale / 256.0;
+  for (const ObjectSprites::Part& part : set.frames[size_t(frame)]) {
+    const int px0 = mirror ? -part.x - part.w + 1 : part.x;  // the part's left, from the point
+    if (plain) {
+      for (int y = 0; y < part.h; ++y)
+        for (int x = 0; x < part.w; ++x) {
+          const uint32_t c = part.pixels[size_t(y) * part.w + (mirror ? part.w - 1 - x : x)];
+          if (c >> 24) fb.put(sx + px0 + x, sy + part.y + y, c | 0xFF000000u);
+        }
+      continue;
+    }
+    // Turned or scaled: map each screen pixel around back onto the part.
+    const int reach = int((std::abs(px0) + part.w + std::abs(part.y) + part.h) * k) + 2;
+    for (int y = -reach; y <= reach; ++y)
+      for (int x = -reach; x <= reach; ++x) {
+        const double fx_ = (x + 0.5) * cs + (y + 0.5) * sn, fy_ = -(x + 0.5) * sn + (y + 0.5) * cs;
+        const int u = int(std::floor(fx_ / k)) - px0, v = int(std::floor(fy_ / k)) - part.y;
+        if (u < 0 || v < 0 || u >= part.w || v >= part.h) continue;
+        const uint32_t c = part.pixels[size_t(v) * part.w + (mirror ? part.w - 1 - u : u)];
+        if (c >> 24) fb.put(sx + x, sy + y, c | 0xFF000000u);
+      }
+  }
+}
+
+// The mechanisms with priority in [z0, z1).
+void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
+void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
+  draw_twin_blocks(fb, cam_x, cam_y, z0, z1);
+  if (!g_mechs) return;
+  const ObjectSprites* set = g_mech_set ? g_mech_set->find(0, 0) : nullptr;
+  const SpriteSet* chain = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_chain") : nullptr;
+  for (const Mechanism& m : g_mechs->list) {
+    const int z = m.z + ((m.kind == Mechanism::Kind::SmallWeight || m.kind == Mechanism::Kind::TallWeight) ? 1 : 0);
+    const int sx = fx_floor(m.x) - cam_x, sy = fx_floor(m.y) - cam_y;
+    // The weights' chains (priority one above the weight), up to the screen's top.
+    if ((m.kind == Mechanism::Kind::SmallWeight || m.kind == Mechanism::Kind::TallWeight) && z >= z0 && z < z1 &&
+        chain && chain->has_frame(1)) {
+      for (int top = fx_floor(m.y) - g_mech_cam_y - (m.kind == Mechanism::Kind::TallWeight ? 64 : 16); top > 0; top -= 32) {
+        SpriteDraw d;
+        draw_sprite(fb, g_sprite_bank->palettes, *chain, 1, sx - 8, top - 32 + (g_mech_cam_y - cam_y), d);
+      }
+    }
+    if (m.z < z0 || m.z >= z1) continue;
+    if (m.kind == Mechanism::Kind::CannonShot) {  // DRA's explosion set, frame 1, palette 0x1AF
+      const SpriteSet* boom = g_sprite_bank ? g_sprite_bank->find("dra2") : nullptr;
+      if (boom && boom->has_frame(1)) {
+        SpriteDraw d;
+        d.palette = 0x8000 | 0x1AF;
+        draw_sprite(fb, g_sprite_bank->palettes, *boom, 1, sx, sy, d);
+      }
+      continue;
+    }
+    if (m.kind == Mechanism::Kind::FallingPiece) {
+      // The stairway's tile, 16 px, turning about its centre.
+      const uint32_t* t = g_mech_tiles ? g_mech_tiles->tile(m.picture) : nullptr;
+      if (!t) continue;
+      const double cs = icos(m.rotate) / 4096.0, sn = isin(m.rotate) / 4096.0;
+      for (int y = -12; y <= 12; ++y)
+        for (int x = -12; x <= 12; ++x) {
+          const double u = (x + 0.5) * cs + (y + 0.5) * sn + 8, v = -(x + 0.5) * sn + (y + 0.5) * cs + 8;
+          if (u < 0 || v < 0 || u >= 16 || v >= 16) continue;
+          const uint32_t c = t[size_t(int(v)) * 16 + size_t(int(u))];
+          if (c >> 24) fb.put(sx + x, sy + y, c | 0xFF000000u);
+        }
+      continue;
+    }
+    if (m.pic > 0 && g_sprite_bank) {  // the laboratory's pieces: <stage>_lab frames, centred
+      const SpriteSet* lab = g_sprite_bank->find(g_sprite_stage + "_lab");
+      if (!lab || !lab->has_frame(m.pic)) draw_standin(fb, sx - 8, sy - 8, 16, 16, Standin::Platform);
+      if (lab && lab->has_frame(m.pic)) {
+        const SpriteSet::Part& part = lab->frames[size_t(m.pic)].front();
+        SpriteDraw d;
+        const int dx = m.pic_set ? m.pic_dx : -part.w / 2, dy = m.pic_set ? m.pic_dy : -part.h / 2;
+        draw_sprite(fb, g_sprite_bank->palettes, *lab, m.pic, sx + dx, sy + dy, d);
+        // The elevators' rope: 64 px pieces upward from 56 px above it.
+        if (m.ropes && lab->has_frame(8))
+          for (int k = 0; k < m.ropes; ++k) {
+            const int ry = sy - 56 - 64 * k;
+            if (ry + 64 < 0) break;
+            draw_sprite(fb, g_sprite_bank->palettes, *lab, 8, sx - 3, ry, d);
+          }
+      }
+      continue;
+    }
+    if (set && m.frame > 0) draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, m.rotating ? m.rotate : 0, m.scale);
+    else if (!set && (m.frame > 0 || m.pic > 0)) {  // stand-in: its hit box, or 16 px
+      const int hw = m.half_w > 0 ? m.half_w : 8, hh = m.half_h > 0 ? m.half_h : 8;
+      draw_standin(fb, sx - hw, sy - hh, hw * 2, hh * 2, Standin::Platform);
+    }
+  }
+  // The doors' specks: one blue pixel each.
+  for (const DoorSpeck& s : g_mechs->specks)
+    if (s.alive && s.z >= z0 && s.z < z1) fb.put(fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, rgb(64, 96, 128));
+}
+
+void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool lit,
+                   const std::vector<int>* alive, const std::vector<Prop>* props,
+                   const std::vector<BgBlock>* blocks, const StageSprites* sprites) {
+  uint32_t sky = rgb(0, 0, 0);
+  if (room.lightning) sky = lit ? rgb(0x30, 0x30, 0x48) : rgb(0x10, 0x08, 0x38);
+  fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
+  const Tileset& ts = (lit && room.lit_tiles) ? *room.lit_tiles : *room.tiles;
+  // Death's swirling sky (priority 0x1F), in place of background layer 0.
+  if (g_sky_angle >= 0) draw_sky_swirl(fb, g_sky_angle);
+  if (g_sky_angle < 0 && !room.bg.empty() && room.bg_width > 0 && room.bg_height > 0) {
+    int bx = 0, by = 0;
+    background_scroll(room, cam_x + g_screen_off, cam_y, bx, by);  // the original's camera...
+    bx -= g_screen_off;                                             // ...drawn into the picture
+    // A still background narrower than the view: widened at its sides (above).
+    if (room.bg_scroll_mode == 0 && !(room.bg_flags & layer::WRAP_BG) && room.bg_width * 16 < fb.width() &&
+        g_hall_shade < 0)
+      draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
+    draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
+  }
+  // The laboratory's purple brick wall (decomp: st/nz0/e_purple_brick.c):
+  // a 128 x 64 brick picture tiled behind the room's tiles (priority 0x20),
+  // fixed to the room, wherever the room places the object.
+  if (g_sprite_bank && std::any_of(room.objects.begin(), room.objects.end(),
+                                   [](const Room::Object& o) { return o.name == "purple_brick_bg"; })) {
+    const SpriteSet* lab = g_sprite_bank->find(g_sprite_stage + "_lab");
+    if (lab && lab->has_frame(9)) {
+      SpriteDraw d;
+      const int x0 = -((cam_x + g_screen_off) & 0x7F) - g_screen_off, y0 = -(cam_y & 0x3F);
+      for (int y = y0; y < fb.height(); y += 0x40)
+        for (int x = x0; x < fb.width(); x += 0x80) draw_sprite(fb, g_sprite_bank->palettes, *lab, 9, x, y, d);
+    }
+  }
+  // Far scenery up to the bushes, by priority: blocks, pine rows and the
+  // distant tree line interleave here.
+  for (int z = 0; z < kParallaxZ; ++z) {
+    if (z == 0x50 && g_glare > 0) add_glare(fb, g_glare);  // the encounter's glare tile
+    draw_blocks(fb, blocks, sprites, z, z + 1);
+    draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
+    draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);
+    if (g_sky_flashes && sprites) draw_sky_flashes(fb, *g_sky_flashes, *sprites, cam_x, cam_y, z);
+  }
+  draw_parallax(fb, room, cam_x + g_screen_off, cam_y, lit, alive);
+  if (props)  // shutting windows: priority 0x5F, in front of the bushes
+    for (const Prop& p : *props)
+      if (p.kind == Prop::Kind::ShuttingWindow) draw_shutting_window(fb, room, p, cam_x, cam_y);
+  // The foreground layer at its own priority: usually behind the player, but
+  // some rooms (the merman rooms and caverns, priority 0xA0) put it in front,
+  // so he passes behind its rock (drawn after him, draw_room_fg_front).
+  const int fg_z = std::min(fg_layer_z(room), kPlayerZ);
+  draw_blocks(fb, blocks, sprites, kParallaxZ, fg_z);
+  draw_mechanisms(fb, cam_x, cam_y, kParallaxZ, fg_z);
+  if (fg_layer_z(room) <= kPlayerZ)
+    draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
+  draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
+  draw_mechanisms(fb, cam_x, cam_y, fg_z, kPlayerZ);
+  draw_room_foregrounds(fb, cam_x, cam_y, false);  // the pieces behind the player
+}
+
+// The foreground layer when its priority puts it in front of the player.
+void draw_room_fg_front(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool lit) {
+  const Tileset& ts = (lit && room.lit_tiles) ? *room.lit_tiles : *room.tiles;
+  draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
+}
+
+}  // namespace
+
+const SpriteBank* g_sprite_bank = nullptr;
+const ItemDb* g_item_db = nullptr;
+const WeaponPicture* g_weapon = nullptr;
+
+void set_weapon_picture(const WeaponPicture* w) { g_weapon = w; }
+const std::vector<RedDoor>* g_red_doors = nullptr;
+void set_red_doors(const std::vector<RedDoor>* doors) { g_red_doors = doors; }
+const SaveCoffin::Picture* g_coffin = nullptr;
+const SaveCoffinData* g_coffin_data = nullptr;
+void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data) { g_coffin = pic; g_coffin_data = data; }
+
+namespace {
+// A triangle of the coffin: the texture's colour indices through its
+// palette, brightened by `shade` (128 as is), drawn over or added in.
+void draw_coffin_tri(Framebuffer& fb, const CoffinTri& t, const SaveCoffinData& d, int shade, bool add, int ox, int oy) {
+  const float x0 = t.x[0] + ox, y0 = t.y[0] + oy, x1 = t.x[1] + ox, y1 = t.y[1] + oy, x2 = t.x[2] + ox, y2 = t.y[2] + oy;
+  const float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (std::fabs(area) < 0.5f) return;
+  const int minx = std::max(0, int(std::floor(std::min({x0, x1, x2}))));
+  const int maxx = std::min(fb.width() - 1, int(std::ceil(std::max({x0, x1, x2}))));
+  const int miny = std::max(0, int(std::floor(std::min({y0, y1, y2}))));
+  const int maxy = std::min(fb.height() - 1, int(std::ceil(std::max({y0, y1, y2}))));
+  // Texture coordinates as the triangle has them; when it was turned round
+  // (seen from behind), its last two corners swapped places.
+  const int u[3] = {t.u[0], t.back ? t.u[2] : t.u[1], t.back ? t.u[1] : t.u[2]};
+  const int v[3] = {t.v[0], t.back ? t.v[2] : t.v[1], t.back ? t.v[1] : t.v[2]};
+  for (int y = miny; y <= maxy; ++y)
+    for (int x = minx; x <= maxx; ++x) {
+      const float px = float(x) + 0.5f, py = float(y) + 0.5f;
+      const float w0 = ((x1 - px) * (y2 - py) - (x2 - px) * (y1 - py)) / area;
+      const float w1 = ((x2 - px) * (y0 - py) - (x0 - px) * (y2 - py)) / area;
+      const float w2 = 1.f - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      int tu = int(w0 * float(u[0]) + w1 * float(u[1]) + w2 * float(u[2])) - 128;
+      int tv = int(w0 * float(v[0]) + w1 * float(v[1]) + w2 * float(v[2])) - 128;
+      uint16_t c = 0x3DEF;  // without your disc's texture: a plain grey
+      if (d.tex_w > 0) {
+        tu = std::clamp(tu, 0, d.tex_w - 1);
+        tv = std::clamp(tv, 0, d.tex_h - 1);
+        c = d.palette[d.texture[size_t(tv) * size_t(d.tex_w) + size_t(tu)] & 15];
+        if (!c) continue;
+      }
+      const uint32_t p = psx_rgb(c);
+      auto sh = [&](int ch) { return std::min(255, ch * shade / 128); };
+      int r = sh(red(p)), g = sh(green(p)), b = sh(blue(p));
+      if (add) {
+        const uint32_t q = fb.get(x, y);
+        r = std::min(255, r + red(q)); g = std::min(255, g + green(q)); b = std::min(255, b + blue(q));
+      }
+      fb.put(x, y, rgb(uint8_t(r), uint8_t(g), uint8_t(b)));
+    }
+}
+
+// One glowing edge: white fading between its two ends' brightness, added in.
+void draw_coffin_line(Framebuffer& fb, const CoffinTri& l, int g0, int g1, int ox, int oy) {
+  const float x0 = l.x[0] + ox, y0 = l.y[0] + oy, x1 = l.x[1] + ox, y1 = l.y[1] + oy;
+  const int n = std::max(1, int(std::max(std::fabs(x1 - x0), std::fabs(y1 - y0))));
+  for (int i = 0; i <= n; ++i) {
+    const float k = float(i) / float(n);
+    const int x = int(x0 + (x1 - x0) * k), y = int(y0 + (y1 - y0) * k);
+    if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
+    const int g = int(float(g0) + float(g1 - g0) * k);
+    const uint32_t q = fb.get(x, y);
+    fb.put(x, y, rgb(uint8_t(std::min(255, red(q) + g)), uint8_t(std::min(255, green(q) + g)),
+                     uint8_t(std::min(255, blue(q) + g))));
+  }
+}
+
+// The coffin's panels and edges facing away (behind Alucard) or facing us
+// (in front of him), far ones first.
+void draw_save_coffin(Framebuffer& fb, bool front, int cam_x, int cam_y) {
+  if (!g_coffin || !g_coffin_data) return;
+  // The original places it on its screen (x 0x80, y 0x88) with the camera
+  // at the room's left edge; Requiem keeps it in the room at x 128, y 152
+  // (0x88 with the camera at the bottom of the 256-high room, which the
+  // original's must be with Alucard on the floor). TODO(verify): the height.
+  const int ox = -cam_x, oy = SaveCoffin::kRoomY - SaveCoffin::kCentreY - cam_y;
+  std::vector<const CoffinTri*> order;
+  for (const CoffinTri& t : g_coffin->tris)
+    if (t.back != front) order.push_back(&t);
+  std::sort(order.begin(), order.end(), [](const CoffinTri* a, const CoffinTri* b) { return a->depth > b->depth; });
+  for (const CoffinTri* t : order) draw_coffin_tri(fb, *t, *g_coffin_data, g_coffin->tri_shade, g_coffin->tris_add, ox, oy);
+  for (const CoffinTri& l : g_coffin->lines)
+    if (l.back != front) draw_coffin_line(fb, l, g_coffin->line_grey[0], g_coffin->line_grey[1], ox, oy);
+}
+}  // namespace
+const WeaponPicture* g_shield = nullptr;
+bool g_shield_flying = false;
+void set_shield_picture(const WeaponPicture* w, bool flying) { g_shield = w; g_shield_flying = flying; }
+void set_hall_shade(int state) { g_hall_shade = state; }
+void set_background_effects(int sky_angle, int glare) { g_sky_angle = sky_angle; g_glare = glare; }
+const TwinBossFight* g_twin = nullptr;
+void set_twin_fight(const TwinBossFight* t) { g_twin = t; }
+void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset* tiles, int cam_y) {
+  g_mechs = m;
+  g_mech_set = set1;
+  g_mech_tiles = tiles;
+  g_mech_cam_y = cam_y;
+}
+void set_screen_offset(int x) { g_screen_off = x; }
+void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
+void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
+std::string g_sprite_stage = "no3";
+
+void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items) {
+  g_sprite_bank = bank;
+  g_item_db = items;
+  g_sprite_stage = stage.empty() ? "no3" : stage;
+}
+
+namespace {
+// The animation set an entity draws from: 0x8000 | n the stage overlay's set
+// n, otherwise DRA.BIN's set n; equipment drops draw their item's icon.
+const SpriteSet* enemy_set(const Enemy& e) {
+  if (!g_sprite_bank) return nullptr;
+  if (e.kind == EnemyKind::EquipDrop) return g_sprite_bank->find("items");
+  const int n = e.anim_set & 0x7FFF;
+  char name[48];
+  if (e.anim_set & 0x8000) std::snprintf(name, sizeof name, "%s_ovl%d", g_sprite_stage.c_str(), n);
+  else std::snprintf(name, sizeof name, "dra%d", n);
+  return g_sprite_bank->find(name);
+}
+
+// Without the pictures: a plain box over the hitbox (white while flashing).
+void draw_enemy_placeholder(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  Rect b = e.body();
+  if (b.empty()) {
+    if (e.is_effect() || e.frame == 0) return;
+    b = Rect{fx_floor(e.x) - 3, fx_floor(e.y) - 3, 6, 6};
+  }
+  uint32_t c = rgb(140, 150, 170);
+  switch (e.kind) {
+    case EnemyKind::Zombie: c = rgb(110, 140, 100); break;
+    case EnemyKind::Bat: c = rgb(90, 70, 110); break;
+    case EnemyKind::BoneScimitar: c = rgb(225, 220, 200); break;
+    case EnemyKind::Warg: c = rgb(120, 110, 140); break;
+    case EnemyKind::Merman: case EnemyKind::Merman2: c = rgb(60, 140, 120); break;
+    case EnemyKind::Fireball: case EnemyKind::WaterBlast: c = rgb(250, 140, 40); break;
+    case EnemyKind::PrizeDrop: c = rgb(240, 80, 120); break;
+    case EnemyKind::EquipDrop: c = rgb(240, 220, 120); break;
+    default: break;
+  }
+  if (e.flash & 1) c = rgb(255, 255, 255);
+  fb.fill_rect(b.x - cam_x, b.y - cam_y, b.w, b.h, c);
+}
+}  // namespace
+
+namespace {
+// The twin boss fight's sealing blocks (priority 0x88): the stage's overlay
+// set 1, frame 8, in its parts' own palettes, as the original's
+// EntityBossRoomBlock draws them (decomp: st/nz0/bossfight.c, g_EInitBossDoor).
+// Plain stone squares only when the pack has no pictures for the stage.
+void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
+  constexpr int kBlockZ = 0x88, kBlockFrame = 8;
+  if (!g_twin || !g_twin->active || kBlockZ < z0 || kBlockZ >= z1) return;
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
+  if (set && !set->has_frame(kBlockFrame)) set = nullptr;
+  for (const TwinBlock& b : g_twin->blocks) {
+    if (b.step == 0 || b.step == 4) continue;
+    if (set) {
+      draw_sprite(fb, g_sprite_bank->palettes, *set, kBlockFrame, fx_floor(b.x) - cam_x, b.y - cam_y, SpriteDraw{});
+      continue;
+    }
+    const int x = fx_floor(b.x) - b.half - cam_x, y = b.y - b.half - cam_y, w = b.half * 2;
+    fb.fill_rect(x, y, w, w, rgb(118, 112, 104));
+    fb.fill_rect(x, y, w, 1, rgb(168, 160, 150));
+    fb.fill_rect(x, y, 1, w, rgb(150, 142, 132));
+    fb.fill_rect(x, y + w - 1, w, 1, rgb(62, 58, 54));
+    fb.fill_rect(x + w - 1, y, 1, w, rgb(70, 66, 60));
+  }
+}
+}  // namespace
+
+// The twin bosses and their pieces: original stand-in shapes, by pose.
+void draw_twin_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  using namespace twin_pose;
+  Rect b = e.body();
+  if (b.empty()) return;
+  b.x -= cam_x;
+  b.y -= cam_y;
+  const bool white = e.flash & 1;
+  auto col = [&](uint32_t c) { return white ? rgb(255, 255, 255) : c; };
+  switch (e.kind) {
+    case EnemyKind::TwinGround: {
+      fb.fill_rect(b.x, b.y, b.w, b.h, col(e.frame == P_DYING ? rgb(200, 90, 60) : rgb(150, 128, 96)));
+      fb.fill_rect(b.x + 3, b.y, b.w - 6, 9, col(rgb(110, 92, 70)));          // head
+      const int eye = e.flip ? b.x + b.w - 9 : b.x + 5;                       // the side it faces
+      fb.fill_rect(eye, b.y + 3, 4, 2, col(rgb(250, 230, 120)));
+      fb.fill_rect(b.x, b.y + b.h - 3, b.w, 3, col(rgb(90, 76, 58)));         // feet
+      break;
+    }
+    case EnemyKind::TwinFlyer: {
+      const bool rage = e.anchor || e.frame == F_RAGE;
+      fb.fill_rect(b.x, b.y, b.w, b.h, col(rage ? rgb(190, 60, 70) : rgb(112, 84, 150)));
+      const int eye = e.flip ? b.x + b.w - 8 : b.x + 4;
+      fb.fill_rect(eye, b.y + 4, 4, 2, col(rgb(255, 240, 160)));
+      const bool flying = e.frame < F_LAND || e.frame == F_BIG || e.frame == F_CARRY;
+      if (flying) {  // wings: bars beside the body, up on a beat
+        const int wy = (e.frame == F_FLAP || e.frame == F_CARRY) ? b.y - 2 : b.y + 8;
+        const uint32_t wing = col(rage ? rgb(150, 40, 50) : rgb(80, 60, 112));
+        fb.fill_rect(b.x - 14, wy, 14, 4, wing);
+        fb.fill_rect(b.x + b.w, wy, 14, 4, wing);
+      }
+      break;
+    }
+    case EnemyKind::TwinWeapon:
+      fb.fill_rect(b.x, b.y, b.w, b.h, col(rgb(196, 200, 212)));
+      break;
+    case EnemyKind::TwinGroundShot:
+      fb.fill_rect(b.x, b.y, b.w, b.h, col(rgb(120, 220, 255)));
+      break;
+    case EnemyKind::TwinFlyerShot:
+      fb.fill_rect(b.x, b.y, b.w, b.h, col(rgb(255, 110, 50)));
+      break;
+    case EnemyKind::TwinFlyerBigShot:
+      fb.fill_rect(b.x, b.y, b.w, b.h, col(rgb(255, 190, 60)));
+      fb.fill_rect(b.x + b.w / 4, b.y + b.h / 4, b.w / 2, b.h / 2, col(rgb(255, 245, 200)));
+      break;
+    case EnemyKind::TwinTrail:
+      for (int y = 0; y < b.h; ++y)
+        for (int x = (y & 1); x < b.w; x += 2) fb.put(b.x + x, b.y + y, rgb(200, 120, 40));
+      break;
+    default:
+      break;
+  }
+}
+
+void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.gone) return;
+  if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
+      (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {
+    // The stage's own pictures once the entity has taken its set (twin
+    // boss pieces with art 0 show nothing: the held weapon is part of the
+    // ground fighter's frames); stand-ins without them.
+    const SpriteSet* set = e.anim_set ? enemy_set(e) : nullptr;
+    if (!set) { draw_twin_standin(fb, e, cam_x, cam_y); return; }
+    if (!set->has_frame(e.art)) return;
+    SpriteDraw d;
+    d.palette = e.palette;
+    d.flip = e.flip;
+    d.blend = e.blend;
+    d.opacity = e.opacity;
+    d.scale_x = e.scale_x;
+    d.scale_y = e.scale_y;
+    d.rotate = e.rotate;
+    const int sx = fx_floor(e.x) - cam_x, sy = fx_floor(e.y) - cam_y;
+    draw_sprite(fb, g_sprite_bank->palettes, *set, e.art, sx, sy, d);
+    // The flyer's far leg is a second entity in the original, shown only
+    // with the frames that leave it out (32-37: carrying its partner) and
+    // drawn over it (decomp: st/nz0/gaibon.c, EntityGaibonLeg).
+    if (e.kind == EnemyKind::TwinFlyer && e.art >= 32 && e.art <= 37) {
+      const int leg = e.art < 35 ? 38 : e.art == 35 ? 39 : 40;
+      if (set->has_frame(leg)) draw_sprite(fb, g_sprite_bank->palettes, *set, leg, sx, sy, d);
+    }
+    return;
+  }
+  if (e.kind == EnemyKind::AcidDrop) {  // a 1 x 2 tile, (0x20, 0x20, 0xC0) added in
+    if (e.frame < 0) return;
+    const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
+    for (int k = 0; k < 2; ++k) {
+      const uint32_t b = fb.get(x, y + k);
+      fb.put(x, y + k, rgb(uint8_t(std::min(255, red(b) + 0x20)), uint8_t(std::min(255, green(b) + 0x20)),
+                           uint8_t(std::min(255, blue(b) + 0xC0))));
+    }
+    return;
+  }
+  if (e.kind == EnemyKind::BloodDrip || e.kind == EnemyKind::BloodSplatter) {
+    // Stand-ins: the drip a red streak 8 px long (shortening into the floor),
+    // the splatter a few red specks flung its way.
+    const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
+    if (e.kind == EnemyKind::BloodDrip) {
+      for (int k = 0; k < 8 - e.timer; ++k) fb.put(x, y - k, rgb(uint8_t(255 - k * 28), 0, uint8_t(48 - k * 4)));
+      return;
+    }
+    const int t = e.timer;
+    for (int k = 0; k < 6; ++k) {
+      const int dx = (e.flip ? 1 : -1) * (t * (k + 2)) / 6, dy = -(t * (8 - k)) / 10 + t * t / 40;
+      if (t < 28) fb.fill_rect(x + dx, y + dy, 2, 2, rgb(uint8_t(200 - t * 4), 0, 16));
+    }
+    return;
+  }
+  if (e.def_name == "relic_orb") {
+    // The relic's own icon (the equipment icons' picture and palette), its
+    // brightness flickering between full and half every 4 frames.
+    const SpriteSet* icons = g_sprite_bank ? g_sprite_bank->find("items") : nullptr;
+    if (icons && g_item_db && e.params >= 0 && e.params < int(g_item_db->relics.size())) {
+      const ItemDb::Relic& rl = g_item_db->relics[size_t(e.params)];
+      if (icons->has_frame(rl.icon)) {
+        SpriteDraw d;
+        d.palette = 0x8000 | (0x1000 + rl.icon_palette);
+        d.opacity = (e.timer & 4) ? 0x80 : 0xFF;
+        draw_sprite(fb, g_sprite_bank->palettes, *icons, rl.icon, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, d);
+        return;
+      }
+    }
+    // Without the icons: a plain glow.
+    const int cx = fx_floor(e.x) - cam_x, cy = fx_floor(e.y) - cam_y;
+    const int pulse = int((e.age / 4) % 8), r = 6;
+    for (int y = -r; y <= r; ++y)
+      for (int x = -r; x <= r; ++x) {
+        const int d = x * x + y * y;
+        if (d > r * r) continue;
+        const uint32_t b = fb.get(cx + x, cy + y);
+        const int k = 40 + (r * r - d) * (6 + pulse);
+        auto add = [k](int v, int f) { const int t = v + k * f / 8; return uint8_t(t > 255 ? 255 : t); };
+        fb.put(cx + x, cy + y, rgb(add(red(b), 6), add(green(b), 7), add(blue(b), 8)));
+      }
+    return;
+  }
+  const SpriteSet* set = enemy_set(e);
+  if (!set) { draw_enemy_placeholder(fb, e, cam_x, cam_y); return; }
+  SpriteDraw d;
+  d.flip = e.flip;
+  d.blend = e.blend;
+  d.opacity = e.opacity;
+  d.scale_x = e.scale_x;
+  d.scale_y = e.scale_y;
+  d.rotate = e.rotate;
+  int frame = e.frame;
+  if (e.kind == EnemyKind::EquipDrop) {
+    // The item's icon (16x16 about its centre) in the icon's palette; it
+    // blinks bright for its first moments (the original cycles the icon's
+    // palette slot; TODO: the exact brightening).
+    if (!g_item_db) return;
+    const int id = e.item & 0x7FFF;
+    int icon = 0, pal = 0;
+    if (id < item::NUM_HAND) {
+      const ItemDb::Hand& h = g_item_db->hand_item(id);
+      icon = h.icon;
+      pal = h.icon_palette;
+    } else {
+      const ItemDb::Body& b = g_item_db->body_item(id - item::NUM_HAND);
+      icon = b.icon;
+      pal = b.icon_palette;
+    }
+    if (e.step >= 4 && (e.life & 2)) return;  // blinking out
+    frame = icon;
+    d.palette = 0x8000 | (0x1000 + pal);
+    d.flip = false;
+    if (e.timer > 0 && (e.timer & 4)) { d.opacity = 0xC0; }
+  } else {
+    if (frame <= 0) return;
+    d.palette = e.palette;
+    if (e.kind == EnemyKind::KnightPiece) {  // one part of the knight's last picture
+      if (e.params >= int(set->frames[size_t(frame)].size())) return;
+      d.only_part = e.params;
+    }
+  }
+  draw_sprite(fb, g_sprite_bank->palettes, *set, frame, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, d);
+}
+
+// A stand-in streak over the swing's hitbox. TODO: the weapon's own
+// pictures (WEAPON0.BIN's graphics for each weapon file) aren't drawn yet.
+void draw_swing(Framebuffer& fb, const Player& pl, int cam_x, int cam_y) {
+  const Rect a = pl.attack_box();
+  if (a.empty()) return;
+  const int x0 = a.x - cam_x, y0 = a.y - cam_y;
+  const int mid = y0 + a.h / 2;
+  for (int x = 0; x < a.w; ++x) {
+    // Thickest near the body, tapering to the tip.
+    const int along = pl.facing_left ? a.w - 1 - x : x;
+    const int half = 1 + (a.h / 2 - 1) * (a.w - along) / a.w;
+    for (int y = -half; y <= half; ++y) {
+      const uint32_t b = fb.get(x0 + x, mid + y);
+      const int k = 160 - 100 * (y < 0 ? -y : y) / (half + 1);
+      auto add = [k](int v, int f) { const int r = v + f * k / 255; return uint8_t(r > 255 ? 255 : r); };
+      fb.put(x0 + x, mid + y, rgb(add(red(b), 200), add(green(b), 220), add(blue(b), 255)));
+    }
+  }
+}
+
+// A candle: its current frame from the shared animation set, with glowing
+// (blend-bit) pixels added in at a quarter as the original draws it; a plain
+// little flame without the pictures. Once broken, a fading puff (ours).
+void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int cam_x, int cam_y) {
+  if (p.kind == Prop::Kind::Breakable) {  // the stage's own set, by its table
+    if (p.broken) return;
+    if (!g_sprite_bank) { draw_standin(fb, p.x - 8 - cam_x, p.y - 8 - cam_y, 16, 16, Standin::Item); return; }
+    if (p.glow) {  // behind the flame; the quad's abr from texture page 0x12 is 0: half mixed
+      const SpriteSet* glow = g_sprite_bank->find(g_sprite_stage + "_torch_glow");
+      if (glow && glow->has_frame(1)) {
+        SpriteDraw g;
+        g.palette = 0x8000 | ((p.ticks & 2) ? 0x21B : 0x21C);
+        g.blend = blend_mode::HALF;
+        draw_sprite(fb, g_sprite_bank->palettes, *glow, 1, p.x - 23 - cam_x, p.y - 23 - cam_y, g);
+      }
+    }
+    char name[48];
+    std::snprintf(name, sizeof name, "%s_ovl%d", g_sprite_stage.c_str(), p.set & 0x7FFF);
+    const SpriteSet* set = g_sprite_bank->find(name);
+    if (!set) { draw_standin(fb, p.x - 8 - cam_x, p.y - 8 - cam_y, 16, 16, Standin::Item); return; }
+    if (!set->has_frame(p.frame)) return;
+    SpriteDraw d;
+    d.palette = p.palette;
+    d.blend = p.blend;
+    draw_sprite(fb, g_sprite_bank->palettes, *set, p.frame, p.x - cam_x, p.y - cam_y, d);
+    return;
+  }
+  if (p.kind != Prop::Kind::Candle) return;  // drawn with the room's scenery
+  const int sx = p.x - cam_x, sy = p.y - cam_y;
+  if (p.broken) {
+    if (g_sprite_bank || p.puff <= 0) return;  // with the sets, the explosion entity shows it
+    const int r = 2 + (16 - p.puff) / 2, k = p.puff * 8;
+    for (int y = -r; y <= r; ++y)
+      for (int x = -r; x <= r; ++x) {
+        const int d = x * x + y * y;
+        if (d > r * r || d < (r - 2) * (r - 2)) continue;
+        const uint32_t b = fb.get(sx + x, sy + y);
+        auto add = [k](int v) { return uint8_t(v + k > 255 ? 255 : v + k); };
+        fb.put(sx + x, sy + y, rgb(add(red(b)), add(green(b)), add(blue(b))));
+      }
+    return;
+  }
+  if (sprites && p.frame >= 0 && p.frame < int(sprites->frames.size()) && !sprites->frames[size_t(p.frame)].empty()) {
+    for (const ObjectSprites::Part& part : sprites->frames[size_t(p.frame)])
+      for (int y = 0; y < part.h; ++y)
+        for (int x = 0; x < part.w; ++x) {
+          const uint32_t c = part.pixels[size_t(y) * part.w + x];
+          const int fx = sx + part.x + x, fy = sy + part.y + y;
+          if (!(c >> 24) || fx < 0 || fy < 0 || fx >= fb.width() || fy >= fb.height()) continue;
+          fb.put(fx, fy, (c >> 24) == 0xFF ? c : blend(fb.get(fx, fy), c, 0x60));
+        }
+    return;
+  }
+  const bool tall = p.frame == 1;
+  fb.fill_rect(sx - 1, sy, 3, 8, rgb(220, 210, 190));
+  fb.fill_rect(sx - 1, sy - (tall ? 5 : 4), 3, tall ? 5 : 4, rgb(255, 170, 60));
+  fb.put(sx, sy - 2, rgb(255, 240, 160));
+}
+
+void render_world(Framebuffer& fb, const Room& room, const Player& player, int cam_x, int cam_y,
+                  bool show_collision, const std::vector<Enemy>* enemies, bool lightning_lit,
+                  const std::vector<Prop>* props, const ObjectSprites* candle_sprites,
+                  const std::vector<int>* object_slots, const std::vector<BgBlock>* blocks,
+                  const StageSprites* stage_sprites, const CastleBridge* bridge, bool hide_player,
+                  const CastleDoor* castle_door, const std::vector<Critter>* critters,
+                  const std::vector<SkyFlash>* sky_flashes) {
+  auto draw_actors = [&]() {
+    if (props)
+      for (const Prop& p : *props) draw_prop(fb, p, candle_sprites, cam_x, cam_y);
+    // Entities by priority around the player's (0x94): behind first.
+    std::vector<const Enemy*> order;
+    if (enemies) {
+      for (const Enemy& e : *enemies) order.push_back(&e);
+      std::stable_sort(order.begin(), order.end(), [](const Enemy* a, const Enemy* b) { return a->z < b->z; });
+    }
+    size_t i = 0;
+    // The red doors' leaves, at the player's priority less 0x20.
+    for (; i < order.size() && order[i]->z <= kPlayerZ - 0x20; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    if (g_red_doors)
+      for (const RedDoor& d : *g_red_doors) draw_red_door(fb, d, cam_x, cam_y);
+    draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
+    for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    // The weapon's own picture (priority just below the player's).
+    const bool weapon = g_weapon && g_weapon->set && g_sprite_bank && !hide_player;
+    if (weapon)
+      draw_sprite(fb, g_sprite_bank->palettes, *g_weapon->set, g_weapon->frame, g_weapon->x - cam_x,
+                  g_weapon->y - cam_y, g_weapon->draw);
+    // The shield, held: its pictures behind and in front of him like a
+    // weapon's; knocked away: on top.
+    const bool shield = g_shield && g_sprite_bank && (g_shield_flying || !hide_player);
+    auto draw_shield = [&](const SpriteSet* set) {
+      if (set) draw_sprite(fb, g_sprite_bank->palettes, *set, g_shield->frame, g_shield->x - cam_x, g_shield->y - cam_y,
+                           g_shield->draw);
+    };
+    if (shield && !g_shield_flying) draw_shield(g_shield->set);
+    if (!hide_player) draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
+    draw_save_coffin(fb, true, cam_x, cam_y);  // its near side, in front of him
+    if (weapon && g_weapon->front)
+      draw_sprite(fb, g_sprite_bank->palettes, *g_weapon->front, g_weapon->frame, g_weapon->x - cam_x,
+                  g_weapon->y - cam_y, g_weapon->draw);
+    if (shield && !g_shield_flying) draw_shield(g_shield->front);
+    if (shield && g_shield_flying) { draw_shield(g_shield->set); draw_shield(g_shield->front); }
+    if (!weapon) draw_swing(fb, player, cam_x, cam_y);  // a stand-in streak without the weapon's pictures
+    for (; i < order.size(); ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+  };
+  if (room.has_art() && !show_collision) {
+    g_sky_flashes = sky_flashes;
+    draw_room_art(fb, room, cam_x, cam_y, lightning_lit, object_slots, props, blocks, stage_sprites);
+    g_sky_flashes = nullptr;
+    if (castle_door && room.pages) draw_castle_door(fb, *room.pages, *castle_door, cam_x, cam_y);  // priority 0x6A
+    draw_actors();
+    // In front of the player, by priority: blocks and the drawbridge (191-192).
+    for (int z = kPlayerZ; z < 0x100; ++z) {
+      if (z == fg_layer_z(room) && z > kPlayerZ) draw_room_fg_front(fb, room, cam_x, cam_y, lightning_lit);
+      draw_blocks(fb, blocks, stage_sprites, z, z + 1);
+      draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
+      if (bridge && room.pages) draw_castle_bridge(fb, *room.pages, *bridge, cam_x, z);
+      if (critters && stage_sprites) draw_critters(fb, *critters, *stage_sprites, z, g_screen_off);
+    }
+    draw_blocks(fb, blocks, stage_sprites, 0x100, 0x10000);
+    draw_mechanisms(fb, cam_x, cam_y, 0x100, 0x10000);
+    return;
+  }
+  draw_background(fb, cam_x, cam_y);
+
+  const int tx0 = cam_x >> 4, ty0 = cam_y >> 4;
+  const int tx1 = (cam_x + fb.width() - 1) >> 4, ty1 = (cam_y + fb.height() - 1) >> 4;
+  for (int ty = ty0; ty <= ty1; ++ty) {
+    for (int tx = tx0; tx <= tx1; ++tx) {
+      if (tx < 0 || ty < 0 || tx >= room.width || ty >= room.height) continue;
+      const int sx = tx * TILE_SIZE - cam_x, sy = ty * TILE_SIZE - cam_y;
+      draw_tile(fb, room, tx, ty, sx, sy);
+    }
+  }
+
+  draw_actors();
+}
+
+}  // namespace rq
+
+namespace rq {
+
+namespace {
+// One of the leaf's quads: a rectangle whose corners 0 and 2 stand at xa and
+// 1 and 3 at xb (xb < xa mirrors it), the texture's u running ua to ub and
+// v 33-95 down its height, shaded sa to sb across (128 as is), opaque.
+// Where a door's leaf texture lies: its palette, the v range drawn down the
+// quad, and the texel at the cut picture's top left corner.
+struct LeafTexture {
+  int palette = 0x198, v_top = 33, v_bottom = 95, u_base = 128, v_base = 32;
+};
+
+void draw_leaf_quad(Framebuffer& fb, const SpriteSet::Part& tex, int xa, int xb, int ua, int ub, int sa, int sb,
+                    int top, int bottom, int cam_x, int cam_y, const LeafTexture& lt = {}) {
+  if (xa == xb) return;
+  const PaletteTable& pals = g_sprite_bank->palettes;
+  const auto* pal = pals.find(lt.palette);
+  if (!pal) return;
+  const int lo = std::min(xa, xb), hi = std::max(xa, xb);
+  for (int py = top; py < bottom; ++py) {
+    const int sy = py - cam_y;
+    if (sy < 0 || sy >= fb.height()) continue;
+    const int v = lt.v_top + (py - top) * (lt.v_bottom - lt.v_top) / (bottom - top) - lt.v_base;
+    if (v < 0 || v >= tex.h) continue;
+    for (int px = lo; px < hi; ++px) {
+      const int sx = px - cam_x;
+      if (sx < 0 || sx >= fb.width()) continue;
+      const int num = (2 * (px - xa) + 1), den = 2 * (xb - xa);  // the pixel's centre, 0..1 from a to b
+      const int u = ua + (ub - ua) * num / den - lt.u_base;
+      if (u < 0 || u >= tex.w) continue;
+      const uint8_t ix = tex.index[size_t(v) * size_t(tex.w) + size_t(u)];
+      const uint16_t c = (*pal)[ix & 15];
+      if (!c) continue;
+      const int shade = sa + (sb - sa) * num / den;
+      const uint32_t p = psx_rgb(c);
+      auto sh = [&](int ch) { return uint8_t(std::clamp(ch * shade / 128, 0, 255)); };
+      fb.put(sx, sy, rgb(sh(red(p)), sh(green(p)), sh(blue(p))));
+    }
+  }
+}
+}  // namespace
+
+// The sealed door (e_sealed_door.h): the red door's swing with its own
+// texture (page 0x15, palette 0x232: edge u 3-13, or 4-12 nearly face-on;
+// face u 0x13-0x3D, v 3-0x45). Shut, only its glow shows: a 16 x 72 strip
+// (u 0x40-0x50) added in at a quarter, its palette stepping through
+// 0x233-0x236 and back as a counter climbs by 0x20 to 0x380 and flips sign.
+void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_sealed_door") : nullptr;
+  if (!set || !set->has_frame(1)) return;
+  const int top = d.y - 31, bottom = d.y + 31;
+  if (d.step == RedDoor::Closed) {
+    if (!set->has_frame(2)) return;
+    const SpriteSet::Part& part = set->frames[2][0];
+    const int counter = (d.glow * 0x20 + 0x3A0) % 0x740 - 0x3A0;
+    const auto* pal = g_sprite_bank->palettes.find(0x233 + std::abs(counter) / 256);
+    if (!pal) return;
+    for (int yy = 0; yy < part.h; ++yy) {
+      const int sy = d.y - 0x24 + yy - cam_y;
+      if (sy < 0 || sy >= fb.height()) continue;
+      for (int xx = 0; xx < part.w; ++xx) {
+        const int sx = d.x - 8 + xx - cam_x;
+        if (sx < 0 || sx >= fb.width()) continue;
+        const uint16_t c = (*pal)[part.index[size_t(yy) * size_t(part.w) + size_t(xx)] & 15];
+        if (c) fb.put(sx, sy, blend(fb.get(sx, sy), psx_rgb(c), 0x60));
+      }
+    }
+    return;
+  }
+  const SpriteSet::Part& tex = set->frames[1][0];
+  const LeafTexture lt{0x232, 3, 0x45, 0, 0};
+  const int a = d.angle;
+  const int c = (icos(a) * 32) >> 12, sn = (isin(a) * 6) >> 12;
+  const int turn = (a & 0x3FF) >> 4;
+  if (!d.opens_right) {
+    const int base = d.x - 3;
+    const bool full = (a & 0xFFF) == 0;
+    const int ea = base + c, eb = a > 0xF80 ? ea + 1 : ea - sn;
+    const bool narrow = a > 0xE00;
+    draw_leaf_quad(fb, tex, base, ea, 0x13, 0x3D, full ? 63 : turn, 127, top, bottom, cam_x, cam_y, lt);
+    draw_leaf_quad(fb, tex, ea, eb, narrow ? 4 : 3, narrow ? 12 : 13, 127, full ? 63 : 127 - turn,
+                   top, bottom, cam_x, cam_y, lt);
+  } else {
+    const int base = d.x + 3;
+    const bool full = a == 0x800;
+    const int eb = base + c, ea = a < 0x880 ? eb - 1 : eb + sn;
+    const bool narrow = a < 0xA00;
+    draw_leaf_quad(fb, tex, eb - 1, base, 0x3D, 0x13, 127, full ? 63 : 63 - turn, top, bottom, cam_x, cam_y, lt);
+    draw_leaf_quad(fb, tex, ea, eb, narrow ? 4 : 3, narrow ? 12 : 13, full ? 127 : 63 + turn, 127,
+                   top, bottom, cam_x, cam_y, lt);
+  }
+}
+
+// The leaf (the original's three shaded quads, priority just under the
+// player's): its edge, a 6 px strip while edge-on, and its face, which
+// widens to 32 px as it turns; the side it opens toward picks which face
+// quad shows. See red_door.h. Without the converted picture, a plain
+// stand-in.
+void draw_red_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
+  if (d.sealed) { draw_sealed_door(fb, d, cam_x, cam_y); return; }
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find("red_door") : nullptr;
+  const int top = d.y - 31, bottom = d.y + 31;
+  if (set && d.step == RedDoor::Closed && set->has_frame(2)) {
+    // Waiting shut, the original hides the leaf's quads and shows the
+    // entity's own picture: DRA set 7 frame 1, the door edge-on inside a red
+    // outline whose colour-cycling palette (0x16D: entries 1-5, repeated
+    // three times) turns, so the glow runs round it.
+    const PaletteTable& pals = g_sprite_bank->palettes;
+    const auto& parts = set->frames[2];
+    for (size_t k = parts.size(); k-- > 0;) {  // the first part on top
+      const SpriteSet::Part& part = parts[k];
+      const auto* pal = pals.find(part.palette);
+      if (!pal) continue;
+      std::array<uint16_t, 16> colours = *pal;
+      if (part.palette == RedDoor::kGlowPalette) {
+        const int phase = (d.glow / RedDoor::kGlowStep) % 5;
+        for (int i = 1; i < 16; ++i) colours[size_t(i)] = (*pal)[size_t((i - 1 + phase) % 5 + 1)];
+      }
+      for (int yy = 0; yy < part.h; ++yy) {
+        const int sy = d.y + part.y + yy - cam_y;
+        if (sy < 0 || sy >= fb.height()) continue;
+        for (int xx = 0; xx < part.w; ++xx) {
+          const int sx = d.x + part.x + xx - cam_x;
+          if (sx < 0 || sx >= fb.width()) continue;
+          const uint16_t c = colours[part.index[size_t(yy) * size_t(part.w) + size_t(xx)] & 15];
+          if (c) fb.put(sx, sy, psx_rgb(c));
+        }
+      }
+    }
+    return;
+  }
+  if (set && set->has_frame(1)) {
+    // Angles as the original's: 0x1000 a full turn; shut edge-on at
+    // ROT(270) = 0xC00, open facing out at ROT(360) (left) or ROT(180) (right).
+    const SpriteSet::Part& tex = set->frames[1][0];
+    const int a = d.angle;
+    const int c = (icos(a) * 32) >> 12, sn = (isin(a) * 6) >> 12;
+    const int turn = (a & 0x3FF) >> 4;
+    if (!d.opens_right) {
+      const int base = d.x - 3;
+      const bool full = (a & 0xFFF) == 0;  // ROT(360)
+      const int ea = base + c, eb = a > 0xF80 ? ea + 1 : ea - sn;
+      const bool narrow = a > 0xE00;
+      draw_leaf_quad(fb, tex, base, ea, 136, 168, full ? 63 : turn, 127, top, bottom, cam_x, cam_y);
+      draw_leaf_quad(fb, tex, ea, eb, narrow ? 178 : 177, narrow ? 182 : 183, 127, full ? 63 : 127 - turn,
+                     top, bottom, cam_x, cam_y);
+    } else {
+      const int base = d.x + 3;
+      const bool full = a == 0x800;  // ROT(180)
+      const int eb = base + c, ea = a < 0x880 ? eb - 1 : eb + sn;
+      const bool narrow = a < 0xA00;
+      draw_leaf_quad(fb, tex, eb - 1, base, 168, 136, 127, full ? 63 : 63 - turn, top, bottom, cam_x, cam_y);
+      draw_leaf_quad(fb, tex, ea, eb, narrow ? 178 : 177, narrow ? 182 : 183, full ? 127 : 63 + turn, 127,
+                     top, bottom, cam_x, cam_y);
+    }
+    return;
+  }
+  const uint32_t body = rgb(120, 24, 30), edge = rgb(200, 60, 60), dark = rgb(50, 10, 14);
+  const int sx = d.x - cam_x, h = bottom - top, st = top - cam_y;
+  auto slab = [&](int x0, int w) {
+    if (w <= 0) return;
+    fb.fill_rect(x0, st, w, h, body);
+    fb.fill_rect(x0, st, w, 1, edge);
+    fb.fill_rect(x0, st + h - 1, w, 1, dark);
+    fb.fill_rect(x0, st, 1, h, edge);
+    fb.fill_rect(x0 + w - 1, st, 1, h, dark);
+  };
+  if (d.step == RedDoor::Closed) {  // shut in the doorway
+    slab(sx - 4, 8);
+    return;
+  }
+  const int w = std::abs(icos(d.angle)) * 24 / 4096;
+  if (d.opens_right) slab(sx - 4 - w, w);
+  else slab(sx + 4, w);
+}
+
+}  // namespace rq
+
+namespace rq {
+
+
+}  // namespace rq
+
+namespace rq {
+
+void set_room_foregrounds(const std::vector<RoomForeground>* pieces, const std::map<int, ObjectSprites>* sets) {
+  g_room_fgs = pieces;
+  g_shared_sets = sets;
+}
+
+// TODO(verify): the original's BLEND_TRANSP mode for these; pixels with the
+// blend bit are mixed half and half here, the rest drawn solid.
+void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
+  if (!g_room_fgs || !g_shared_sets) return;
+  for (const RoomForeground& f : *g_room_fgs) {
+    if ((f.z >= kPlayerZ) != front) continue;
+    const auto it = g_shared_sets->find(f.set);
+    if (it == g_shared_sets->end() || f.frame < 0 || f.frame >= int(it->second.frames.size())) continue;
+    const int ox = f.x - cam_x, oy = f.y - cam_y;
+    for (const ObjectSprites::Part& part : it->second.frames[size_t(f.frame)])
+      for (int y = 0; y < part.h; ++y)
+        for (int x = 0; x < part.w; ++x) {
+          const uint32_t c = part.pixels[size_t(y) * size_t(part.w) + size_t(x)];
+          if (!(c >> 24)) continue;
+          const int px = f.turned ? ox - part.x - x : ox + part.x + x;
+          const int py = f.turned ? oy - part.y - y : oy + part.y + y;
+          if (px < 0 || py < 0 || px >= fb.width() || py >= fb.height()) continue;
+          if ((c >> 24) != 0xFF) fb.put(px, py, blend(fb.get(px, py), c, blend_mode::HALF));
+          else fb.put(px, py, c);
+        }
+  }
+}
+
+}  // namespace rq

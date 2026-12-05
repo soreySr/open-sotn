@@ -1,0 +1,121 @@
+#pragma once
+#include <map>
+#include <vector>
+#include "requiem/bg_blocks.h"
+#include "requiem/enemy.h"
+#include "requiem/framebuffer.h"
+#include "requiem/scenery.h"
+#include "requiem/save_coffin.h"
+#include "requiem/castle_bridge.h"
+#include "requiem/castle_door.h"
+#include "requiem/intro_wildlife.h"
+#include "requiem/lightning_sprites.h"
+#include "requiem/player.h"
+#include "requiem/room.h"
+#include "requiem/sprites.h"
+
+#include <string>
+
+namespace rq {
+
+void render_world(Framebuffer& fb, const Room& room, const Player& player, int cam_x, int cam_y,
+                  bool show_collision = false, const std::vector<Enemy>* enemies = nullptr,
+                  bool lightning_lit = false, const std::vector<Prop>* props = nullptr,
+                  const ObjectSprites* candle_sprites = nullptr,
+                  const std::vector<int>* object_slots = nullptr,  // by object: alive if >= 0
+                  const std::vector<BgBlock>* blocks = nullptr, const StageSprites* stage_sprites = nullptr,
+                  const CastleBridge* bridge = nullptr, bool hide_player = false,
+                  const CastleDoor* castle_door = nullptr,
+                  const std::vector<Critter>* critters = nullptr,
+                  const std::vector<SkyFlash>* sky_flashes = nullptr);
+
+// Where scenery's 256-wide screen sits in the picture (px from the picture's
+// left edge; Game::scenery_offset): the original's screen centred in the
+// picture. Scenery the original places on its own screen (parallax rows,
+// the background layer's scroll, background blocks, the intro's owls) is
+// worked out from cam_x + this (Game::scenery_x) and drawn shifted by it, so
+// it moves only when the picture does; the room and everything in it is
+// drawn from render_world's cam_x, the picture's left edge. 0 at the
+// original's width.
+void set_screen_offset(int x);
+
+struct ItemDb;
+// The swinging weapon's picture this frame (its own animation set and
+// palettes), at a room position; null or no set: none.
+struct WeaponPicture {
+  const SpriteSet* set = nullptr;    // drawn just behind the player
+  const SpriteSet* front = nullptr;  // and in front of him
+  int frame = 0;
+  int x = 0, y = 0;
+  SpriteDraw draw;
+};
+void set_weapon_picture(const WeaponPicture* w);
+// The shield's picture: held (drawn like the weapon's), or knocked away
+// (`flying`: in front of everything around the player).
+void set_shield_picture(const WeaponPicture* w, bool flying);
+// The first hallway's palette state for the frames drawn next (ShadeTiles;
+// -1: the ordinary pictures).
+void set_hall_shade(int state);
+// Death's room: the swirling sky's turn (-1: none; it then replaces
+// background layer 0), and the glare added at priority 0x50 (0-240).
+void set_background_effects(int sky_angle, int glare);
+// The castle's mechanisms (castle_mechanisms.h) to draw among the room's
+// layers by priority, with the stage's set 1, the room's tile pictures
+// (the falling stairway piece) and the camera's y (their chains).
+class Mechanisms;
+struct StageSprites;
+struct Tileset;
+void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset* tiles, int cam_y);
+// The room's twin boss fight (twin_boss.h): its sealing blocks are drawn with the mechanisms.
+struct TwinBossFight;
+void set_twin_fight(const TwinBossFight* t);
+// Thrown sub-weapons (subweapons.h), over the world.
+class Subweapons;
+void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);
+// Hide the player for the frame being drawn (the mist form's cloud stands in).
+void set_player_hidden(bool hidden);
+// The room's foreground pieces and the shared sets they draw from, for the
+// frame being drawn: render_world draws those behind the player (after the
+// foreground tiles); draw_room_foregrounds(front = true) the rest after it.
+void set_room_foregrounds(const std::vector<RoomForeground>* pieces, const std::map<int, ObjectSprites>* sets);
+void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front);
+// The transformation effect to draw the player through, for the frame being
+// drawn (null: none).
+struct TransformFx;
+void set_transform_fx(const TransformFx* fx);
+// What render_world draws entities from: the indexed animation sets (null:
+// placeholders), the stage whose overlay sets "0x8000 | n" means, and the
+// item data (equipment drops draw their icons).
+void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items);
+// An entity: its frame from its animation set, as the original draws it
+// (palette, flip, blend, scale, rotation); a plain box without the sets.
+void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// A red door as a plain stand-in (red_door.h): a slab while closed, a flat
+// leaf narrowing to edge-on as it swings. Drawn in front of the player.
+struct RedDoor;
+// The Death encounter's actors (death_encounter.h): Death, his scythe, its
+// after-images and his glow from the stage's set 8 (a plain marker without
+// it), the stolen items on their icons, and the fade to black.
+struct DeathEncounter;
+void draw_death_encounter(Framebuffer& fb, const DeathEncounter& d, const SpriteBank* bank, const ItemDb* items,
+                          const std::string& stage, int cam_x, int cam_y);
+// A cutscene's box, portrait, speaker's name and text (cutscene.h), with
+// the original's screen `ox` pixels into the picture.
+struct Dialogue;
+struct CutsceneData;
+void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data, const SpriteBank* bank,
+                   const std::string& stage, int ox);
+void draw_red_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y);
+// The laboratory meeting's visitor (maria_scene.h) from the stage's set 15,
+// her screen position moved `ox` pixels into the picture.
+struct MariaScene;
+void draw_maria_scene(Framebuffer& fb, const MariaScene& m, const SpriteBank* bank, const std::string& stage, int ox);
+// The room's red doors, drawn behind the player by render_world.
+void set_red_doors(const std::vector<RedDoor>* doors);
+// The save coffin's picture this frame (save_coffin.h), or null.
+void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data);
+// The sword swing's arc while it can hit: a generic streak of light along
+// the attack box (the weapon's own graphics come later, from your disc).
+void draw_swing(Framebuffer& fb, const Player& pl, int cam_x, int cam_y);
+
+}  // namespace rq

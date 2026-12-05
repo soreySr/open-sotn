@@ -1,0 +1,26 @@
+# Build output
+build*/
+out/
+*.xcodeproj/
+.DS_Store
+__pycache__/
+
+# Never commit original game data or anything extracted from it
+assets/extracted/
+*.bin
+*.BIN
+*.cue
+*.iso
+*.chd
+*.img
+*.VB
+*.VH
+*.SEQ
+*.XA
+*.STR
+*.TIM
+tools/xa_music
+
+# Agent hand-off and scratch folders
+.incoming/
+_to_delete/

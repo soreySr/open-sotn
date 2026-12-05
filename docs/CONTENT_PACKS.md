@@ -1,0 +1,262 @@
+# Content packs (format 1)
+
+A content pack is a folder with a `pack.json` and a `rooms/` folder of room
+files in JSON. The game loads every pack it finds, in order, and builds one
+world from them. Later packs can add rooms, replace rooms, take rooms out,
+and change a stage's tile pictures. A new room placed on the castle map next
+to an existing doorway joins it with no change to the existing room, so
+hand-made or generated rooms can be added beside the original ones.
+
+Packs made from your disc hold the game's own data. They live in the disc
+cache, outside the repository (see `CLAUDE.md`). Packs in the repository
+(`content/standin`, `content/packs`) hold only original work. Mods are packs
+too, and hold only their creators' own work.
+
+## Where packs are found
+
+Packs load in layers, each a folder of pack folders (see `docs/ASSET_IDS.md`):
+
+1. **Stand-ins** (`content/standin`): ship with the engine.
+2. **Disc cache** (`<disc cache>/packs`): the importer's output from your disc.
+3. **Examples** (`content/packs`): the engine's example packs. They build on
+   the disc's content, so they load only when layer 1 or 2 is there.
+4. **Mods** (the `mods` folder in the app's per-user folder, or `--mods DIR`).
+
+Every pack of an earlier layer loads before any pack of a later one, so a mod
+always wins over the disc cache, and the disc cache over the stand-ins.
+
+- **Desktop app:** the layers above. `--disc-cache DIR` and `--mods DIR`
+  choose those folders. `--rooms DIR` instead loads a plain folder of `.room`
+  files from the converters (a developer tool).
+- **Headless runner:** `--disc-cache DIR`, `--mods DIR` or `--layers` load
+  the layers. `--packs DIR` (repeatable) loads exactly the folders given, each
+  as its own layer. `--room ID` picks the start room; without it, the packs'
+  start room is used.
+
+Each folder is scanned for subfolders that contain a `pack.json`.
+
+## pack.json
+
+```json
+{
+  "format": 1,
+  "id": "castle-entrance",
+  "name": "Castle Entrance (from your disc)",
+  "after": [],
+  "start": "no3_00",
+  "stages": {
+    "no3": {
+      "tiles": "art/no3.tiles",
+      "lit_tiles": "art/no3.lit.tiles",
+      "pages": "art/no3.pages",
+      "sprites": "objects/no3_ovl1",
+      "data": "art/no3.stage.json"
+    }
+  },
+  "candle_sprites": "objects/dra3.sprites",
+  "player_anims": "player/alucard.anim",
+  "sprite_sets": "sprites",
+  "items": "sprites/items.json",
+  "sounds": "audio",
+  "music": "music",
+  "menu": "menu/menu.rqmn",
+  "tables": "tables.json",
+  "rooms": "rooms",
+  "remove": []
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `format` | Must be `1`. |
+| `id` | Letters, digits, `_` and `-` only. Must be unique. |
+| `name` | For people. Optional. |
+| `after` | Ids of packs this one loads after. Ids of packs that aren't installed are ignored. |
+| `start` | The room the game starts in. The last pack that sets it wins. Default: the first room loaded. |
+| `stages` | Per stage, the files its rooms draw from. Each field given replaces what earlier packs set for that stage. `tiles` are tile pictures (RQTS); `lit_tiles` are the same pictures during a lightning flash; `pages` are scenery texture pages (RQPG); `data` is the stage's tables (`tools/convert_stage_data.py`: `water`, the water areas that `alu_water_effect` objects name, and `prize_drops`, the items `persistent_item_drop` objects place); `sprites` is a path prefix for the stage's animation sets (`<prefix>.sprites`, `<prefix>_pXX.sprites`, `<prefix>_tN.sprites`). Only the start room's stage uses its animation sets. `music` is the music id the stage plays (the original's stage table; the Castle Entrance keeps its own rules), and `teleports` lists the map squares that lead to another stage: `{"squares": [left, top, right, bottom], "room": "nz0_10", "x": 752, "y": 132}` (leaving a room into those squares enters that room with Alucard at x, y; `tools/convert_rooms.py` writes them from the original's tables). |
+| `candle_sprites` | The shared candle animation set (RQOB). |
+| `sprite_sets` | A folder of indexed animation sets (`*.isprites`, RQIX) and palettes (`*.palettes`, RQPL), drawn with the original's palettes so that hit flashes and palette changes work: `dra<N>` are DRA.BIN's shared sets (explosions, candles and prizes, puffs), `<stage>_ovl<N>` a stage's own sets (an entity's `anim_set` 0x8000 \| N), `<stage>_water` the translucent water surface, `items` the item icons, `menu` the menu's font and Alucard's portrait, `weapon<NN>` / `weapon<NN>_front` each weapon file's pictures with `weapons.palettes` and `weapon_sprites.txt` (`tools/convert_sprite_sets.py`, `tools/convert_items.py`, `tools/convert_weapon_sprites.py`). Without it, enemies and drops are drawn as plain boxes. |
+| `items` | Item data (`tools/convert_items.py`): names, descriptions and stats of hand items, armour and relics, the menu's words, the experience table. Without it, built-in basics are used. |
+| `player_anims` | Alucard's animation data. The pictures are read from the `.sprites` file of the same name beside it, and the hand equipment and weapon data from `weapons.txt` in the same folder (`tools/convert_weapons.py`). |
+| `enemy_defs` | A JSON file of enemy definitions (see Enemies below). |
+| `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`tools/convert_sounds.py`). Without it, the game is silent. |
+| `music` | Folder of songs and voice lines with `music.txt` (`tools/convert_music.py`). |
+| `menu` | The title screen and file menu's pictures (RQMN, `tools/convert_menu.py`). |
+| `tables` | The game's number tables (`tools/convert_tables.py`): `{"id": [numbers...]}`. Each table named replaces what earlier packs set. The ids and lengths are listed in `docs/ASSET_IDS.md`. |
+| `rooms` | Folder of room files. Default `rooms`. |
+| `remove` | Ids of rooms from earlier packs to take out. |
+
+All paths are relative to the pack folder and must stay inside it.
+
+### Load order
+
+Packs load layer by layer. Within a layer, a pack loads after every pack of
+that layer named in its `after` list, and otherwise in order of id. (Names in
+`after` from another layer are ignored: an earlier layer's packs have loaded
+already, and a later layer's always load after.) Two packs with the same id, or packs that wait for
+each other, are an error. For each pack in order:
+
+1. Its stage files, start room and other files replace earlier ones.
+2. The rooms in `remove` are taken out.
+3. Each `rooms/*.json` file, in order of file name, adds a room. A room whose
+   id is already loaded is replaced.
+
+## Rooms
+
+One room per file. A room is either drawn as a character `grid`, for
+hand-made and generated rooms, or given as collision `codes` with optional
+tile pictures, which is how the converter writes the original rooms.
+
+### Grid rooms
+
+```json
+{
+  "id": "annex_hall",
+  "stage": "no3",
+  "name": "Annex hall",
+  "map": [22, 37],
+  "grid": [
+    "################",
+    "#..............#",
+    "...............#",
+    "..P........R...#",
+    "################"
+  ],
+  "objects": [{"name": "breakable", "x": 120, "y": 40, "params": 1}],
+  "enemies": [{"kind": "walker", "x": 200, "y": 64}]
+}
+```
+
+The grid characters are the ones in `core/include/requiem/room.h`:
+
+| Character | Meaning |
+| --- | --- |
+| `#` | Block |
+| `.` or space | Empty |
+| `P` | Player spawn (exactly one) |
+| `-` | Drop-through ledge |
+| `=` | Floor that isn't a wall |
+| `^` | Spikes |
+| `%` | Grate that mist passes through |
+| `~` | Water |
+| `/` `\` | 45° floor slopes |
+| `ab` `BA` | 22.5° floor slopes |
+| `wxyz` `ZYXW` | 11.25° floor slopes |
+| `k` `K` `mn` `NM` | Ceiling slopes |
+| `E` | Test dummy enemy |
+| `R` | Walking test enemy |
+
+A grid room takes its size from the grid and its spawn point from `P`. It has
+no tile pictures, so the game draws it from its collision.
+
+### Code rooms
+
+```json
+{
+  "id": "no3_19",
+  "stage": "no3",
+  "name": "NO3 room 19",
+  "size": [16, 16],
+  "spawn": [1, 9],
+  "map": [18, 44],
+  "layer_z": [2, 0],
+  "exit_right": "no3_00",
+  "codes": ["0000...", "..."],
+  "fg": {"flags": 40, "rows": ["0000...", "..."]},
+  "bg": {"width": 16, "height": 16, "scroll": 1, "flags": 0, "rows": ["..."]}
+}
+```
+
+- `codes`: one string per tile row, two hex digits per tile. These are the
+  original game's collision types (`core/include/requiem/collision.h`).
+- `fg`: optional foreground tile pictures, four hex digits per tile. Each is an
+  index into the stage's `tiles` (0 = none). Same size as the room.
+- `bg`: optional background layer of its own size, with its scroll mode and
+  layer flags as in the original.
+
+### Fields for both kinds
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Required. Letters, digits, `_`, `-`. |
+| `stage` | Rooms join only with rooms of the same stage. Default: the id up to its first `_`. |
+| `name` | Shown in the debug overlay. |
+| `map` | Top-left map square `[x, y]`. One square is 256×256 px (16×16 tiles). Optional. |
+| `lightning` | `true` for the outdoor sky with lightning flashes. |
+| `exit_right` | Room id entered past the right edge when no room lies there on the map. |
+| `layer_z` | Draw priorities of the foreground and background layers. |
+| `enemies` | `{"kind", "x", "y"}`: the name of an enemy definition; feet position in px. |
+| `objects` | The original's objects by decomp entity name: `{"name", "x", "y", "params", "slot", "mode"}`. `slot` and `mode` are optional. Unknown names are kept and ignored. |
+| `swaps` | Tiles an object can swap in: `{"name", "x", "y", "code", "picture"}`. |
+
+### Joining rooms
+
+When the player leaves a room's edge, the game looks for a room of the same
+stage that covers the spot just beyond it on the map. So a new room joins an
+old one when:
+
+1. It has the same `stage`.
+2. Its `map` square lies just past an opening in the old room's edge.
+3. Its own edge is open at the same height.
+
+The example pack `content/packs/example-annex` adds a room at map square
+`[22, 37]`, east of the Castle Entrance's `no3_29`. That room's doorway is tile
+rows 22–25, which are rows 6–9 of the square below the room's top square. So
+`annex_hall` is open on its left in rows 6–9, with its floor at row 10.
+
+## Enemies
+
+`enemy_defs` names a JSON object of enemy definitions, by name:
+
+```json
+{
+  "zombie": {"behavior": "zombie", "hp": 1, "attack": 14, "defense": 0, "hitbox": [10, 16], "level": 1, "exp": 5},
+  "tough_zombie": {"behavior": "zombie", "hp": 40, "attack": 20}
+}
+```
+
+- **`behavior`** is how the enemy acts, one the engine has: `dummy`,
+  `walker`, `zombie`, `bat`, `warg`, `bone_scimitar`, `merman`, `merman2`.
+- **`hp`** is its hit points (0 means it can't be defeated). **`attack`**
+  is the damage it deals on contact, before Alucard's defence; **`element`**
+  its attack's element bits.
+- **`bite_attack`** is the damage of the warg's lunge. **`shot`**
+  (`{"attack", "element", "hitbox"}`) is the merman's fireball or blast.
+- The twin bosses (`twin_ground`, `twin_flyer`; see the README's twin boss
+  fight): the ground fighter's **`bite_attack`** is its weapon and its
+  **`shot`** the shot it fires from it; the flyer's **`shot`** is its small
+  shot and **`big_shot`** (`{"attack", "element", "hitbox"}`) the big one it
+  fires when enraged.
+- **`defense`**, **`weak`**, **`strong`**, **`immune`** and **`absorb`**
+  (element bits) shape the damage it takes (the original's DealDamage).
+- **`level`** and **`exp`**: the experience it gives (less for an enemy
+  below Alucard's level, more above it).
+- **`rare_item`**, **`uncommon_item`**, **`rare_rate`**, **`uncommon_rate`**:
+  its drops (ids under 0x80 are prizes, from 0x80 equipment; rates out of
+  256, raised by luck). **`flags`**: the original's entity flags (which drop
+  chance applies, whether it counts as a kill, blood, off-screen removal).
+- **`hitbox`** is `[half-width, half-height]`; **`hitbox_state`** 1 touches
+  the player, 2 takes hits.
+
+A later pack's definition of the same name changes only the fields it gives.
+The test enemies (`dummy`, `walker`) are built in. So is a stand-in
+`zombie`, used if no pack defines one. Rooms name definitions in their
+`enemies` list, and the `zombie_spawner` object spawns `zombie`.
+`tools/convert_enemies.py` writes the original stats from your disc, and
+`tools/make_pack.py` puts them in the pack.
+
+## Tools
+
+- `tools/make_pack.py ROOMS_DIR OUT_DIR`: makes a pack from the converter's
+  `.room` files. It copies the stage files and tables, the candle sprites,
+  Alucard's animation and weapon data, the indexed sets, item data and menu
+  pictures, and the sound effects and music beside them.
+- `requiem_headless --packs DIR --room ID`: loads and runs packs without a
+  window. Add `--check-determinism` to run the same inputs twice and compare.
+
+## Not in format 1 yet
+
+- **New behaviours, items and mechanics.** An enemy definition must use a
+  behaviour the engine has, and an object must have a `name` the engine
+  knows.
+- **Patching part of a room.** A pack replaces whole rooms.

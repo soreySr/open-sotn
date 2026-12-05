@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "id": "example-annex",
+  "name": "Example annex: a hand-made room past the Castle Entrance's east doorway",
+  "after": ["castle-entrance"]
+}

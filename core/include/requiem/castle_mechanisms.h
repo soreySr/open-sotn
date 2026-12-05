@@ -1,0 +1,184 @@
+#pragma once
+// The Castle Entrance's mechanisms: the doors, switches, the weights and
+// the breakable rocks that open its shortcuts and secrets. Our own
+// implementation of the rules of the original's EntityCavernDoorLever,
+// EntityCavernDoorPlatform, EntityCavernDoor, EntityHeartRoomSwitch,
+// EntityHeartRoomGoldDoor, EntityWeightsSwitch, EntityPathBlockSmallWeight,
+// EntityPathBlockTallWeight, EntityTrapDoor, EntityMermanRockLeftSide and
+// RightSide, EntityJewelSwordDoor, EntityStairwayPiece, EntityFallingRock,
+// EntityFallingRock2 and DoorCascadePhysics (sotn-decomp: src/st/
+// e_cavern_door.h, e_heartroom.h, entrance_weights.h, e_trapdoor.h,
+// e_jewel_sword_puzzle.h, e_stairway.h, door_cascade_physics.h; US).
+//
+// Their pictures are the stage's animation set 1 (content/objects/
+// no3_ovl1.sprites); the tiles they rewrite are the room file's named swaps
+// (tools/convert_rooms.py, TILE_SETS: "cavern_shut", "heart_open3", ...;
+// "bg_" swaps the background layer). What stays done is in CastleFlags,
+// which the game keeps across rooms (and, with saving, across sessions).
+//
+// - Cavern door (room 10): standing on the platform at the end of the lever
+//   pushes the lever down (4 a frame from -45 degrees; a clank every 16
+//   frames) and carries Alucard with it; at the bottom the shortcut flag is
+//   set and the door sinks 0.375 px a frame, jiggling, its three tiles
+//   opening as it goes (a row per 16 px), throwing blue specks and dust.
+// - Heart room (room 16): a switch that sinks 0.25 px a frame under Alucard
+//   to y 193; the gold door then sinks the same way, opening eight tiles.
+// - Weights (room 15): a switch sinking 0.75 px a frame to y 160; the small
+//   weight then lowers 0.5 px a frame to y 175 and becomes a two-tile step,
+//   the tall one rises 0.5 px a frame to y -16, clearing its column of
+//   tiles as it goes; both hang from chains of 32 px links.
+// - Trapdoor (room 0's floor): from above it's floor; from below it's a
+//   hole with the trapdoor in it, which swings open when Alucard touches it
+//   and stays open until the stage is left.
+// - Merman room rocks (room 7): each breaks in two hits (debris, rocks
+//   flying, the left one leaves a Pot Roast); then touching the left one as
+//   the wolf and the right one as the bat opens the Jewel Sword room's wall.
+// - Stairway piece (room 9): 16 HP; broken, it leaves a Turkey and falls,
+//   turning, until it lands and shatters into six rocks.
+//
+// Positions and speeds as the original's, in room pixels (16.16). Where the
+// original measures from the screen (the doors: how far they have sunk,
+// where their dust and specks start) we do the same with the camera's y.
+//
+// The doors and the stairway make the original's intense explosion
+// (make_intense_explosion: DRA set 5, rising and fading).
+// TODO(verify): that those are the calls the original makes intense (the
+// cavern's scale-192 puffs among them); the priority of the lever and its
+// platform (0x80 assumed);
+// that touching (not only hitting) the broken rocks counts, as the
+// original's hitFlags do for hitboxState 1.
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+#include "requiem/enemy.h"
+#include "requiem/fixed.h"
+#include "requiem/room.h"
+
+namespace rq {
+
+struct Player;
+
+// What the castle remembers (the original's g_CastleFlags, and the stage's
+// own trapdoor flag).
+struct CastleFlags {
+  bool cavern = false;        // NO4_TO_NP3_SHORTCUT: the cavern door opened by its lever
+  bool heart = false;         // WRP_TO_NP3_SHORTCUT: the heart room's gold door opened
+  bool weights = false;       // NO0_TO_NP3_SHORTCUT: the weights moved
+  int jewel_steps = 0;        // JEWEL_SWORD_ROOM_STEPS: 1, 2 the rocks broken; 4 the wolf, 8 the bat
+  bool jewel_open = false;    // JEWEL_SWORD_ROOM_OPEN
+  bool stairway = false;      // DEATH_STAIRWAY_BROKEN
+  bool trapdoor = false;      // the stage's g_TrapDoorFlag (forgotten when the stage is left)
+  bool lab_name = false;      // NZ0's STAGE_FLAG: the Alchemy Laboratory's name banner has been shown
+  bool lab_wall = false;      // NZ0_SECRET_WALL_OPEN
+  bool lab_floor = false;     // NZ0_SECRET_FLOOR_OPEN
+  bool lab_cannon = false;    // NZ0_CANNON_WALL_SHORTCUT
+  bool lab_twins = false;     // the laboratory's twin boss fight has been won (twin_boss.h)
+  bool met_maria = false;     // MET_MARIA_IN_NZ0: the laboratory's meeting has played (maria_scene.h)
+  uint32_t bits() const {
+    return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
+           uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
+           uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
+           uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16;
+  }
+};
+
+struct Mechanism {
+  enum class Kind : uint8_t {
+    Lever, Platform, CavernDoor, HeartSwitch, HeartDoor, WeightsSwitch, SmallWeight, TallWeight, Trapdoor,
+    RockLeft, RockRight, JewelDoor, Stairway, FallingPiece, FallingRock, FallingRock2,
+    // The Alchemy Laboratory (decomp: st/nz0/e_nz0_room2.c, e_puzzle.c).
+    LabButton, LabSpikes, PuzzleButton, PuzzleSpikes, MovableBox, SecretWall, SecretFloor,
+    CannonLever, Cannon, CannonMount, CannonShot, CannonWall,
+    ElevButton, Elevator2, CallButton, Elevator,
+  };
+  Kind kind = Kind::Lever;
+  int object = -1;              // the room object it came from (-1: thrown out by another)
+  bool gone = false;
+  fx x = 0, y = 0, vx = 0, vy = 0;
+  int step = 0, timer = 0, count = 0;
+  int frame = 0;                // its picture in the stage's set 1 (0: none)
+  int pose = 0, pose_timer = 0;
+  int rotate = 0;               // 4096 a turn
+  bool rotating = false;
+  int scale = 0x100;
+  bool facing_left = false;     // the original's facingLeft (the set is stored facing left)
+  int z = 0x80;                 // draw priority
+  int params = 0;
+  int picture = 0;              // a tile picture (the falling stairway piece)
+  // Hits: a box (half sizes) that takes attacks (state 2) or notes being
+  // touched (state 1); what happened since its last update.
+  int hit_state = 0, half_w = 0, half_h = 0;
+  int hp = 0, immune = 0;
+  bool hit = false, touched = false;
+  bool dead = false;            // its HP ran out (the original's FLAG_DEAD)
+  // Standing on it (GetPlayerCollisionWith): the box's half sizes, whether
+  // its sides and underside are solid too, and whether Alucard stood on it.
+  int solid_w = 0, solid_h = 0;
+  bool solid_block = false;
+  bool stood_on = false;
+  fx prev_x = 0;                // where it was (the platform carries him by the difference)
+  int specks_at = -1;           // a door's 64 specks start here in Mechanisms::specks (-1: none)
+  int slot = -1;                // the room object's slot (a floor button drives the spikes in the next)
+  int rest_y = 0;               // where it rests (room px)
+  bool down = false;            // the floor spikes lowered
+  int pic = 0;                  // a frame of <stage>_lab (the laboratory's pictures), drawn with its own palette
+  int pic_dx = 0, pic_dy = 0;   // where its picture's corner is (0, 0: centred)
+  bool pic_set = false;         // pic_dx/pic_dy given
+  int solid_dy = 0;             // the standing box's centre below (x, y) (the elevators: 68)
+  int ropes = 0;                // rope pieces drawn above it (the elevators)
+  Rect box() const { return Rect{fx_floor(x) - half_w, fx_floor(y) - half_h, half_w * 2, half_h * 2}; }
+};
+
+// A blue speck thrown from a door as it sinks (DoorCascadePhysics).
+struct DoorSpeck {
+  bool alive = false;
+  fx x = 0, y = 0, vx = 0, vy = 0;
+  int z = 0;
+};
+
+// A box that hurts Alucard on contact this frame (the floor spikes).
+struct Hazard { Rect box; int attack = 0, element = 0; };
+
+class Mechanisms {
+ public:
+  std::vector<Mechanism> list;
+  std::vector<DoorSpeck> specks;
+  std::vector<Hazard> hazards;
+  // The box puzzle's state, kept while the stage is (the original's static
+  // D_80180EB4 and the spikes' heights, D_801CB738): which spikes are down
+  // (bits by the spikes' parameter) and how far each stands up (0..28).
+  int shake = 0;            // frames of camera shake asked for this frame (ShakeCamera)
+  // The elevators: the shaft's chosen floor (1-3, kept while the stage is;
+  // 0: none yet), room 18's call (its button down), where the blood skeleton
+  // on that button stands (set by the game each frame), and the buttons
+  // pressed this frame (up and down choose the shaft's floor).
+  int elevator_target = 0;
+  bool call_elevator = false;
+  int rider_x = -100000;
+  uint16_t pressed = 0;
+  bool cannon_fired = false;  // the lever has stopped: the cannon fires (D_80180ED0)
+  int puzzle_bits = 0;
+  int puzzle_raised[3] = {0, 0, 0};
+  // Things they make this frame: sounds, explosions and item drops.
+  std::vector<int> sounds;
+  std::vector<Enemy> spawned;
+
+  void clear() { list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear(); }
+  // A room object, if it's one of these: true when it was taken.
+  bool spawn(const Room::Object& o, int index, Room& room, const Player& p, int cam_y, const CastleFlags& f);
+  // One frame, after the player: the rules, then the solids they put in the
+  // room for the next frame's collision. `random` returns 0-255 (Random()).
+  void update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32_t frame,
+              const std::function<int()>& random);
+  // The player's attack (damage, frames before it can hit the same thing
+  // again) or a fireball landing on what takes hits; his body touching.
+  void attack(const Rect& box, int damage, int invincible);
+  void touch(const Rect& hurtbox);
+  // Puts the solids into the room's collision (Room::solids).
+  void write_solids(Room& room) const;
+  uint32_t hash() const;
+};
+
+}  // namespace rq

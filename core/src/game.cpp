@@ -1,0 +1,2757 @@
+// All player character sprites and animations are allowed to be imported for the
+//test purpose of this project
+
+#include "requiem/game_tables.h"
+#include "requiem/standin.h"
+#include "requiem/game.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "render.h"
+#include "requiem/collision.h"
+#include "requiem/font.h"
+#include "requiem/menu.h"
+
+namespace rq {
+
+Game::Game() {
+  // A minimal built-in room so the game can run before any content loads.
+  std::string err;
+  parse_room_text(
+      "name Empty\n---\n"
+      "################\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#..............#\n#..............#\n#..............#\n"
+      "#P.............#\n################\n################\n",
+      room_, err);
+  reset();
+}
+
+void Game::set_room(const Room& room) {
+  room_ = room;
+  world_.clear();
+  room_index_ = -1;
+  reset();
+}
+
+void Game::set_world(std::vector<Room> rooms, int start_index) {
+  world_ = std::move(rooms);
+  room_index_ = -1;
+  start_room_ = start_index;
+  if (world_.empty()) return;
+  enter_room(start_index);
+}
+
+void Game::enter_room(int index) {
+  if (world_.empty()) return;
+  const int n = int(world_.size());
+  index = ((index % n) + n) % n;
+  room_index_ = index;
+  room_ = world_[size_t(index)];
+  ++room_changes_;
+  reset();
+}
+
+int Game::find_room_at(int wx, int wy) const {
+  for (size_t i = 0; i < world_.size(); ++i) {
+    const Room& r = world_[i];
+    if (!r.has_map || int(i) == room_index_ || r.stage != room_.stage) continue;
+    const int x0 = r.map_x * 256, y0 = r.map_y * 256;
+    if (wx >= x0 && wx < x0 + r.pixel_width() && wy >= y0 && wy < y0 + r.pixel_height()) return int(i);
+  }
+  return -1;
+}
+
+// Room edges, following the original: the player leaves through the left or
+// right edge when the body centre passes it, through the top when it is
+// within 4 px of it, and through the bottom 28 px above it (on the ground, or
+// as a bat or mist) or 4 px above it (in the air otherwise). With no room on
+// the far side, the player is held just inside instead.
+void Game::check_room_exit() {
+  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+  const int w = room_.pixel_width(), h = room_.pixel_height();
+  const bool floats = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist;
+  const int bottom_margin = (player_.contact.ground || floats) ? 48 : 24;
+  const int bottom_exit = h - bottom_margin + 20;
+
+  int dir_x = 0, dir_y = 0;
+  if (px < 0) dir_x = -1;
+  else if (px >= w) dir_x = 1;
+  else if (py < 4) dir_y = -1;
+  else if (py >= bottom_exit) dir_y = 1;
+  if (!dir_x && !dir_y) return;
+
+  // Found a way on: the game stands still while the screen fades out
+  // (step_room_transition), and the room changes behind the black.
+  auto start = [&](int next, int dx, int dy, bool link) {
+    transition_ = Transition{};
+    transition_.phase = Transition::FADE_OUT;
+    transition_.target = next;
+    transition_.dx = dx;
+    transition_.dy = dy;
+    transition_.link = link;
+  };
+  if (room_.has_map) {
+    const int ox = room_.map_x * 256, oy = room_.map_y * 256;
+    // The square just beyond the edge, level with (or in line with) the player.
+    const int wx = ox + (dir_x < 0 ? -1 : dir_x > 0 ? w : px);
+    const int wy = oy + (dir_y < 0 ? -1 : dir_y > 0 ? h : py);
+    const int next = find_room_at(wx, wy);
+    if (next >= 0) {
+      const Room& r = world_[size_t(next)];
+      start(next, r.map_x * 256 - ox, r.map_y * 256 - oy, false);
+      return;
+    }
+  }
+  // A square that leads to another stage (the original's room teleports):
+  // the new stage's room covers it, and the table says where Alucard stands.
+  if (room_.has_map) {
+    const int wx = room_.map_x * 256 + (dir_x < 0 ? -1 : dir_x > 0 ? w : px);
+    const int wy = room_.map_y * 256 + (dir_y < 0 ? -1 : dir_y > 0 ? h : py);
+    if (const StageTeleport* tp = teleport_at(wx, wy)) {
+      for (size_t k = 0; k < world_.size(); ++k)
+        if (world_[k].id == tp->room) {
+          start(int(k), 0, 0, false);
+          transition_.teleport = true;
+          transition_.tx = tp->x;
+          transition_.ty = tp->y;
+          return;
+        }
+    }
+  }
+  if (dir_x > 0 && !room_.exit_right.empty()) {  // a hand-picked link (Room::exit_right)
+    for (size_t k = 0; k < world_.size(); ++k)
+      if (world_[k].id == room_.exit_right) { start(int(k), 0, 0, true); return; }
+  }
+  if (dir_x < 0) player_.x = fx_from_int(0);
+  if (dir_x > 0) player_.x = fx_from_int(w - 1);
+  if (dir_y < 0) player_.y = fx_from_int(4);
+  if (dir_y > 0) player_.y = fx_from_int(h - bottom_margin + 19);
+}
+
+const StageTeleport* Game::teleport_at(int wx, int wy) const {
+  const auto sd = stage_data_.find(room_.stage);
+  if (sd == stage_data_.end()) return nullptr;
+  // Map squares, rounding down for the squares left of and above the map.
+  const int sx = wx >= 0 ? wx / 256 : -((255 - wx) / 256);
+  const int sy = wy >= 0 ? wy / 256 : -((255 - wy) / 256);
+  for (const StageTeleport& t : sd->second.teleports)
+    if (sx >= t.left && sx <= t.right && sy >= t.top && sy <= t.bottom) return &t;
+  return nullptr;
+}
+
+// Into another stage (the original's stage change through a room
+// teleport): Alucard keeps his state, speed and facing and is placed where
+// the teleport says; the camera starts over around him.
+void Game::enter_teleport(int next, int x, int y) {
+  room_ = world_[size_t(next)];
+  room_index_ = next;
+  ++room_changes_;
+  effects_.clear();
+  player_.x = fx_from_int(x);
+  player_.y = fx_from_int(y);
+  spawn_room_enemies();
+  start_room_scenery();
+  snap_camera_ = true;
+}
+
+// Into the room on the far side of the edge the player crossed: the player
+// keeps the same state and speed, moved by the rooms' offset on the map, and
+// the camera with them.
+void Game::enter_linked_room(int next, int dx, int dy) {
+  player_.x -= fx_from_int(dx);
+  player_.y -= fx_from_int(dy);
+  cam_x_ -= dx;
+  cam_y_ -= dy;
+  room_ = world_[size_t(next)];
+  room_index_ = next;
+  ++room_changes_;
+  effects_.clear();
+  spawn_room_enemies();
+  start_room_scenery();
+  // A loading room (an empty one-screen room leading to another area,
+  // here through a hand-picked link): the original loads the next area
+  // as soon as it is entered, so go straight on, still behind the black.
+  if (!room_.exit_right.empty() && room_.objects.empty() && room_.pixel_width() <= 256)
+    for (size_t k = 0; k < world_.size(); ++k)
+      if (world_[k].id == room_.exit_right) { link_to_room(int(k)); break; }
+}
+
+// The original's room change (RunMainEngine, Engine_3): SetFadeMode
+// (FADE_TO_BLACK), wait for the fade; set up the new room (LoadRoomLayer,
+// InitRoomEntities) and place the player; wait for its graphics, then
+// SetFadeMode(FADE_FROM_BLACK) and wait again; back to play. Nothing else
+// moves meanwhile. The fade runs UpdateFade twice a frame there, 0x20 a frame
+// each way (8 frames out, 8 in), as the area-load fade the pack already used.
+// ASSUMED: 2 black frames between (the menu steps OPENING and EXIT_BEGIN,
+// with the graphics already loaded); confirm against a recording.
+namespace transition {
+constexpr int FADE_STEP = 0x20;
+constexpr int BLACK_FRAMES = 2;
+}  // namespace transition
+
+void Game::step_room_transition() {
+  Transition& t = transition_;
+  switch (t.phase) {
+    case Transition::NONE:
+      return;
+    case Transition::FADE_OUT:
+      t.fade = std::min(0xFF, t.fade + transition::FADE_STEP);
+      if (t.fade < 0xFF) return;
+      if (t.teleport) enter_teleport(t.target, t.tx, t.ty);
+      else if (t.link) link_to_room(t.target);
+      else enter_linked_room(t.target, t.dx, t.dy);
+      update_camera(snap_camera_);
+      snap_camera_ = false;
+      bg_blocks_.update(scenery_x(), view_extra());  // makers place what's already on screen
+      spawn_objects(true);
+      t.phase = Transition::BLACK;
+      t.timer = transition::BLACK_FRAMES;
+      return;
+    case Transition::BLACK:
+      if (--t.timer <= 0) t.phase = Transition::FADE_IN;
+      return;
+    case Transition::FADE_IN:
+      t.fade = std::max(0, t.fade - transition::FADE_STEP);
+      if (t.fade == 0) t = Transition{};
+      return;
+  }
+}
+
+void Game::update_zombie_spawner() {
+  ZombieSpawner& z = zombie_spawner_;
+  if (z.object < 0) return;
+  // The original's spawner waits for the castle flag CASTLE_TURNED_ON (set
+  // as the castle's music starts).
+  if (!castle_music_) return;
+  if (--z.delay > 0) return;
+  z.delay = int(next_random() & 0x3F) + 32;
+  const auto def = enemy_defs_.find("zombie");
+  if (def == enemy_defs_.end()) return;
+  int alive = 0;
+  for (const Enemy& e : enemies_) alive += e.kind == EnemyKind::Zombie;
+  if (alive >= 8) return;
+  const int offset = int(next_random() & 0x3F) + 96;
+  // 96-159 px from the original screen's centre; in a wider picture, as far
+  // again beyond that side's extra width, so they still drop in at the edge.
+  const int vx = view_x();
+  const int x = cam_x_ + 128 + (z.side ? offset + (vx + view_w_ - cam_x_ - ORIGINAL_SCREEN_W) : -offset - (cam_x_ - vx));
+  z.side ^= 1;
+  if (x < 128 || x > room_.pixel_width() - 128) return;
+  enemies_.push_back(make_enemy(def->second, x, z.y - zombie::SPAWN_ABOVE));
+}
+
+void Game::update_merman_spawner() {
+  if (merman_spawner_ < 0 || frame_ % merman::SPAWN_EVERY != 0) return;
+  if (fx_floor(player_.y) < merman::SPAWN_BELOW) return;
+  int alive = 0;
+  for (const Enemy& e : enemies_) alive += e.is_merman();
+  if (alive >= merman::MAX_ALIVE) return;
+  const int x = fx_floor(player_.x) + int(next_random() & 0xFF) - 0x80;
+  if (x < merman::SPAWN_MIN_X || x > merman::SPAWN_MAX_X) return;
+  const bool second = next_random() & 1;
+  const auto def = enemy_defs_.find(second ? "merman2" : "merman");
+  if (def == enemy_defs_.end()) return;
+  Enemy e = make_enemy(def->second, x, merman::SPAWN_Y);
+  if (second) e.params = int(next_random() & 1);
+  enemies_.push_back(e);
+}
+
+void Game::spawn_room_enemies() {
+  enemies_.clear();
+  for (const Room::EnemySpawn& sp : room_.enemies) {
+    const auto it = enemy_defs_.find(sp.kind);
+    if (it != enemy_defs_.end()) enemies_.push_back(make_enemy(it->second, sp.x, sp.y));
+  }
+}
+
+namespace {
+
+// The hit flash (the stage's UNK_Invincibility0): two palettes by the
+// element that hit, alternating each frame for 15 frames.
+const GameTable<int> kHitPalettes("game.hit_palettes", 22);
+// Elements to flash kinds (g_testCollElementLookup / g_testColliFrames).
+const GameTable<int> kFlashElements("game.flash_elements", 10);
+const GameTable<int> kFlashKinds("game.flash_kinds", 10);
+// The chance an enemy with drops drops anything, by its flags (out of 256
+// before luck: g_testCollLuckCutoff).
+constexpr int kLuckCutoff[] = {0, 0x40, 0x20, 0x10};
+// Prizes when neither of an enemy's own items drops (g_testCollPrizeTable).
+constexpr int kPrizeTable[32] = {3, 0, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 0,
+                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 6, 7, 0x80 + 0x46};
+// Money texts for the corner box (GOLD_COLLECT_TEXT).
+const char* const kGoldTexts[] = {"$1", "$25", "$50", "$100", "$250", "$400", "$700", "$1000", "$2000", "$5000"};
+
+int isqrt_int(int v) {
+  int r = 0;
+  while ((r + 1) * (r + 1) <= v) ++r;
+  return r;
+}
+
+}  // namespace
+
+void Game::equip_right_hand(int item) {
+  status_.equipment[slot::HAND_1] = item;
+  status_.make_all(items_);
+  player_.weapon_item = item;
+}
+
+bool Game::load_items(const std::string& path, std::string& error) {
+  ItemDb db;
+  if (!load_item_db(path, db, error)) return false;
+  items_ = std::move(db);
+  status_.make_all(items_);
+  return true;
+}
+
+bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
+  auto bank = std::make_unique<SpriteBank>();
+  if (load_sprite_dir(dir, *bank, error) <= 0) return false;
+  sprites_ = std::move(bank);
+  glyphs_.font = sprites_->find("dialogue_font");
+  {
+    std::string sub_err;
+    if (!load_subweapon_table(dir + "/subweapons.txt", subweapon_table_, sub_err)) subweapon_table_ = SubweaponTable{};
+  }
+  glyphs_.menu = sprites_->find("menu");
+  // The stages' cutscene scripts (tools/convert_cutscene.py).
+  cutscenes_.clear();
+  {
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+      const std::string name = entry.path().filename().string();
+      const std::string tail = "_cutscene.bin";
+      if (name.size() <= tail.size() || name.compare(name.size() - tail.size(), tail.size(), tail) != 0) continue;
+      CutsceneData data;
+      std::string cs_err;
+      if (load_cutscene_data(entry.path().string(), data, cs_err)) cutscenes_[name.substr(0, name.size() - tail.size())] = std::move(data);
+    }
+  }
+  {
+    std::string hud_err;
+    if (!load_hud_layout(dir + "/hud.txt", hud_layout_, hud_err)) hud_layout_ = HudLayout{};
+  }
+  // How each weapon file's pictures are drawn (tools/convert_weapon_sprites.py).
+  weapon_draw_.clear();
+  std::ifstream f(dir + "/weapon_sprites.txt");
+  std::string line;
+  while (std::getline(f, line)) {
+    std::istringstream in(line);
+    std::string word;
+    int file = 0, unk5a = 0, blend = 0, offset = 0;
+    if (in >> word && word == "wset" && in >> file >> unk5a >> blend >> offset)
+      weapon_draw_[file] = {blend, offset};
+  }
+  return true;
+}
+
+// Alucard's sword (weapon file 43) throws 16 sparks off its edge as the
+// swing reaches its fourth pose (w_043's EntityWeaponAttack): each at a
+// random spot within 24 px across and 8 down of the swing's hitbox, waiting
+// 0-3 frames, then showing for 9 (2 px, the last two 1 px), drifting 2 px
+// a frame back and 1 px up every other frame. TODO: the other weapons'
+// effects.
+void Game::update_sparkles() {
+  const bool swinging = player_.swing.active && player_.swing.data && !player_.swing.failed;
+  if (!swinging) { sparkles_.clear(); return; }
+  const WeaponData::Equip* e = weapons_ ? weapons_->equip(player_.swing.item) : nullptr;
+  const WeaponData::Weapon* w = e ? weapons_->weapon(e->weapon) : nullptr;
+  for (Sparkle& k : sparkles_) {
+    if (k.delay) { --k.delay; continue; }
+    if (!k.life) continue;
+    --k.life;
+    if (k.life & 1) --k.y;
+    k.x += k.left ? 2 : -2;
+  }
+  if (!w || e->weapon / 8 != 43 || player_.anim.pose != 3 || player_.anim.timer != 1 || !sparkles_.empty()) return;
+  const int variant = int(player_.anim.anim) - w->first_anim;
+  if (variant < 0 || variant > 6 || player_.anim.pose >= int(w->poses[size_t(variant)].size())) return;
+  const WeaponData::Box& b = w->boxes[w->poses[size_t(variant)][size_t(player_.anim.pose)]];
+  const int cx = fx_floor(player_.x) + (player_.facing_left ? -b.x : b.x), cy = fx_floor(player_.y) + b.y;
+  const bool green = (e->weapon & 7) == 2;
+  for (int i = 0; i < 16; ++i) {
+    Sparkle k;
+    k.x = cx + int(next_random() % 48) - 24;
+    k.y = cy + int(next_random() & 7);
+    k.life = 9;
+    k.delay = int(next_random() & 3);
+    k.left = player_.facing_left;
+    k.green = green;
+    sparkles_.push_back(k);
+  }
+}
+
+// The weapon's picture for the current pose of a swing (the original's
+// EntityWeaponAttack: the file's frame for this variant and pose, its blend,
+// palette 0x110 + the record's + the item's palette set).
+bool Game::weapon_picture(WeaponPicture& out) const {
+  if (!sprites_ || !weapons_ || !player_.swing.active || !player_.swing.data || player_.swing.failed) return false;
+  const WeaponData::Equip* e = weapons_->equip(player_.swing.item);
+  const WeaponData::Weapon* w = e ? weapons_->weapon(e->weapon) : nullptr;
+  if (!w) return false;
+  const int variant = int(player_.anim.anim) - w->first_anim;
+  if (variant < 0 || variant > 6) return false;
+  const auto& frames = w->frames[size_t(variant)];
+  const int pose = player_.anim.pose;
+  if (pose < 0 || pose >= int(frames.size()) || !frames[size_t(pose)]) return false;
+  const int file = e->weapon / 8;
+  char name[24];
+  std::snprintf(name, sizeof name, "weapon%02d", file);
+  out.set = sprites_->find(name);
+  if (!out.set) return false;
+  std::snprintf(name, sizeof name, "weapon%02d_front", file);
+  out.front = sprites_->find(name);
+  const auto d = weapon_draw_.find(file);
+  out.frame = frames[size_t(pose)];
+  out.x = fx_floor(player_.x);
+  out.y = fx_floor(player_.y);
+  out.draw = SpriteDraw{};
+  out.draw.flip = player_.facing_left;
+  out.draw.blend = d != weapon_draw_.end() ? d->second[0] : 0;
+  out.draw.palette = 0x2000 + file * 0x100 + e->clut * 0x20 + (d != weapon_draw_.end() ? d->second[1] : 0) +
+                     w->palette;
+  return true;
+}
+
+// The shield's picture: held, from its weapon file's frames like a swing's
+// (palette 0x2000 + file * 0x100 + the item's set * 0x20); knocked away, at
+// its own place, spinning about its middle. The original's shield picks
+// palette 0x110 or 0x128 by the hand holding it: each hand's own copy of
+// the same palettes, which here are stored once per file (hence no 0x18
+// offset, unlike the file's wset line says for swings).
+bool Game::shield_picture(WeaponPicture& out) const {
+  if (!sprites_ || !weapons_ || !shield_.visible()) return false;
+  const WeaponData::Equip* e = weapons_->equip(shield_.item);
+  if (!e || e->weapon < 0) return false;
+  const int file = e->weapon / 8;
+  char name[24];
+  std::snprintf(name, sizeof name, "weapon%02d", file);
+  out.set = sprites_->find(name);
+  std::snprintf(name, sizeof name, "weapon%02d_front", file);
+  out.front = sprites_->find(name);
+  if (!out.set && !out.front) return false;
+  const auto d = weapon_draw_.find(file);
+  out.frame = shield_.frame;
+  out.draw = SpriteDraw{};
+  out.draw.flip = shield_.facing_left;
+  out.draw.blend = d != weapon_draw_.end() ? d->second[0] : 0;
+  out.draw.palette = 0x2000 + file * 0x100 + e->clut * 0x20;
+  if (shield_.flying()) {
+    out.x = fx_floor(shield_.x);
+    out.y = fx_floor(shield_.y);
+    out.draw.rotate = shield_.angle;
+    // About the picture's middle: the held frame sits about 12 px in
+    // front of and 7 above his centre. TODO(verify): the original's pivot.
+    out.draw.pivot_x = 12;
+    out.draw.pivot_y = -7;
+  } else {
+    out.x = fx_floor(player_.x);
+    out.y = fx_floor(player_.y);
+  }
+  return true;
+}
+
+// A hit from one of the player's attacks, following the original's
+// HitDetection: the damage (DealDamage), its sound, the flash, the stun and
+// how long this attacker can't hit again; at 0 HP the enemy is beaten.
+void Game::hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
+                     int hit_effect, bool from_right) {
+  ++hits_landed_;
+  const auto def_it = enemy_defs_.find(e.def_name);
+  EnemyDef fallback;
+  fallback.defense = 0;
+  const EnemyDef& def = def_it != enemy_defs_.end() ? def_it->second : fallback;
+  struct Rng { Game* g; } rng{this};
+  bool critical = false;
+  const int result = deal_damage(status_, def, attack, element, crit,
+                                 [](void* p) { return static_cast<Rng*>(p)->g->rand8(); }, &rng, &critical);
+  int flash_kind = 0;
+  if (result == 0xC000) {  // immune: a clang, no damage
+    if (e.flags & eflag::BLOOD) play_sfx(SFX_METAL_CLANG);
+    if (!(e.hit_flags & 0xF)) e.hit_flags |= 0x10;
+    return;
+  }
+  if (result & 0x8000) {  // absorbed: heals
+    e.hp = std::min(e.max_hp, e.hp + (result & 0x3FFF));
+    flash_kind = 9;
+  } else {
+    const int dmg = result & 0x3FFF;
+    if (e.flags & eflag::BLOOD) play_sfx(hit_effect & 0x80 ? SFX_WEAPON_STAB : SFX_WEAPON_HIT);
+    e.hit_flags |= e.hp < dmg * 2 ? 3 : e.hp < dmg * 4 ? 2 : 1;
+    e.hp -= dmg;
+    if (relics_.spirit_orb) damage_numbers_.push_back({fx_floor(e.x), fx_floor(e.y) - e.half_h, dmg, 0, false});
+    for (int i = 0; i < 10; ++i)
+      if (element & kFlashElements[i]) { flash_kind = kFlashKinds[i]; break; }
+  }
+  e.take_hit(from_right, 0);  // the test enemies' knockback (theirs only)
+  if (e.hp <= 0 && e.max_hp > 0) {
+    e.hp = 0;
+    defeat_enemy(e);
+    if (!e.hit_effect) e.hit_effect = e.palette;
+  } else {
+    e.immune_for[size_t(attacker)] = invincible;
+    if (!(e.flags & 0x400000)) e.stun = stun;  // FLAG_SUPPRESS_STUN
+    if (!e.hit_effect && !e.flash) e.hit_effect = e.palette;
+  }
+  e.flash_kind = flash_kind;
+  e.flash = enemy_tuning::FLASH_FRAMES;
+}
+
+// At 0 HP: experience (and a level, perhaps), the kill count, a drop.
+void Game::defeat_enemy(Enemy& e) {
+  e.defeated = true;
+  e.flags |= 0x100000;  // FLAG_UNK_100000: runs even while stunned
+  // A blood skeleton only falls apart: it is back when the room is entered again.
+  if (e.kind != EnemyKind::BloodSkeleton && e.object >= 0 && size_t(e.object) < beaten_.size())
+    beaten_[size_t(e.object)] = 1;
+  const auto def_it = enemy_defs_.find(e.def_name);
+  if (def_it == enemy_defs_.end()) return;
+  const EnemyDef& def = def_it->second;
+  status_.add_exp(items_, def.exp, def.level);
+  if (e.flags & eflag::COUNTS_KILL) ++status_.kills;
+  if (e.kind == EnemyKind::BoneScimitar) beaten_guards_ |= e.params;
+  // A drop: the chance by the enemy's flags, raised by luck, then its rare
+  // item, its uncommon one or a prize (func_800FF460, func_800FF494).
+  const int which = int((e.flags & (eflag::DROP_A | eflag::DROP_B)) >> 10);
+  const int cutoff = kLuckCutoff[which];
+  const int chance = cutoff ? cutoff + cutoff * status_.stats_total[stat::LCK] / 128 : 0;
+  if (which && rand8() < chance) {
+    int r = rand8();
+    r -= (status_.stats_total[stat::LCK] + (rand8() & 0x1F)) / 20;
+    int item;
+    if (r < def.rare_rate) {
+      item = def.rare_item;
+    } else {
+      r -= def.rare_rate;
+      r -= (status_.stats_total[stat::LCK] + (rand8() & 0x1F)) / 20;
+      if (r < def.uncommon_rate) {
+        item = def.uncommon_item;
+      } else {
+        int k = rand8() % 28;
+        if (!def.rare_rate) ++k;
+        if (!def.uncommon_rate) ++k;
+        item = kPrizeTable[std::min(k, 31)];
+      }
+    }
+    enemies_.push_back(make_drop(item, fx_floor(e.x), fx_floor(e.y)));
+  }
+}
+
+const GameTable<int> kSubweapons("game.subweapons", 9);
+// Picking up a heart, money, a vessel, a sub-weapon or a piece of equipment.
+void Game::collect_drop(Enemy& d) {
+  const int item = d.item & 0x7FFF;
+  d.gone = true;
+  if (d.object >= 0 && size_t(d.object) < room_.objects.size())
+    taken_.insert(room_.id + ":" + std::to_string(d.object));
+  if (d.kind == EnemyKind::EquipDrop) {
+    const bool hand = item < item::NUM_HAND;
+    status_.add_item(items_, hand ? item : item - item::NUM_HAND, hand);
+    play_sfx(SFX_ITEM_PICKUP);
+    show_notice(hand ? items_.hand_item(item).name : items_.body_item(item - item::NUM_HAND).name);
+    return;
+  }
+  if (item == prize::SMALL_HEART || item == prize::BIG_HEART) {
+    play_sfx(SFX_HEART_PICKUP);
+    status_.add_hearts(item == prize::SMALL_HEART ? 1 : 5);
+  } else if (const int g = prize::gold(item)) {
+    play_sfx(SFX_GOLD_PICKUP);
+    status_.gold = std::min(status_.gold + g, 999999);
+    show_notice(kGoldTexts[item - prize::GOLD_1]);
+  } else if (item == prize::HEART_VESSEL) {
+    play_sfx(SFX_HEART_PICKUP);
+    const int before = status_.hearts_max;
+    status_.hearts_max = std::min(9999, status_.hearts_max + 5);
+    status_.hearts += status_.hearts_max - before;
+    ++status_.pending_heart_up;
+  } else if (item == prize::LIFE_VESSEL) {
+    play_sfx(SFX_HEART_PICKUP);
+    status_.hp_max = std::min(9999, status_.hp_max + 5);
+    status_.hp = status_.hp_max;
+    ++status_.pending_hp_up;
+  } else if (item >= prize::SUBWEAPON_FIRST && item <= prize::SUBWEAPON_LAST) {
+    // TODO: sub-weapons aren't usable yet; the one carried is recorded (and
+    // the one dropped in exchange isn't thrown back out).
+    play_sfx(SFX_ITEM_PICKUP);
+    status_.subweapon = kSubweapons[item - prize::SUBWEAPON_FIRST];
+  }
+}
+
+// A candle breaks: the explosion, its sound, and (with the Cube of Zoe) the
+// item its parameter names, as the original's ReplaceBreakableWithItemDrop.
+void Game::break_prop(Prop& p) {
+  if (p.broken) return;
+  p.smash();
+  play_sfx(SFX_CANDLE_HIT);
+  if (p.object >= 0 && size_t(p.object) < beaten_.size()) beaten_[size_t(p.object)] = 1;
+  enemies_.push_back(make_explosion(p.x, p.y, 0));
+  if (!relics_.cube_of_zoe || p.object < 0 || size_t(p.object) >= room_.objects.size()) return;
+  const int item = room_.objects[size_t(p.object)].params & 0xFFF;
+  if (item == prize::DUMMY) return;
+  enemies_.push_back(make_drop(item, p.x, p.y, false, false));
+}
+
+// The player's hit: its damage by Alucard's defence and resistances
+// (HandleDamage), how hard it hits, his voice; at 0 HP, death.
+void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
+  if (dying_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
+  const PlayerDamage d = handle_player_damage(status_, amount, element);
+  if (d.immune) return;
+  player_.hit(from_right, d.kind);
+  // The original: a hit while guarding knocks the shield out of his hand.
+  if (shield_.up()) shield_.knock_away(player_);
+  damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+  // g_SfxPainGrunts: yell, silence, pain E ... pain A.
+  static constexpr int kGrunts[] = {VO_PAIN_YELL, VO_SILENCE, VO_PAIN_E, VO_PAIN_D, VO_PAIN_C, VO_PAIN_B, VO_PAIN_A};
+  // Which pair by damage kind (PlayerStepHit): 4 the first, 3, 7 and 16-18
+  // the second, 2 the third; any other kind (5 among them) the yell alone.
+  int base = 0, pick = 0;
+  switch (d.kind) {
+    case 4: base = 1; pick = 1; break;
+    case 3: case 7: case 16: case 17: case 18: base = 3; pick = 1; break;
+    case 2: base = 5; pick = 1; break;
+    default: break;
+  }
+  if (d.dead) {
+    dying_ = DEATH_FRAMES;
+    play_sfx(VO_DEATH);
+  } else {
+    play_sfx(kGrunts[base + (pick ? rand8() & 1 : 0)]);
+  }
+}
+
+// Who hits whom this frame (the original's HitDetection, after every
+// entity's update). The player's attacks hit what can be hit; what touches
+// the player hurts him, or (drops) is picked up.
+void Game::resolve_combat() {
+  const Rect attack = player_.attack_box();
+  const Rect hurt = player_.hurtbox();
+  const int px = fx_floor(player_.x);
+  // The swing's numbers: the hand's attack (with the equipment and stats),
+  // its element, a critical chance, stun and the frames before it can hit
+  // the same enemy again.
+  const int hand = player_.swing.hand;
+  const int item_id = status_.equipment[size_t(hand)];
+  const ItemDb::Hand& weapon = items_.hand_item(item_id);
+  int atk = status_.attack_hands[size_t(hand)];
+  int element = weapon.element ? weapon.element : 0x20;
+  int stun = weapon.stun, invincible = weapon.invincibility ? weapon.invincibility : 10;
+  const WeaponData::Equip* we = weapons_ ? weapons_->equip(item_id) : nullptr;
+  if (we) { stun = we->stun; invincible = we->invincibility ? we->invincibility : invincible; }
+  if (!player_.swing.data) { atk = std::max(atk, damage::SWORD); }
+  const int crit = weapon.critical + isqrt_int(status_.stats_total[stat::LCK] * 2 + (rand8() & 15)) - 5;
+  // The castle's breakable things and the trapdoor: hits and touches, as
+  // the original's HitDetection gives them (read in their next update).
+  mechanisms_.attack(attack, atk, invincible);
+  // Thrown sub-weapons hit what can be hit, each an enemy once per its
+  // table's invincibility (attacker slot 3).
+  for (SubShot& s : subs_.shots) {
+    if (!s.can_hit || s.box.empty()) continue;
+    const SubweaponDef& d = subweapon_table_.defs[size_t(std::clamp(s.weapon, 0, 12))];
+    for (Enemy& e : enemies_) {
+      if (e.gone || e.defeated || !e.can_be_hit() || e.immune_for[3] || !overlaps(s.box, e.body())) continue;
+      hit_enemy(e, 3, d.attack, d.element ? d.element : 0x20, 0, d.stun, d.invincible ? d.invincible : 16, d.hit_effect,
+                fx_floor(s.x) > fx_floor(e.x));
+      s.hit_something = true;
+    }
+    mechanisms_.attack(s.box, d.attack, d.invincible ? d.invincible : 16);
+    for (Prop& p : props_) {
+      const Rect box = p.hitbox();
+      if (!box.empty() && overlaps(s.box, box)) { break_prop(p); s.hit_something = true; }
+    }
+  }
+  for (const Effect& f : effects_)
+    if (f.kind == Effect::Fireball && f.age <= 1000) mechanisms_.attack(f.box(), f.attack, f.invincible);
+  if (!dying_) mechanisms_.touch(hurt);
+  // The laboratory's spikes hurt on contact (their attack and element).
+  if (!dying_)
+    for (const Hazard& hz : mechanisms_.hazards)
+      if (overlaps(hurt, hz.box)) {
+        player_takes_hit(hz.attack, hz.element, hz.box.x + hz.box.w / 2 > px, false);
+        break;
+      }
+  // The shield held up (shield.h): its box attacks for 1 (attacker slot 4),
+  // which is how the original's shield stops projectiles; and, Requiem's
+  // own rule, a blow landing more on the shield than on him is stopped.
+  const Rect guard = weapons_ && !dying_ ? shield_.hitbox(player_, *weapons_) : Rect{};
+  const WeaponData::Equip* guard_equip = weapons_ && shield_.up() ? weapons_->equip(shield_.item) : nullptr;
+  bool blocked_any = false;
+  auto block = [&](Enemy& e) {
+    // Stopped at the shield: Alucard slides back a little on the ground, and
+    // the enemy's touch doesn't count again for a moment.
+    e.immune_for[2] = std::max(e.immune_for[2], shield_tuning::BLOCK_PAUSE);
+    const bool enemy_right = fx_floor(e.x) > px;
+    if (player_.contact.ground) player_.vx = enemy_right ? -shield_tuning::RECOIL : shield_tuning::RECOIL;
+    if (!blocked_any) play_sfx(SFX_METAL_CLANG);
+    blocked_any = true;
+    ++blocks_;
+  };
+  // A blow by box: stopped at the shield, or a hit (knocking the shield away).
+  auto blow = [&](Enemy& e, const Rect& box, int damage) {
+    const BlockShare share = block_share(box, guard, hurt);
+    if (share.blocked()) { block(e); return; }
+    if (share.body > 0) player_takes_hit(damage, e.element, fx_floor(e.x) > px);
+  };
+  for (size_t k = 0; k < enemies_.size(); ++k) {
+    Enemy& e = enemies_[k];
+    if (e.gone || !e.hitbox_state || e.defeated) continue;
+    const Rect body = e.body();
+    if (body.empty()) continue;
+    for (int& t : e.immune_for) if (t) --t;
+    bool touched = false;
+    if (!guard.empty() && e.can_be_hit() && !e.immune_for[4] && overlaps(guard, body)) {
+      const bool projectile = e.kind == EnemyKind::Fireball || e.kind == EnemyKind::WaterBlast;
+      hit_enemy(e, 4, 1, 0, 0, guard_equip ? guard_equip->stun : 0,
+                guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6, 0, px > fx_floor(e.x));
+      if (projectile) {  // destroyed by the hit: blocked
+        if (!blocked_any) play_sfx(SFX_METAL_CLANG);
+        blocked_any = true;
+        ++blocks_;
+        continue;
+      }
+    }
+    if (e.can_be_hit()) {
+      if (overlaps(attack, body) && !e.immune_for[0]) {
+        hit_enemy(e, 0, atk, element, crit, stun, invincible, weapon.hit_effect, px > fx_floor(e.x));
+        touched = true;
+      }
+      for (Effect& f : effects_) {
+        if (touched || f.kind != Effect::Fireball || f.age > 1000 || e.immune_for[1]) continue;
+        if (overlaps(f.box(), body)) {
+          hit_enemy(e, 1, f.attack, f.element, 0, f.stun, f.invincible, 0, f.fx_vx < 0);
+          f.age = 1001;
+          touched = true;
+        }
+      }
+    }
+    if (touched || dying_ || !(e.hitbox_state & 1) || e.immune_for[2]) continue;
+    if (e.is_drop()) {
+      if (overlaps(hurt, body)) collect_drop(e);
+      continue;
+    }
+    if (e.def_name == "relic_orb") {
+      if (overlaps(hurt, body)) {
+        relics_.obtain(e.params);
+        // The US release plays no sound of its own here: the pick-up is
+        // counted and announced with the level-up fanfare (func_800FE044).
+        ++status_.pending_relics;
+        const std::string name = e.params < int(items_.relics.size()) ? items_.relics[size_t(e.params)].name : "relic";
+        relic_msg_ = RelicMessage{"Obtained " + name, 7, 0};
+        e.gone = true;
+        if (e.object >= 0) beaten_[size_t(e.object)] = 1;
+      }
+      continue;
+    }
+    if (e.hurts_on_contact() && (overlaps(hurt, body) || overlaps(guard, body))) {
+      if (overlaps(hurt, body)) e.hit_flags = 0x80;
+      blow(e, body, e.contact_damage);
+    }
+    const Rect bite = e.bite_box();
+    if (!bite.empty() && !e.immune_for[2] && (overlaps(hurt, bite) || overlaps(guard, bite))) blow(e, bite, e.bite_damage);
+  }
+  for (Prop& p : props_) {
+    const Rect box = p.hitbox();
+    if (box.empty()) continue;
+    if (overlaps(attack, box)) { break_prop(p); continue; }
+    for (Effect& f : effects_) {
+      if (f.kind == Effect::Fireball && f.age <= 1000 && overlaps(f.box(), box)) {
+        break_prop(p);
+        f.age = 1001;
+        break;
+      }
+    }
+  }
+}
+
+// Every entity's update for the frame (the stage's Update): off-camera ones
+// go by their flags, a flashing one takes its flash palette, a stunned one
+// waits (unless it is dying), then each runs its own behaviour.
+void Game::update_entities() {
+  EnemyContext c;
+  c.room = &room_;
+  c.player_x = fx_floor(player_.x);
+  c.player_y = fx_floor(player_.y);
+  c.player_facing_left = player_.facing_left;
+  c.cam_x = cam_x_;
+  c.cam_y = cam_y_;
+  c.timer = frame_;
+  c.random = [this] { return int(next_random() >> 24) & 0xFF; };
+  std::vector<Enemy> spawned;
+  c.spawned = &spawned;
+  c.sounds = &sound_events_;
+  const auto sd = stage_data_.find(room_.stage);
+  if (sd != stage_data_.end() && !sd->second.einit.empty()) c.einit = &sd->second.einit;
+  if (sd != stage_data_.end() && !sd->second.prize_drops.empty()) c.prizes = &sd->second.prize_drops;
+  c.relics_found = relics_.found;
+  c.twin = twin_.active ? &twin_.link : nullptr;
+  if (water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size()) {
+    c.water_top = sd->second.water[size_t(water_index_)][3];
+    c.water_bottom = sd->second.water[size_t(water_index_)][4];
+  }
+  for (Enemy& e : enemies_) {
+    if (e.gone) continue;
+    if (subs_.time_stop && !e.is_drop() && !e.is_effect()) continue;  // the stopwatch
+    if (e.step) {
+      const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
+      if (e.flags & eflag::DESTROY_OFF) {
+        // The original's limits around its screen, wider by the picture's
+        // extra width like the spawn window (spawn_objects): otherwise an
+        // enemy placed in the wider view's edge is removed the frame it
+        // appears, and can't come back until its spot leaves the window.
+        const int extra = view_extra();
+        const bool out = (e.flags & eflag::DESTROY_BARELY_OFF)
+                             ? (sx < -64 - extra || sx > 320 + extra || sy < -64 || sy > 288)
+                             : (sx < -128 - extra || sx > 384 + extra || sy < -128 || sy > 352);
+        if (out) { e.gone = true; continue; }
+      }
+      if (e.flash) {
+        e.palette = kHitPalettes[size_t(e.flash_kind * 2 + (e.flash & 1))];
+        if (--e.flash == 0) { e.palette = e.hit_effect; e.hit_effect = 0; }
+      }
+      if (e.stun) {
+        --e.stun;
+        if (!(e.flags & 0x100000)) continue;
+      }
+    }
+    if (e.def_name != "relic_orb") e.update(c);  // the orb floats by update_relic_orbs
+    e.hit_flags = 0;
+  }
+  for (Enemy& n : spawned) enemies_.push_back(std::move(n));
+  // A twin boss being carried hangs under the flyer.
+  if (twin_.active && twin_.link.carrying)
+    for (Enemy& e : enemies_)
+      if (!e.gone && e.kind == EnemyKind::TwinGround) { e.x = twin_.link.carry_x; e.y = twin_.link.carry_y; }
+  // A shattered cloche lets its sub-weapon go: it falls and can be picked up.
+  for (const Enemy& cl : enemies_)
+    if (cl.kind == EnemyKind::Cloche && cl.step >= 2)
+      for (Enemy& d : enemies_)
+        if (d.held && d.anchor == cl.object) {
+          d.held = false;
+          d.step = 0;
+          d.vx = d.vy = 0;
+        }
+  // An entity that came from a room object frees its slot as it goes (it
+  // comes back when its place scrolls into view again).
+  for (const Enemy& e : enemies_)
+    if (e.gone && e.object >= 0 && size_t(e.object) < object_slot_.size() && !e.is_drop()) despawn_object(e.object);
+  std::erase_if(enemies_, [](const Enemy& e) { return e.gone; });
+}
+
+uint32_t Game::next_random() {
+  rng_ ^= rng_ << 13;
+  rng_ ^= rng_ >> 17;
+  rng_ ^= rng_ << 5;
+  return rng_;
+}
+
+void Game::start_room_scenery() {
+  stage_name_ = StageNameBanner{};  // the banner goes with its room
+  zombie_spawner_ = ZombieSpawner{};
+  merman_spawner_ = -1;
+  water_index_ = -1;
+  sky_flashes_.clear();
+  wildlife_.clear();
+  castle_door_ = CastleDoor{};
+  door_ = DoorPush{};
+  run_ = OpeningRun{};
+  bridge_ = CastleBridge{};
+  props_.clear();
+  red_doors_.clear();
+  room_fgs_.clear();
+  death_ = DeathEncounter{};
+  maria_ = MariaScene{};
+  dialogue_ = Dialogue{};
+  cutscene_flags_ = 0;
+  sky_swirl_ = false;
+  mechanisms_.clear();
+  twin_ = TwinBossFight{};
+  room_.solids.clear();
+  subs_.clear();
+  hand_items_.food.clear();
+  // The trapdoor's flag lives in the stage's own code: forgotten once the stage is left.
+  if (room_.stage != flags_stage_) { castle_flags_.trapdoor = false; flags_stage_ = room_.stage; }
+  sky_angle_ = 0;
+  lightning_idle_ = false;
+  for (const Room::Object& o : room_.objects)
+    if (o.name == "bg_lightning" && (o.params & 0x100)) lightning_idle_ = true;
+  const size_t n = room_.objects.size();
+  slot_owner_.assign(256 + n, -1);  // the original's 256 slots, then one each for slotless objects
+  object_slot_.assign(n, -1);
+  in_view_.assign(n, 0);
+  beaten_.assign(n, 0);
+  bg_blocks_.clear();
+  lightning_ = Lightning{};
+  if (room_.lightning) lightning_.step = 0;  // the first flash right away
+}
+
+void Game::spawn_object(int i) {
+  const Room::Object& o = room_.objects[size_t(i)];
+  if (o.mode == 0x8000) return;
+  const int slot = (o.slot >= 0 && o.slot < 256) ? o.slot : 256 + i;
+  const int owner = slot_owner_[size_t(slot)];
+  if (owner == i) return;
+  if (owner >= 0) {
+    if (o.mode != 0xA000) return;  // wait for the slot to be free
+    despawn_object(owner);
+  }
+  if (beaten_[size_t(i)]) return;  // broken or beaten: not again until the room is left
+  slot_owner_[size_t(slot)] = i;
+  object_slot_[size_t(i)] = slot;
+  Prop p;
+  if (o.name == "castle_bridge") bridge_ = CastleBridge{true};
+  else if (o.name == "push_alucard") { run_ = OpeningRun{}; run_.active = true; }
+  else if (o.name == "castle_door_transition") { door_ = DoorPush{}; door_.active = !opening_done_; }
+  else if (o.name == "room_foreground") {
+    RoomForeground fg;
+    if (make_room_foreground(i, o.x, o.y, o.params, fg)) room_fgs_.push_back(fg);
+  }
+  else if (mechanisms_.spawn(o, i, room_, player_, cam_y_, castle_flags_)) {  // castle_mechanisms.h
+    // Room 18's elevator button comes with its blood skeleton, at y 344 over it.
+    if (o.name == "blood_skel_elev_button") {
+      const auto def = enemy_defs_.find("blood_skeleton");
+      if (def != enemy_defs_.end()) {
+        Enemy e = make_enemy(def->second, o.x, 344);
+        e.params = 0x4000;  // marks the button's skeleton (its palette offset stays 0)
+        enemies_.push_back(e);
+      }
+    }
+  }
+  else if (o.name == "death_sky_swirl") {
+    // Gone for good once the castle has been robbed (IVE_BEEN_ROBBED).
+    if (!robbed_) { sky_swirl_ = true; sky_angle_ = 0; }
+  }
+  else if ((o.name == "unk4b" || o.name == "cutscene") && room_.stage == "nz0") {
+    // The laboratory's meeting (E_UNK4B, EntityCutscene): once, and only
+    // for Alucard. Its script brings in the walker and the visitor
+    // (maria_scene.h); without the converted script there is no scene.
+    const auto cs = cutscenes_.find("nz0");
+    if (!castle_flags_.met_maria && !dialogue_.active && cs != cutscenes_.end() && !cs->second.empty()) {
+      maria_ = MariaScene{};
+      cutscene_flags_ = 0;
+      dialogue_.glyphs = &glyphs_;
+      dialogue_.start(cs->second, 0, glyphs_.font == nullptr);
+    }
+  }
+  else if (o.name == "cutscene") {
+    // The room's cutscene (Death's, in the Castle Entrance): its script
+    // brings the actors in; without the converted script, they come at once.
+    if (!robbed_ && !death_.active && !dialogue_.active) {
+      death_ = DeathEncounter{};
+      cutscene_flags_ = 0;
+      const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
+      if (cs != cutscenes_.end() && !cs->second.empty()) {
+        dialogue_.glyphs = &glyphs_;
+        dialogue_.start(cs->second, 0, glyphs_.font == nullptr);
+      } else {
+        death_.start_unscripted(cam_x_, cam_y_);
+      }
+    }
+  }
+  else if (o.name == "red_door" || o.name == "sealed_door") {
+    red_doors_.push_back(RedDoor::make(i, o.x, o.y, o.params, player_));
+    red_doors_.back().sealed = o.name == "sealed_door";
+    red_doors_.back().unlocked = !red_doors_.back().sealed || relics_.jewel_of_open;
+    if (red_doors_.back().sealed && !red_doors_.back().unlocked && red_doors_.back().step != RedDoor::Closed) {
+      red_doors_.back().step = RedDoor::Closed;  // arriving through it without the jewel can't happen; keep it shut
+      red_doors_.back().angle = RedDoor::kClosedAngle;
+    }
+    red_doors_.back().write_wall(room_);
+  }
+  else if (o.name == "flying_owl_leaves") wildlife_.spawn_owl(i, o.params, o.x, o.y, scenery_x(), cam_y_);
+  else if (o.name == "boss_fight_manager") {
+    // The room's twin boss fight, once a visit, until it has been won.
+    if (!twin_.active && !castle_flags_.lab_twins) start_twin_fight();
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() &&
+           (def->second.behavior == EnemyKind::Bat || def->second.behavior == EnemyKind::Warg ||
+            def->second.behavior == EnemyKind::BoneScimitar || def->second.behavior == EnemyKind::Merman ||
+            def->second.behavior == EnemyKind::Merman2 || def->second.behavior == EnemyKind::Skeleton ||
+            def->second.behavior == EnemyKind::BloodSkeleton || def->second.behavior == EnemyKind::BloodyZombie ||
+            def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
+            def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
+            def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche)) {
+    // Enemies the room places as objects, at the object's spot. A beaten
+    // guard skeleton stays beaten.
+    if (def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) {
+      Enemy e = make_enemy(def->second, o.x, o.y);
+      e.object = i;
+      e.params = o.params;
+      // A globe table whose item was taken breaks without dropping it again.
+      if ((e.kind == EnemyKind::GlobeTable || e.kind == EnemyKind::Container) &&
+          taken_.count(room_.id + ":" + std::to_string(i)))
+        e.item = -1;
+      enemies_.push_back(e);
+    }
+  }
+  else if (o.name == "merman_spawner") { if (merman_spawner_ < 0) merman_spawner_ = i; }
+  else if (o.name == "persistent_item_drop") {
+    // An item the room places (the stage's PrizeDrops table), until taken.
+    const auto sd = stage_data_.find(room_.stage);
+    if (!taken_.count(room_.id + ":" + std::to_string(i)) && sd != stage_data_.end() && o.params >= 0 &&
+        size_t(o.params) < sd->second.prize_drops.size()) {
+      Enemy d = make_drop(sd->second.prize_drops[size_t(o.params)], o.x, o.y, true, false);
+      d.object = i;
+      d.immune_for[2] = 0;
+      enemies_.push_back(d);
+    }
+  }
+  else if (o.name == "relic_orb") {
+    // The relic's own icon floating with sparkles (update_relic_orbs);
+    // touched, it gives the relic and shows the "Obtained" box.
+    if (!relics_.has(o.params)) {
+      Enemy r;
+      r.kind = EnemyKind::Dummy;
+      r.def_name = "relic_orb";
+      r.x = fx_from_int(o.x);
+      r.y = fx_from_int(o.y);
+      r.params = o.params;
+      r.object = i;
+      r.hitbox_state = 1;
+      r.half_w = r.half_h = 8;
+      r.max_hp = 0;
+      r.flags = eflag::KEEP_ALIVE;
+      r.anim_set = -1;
+      // Its float: a quarter pixel a frame, turning about every 64 frames.
+      r.vy = FX(0.25);
+      r.ay = -FX(1.0 / 128);
+      r.timer = 0;
+      enemies_.push_back(r);
+    }
+  }
+  else if (o.name == "stage_name_popup") {
+    // Shown once: the stage's flag (only the laboratory's is known so far).
+    if (room_.stage == "nz0" && !castle_flags_.lab_name && !stage_name_.active()) stage_name_.start();
+  }
+  else if (o.name == "alu_water_effect") { if (water_index_ < 0) water_index_ = o.params & 0xFF; }
+  else if (o.name == "zombie_spawner") { if (zombie_spawner_.object < 0) zombie_spawner_ = ZombieSpawner{i, o.y, 1, 0}; }
+  else if (o.name == "castle_door") { castle_door_ = CastleDoor{}; castle_door_.active = true; castle_door_.x = o.x; castle_door_.y = o.y; }
+  else if (o.name == "breakable" && (o.params >> 12) > 0 && [&] {
+    // Another breakable type: from the stage's table, drawn from its own
+    // set with the palette its stage set-up gives that set.
+    const auto sd = stage_data_.find(room_.stage);
+    const size_t type = size_t(o.params >> 12);
+    if (sd == stage_data_.end() || type >= sd->second.breakables.size() || !(sd->second.breakables[type].set & 0x8000))
+      return false;
+    {
+      const StageData::BreakableType& t = sd->second.breakables[type];
+      p = Prop{};
+      p.kind = Prop::Kind::Breakable;
+      p.object = i;
+      p.x = o.x;
+      p.y = o.y;
+      p.anim = t.anim;
+      p.set = t.set;
+      p.blend = t.blend;
+      p.hitbox_h = t.hitbox_h;
+      for (const auto& in : sd->second.einit)
+        if (in[0] == t.set) { p.palette = in[3]; break; }
+      p.glow = room_.stage == "nz0" && type == 2;  // the wall torches' glow
+      p.frame = p.anim.empty() ? 0 : p.anim[0][1];
+    }
+    return true;
+  }()) props_.push_back(p);
+  else if (make_prop(room_, i, p)) props_.push_back(p);
+  else bg_blocks_.spawn(room_, i, scenery_x(), cam_y_);
+}
+
+// Sets up the room's twin boss fight: the blocks wait in the walls, the two
+// bosses take their places (from the pack's "twin_ground" and "twin_flyer"
+// definitions, or the stand-in numbers).
+void Game::start_twin_fight() {
+  twin_.start(room_.pixel_width());
+  const EnemyDefs builtin = builtin_enemy_defs();
+  auto def = [&](const char* name) -> const EnemyDef& {
+    const auto it = enemy_defs_.find(name);
+    return it != enemy_defs_.end() ? it->second : builtin.at(name);
+  };
+  const TwinArena& a = twin_.link.arena;
+  enemies_.push_back(make_enemy(def("twin_ground"), a.ground_start_x, a.ground_start_y));
+  enemies_.push_back(make_enemy(def("twin_flyer"), a.flyer_start_x, a.flyer_start_y));
+}
+
+void Game::despawn_object(int i) {
+  const int slot = object_slot_[size_t(i)];
+  if (slot < 0) return;
+  slot_owner_[size_t(slot)] = -1;
+  object_slot_[size_t(i)] = -1;
+  std::erase_if(props_, [i](const Prop& p) { return p.object == i; });
+  bg_blocks_.remove_object(i);
+  if (room_.objects[size_t(i)].name == "castle_bridge") bridge_ = CastleBridge{};
+  if (zombie_spawner_.object == i) zombie_spawner_ = ZombieSpawner{};
+  if (merman_spawner_ == i) merman_spawner_ = -1;
+  std::erase_if(enemies_, [i](const Enemy& e) { return e.object == i && e.def_name == "relic_orb"; });
+  if (room_.objects[size_t(i)].name == "push_alucard") run_ = OpeningRun{};
+  if (room_.objects[size_t(i)].name == "castle_door_transition") door_ = DoorPush{};
+  std::erase_if(red_doors_, [i](const RedDoor& d) { return d.object == i; });
+  std::erase_if(room_fgs_, [i](const RoomForeground& f) { return f.object == i; });
+  if (room_.objects[size_t(i)].name == "castle_door") castle_door_ = CastleDoor{};
+  wildlife_.remove_object(i);
+}
+
+// Objects come alive as they scroll into the window around the screen
+// (64 px beyond its left and top edges, 320 px right of the camera, 288 px
+// below it), the moment they enter it, or straight away on entering a room.
+void Game::spawn_objects(bool entering) {
+  // The original's window around its screen, wider by the picture's extra
+  // width so objects appear before they come into a wider view.
+  const int extra = view_extra();
+  const int x0 = std::max(0, cam_x_ - 0x40 - extra), x1 = cam_x_ + 0x140 + extra;
+  const int y0 = std::max(0, cam_y_ - 0x40), y1 = cam_y_ + 0x120;
+  for (size_t i = 0; i < room_.objects.size(); ++i) {
+    const Room::Object& o = room_.objects[i];
+    const bool inside = o.x >= x0 && o.x <= x1 && o.y >= y0 && o.y <= y1;
+    if (inside && (entering || !in_view_[i]) && object_slot_[i] < 0) spawn_object(int(i));
+    in_view_[i] = inside;
+  }
+  // Candles go once they've left that window.
+  for (size_t k = props_.size(); k-- > 0;) {
+    const Prop& p = props_[k];
+    if (!p.breakable()) continue;
+    const int sx = p.x - cam_x_, sy = p.y - cam_y_;
+    if (sx < -0x40 - extra || sx > 0x140 + extra || sy < -0x40 || sy > 0x120) despawn_object(p.object);
+  }
+}
+
+namespace {
+// The flicker: lit for 4 frames, then dark, lit, dark, lit, dark for 2 each.
+constexpr struct { bool lit; int frames; } kFlicker[] = {{true, 4}, {false, 2}, {true, 2}, {false, 2}, {true, 2}, {false, 2}};
+constexpr int kFlickerSteps = int(sizeof kFlicker / sizeof kFlicker[0]);
+}  // namespace
+
+void Game::update_lightning() {
+  if (!room_.lightning) { lightning_.lit = false; return; }
+  if (lightning_idle_) { lightning_.lit = false; return; }  // parameter 0x100: no flashes
+  if (hall_fade_ > 0) { lightning_.lit = false; return; }  // the lights coming on: no flashes
+  Lightning& l = lightning_;
+  if (l.step < 0) {
+    if (--l.timer > 0) return;
+    l.step = 0;
+  }
+  if (l.timer == 0) {  // entering this step
+    l.timer = kFlicker[l.step].frames;
+    l.lit = kFlicker[l.step].lit;
+    if (l.step == 0) {
+      ++l.flashes;
+      // The bolt and its cloud: a random spot and facing (lightning_sprites.h).
+      const uint32_t r = next_random();
+      sky_flashes_.strike(int(r & 3), (r >> 8) & 1, scenery_x(), cam_y_);
+      // The thunder at a quarter volume, panned to the bolt (EntityLightningThunder).
+      static constexpr int kBoltX[4] = {0x88, 0xC8, 0x30, 0x88};
+      play_sfx(SFX_THUNDER, 0x40, (kBoltX[r & 3] >> 4) - 8);
+    }
+  }
+  if (--l.timer > 0) return;
+  if (++l.step == kFlickerSteps) {
+    l.step = -1;
+    l.lit = false;
+    l.timer = int(next_random() & 0x7F) + 0x40;
+  }
+}
+
+// Into another room at its spawn point, as a linked exit does: the player
+// starts there afresh, and the camera jumps to it.
+void Game::link_to_room(int index) {
+  room_ = world_[size_t(index)];
+  room_index_ = index;
+  ++room_changes_;
+  effects_.clear();
+  start_room_scenery();
+  spawn_room_enemies();
+  player_.spawn(room_);
+  snap_camera_ = true;
+}
+
+// The laboratory's meeting: the actors after the script, the room's left
+// red door opened and shut for the visitor (her entity reaches into the
+// door's slot in the original), her sounds at the door's volume and pan.
+void Game::update_maria_scene() {
+  RedDoor* left = nullptr;
+  for (RedDoor& d : red_doors_)
+    if (!d.opens_right) { left = &d; break; }
+  const auto cs = cutscenes_.find("nz0");
+  static const CutsceneData kNone;
+  maria_.update(player_, cam_x_, cutscene_flags_, dialogue_.skip, left ? left->step : 0,
+                cs != cutscenes_.end() ? cs->second : kNone);
+  if (left && maria_.door == MariaScene::DoorOpen) left->actor_open();
+  if (left && maria_.door == MariaScene::DoorClose) left->actor_close();
+  for (int id : maria_.sounds) play_sfx(id, MariaScene::kDoorSfxVolume, MariaScene::kDoorSfxPan);
+}
+
+// The Castle Entrance's sound, as the original: the stage starts with the
+// intro wind (DRA's RunMainEngine plays SE_INTRO_WIND for NO3 entered from
+// the prologue), the first hallway's lightning (bg_lightning, parameter 1)
+// swaps it for the quiet wind, and once the player is past x 0x300 there
+// (CASTLE_TURNED_ON, when the zombies start) "Dracula's Castle" starts and
+// stays.
+//
+// Other stages play the music the original's stage table names for them
+// (the pack's stage "music": the Alchemy Laboratory's is 0x32E).
+int Game::music_id() const {
+  if (front_) return front_->music();
+  if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
+  // A cutscene's spoken line has the stream; once the scene has stopped the
+  // music, it stays quiet until the scene is over (Death's then turns the
+  // castle's music on; the laboratory's script gives the stage's back).
+  if (dialogue_.voice_left > 0 && dialogue_.voice) return dialogue_.voice;
+  if (room_.stage != "no3" && room_.stage != "np3") {
+    if (scene_quiet()) return music_fade_ > 0 ? fading_music_ : 0;
+    const auto sd = stage_data_.find(room_.stage);
+    return sd != stage_data_.end() ? sd->second.music : 0;
+  }
+  // Once the scene has stopped the music, only what was playing is heard
+  // fading out, then nothing (the scene's own effects go on), until Death's
+  // manager starts the castle's music at the height of the closing glare,
+  // after Death has gone.
+  if (scene_quiet()) return music_fade_ > 0 ? fading_music_ : 0;
+  if (castle_music_ || room_.stage == "np3") return MU_DRACULAS_CASTLE;
+  return quiet_wind_ ? SE_INTRO_WIND_QUIET : SE_INTRO_WIND;
+}
+
+// The relic orb's float and sparkles, and the "Obtained" box's steps
+// (EntityRelicOrb: steps 1, 7-9).
+void Game::update_relic_orbs() {
+  static constexpr int kSparkleAt[8][2] = {{-8, -4}, {6, 2}, {-4, 4}, {8, -2}, {0, -4}, {-6, 0}, {4, 4}, {-2, -2}};
+  for (RelicSparkle& k : relic_sparkles_) --k.life;
+  std::erase_if(relic_sparkles_, [](const RelicSparkle& k) { return k.life <= 0; });
+  for (Enemy& e : enemies_) {
+    if (e.gone || e.def_name != "relic_orb") continue;
+    // Float: the speed changes by 1/128 a frame, the change reversing every
+    // 64 frames, so it rises and sinks a few pixels every ~128 frames.
+    e.y += e.vy;
+    e.vy += e.ay;
+    if ((++e.timer & 63) == 0) e.ay = -e.ay;
+    // A sparkle every 5 frames about its centre, fading over 17.
+    if (e.timer % 5 == 0) {
+      const auto& o = kSparkleAt[size_t((e.timer / 5) & 7)];
+      relic_sparkles_.push_back({fx_floor(e.x) + o[0], fx_floor(e.y) + o[1], 17});
+    }
+  }
+  if (relic_msg_.step) {
+    ++relic_msg_.timer;
+    if (relic_msg_.step == 7 && relic_msg_.timer >= 8) { relic_msg_.step = 8; relic_msg_.timer = 0; }
+    else if (relic_msg_.step == 8 && relic_msg_.timer >= 8) { relic_msg_.step = 9; relic_msg_.timer = 0; }
+    else if (relic_msg_.step == 9 && relic_msg_.timer > 96) relic_msg_ = RelicMessage{};
+  }
+}
+
+// The "Obtained" box, on the original's screen: two bars open out from the
+// middle, 3 px a side a frame for 8 frames, then sweep out to x 32-224 over
+// 8 more while their colour fades; then the text, centred at y 160.
+// TODO(verify): the bars' exact colours, heights and blend (a blue and a
+// green bar, mixed half here) and the text's look (the menu font here; the
+// original renders it with its own BlitChar into a 64 x 16 picture).
+void Game::draw_relic_message(Framebuffer& fb) const {
+  if (!relic_msg_.step) return;
+  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2, cy = 160;
+  int half = 0, fade = 0;
+  if (relic_msg_.step == 7) half = 3 * (relic_msg_.timer + 1);
+  else if (relic_msg_.step == 8) { half = 24 + (96 - 24) * (relic_msg_.timer + 1) / 8; fade = 16 * (relic_msg_.timer + 1); }
+  else { half = 96; fade = 128; }
+  const int bar_h = relic_msg_.step == 7 ? 2 + relic_msg_.timer : 10;
+  auto bar = [&](int y0, int h, int r, int g, int b) {
+    for (int y = y0; y < y0 + h; ++y)
+      for (int x = ox + 128 - half; x < ox + 128 + half; ++x) {
+        if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
+        const uint32_t c = fb.get(x, y);
+        fb.put(x, y, rgb(uint8_t((red(c) + r) / 2), uint8_t((green(c) + g) / 2), uint8_t((blue(c) + b) / 2)));
+      }
+  };
+  const int k = std::max(0, 128 - fade / 2);
+  bar(cy - bar_h, bar_h, 0, 0, 96 + k);
+  bar(cy, bar_h, 0, 64 + k / 2, 32);
+  if (relic_msg_.step != 9) return;
+  const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
+  int width = 0;
+  for (char ch : relic_msg_.text) width += ch == ' ' ? 4 : 8;
+  int x = ox + 128 - width / 2;
+  for (char ch : relic_msg_.text) {
+    if (ch != ' ') {
+      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch), x, cy - 4, SpriteDraw{});
+      else draw_text_shadowed(fb, x, cy - 4, std::string(1, ch), rgb(240, 240, 240));
+    }
+    x += ch == ' ' ? 4 : 8;
+  }
+}
+
+bool Game::load_castle_map(const std::string& path, std::string& error) {
+  auto d = std::make_unique<CastleMapData>();
+  if (!rq::load_castle_map(path, *d, error)) return false;
+  castle_map_data_ = std::move(d);
+  return true;
+}
+
+// The square under Alucard is explored (the original's check runs every
+// frame of normal play): the room's place on the map plus his position in
+// 256 px screens.
+void Game::explore_map() {
+  if (!room_.has_map) return;
+  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+  if (px < 0 || py < 0) return;
+  castle_map_.explore(room_.map_x + px / 256, room_.map_y + py / 256);
+}
+
+// Opening: 8 frames of 8 to full; Start or Select closes it the same way.
+void Game::step_map_screen(uint16_t pressed) {
+  ++map_screen_.timer;
+  switch (map_screen_.step) {
+    case MapScreen::Opening:
+      map_screen_.opacity = std::min(MapScreen::kFull, map_screen_.opacity + MapScreen::kStep);
+      if (map_screen_.opacity == MapScreen::kFull) map_screen_.step = MapScreen::Shown;
+      break;
+    case MapScreen::Shown:
+      if (pressed & (BTN_START | BTN_SELECT)) map_screen_.step = MapScreen::Closing;
+      break;
+    case MapScreen::Closing:
+      map_screen_.opacity = std::max(0, map_screen_.opacity - MapScreen::kStep);
+      if (map_screen_.opacity == 0) map_screen_.step = MapScreen::Hidden;
+      break;
+    default:
+      break;
+  }
+}
+
+// The world darkened by the opacity (0x40 of 0xFF at full), the map picture
+// over the original's screen one pixel down, and the cursor on Alucard's
+// square.
+void Game::draw_map_screen(Framebuffer& fb) const {
+  if (!castle_map_data_) return;
+  const int k = map_screen_.opacity;
+  for (int y = 0; y < fb.height(); ++y)
+    for (int x = 0; x < fb.width(); ++x) {
+      const uint32_t c = fb.get(x, y);
+      auto f = [k](int v) { return uint8_t(std::max(0, v - k)); };
+      fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
+    }
+  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2, oy = 1;
+  const CastleMapData& d = *castle_map_data_;
+  if (map_picture_.size() >= 256 * 256)
+    for (int y = 0; y < 256 && y + oy < fb.height(); ++y)
+      for (int x = 0; x < 256; ++x) {
+        const uint8_t ix = map_picture_[size_t(y) * 256 + size_t(x)];
+        const uint16_t c = d.palette[ix & 15];
+        if (!c || x + ox < 0 || x + ox >= fb.width()) continue;
+        const uint32_t p = psx_rgb(c), under = fb.get(x + ox, y + oy);
+        auto mix = [k](int a, int b) { return uint8_t((a * k + b * (MapScreen::kFull - k)) / MapScreen::kFull); };
+        fb.put(x + ox, y + oy, rgb(mix(red(p), red(under)), mix(green(p), green(under)), mix(blue(p), blue(under))));
+      }
+  // The cursor: a soft disc over his square, shrinking and growing, added.
+  if (!room_.has_map) return;
+  const int tx = room_.map_x + std::max(0, fx_floor(player_.x)) / 256;
+  const int ty = room_.map_y + std::max(0, fx_floor(player_.y)) / 256;
+  const int tick = map_screen_.cursor_tick();
+  const int x0 = ox + tx * 4 - 14 + tick, y0 = ty * 4 - 13 + tick, size = 32 - 2 * tick;
+  const int shade = tick * 16 * k / MapScreen::kFull;
+  for (int y = 0; y < size; ++y)
+    for (int x = 0; x < size; ++x) {
+      const int sx = x0 + x, sy = y0 + y;
+      if (sx < 0 || sy < 0 || sx >= fb.width() || sy >= fb.height()) continue;
+      const uint8_t ix = d.cursor[size_t(y * 32 / size) * 32 + size_t(x * 32 / size)];
+      const uint16_t c = d.cursor_palette[ix & 15];
+      if (!c) continue;
+      const uint32_t p = psx_rgb(c), under = fb.get(sx, sy);
+      auto add = [shade](int a, int b) { return uint8_t(std::min(255, b + a * shade / 128)); };
+      fb.put(sx, sy, rgb(add(red(p), red(under)), add(green(p), green(under)), add(blue(p), blue(under))));
+    }
+}
+
+bool Game::scene_quiet() const {
+  return dialogue_.stream_stopped && (dialogue_.active || death_.active || maria_.active()) && !death_.castle_music;
+}
+
+int Game::music_volume() const {
+  const int level = front_settings_.music;  // the options' music volume, 0-10
+  if (front_) return 128 * level / 10;
+  if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
+  if (scene_quiet() && music_fade_ > 0) return 128 * music_fade_ / kSceneFadeFrames * level / 10;
+  return 128 * level / 10;
+}
+
+void Game::reset() {
+  // A restart: the room as converted (undoing tile swaps), the opening not
+  // yet played and full health, so a reset always reproduces the same run.
+  status_.new_game();
+  status_.make_all(items_);
+  player_.weapon_item = status_.equipment[slot::HAND_1];
+  player_.weapon_item2 = status_.equipment[slot::HAND_2];
+  {
+    const MenuSettings keep = menu_.settings;  // the System settings outlast a restart
+    menu_ = PauseMenu{};
+    menu_.settings = keep;
+  }
+  notice_ = Notice{};
+  transition_ = Transition{};
+  taken_.clear();
+  water_pain_ = 0;
+  pending_damage_ = -1;
+  castle_music_ = false;
+  castle_map_ = CastleMap{};
+  map_screen_ = MapScreen{};
+  was_scene_quiet_ = false;
+  last_music_ = fading_music_ = music_fade_ = 0;
+  robbed_ = false;
+  castle_flags_ = CastleFlags{};
+  quiet_wind_ = false;
+  hall_fade_ = 0;
+  hall_shade_ = -1;
+  dying_ = 0;
+  damage_numbers_.clear();
+  if (!world_.empty() && room_index_ >= 0) room_ = world_[size_t(room_index_)];
+  opening_done_ = false;
+  coffin_.reset();
+  effects_.clear();
+  rng_ = 0x2545F491u;
+  beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
+  start_room_scenery();
+  spawn_room_enemies();
+  hits_landed_ = 0;
+  player_.spawn(room_);
+  prev_held_ = 0;
+  raw_prev_ = 0;
+  held_for_.fill(0);
+  frame_ = 0;
+  update_camera(true);
+  spawn_objects(true);
+}
+
+// The pause menu's buttons: presses, and repeats while held (after 16
+// frames, every 4).
+void Game::step_menu(uint16_t held) {
+  const uint16_t pressed = held & ~raw_prev_;
+  uint16_t repeat = 0;
+  for (int b = 0; b < 16; ++b) {
+    if (!(held & (1 << b))) { held_for_[size_t(b)] = 0; continue; }
+    const int t = ++held_for_[size_t(b)];
+    if (t == 1 || (t >= 16 && (t - 16) % 4 == 0)) repeat |= uint16_t(1 << b);
+  }
+  raw_prev_ = held;
+  std::vector<int> sounds;
+  const bool closed = menu_.update(pressed, repeat, status_, items_, relics_, sounds);
+  for (int id : sounds) play_sfx(id);
+  if (closed || !menu_.active()) {
+    // Back to the game with what is now equipped.
+    status_.make_all(items_);
+    player_.weapon_item = status_.equipment[slot::HAND_1];
+    player_.weapon_item2 = status_.equipment[slot::HAND_2];
+  }
+}
+
+// Alucard and the water (the original's EntityAlucardWaterEffect): how
+// deep he is below the room's water surface (measured from 25 px below his
+// centre, 5 as a bat or mist), and whether he is under it (deeper than 16
+// standing, 8 crouching or as the wolf, 6 as a bat or mist, 4 as a crouching
+// wolf). Under it, without the Holy Symbol, it hurts: 1 HP every 10 frames,
+// the scrape each time and the pain voice at most every 32.
+void Game::update_water() {
+  const int depth_before = player_.water_depth;
+  player_.water_depth = 0;
+  player_.deep_water = false;
+  player_.deep_depth = 0;
+  if (water_pain_) --water_pain_;
+  if (wade_timer_) --wade_timer_;
+  const auto sd = stage_data_.find(room_.stage);
+  if (water_index_ < 0 || sd == stage_data_.end() || size_t(water_index_) >= sd->second.water.size()) return;
+  const std::array<int, 8>& w = sd->second.water[size_t(water_index_)];
+  const int px = fx_floor(player_.x);
+  const PlayerState st = player_.state;
+  const bool small = st == PlayerState::Bat || st == PlayerState::Mist;
+  const bool wolf = st == PlayerState::Wolf;
+  const bool crouch = st == PlayerState::Crouch || (wolf && player_.sub == sub::WOLF_CROUCH);
+  const int py = fx_floor(player_.y) + (small ? 5 : 25);
+  if (px < w[0] || px >= w[0] + w[1] || py <= w[3] || py >= w[4]) return;
+  const int depth = py - w[3];
+  player_.water_depth = depth;
+  const int limit = crouch ? (wolf ? 4 : 8) : small ? 6 : wolf ? 8 : 16;
+  const int full = crouch ? (wolf ? 10 : 20) : small ? 12 : wolf ? 20 : 40;  // sp4A: wading depth
+  player_.deep_water = depth > limit;
+  player_.deep_depth = std::max(0, depth - limit);
+  // The water's sounds: a splash going in, a ripple wading along.
+  // Both panned by where Alucard is on screen (EntitySplashWater,
+  // EntityWaterSurface), at full volume. Going in he throws up the same
+  // spray as a merman breaking the surface.
+  // TODO(verify): that Alucard's splash is the merman's spray (EntitySplashWater) at his feet.
+  if (!depth_before && !small && player_.vy > 0) {
+    play_sfx(SFX_WATER_SPLASH, 0x7F, water_pan(px - cam_x_));
+    enemies_.push_back(make_water_splash(px, w[3], 0x94));
+  }
+  if (!small && depth <= full && player_.vx != 0 && !wade_timer_) {
+    play_sfx(SFX_WATER_WADE, 0x7F, water_pan(px - cam_x_));
+    wade_timer_ = 8;
+  }
+  if (!player_.deep_water || relics_.holy_symbol || dying_ || player_.invincible_timer > 0 ||
+      player_.state == PlayerState::Hit)
+    return;
+  if (!water_pain_) play_sfx(VO_PAIN_E);
+  water_pain_ = 0x20;
+  if (frame_ % 10 == 0) {
+    play_sfx(SFX_SCRAPE);
+    if (status_.hp <= 1) {
+      status_.hp = 0;
+      dying_ = DEATH_FRAMES;
+      play_sfx(VO_DEATH);
+    } else {
+      --status_.hp;
+    }
+  }
+}
+
+void Game::step(const InputFrame& input) {
+  // The title screen and the file menu, before a game starts.
+  if (front_) {
+    step_front_end(input.held);
+    return;
+  }
+  // The pause menu: while it is open, the game stands still.
+  if (menu_.active()) {
+    step_menu(input.held);
+    prev_held_ = input.held;
+    return;
+  }
+  // The map screen: likewise (castle_map.h).
+  if (map_screen_.active()) {
+    step_map_screen(uint16_t(input.held & ~raw_prev_));
+    prev_held_ = raw_prev_ = input.held;
+    return;
+  }
+  // Changing rooms: everything waits while the screen fades out and in.
+  // Presses made meanwhile are lost, as in the original.
+  if (in_room_transition()) {
+    step_room_transition();
+    prev_held_ = raw_prev_ = input.held;
+    ++status_.frames;
+    ++frame_;
+    return;
+  }
+  if (notice_.timer && !--notice_.timer) notice_.text.clear();
+  // The HUD's own animation and the announcements on show.
+  hud_.update(status_, status_.subweapon != 0);
+  for (Announcement& a : announcements_) a.update();
+  announcements_.erase(std::remove_if(announcements_.begin(), announcements_.end(),
+                                      [](const Announcement& a) { return a.done; }),
+                       announcements_.end());
+  // While one is on show ("LEVEL UP", "MAX HP UP" ...) the game stands
+  // still, as in the original: its text object sets the graphics struct's
+  // unk28 to 3 while it plays and back to 0 as it ends (EntityLevelUpAnimation,
+  // dra 7E4BC.c). Only the announcement and the HUD move; play resumes the
+  // frame after it has gone. Presses made meanwhile are lost.
+  // TODO(verify): the original sets unk28 partway into its first step
+  // (when D_80138090 reaches 2), so its freeze may start a few frames later.
+  if (!announcements_.empty()) {
+    prev_held_ = raw_prev_ = input.held;
+    ++status_.frames;
+    return;
+  }
+  // MP comes back one point every 64 frames (the original does this in its
+  // HUD code, DrawHudSubweapon). TODO: the Mystic Pendant's second point.
+  if (!(frame_ & 0x3F) && status_.mp < status_.mp_max) ++status_.mp;
+  {
+    const uint16_t raw_pressed = input.held & ~raw_prev_;
+    pressed_now_ = raw_pressed;
+    raw_prev_ = input.held;
+    held_for_.fill(0);
+    start_tap_ = raw_pressed & BTN_START;
+    // The save room's coffin (save_coffin.h): pressing up in the middle saves.
+    coffin_frame_ = SaveCoffin::Frame{};
+    if (room_.save_room && !dying_) {
+      std::vector<int> sounds;
+      coffin_frame_ = coffin_.update(player_, raw_pressed, frame_, sounds);
+      for (int id : sounds) play_sfx(id);
+      if (coffin_frame_.fill) { status_.hp = status_.hp_max; status_.mp = status_.mp_max; }
+      if (coffin_frame_.save) {
+        std::string err;
+        coffin_.saved(write_save_here(err));
+      }
+    }
+    const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
+                           !maria_.walker && !dialogue_.active && !coffin_frame_.pause_locked;
+    if ((raw_pressed & BTN_START) && can_pause) {
+      // The original opens it without a sound, holding the music.
+      menu_.open();
+      prev_held_ = input.held;
+      return;
+    }
+    if ((raw_pressed & BTN_SELECT) && can_pause && castle_map_data_ && room_.has_map) {
+      castle_map_.build_picture(*castle_map_data_, map_picture_);
+      map_screen_.step = MapScreen::Opening;
+      map_screen_.opacity = 0;
+      prev_held_ = input.held;
+      return;
+    }
+  }
+  ++status_.frames;
+  // During the scripted opening run, its buttons replace the player's; while
+  // dying, nothing does.
+  // A red door walking the player through holds his buttons too.
+  const RedDoor* red = red_door_control();
+  const uint16_t held = dying_         ? 0
+                        : run_.active    ? run_.pad
+                        : door_.active   ? door_.pad
+                        : death_.active  ? death_.pad
+                        : maria_.walker  ? maria_.pad
+                        : red            ? red->pad
+                        : coffin_frame_.hold_pad ? coffin_frame_.pad
+                                         : input.held;
+  const uint16_t pressed = held & ~prev_held_;
+  const bool was_hit = player_.state == PlayerState::Hit;
+  const uint32_t swings_before = player_.swing_count;
+  // A hit queued last frame by the player's own collision on spikes.
+  const bool spike_hit = player_.hit_pending && player_.contact.spikes;
+  update_water();
+  player_.swing_roll = rand8();
+  const PlayerState state_before = player_.state;
+  const FrameSet set_before = frame_set_of(player_.anim.anim);
+  const int frame_before = player_.anim.frame();
+  const int depth_before = player_.water_depth;
+  // Up + attack throws the sub-weapon carried, when there are hearts for it
+  // and fewer than its chainLimit are out (subweapons.h).
+  // The hands hold what the equipment says (also after a change from outside the menu).
+  player_.weapon_item = status_.equipment[slot::HAND_1];
+  player_.weapon_item2 = status_.equipment[slot::HAND_2];
+  player_.throw_request = 0;
+  const int sub = status_.subweapon;
+  const bool sub_ready = sub == subweapon::DAGGER || sub == subweapon::HOLY_WATER || sub == subweapon::STOPWATCH;
+  if ((held & BTN_UP) && (pressed & BTN_ATTACK) && sub_ready && subweapon_table_.loaded) {
+    const SubweaponDef& d = subweapon_table_.defs[size_t(sub)];
+    if (status_.hearts >= d.hearts && subs_.out(sub) < d.chain && !(sub == subweapon::STOPWATCH && subs_.time_stop))
+      player_.throw_request = d.anim;
+  }
+  // Otherwise a hand's attack button uses the food or drink it holds
+  // (hand_items.h): its animation, held like a swing.
+  using_hand_ = -1;
+  player_.throw_button = BTN_ATTACK;
+  if (!player_.throw_request) {
+    for (int hnd = 0; hnd < 2; ++hnd) {
+      const uint16_t button = hnd == 0 ? BTN_ATTACK : BTN_ATTACK2;
+      const int it = status_.equipment[size_t(hnd == 0 ? slot::HAND_1 : slot::HAND_2)];
+      if ((pressed & button) && HandItems::usable(it) && !(hnd == 0 && (held & BTN_UP) && sub_ready)) {
+        player_.throw_request = HandItems::anim_for(it);
+        player_.throw_button = button;
+        using_hand_ = hnd;
+        break;
+      }
+    }
+  }
+  player_.shield_lost = shield_.flying();
+  player_.fireball_ready = !subweapon_table_.spells_loaded ||
+                           status_.mp >= subweapon_table_.spells[spell::BAT_FIREBALL].mp;
+  player_.update(held, pressed, room_, relics_);
+  explore_map();
+  if (weapons_) shield_.update(player_, *weapons_);
+  if (player_.threw && using_hand_ >= 0) {
+    // One used: another from the inventory takes its place, or the hand empties.
+    const int s_slot = using_hand_ == 0 ? slot::HAND_1 : slot::HAND_2;
+    const int it = status_.equipment[size_t(s_slot)];
+    hand_items_.use(it, items_.hand_item(it).attack, player_, [this] { return rand8(); });
+    if (status_.hand_count[size_t(it)] > 0) --status_.hand_count[size_t(it)];
+    else status_.equipment[size_t(s_slot)] = item::EMPTY_HAND;
+    status_.make_all(items_);
+    player_.weapon_item = status_.equipment[slot::HAND_1];
+    player_.weapon_item2 = status_.equipment[slot::HAND_2];
+    if (it == hand_item::POTION || it == hand_item::HIGH_POTION || it == hand_item::ELIXIR || it == hand_item::MANNA_PRISM)
+      play_sfx(sfx::TRANSFORM);
+  } else if (player_.threw && subs_.throw_from(sub, player_, shot_ids_)) {
+    status_.hearts -= subweapon_table_.defs[size_t(sub)].hearts;
+  }
+  // Food eaten, drinks taking effect: health back, shown in green.
+  hand_items_.update(room_, player_.hurtbox(), fx_floor(player_.x), fx_floor(player_.y));
+  for (const HandItems::Restore& r : hand_items_.restores) {
+    const int hp_before = status_.hp;
+    status_.hp = r.full_hp ? status_.hp_max : std::min(status_.hp_max, status_.hp + r.hp);
+    if (r.full_mp) status_.mp = status_.mp_max;
+    if (r.mp) status_.mp = std::min(status_.mp_max, status_.mp + r.mp);
+    if (status_.hp > hp_before) damage_numbers_.push_back({r.x, r.y, status_.hp - hp_before, 0, false, true});
+  }
+  for (int id : subs_.sounds) play_sfx(id);
+  subs_.sounds.clear();
+  // The mist form's cloud: formed on changing to mist, dispersing once the
+  // body has grown back while turning back, gone with the form.
+  if (hud_layout_.mist_loaded) {
+    const bool in_mist = player_.state == PlayerState::Mist;
+    const bool unmisting = player_.state == PlayerState::UnmorphMist;
+    if (!in_mist && !unmisting) mist_.step = MistCloud::OFF;
+    else if (in_mist && !mist_.active()) mist_.start(player_, hud_layout_);
+    else if (unmisting && player_.mist_grown && (mist_.step == MistCloud::GATHER || mist_.step == MistCloud::STEADY))
+      mist_.disperse(player_, hud_layout_);
+    mist_.update(player_, frame_, hud_layout_);
+  }
+  // The ripple and flash between forms (EntityPlayerBlinkWhite): started by
+  // the change itself, then run after the player as the original's entity is.
+  if (player_.state != state_before) {
+    switch (player_.state) {
+      case PlayerState::Bat:         transform_fx_.start(TransformFx::BatIn); break;
+      case PlayerState::UnmorphBat:  transform_fx_.start(TransformFx::BatOut); break;
+      case PlayerState::Wolf:        transform_fx_.start(TransformFx::WolfIn); break;
+      case PlayerState::UnmorphWolf: transform_fx_.start(TransformFx::WolfOut); break;
+      default: break;
+    }
+    if (transform_fx_.rippling()) transform_fx_.hold(int(set_before), frame_before);
+  }
+  transform_fx_.update(player_);
+  prev_held_ = held;
+  if (player_.sound) play_sfx(player_.sound);  // voices ("What?" when stuck)
+  if (player_.land_sound) play_sfx(player_.land_sound);
+  update_sparkles();
+  // Changing form: bat and mist with the low transform sound, the wolf with
+  // the other (EntityAlucard).
+  if (player_.state != state_before) {
+    if (player_.state == PlayerState::Bat || player_.state == PlayerState::Mist) play_sfx(SFX_TRANSFORM_LOW);
+    if (player_.state == PlayerState::Wolf) play_sfx(SFX_TRANSFORM);
+  }
+  // The bat screeches as it sets off flying straight left or right
+  // (ControlBatForm).
+  {
+    const uint16_t dirs = held & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN);
+    const bool straight = player_.state == PlayerState::Bat && (dirs == BTN_LEFT || dirs == BTN_RIGHT);
+    if (straight && !bat_screech_) play_sfx(SFX_BAT_SCREECH);
+    bat_screech_ = straight;
+  }
+  if (player_.wolf_bark) play_sfx(SFX_WOLF_BARK);
+  (void)depth_before;  // TODO: the water's splash pictures (EntitySplashWater) aren't drawn yet
+  if (player_.swing_sound) play_sfx(player_.swing_sound);  // the weapon's own sound, at its pose
+  else if (player_.swing_count != swings_before && !player_.swing.data) play_sfx(SFX_WEAPON_SWISH);  // stand-in sword
+  // Half the time a swing comes with one of Alucard's four attack shouts
+  // (func_8010EA54(8): rand() % 8, the first four).
+  if (player_.swing_count != swings_before && player_.swing.data && !player_.swing.failed) {
+    const int r = rand8() % 8;
+    if (r < 4) play_sfx(VO_ATTACK_A + r);
+  }
+  // Spikes: their damage as the hit lands (enemies' hits took theirs when
+  // they touched).
+  if (!was_hit && player_.state == PlayerState::Hit && spike_hit && !dying_) {
+    const PlayerDamage d = handle_player_damage(status_, damage::SPIKES, 0);
+    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    if (d.dead) { dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); }
+  }
+  for (DamageNumber& d : damage_numbers_) ++d.age;
+  std::erase_if(damage_numbers_, [](const DamageNumber& d) { return d.age > 40; });
+
+  // Visual effects.
+  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+  const int dir = player_.facing_left ? -1 : 1;
+  if (player_.cast_fireball && subweapon_table_.spells_loaded)  // CastSpell(9) spends its MP
+    status_.mp = std::max(0, status_.mp - subweapon_table_.spells[spell::BAT_FIREBALL].mp);
+  if (player_.fired_fireball) {
+    // Two frames of travel ahead of the bat and 4 px up; its numbers from
+    // spell 9 (GetSpellDef: attack + (INT * 2 + 0-11) / 10).
+    Effect f{Effect::Fireball, 0, py - 4, 0};
+    f.fx_vx = dir * FX(3.5);
+    f.fx_x = player_.x + 2 * f.fx_vx;
+    f.x = fx_floor(f.fx_x);
+    f.facing_left = player_.facing_left;
+    const SpellDef& sp = subweapon_table_.spells[spell::BAT_FIREBALL];
+    if (subweapon_table_.spells_loaded) {
+      f.attack = sp.attack + (status_.stats_total[stat::INT] * 2 + int(rand8() % 12)) / 10;
+      f.element = sp.element;
+      f.stun = sp.stun;
+      f.invincible = sp.invincible;
+    } else {
+      f.attack = damage::FIREBALL;  // without the disc's table
+      f.element = 0x8000;
+      f.invincible = 16;
+    }
+    play_sfx(sfx::QUICK_STUTTER_EXPLODE_A);
+    effects_.push_back(f);
+  }
+  if (player_.sent_sonar) {
+    Effect e{Effect::Sonar, px, py, 0};
+    e.peak = relics_.force_of_echo ? 0x100 : 0xA0;
+    effects_.push_back(e);
+  }
+  const bool is_bat = player_.state == PlayerState::Bat;
+  for (Effect& e : effects_) {
+    ++e.age;
+    if (e.kind == Effect::Fireball) {
+      e.fx_x += e.fx_vx;
+      e.x = fx_floor(e.fx_x);
+      e.scale_x = std::min(0x180, e.scale_x + 0x10);
+      e.scale_y = std::min(0x100, e.scale_y + 0x10);
+      e.frame = e.frame % 8 + 1;
+      continue;
+    }
+    e.facing_left = player_.facing_left;  // the wave turns with the bat
+    if (!e.fading) {
+      e.strength += 10;
+      if (e.strength > e.peak) { e.strength = e.peak; e.fading = true; }
+    } else {
+      e.strength -= 10;
+    }
+  }
+  // The stopwatch holds time: enemies and their spawners stand still.
+  subs_.update(room_, player_, cam_x_, cam_y_, view_w_, [this] { return rand8(); }, shot_ids_);
+  for (int id : subs_.sounds) play_sfx(id);
+  if (!subs_.time_stop) {
+    update_zombie_spawner();
+    update_merman_spawner();
+  }
+  update_entities();
+  update_relic_orbs();
+  if (stage_name_.active() && stage_name_.update([this] { return int(next_random() >> 24) & 0xFF; }))
+    castle_flags_.lab_name = true;
+  for (Prop& p : props_) {
+    const uint32_t slams = p.slams;
+    p.update();
+    if (p.slams != slams) play_sfx_at(SFX_SHUTTING_WINDOW, p.x - cam_x_, p.y - cam_y_);
+  }
+  {
+    const int bstep = bridge_.step, bhold = bridge_.hold;
+    bridge_.update(player_, cam_x_, cam_y_);
+    if (bridge_.step != bstep) play_sfx(SFX_GATE_RISE);
+    if (bridge_.hold == 2 && bhold != 2) play_sfx(SFX_LAND_SOFT);
+  }
+  {
+    const int before = run_.step;
+    run_.update(player_, cam_x_);
+    if (before == 4 && run_.step == 5) play_sfx(VO_ATTACK_B);  // "Rah!" as he leaps the closing gate
+  }
+  {
+    const int dstep = castle_door_.step;
+    castle_door_.update(room_, opening_done_);
+    if (dstep == 4 && castle_door_.step == 6) play_sfx(SFX_DOOR_SLAM);
+  }
+  wildlife_.update(scenery_x(), view_extra());
+  for (int id : wildlife_.take_sounds()) play_sfx(id);
+  sky_flashes_.update();
+  door_.update(player_, cam_x_);
+  // The doors, switches, weights and rocks: their rules, what they throw
+  // out, and the solids they leave for the next frame's collision.
+  // The elevators: the buttons pressed this frame, and where room 18's
+  // button skeleton stands (the blood skeleton spawned with the button).
+  mechanisms_.pressed = pressed_now_;
+  mechanisms_.rider_x = -100000;
+  for (const Enemy& e : enemies_)
+    if (!e.gone && e.kind == EnemyKind::BloodSkeleton && e.def_name == "blood_skeleton" && e.params == 0x4000)
+      mechanisms_.rider_x = fx_floor(e.x);
+  mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
+  for (int id : mechanisms_.sounds) play_sfx(id);
+  if (mechanisms_.shake) shake_ = 16;
+  else if (shake_ > 0) --shake_;
+  // The twin boss fight's manager: the blocks (solids for the next frame),
+  // the stomp's shake, the prize and the win.
+  if (twin_.active) {
+    twin_.update(fx_floor(player_.x), frame_);
+    for (int id : twin_.sounds) play_sfx(id);
+    twin_.write_solids(room_);
+    if (twin_.link.shake) { shake_ = 16; twin_.link.shake = false; }
+    if (twin_.prize_due)
+      enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + twin_.link.arena.prize_x, twin_.link.arena.prize_y, true, false));
+    if (twin_.won) castle_flags_.lab_twins = true;
+  }
+  for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
+  mechanisms_.spawned.clear();
+  if (door_.finished) opening_done_ = true;
+  for (RedDoor& d : red_doors_) {
+    d.unlocked = !d.sealed || relics_.jewel_of_open;
+    d.update(player_, room_);
+    if (d.sound) play_sfx(d.sound, 0x60, d.pan);
+    if (d.notice) show_notice("Magically sealed.");
+  }
+  if (sky_swirl_) sky_angle_ = (sky_angle_ - 32) & 0xFFF;  // a turn every 128 frames
+  // The cutscene script, then the actors it has brought in (in the
+  // original's slot order: the script's entity comes first).
+  if (dialogue_.active) {
+    const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
+    if (cs != cutscenes_.end()) {
+      dialogue_.glyphs = &glyphs_;
+      dialogue_.update(cs->second, cutscene_flags_, start_tap_);
+      for (int id : dialogue_.sfx) play_sfx(id);
+      for (const CutsceneSpawn& sp : dialogue_.spawns) {
+        // The Castle Entrance's actors (no3.h: E_DEATH_SCENE_MGR, E_DEATH).
+        if (room_.stage == "nz0") {
+          // The laboratory's actors (nz0.h: E_UNK4C the visitor, E_UNK4D the walker).
+          if (sp.id == 0x4D) maria_.spawn_walker();
+          else if (sp.id == 0x4C) maria_.spawn_visitor(sp.x, sp.y);
+        } else if (sp.id == 0x58) death_.start_manager();
+        else if (sp.id == 0x5A) death_.spawn_death(cam_x_ + sp.x, cam_y_ + sp.y);
+      }
+    } else {
+      dialogue_.active = false;
+    }
+    // The meeting's script has ended: the castle remembers it (EntityCutscene step 7).
+    if (!dialogue_.active && room_.stage == "nz0") castle_flags_.met_maria = true;
+  }
+  if (maria_.active()) update_maria_scene();
+  if (death_.active) {
+    const int before = death_.step;
+    death_.update(player_, cam_x_, cam_y_, status_, cutscene_flags_);
+    if (before == 2 && death_.step == 3) {  // the gear is gone
+      player_.start_robbed();  // the manager's scripted input 0x10000: he reels, then "What?!"
+      status_.make_all(items_);
+      player_.weapon_item = status_.equipment[slot::HAND_1];
+      player_.weapon_item2 = status_.equipment[slot::HAND_2];
+    }
+    for (int id : death_.sounds) play_sfx(id);
+    // At the height of the glare the swirl goes, the room's own background
+    // comes back and the castle's music starts; once it has faded, a fresh
+    // lightning entity takes over the sky (EntityDeathCutsceneManager 4-5).
+    if (death_.castle_music) { castle_music_ = true; sky_swirl_ = false; }
+    if (death_.done) {
+      robbed_ = true;
+      lightning_idle_ = false;
+      lightning_ = Lightning{};
+      lightning_.step = 0;  // its first flash right away
+    }
+  }
+  // The scene stopping the music: what was playing fades out.
+  {
+    const bool quiet = scene_quiet();
+    if (quiet && !was_scene_quiet_ && last_music_ && !(dialogue_.voice_left > 0 && dialogue_.voice)) {
+      fading_music_ = last_music_;
+      music_fade_ = kSceneFadeFrames;
+    } else if (music_fade_ > 0) {
+      --music_fade_;
+    }
+    if (!quiet) music_fade_ = 0;
+    was_scene_quiet_ = quiet;
+    last_music_ = music_id();
+  }
+  // Background blocks and their makers, with the camera where it was last frame.
+  bg_blocks_.update(scenery_x(), view_extra());
+  for (int obj : bg_blocks_.take_finished()) despawn_object(obj);
+  resolve_combat();
+  // Experience may have brought a level (or two).
+  {
+    struct R { Game* g; int operator()() const { return g->rand8(); } };
+    // One announcement a frame, in the original's order (CheckAndDoLevelUp):
+    // max HP up, max hearts up, relic, then a level. Each makes the level-up
+    // text entity, whose first step plays the fanfare.
+    const char* text = nullptr;
+    int kind = -1;
+    if (status_.pending_hp_up) {
+      --status_.pending_hp_up;
+      text = "MAX HP UP";
+      kind = Announcement::LIFE_MAX_UP;
+    } else if (status_.pending_heart_up) {
+      --status_.pending_heart_up;
+      text = "MAX HEARTS UP";
+      kind = Announcement::HEART_MAX_UP;
+    } else if (status_.pending_relics) {
+      --status_.pending_relics;  // the relic's own name is already on show
+      kind = Announcement::GOT_ITEM;
+    } else if (status_.check_level_up(items_, R{this})) {
+      text = "LEVEL UP";
+      kind = Announcement::LEVEL_UP;
+    }
+    if (kind >= 0) {
+      play_sfx(SFX_LEVEL_UP);
+      if (hud_layout_.loaded) {
+        announcements_.emplace_back();
+        announcements_.back().start(kind, fx_floor(player_.x), fx_floor(player_.y), hud_layout_);
+      } else if (text) {
+        show_notice(text);
+      }
+    }
+  }
+  update_lightning();
+  // The first hallway (EntityBackgroundLightning, parameter 1): dark until
+  // the player is past x 0x300 there, flashing with the lightning; then
+  // CASTLE_TURNED_ON (the music, the zombies) and the lights fade up, one
+  // palette step every 8 frames for 15 steps, with no lightning meanwhile;
+  // after that it is lit and the lightning starts again at once.
+  hall_shade_ = -1;
+  for (size_t i = 0; i < room_.objects.size(); ++i) {
+    const Room::Object& o = room_.objects[i];
+    if (o.name != "bg_lightning" || o.params != 1 || !object_alive(int(i))) continue;
+    if (!castle_music_) {
+      quiet_wind_ = true;
+      if (fx_floor(player_.x) > 0x300) {
+        castle_music_ = true;
+        hall_fade_ = 1;
+      }
+    }
+    if (hall_fade_ > 0) {
+      const int step = 1 + (hall_fade_ - 1) / 8;  // the fade's frame, 1..15
+      if (step >= 15 && hall_fade_ % 8 == 0) {
+        hall_fade_ = 0;
+        lightning_ = Lightning{};
+        lightning_.step = 0;  // SetStep(1): the next flash right away
+      } else {
+        ++hall_fade_;
+      }
+      hall_shade_ = step < 15 ? 1 + step : -1;  // states 2..15; step 15 is the lit set
+    } else if (!castle_music_) {
+      hall_shade_ = lightning_.lit ? 1 : 0;
+    }
+  }
+  std::erase_if(effects_, [&](const Effect& e) {
+    if (e.kind == Effect::Sonar) return e.strength < 0 || !is_bat;  // ends with bat form
+    // The fireball goes on through walls until it hits something or leaves
+    // the screen (the original's off-camera flag; no timer of its own).
+    const int sx = e.x - cam_x_;
+    return e.age > 1000 || sx < -64 - view_extra() || sx > ORIGINAL_SCREEN_W + 64 + view_extra();
+  });
+  const uint32_t room_before = room_changes_;
+  const int old_scenery_x = scenery_x(), old_cam_y = cam_y_;
+  check_room_exit();
+  ++frame_;
+  if (dying_ && --dying_ == 0) {  // back to the room's start, healed
+    const Status kept = status_;
+    const Relics kept_relics = relics_;
+    const auto taken = taken_;
+    const bool castle = castle_music_, quiet = quiet_wind_, opened = opening_done_, robbed = robbed_;
+    const CastleFlags kept_flags = castle_flags_;
+    reset();
+    castle_flags_ = kept_flags;
+    castle_music_ = castle;
+    robbed_ = robbed;
+    quiet_wind_ = quiet;
+    opening_done_ = opened;
+    status_ = kept;
+    status_.hp = status_.hp_max;
+    relics_ = kept_relics;
+    taken_ = taken;
+    player_.weapon_item = status_.equipment[slot::HAND_1];
+    player_.weapon_item2 = status_.equipment[slot::HAND_2];
+  }
+  update_camera(snap_camera_);
+  snap_camera_ = false;
+  // Screen-space scenery follows the picture by its parallax.
+  if (room_changes_ == room_before) {
+    bg_blocks_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);
+    wildlife_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);
+  }
+  spawn_objects(room_changes_ != room_before);
+}
+
+// The original's camera. Horizontally it keeps the player 128 px from the
+// left of the screen, stopping at the room's edges. Vertically it aims to put
+// the player 136 px down the screen, between 4 px from the room's top and 252
+// px above its bottom; it follows straight away when the player moves down
+// but catches up at only 4 px per frame when the player moves up. On entering
+// a room it starts in place.
+void Game::set_view_width(int w) {
+  w = std::clamp(w, MIN_VIEW_W, MAX_VIEW_W) & ~1;
+  const int old_scenery_x = scenery_x();
+  view_w_ = w;
+  // The picture's new width moves the scenery camera: screen-space scenery
+  // shifts with it as if the camera had scrolled, so nothing jumps.
+  bg_blocks_.scroll(old_scenery_x - scenery_x(), 0);
+  wildlife_.scroll(old_scenery_x - scenery_x(), 0);
+}
+
+// The picture centred on the original's screen, kept inside the room; a room
+// narrower than the picture sits in the middle of it.
+int Game::view_x() const {
+  const int w = room_.pixel_width();
+  if (w <= view_w_) return (w - view_w_) / 2;
+  return std::clamp(cam_x_ - view_extra() / 2, 0, w - view_w_);
+}
+
+void Game::update_camera(bool snap) {
+  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+  const int w = room_.pixel_width(), h = room_.pixel_height();
+  const int max_x = w - ORIGINAL_SCREEN_W > 0 ? w - ORIGINAL_SCREEN_W : 0;
+  const int max_y = h - 252 > 4 ? h - 252 : 4;
+
+  const int lead = run_.active ? run_.lead : 128;  // the opening run moves the player's place on screen
+  if (px < lead) cam_x_ = 0;
+  else if (px - lead > max_x) cam_x_ = max_x;
+  else cam_x_ = px - lead;
+
+  const int target = py - 136;
+  if (snap) {
+    cam_y_ = py < 140 ? 4 : (target > max_y ? max_y : target);
+  } else if (py < 140) {
+    if (cam_y_ - target >= 4 && cam_y_ > 8) cam_y_ -= 4;
+    else cam_y_ = 4;
+  } else if (target > max_y) {
+    cam_y_ = max_y;
+  } else if (cam_y_ - target >= 4) {
+    cam_y_ -= 4;
+  } else {
+    cam_y_ = target;
+  }
+  if (h < 256) cam_y_ = h > SCREEN_H ? (cam_y_ > h - SCREEN_H ? h - SCREEN_H : cam_y_) : 0;  // small test rooms
+}
+
+namespace {
+
+// Additive blend, like the original's translucent primitives.
+void add_pixel(Framebuffer& fb, int x, int y, int r, int g, int b) {
+  const uint32_t c = fb.get(x, y);
+  auto clamp = [](int v) { return uint8_t(v > 255 ? 255 : v); };
+  fb.put(x, y, rgb(clamp(red(c) + r), clamp(green(c) + g), clamp(blue(c) + b)));
+}
+
+// Integer sine over a 4096-step circle, returning -4096..4096 (parabola
+// approximation; plenty for a display-only shimmer, and needs no libm).
+int isin(int a) {
+  a &= 0xFFF;
+  const int half = a & 0x7FF;               // 0..2047 maps to 0..pi
+  const int v = (half * (2048 - half)) >> 8; // peaks at 4096 at half = 1024
+  return a < 0x800 ? v : -v;
+}
+
+const GameTable<int> kBob("game.bob", 17);
+const GameTable<int> kGlow("game.glow", 17);
+// Sonar fan: 16 segments of 8 px from 16 px ahead of the bat. Segment edges
+// get taller along the wave (3 px more per edge); brightness peaks in the
+// middle and tapers at both ends; each edge bobs a couple of pixels on its own
+// phase so the wave shimmers. Display only.
+void draw_sonar(Framebuffer& fb, const Effect& e, int cx, int cy) {
+  const int dir = e.facing_left ? -1 : 1;
+  const int base_x = cx + dir * 16, base_y = cy - 6;
+  auto edge_y = [&](int i) {
+    const int phase = (i << 10) + 0x100 * e.age;
+    return base_y + double(isin(phase) >> 4) * kBob[i] / 512.0;  // a couple of px of bob
+  };
+  for (int i = 0; i < 16; ++i) {
+    for (int k = 0; k < 8; ++k) {
+      const double t = k / 8.0;
+      const double mid = edge_y(i) * (1 - t) + edge_y(i + 1) * t;
+      const double half = (3 * i + 1) * (1 - t) + (3 * (i + 1) + 1) * t;
+      const double glow = (kGlow[i] * (1 - t) + kGlow[i + 1] * t) * e.strength / 256.0 / 256.0;
+      const int x = base_x + dir * (i * 8 + k);
+      for (int y = int(mid - half); y <= int(mid + half); ++y) {
+        const double d = y - mid;
+        const double edge = 1.0 - (d < 0 ? -d : d) / (half + 1);  // brighter in the middle
+        const double a = glow * edge;
+        add_pixel(fb, x, y, int(90 * a), int(150 * a), int(255 * a));
+      }
+    }
+  }
+}
+
+}  // namespace
+
+// While invincible after a hit the player blinks, hidden 2 frames in 4 (ours).
+bool Game::blink_hidden() const {
+  return !dying_ && player_.invincible_timer > 0 && player_.state != PlayerState::Hit && (frame_ & 2);
+}
+
+// The transformation effect between forms is TransformFx (transform_fx.h),
+// drawn through draw_player in render.cpp. The same original entity
+// (EntityPlayerBlinkWhite) also makes the level-up blink (mode 0x4A & 0x3F)
+// and others, not modelled yet.
+
+// Damage numbers, the HUD and the death fade. Plain shapes and the engine's
+// own font: the original's HUD graphics aren't read yet.
+void Game::draw_health(Framebuffer& fb) const {
+  for (const DamageNumber& d : damage_numbers_) {
+    const std::string n = std::to_string(d.amount);
+    const int x = d.x - view_x() - text_width(n) / 2, y = d.y - cam_y_ - d.age / 2;
+    draw_text_shadowed(fb, x, y, n, d.heal ? rgb(90, 255, 120) : d.to_player ? rgb(255, 90, 90) : rgb(255, 255, 255));
+  }
+  if (dying_) {  // fade towards black
+    const int k = 255 * (DEATH_FRAMES - dying_) / DEATH_FRAMES;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y);
+        auto f = [k](int v) { return uint8_t(v * (255 - k) / 255); };
+        fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
+      }
+  }
+  if (shake_ > 0) {  // the world jumps 2 px up and down every other frame
+    const int dy = (shake_ & 2) ? 2 : -2;
+    const Framebuffer copy = fb;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const int sy = std::clamp(y - dy, 0, fb.height() - 1);
+        fb.put(x, y, copy.get(x, sy));
+      }
+  }
+  draw_stage_name(fb);
+  // The original's HUD from your disc's pictures, with the announcements over it.
+  if (hud_layout_.loaded && sprites_ && sprites_->find("hud")) {
+    draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon);
+    for (const Announcement& a : announcements_) draw_announcement(fb, *sprites_, hud_layout_, a, view_x(), cam_y_);
+    return;
+  }
+  // Without them: bottom left, HP bar and number, MP bar, hearts.
+  const int x0 = 6, y0 = fb.height() - 18;
+  auto bar = [&](int y, int value, int max, uint32_t colour) {
+    fb.fill_rect(x0, y, 62, 5, rgb(20, 20, 28));
+    if (max > 0) fb.fill_rect(x0 + 1, y + 1, 60 * value / max, 3, colour);
+  };
+  bar(y0, status_.hp, status_.hp_max, rgb(200, 40, 50));
+  bar(y0 + 7, status_.mp, status_.mp_max, rgb(60, 110, 220));
+  draw_text_shadowed(fb, x0 + 66, y0, "HP " + std::to_string(status_.hp), rgb(235, 225, 225));
+  draw_text_shadowed(fb, x0 + 66, y0 + 7, "HEARTS " + std::to_string(status_.hearts), rgb(235, 200, 120));
+  const std::string gold = "$" + std::to_string(status_.gold);
+  draw_text_shadowed(fb, fb.width() - 6 - text_width(gold), y0 + 7, gold, rgb(235, 215, 140));
+}
+
+void Game::render(Framebuffer& fb) const {
+  if (front_) {
+    // The front end's screens are wider than the game's (512 and 384 px for
+    // the game's 256): drawn at that scale across the view's width.
+    const int w = view_w_ * front_->canvas_width() / 256;
+    if (fb.width() != w || fb.height() != SCREEN_H) fb.resize(w, SCREEN_H);
+    front_->draw(fb, &menu_gfx_, sprites_.get());
+    return;
+  }
+  if (fb.width() != view_w_ || fb.height() != SCREEN_H) fb.resize(view_w_, SCREEN_H);
+  if (menu_.showing()) {
+    // The menu is the original's 384 wide: centred in a picture at least that
+    // wide, squeezed into a narrower one.
+    Framebuffer menu(MENU_SCREEN_W, SCREEN_H);
+    menu_.draw(menu, sprites_.get(), status_, items_, relics_, frame_);
+    fb.clear(rgb(0, 0, 0));
+    if (fb.width() >= MENU_SCREEN_W) {
+      fb.blit(menu, (fb.width() - MENU_SCREEN_W) / 2, 0);
+    } else {
+      for (int y = 0; y < SCREEN_H; ++y)
+        for (int x = 0; x < fb.width(); ++x) fb.put(x, y, menu.get(x * MENU_SCREEN_W / fb.width(), y));
+    }
+    return;
+  }
+  // The world is drawn from the picture's own left edge; scenery the original
+  // places on its screen is shifted by where that screen sits in the picture.
+  const int vx = view_x();
+  set_screen_offset(scenery_offset());
+  if (sprites_) sprites_->select_stage(room_.stage);  // this stage's colours
+  set_enemy_sprites(sprites_.get(), room_.stage, &items_);
+  WeaponPicture weapon;
+  set_weapon_picture(weapon_picture(weapon) ? &weapon : nullptr);
+  WeaponPicture shield;
+  set_shield_picture(shield_picture(shield) ? &shield : nullptr, shield_.flying());
+  set_hall_shade(hall_shade_);
+  // While the cloud stands in for him (mist, and turning back until it has
+  // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
+  set_player_hidden(mist_.active() && mist_.step != MistCloud::DONE);
+  set_transform_fx(&transform_fx_);
+  set_room_foregrounds(&room_fgs_, &shared_sets_);
+  set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
+  set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
+  set_twin_fight(&twin_);
+  set_red_doors(&red_doors_);
+  if (room_.save_room) {
+    static const SaveCoffinData kBuiltin = builtin_save_coffin();
+    const SaveCoffinData& cd = coffin_data_ ? *coffin_data_ : kBuiltin;
+    coffin_.picture(cd, coffin_pic_);
+    set_save_coffin(&coffin_pic_, &cd);
+  } else {
+    set_save_coffin(nullptr, nullptr);
+  }
+  render_world(fb, room_, player_, vx, cam_y_, show_collision_, &enemies_, lightning_.lit, &props_,
+               candle_sprites_.get(), &object_slot_, &bg_blocks_.blocks(), stage_sprites(), &bridge_,
+               run_.hide_player || blink_hidden(), &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
+  draw_room_foregrounds(fb, vx, cam_y_, true);  // the pieces in front of the player
+  set_room_foregrounds(nullptr, nullptr);
+  if (death_.active || death_.death_here)
+    draw_death_encounter(fb, death_, sprites_.get(), &items_, room_.stage == "np3" ? "no3" : room_.stage, vx, cam_y_);
+  if (maria_.here) draw_maria_scene(fb, maria_, sprites_.get(), room_.stage, cam_x_ - vx);
+  // The water's translucent surface (transp_water, priority 0xB0): its
+  // picture tiled leftwards from 0x130 - scroll % 0x26 (or over the left
+  // 0x60 px with a parameter), 62 px tall from the object's height.
+  if (sprites_) {
+    char name[40];
+    std::snprintf(name, sizeof name, "%s_water", room_.stage.c_str());
+    if (const SpriteSet* water = sprites_->find(name)) {
+      static constexpr int kWaterFrames[] = {1, 2, 3, 2};
+      const int frame = kWaterFrames[(frame_ / 10) % 4];
+      for (size_t i = 0; i < room_.objects.size(); ++i) {
+        const Room::Object& o = room_.objects[i];
+        if (o.name != "transp_water" || !object_alive(int(i))) continue;
+        SpriteDraw d;
+        d.blend = blend_mode::HALF;
+        // Screen-space, as the original's: from its screen's x 0x130 (or
+        // 0x60), shifted into the picture and carried on to its right edge.
+        const int off = scenery_offset();
+        int x = (o.params ? 0x60 : 0x130 - scenery_x() % 0x26) + off;
+        if (!o.params)
+          while (x < fb.width() + 0x26) x += 0x26;
+        while (x > 0) {
+          x -= 0x26;
+          draw_sprite(fb, sprites_->palettes, *water, frame, x, o.y - cam_y_, d);
+        }
+      }
+    }
+  }
+  set_weapon_picture(nullptr);
+  set_shield_picture(nullptr, false);
+  for (const Sparkle& k : sparkles_) {
+    if (k.delay || !k.life) continue;
+    const int size = k.life < 3 ? 1 : 2;
+    for (int y = 0; y < size; ++y)
+      for (int x = 0; x < size; ++x) {
+        const int px = k.x - vx + x, py = k.y - cam_y_ + y;
+        const uint32_t c = fb.get(px, py);
+        auto add = [](int a, int b) { return uint8_t(std::min(255, a + b)); };
+        if (k.green) fb.put(px, py, rgb(red(c), add(green(c), 0x7F), add(blue(c), 0x20)));
+        else fb.put(px, py, rgb(add(red(c), 0x20), add(green(c), 0x20), add(blue(c), 0xFF)));
+      }
+  }
+  if (sprites_ && sprites_->find("hud")) {
+    draw_mist_cloud(fb, *sprites_, mist_, player_, vx, cam_y_);
+  } else if (mist_.step != MistCloud::OFF && mist_.step != MistCloud::DONE) {  // stand-in: a cloud-sized box
+    const int px = fx_floor(player_.x) - vx, py = fx_floor(player_.y) - cam_y_;
+    draw_standin(fb, px - 16, py - 12, 32, 24, Standin::Effect, "MIST");
+  }
+  // A room narrower than the picture: black beyond its ends.
+  if (const int w = room_.pixel_width(); w < fb.width()) {
+    fb.fill_rect(0, 0, -vx, fb.height(), rgb(0, 0, 0));
+    fb.fill_rect(w - vx, 0, fb.width() - (w - vx), fb.height(), rgb(0, 0, 0));
+  }
+  if (sprites_) draw_subweapons(fb, subs_, *sprites_, vx, cam_y_);
+  // Tossed food: the food file's frame for it, blinking its last 24 frames.
+  if (sprites_ && weapons_) {
+    const SpriteSet* foods = sprites_->find("weapon21");
+    const WeaponData::Weapon* fw = weapons_->weapon(hand_item::FOOD_WEAPON);
+    const auto wd = weapon_draw_.find(hand_item::FOOD_FILE);
+    for (const ThrownFood& f : hand_items_.food) {
+      if (!foods || (f.landed && f.timer < 24 && (f.timer & 2))) continue;
+      const WeaponData::Equip* e = weapons_->equip(f.item);
+      SpriteDraw d;
+      d.palette = 0x2000 + hand_item::FOOD_FILE * 0x100 + (e ? e->clut : 0) * 0x20 +
+                  (wd != weapon_draw_.end() ? wd->second[1] : 0) + (fw ? fw->palette : 0);
+      d.flip = !f.facing_left;
+      draw_sprite(fb, sprites_->palettes, *foods, f.item - hand_item::FIRST_FOOD + 1, fx_floor(f.x) - vx, fx_floor(f.y) - cam_y_, d);
+    }
+  }
+  draw_health(fb);
+  if (dialogue_.active || dialogue_.box) {
+    const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
+    if (cs != cutscenes_.end())
+      draw_dialogue(fb, dialogue_, cs->second, sprites_.get(), cs->first, (fb.width() - ORIGINAL_SCREEN_W) / 2);
+  }
+  if (transition_.fade > 0) {  // the room change's fade: subtracted from every pixel
+    const int k = transition_.fade;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y);
+        auto sub = [k](int v) { return uint8_t(std::max(0, v - k)); };
+        fb.put(x, y, rgb(sub(red(c)), sub(green(c)), sub(blue(c))));
+      }
+  }
+  // The relic orbs' sparkles: small soft glints, fading out.
+  // TODO(verify): the original's sparkle picture (12 x 12 from page 0x1A
+  // with its own palette); a soft added glint stands in.
+  for (const RelicSparkle& k : relic_sparkles_) {
+    const int g = (0x80 - 6 * (17 - k.life)) / 2, sx = k.x - vx, sy = k.y - cam_y_;
+    for (int dy = -3; dy <= 3; ++dy)
+      for (int dx = -3; dx <= 3; ++dx) {
+        const int d = std::abs(dx) + std::abs(dy);
+        if (d > 3 || sx + dx < 0 || sy + dy < 0 || sx + dx >= fb.width() || sy + dy >= fb.height()) continue;
+        const int a = g * (4 - d) / 4;
+        const uint32_t c = fb.get(sx + dx, sy + dy);
+        fb.put(sx + dx, sy + dy, rgb(uint8_t(std::min(255, red(c) + a)), uint8_t(std::min(255, green(c) + a)),
+                                     uint8_t(std::min(255, blue(c) + a))));
+      }
+  }
+  draw_notice(fb);
+  draw_relic_message(fb);
+  draw_save_box(fb);
+  for (const Effect& e : effects_) {
+    const int sx = e.x - vx, sy = e.y - cam_y_;
+    if (e.kind == Effect::Fireball) {
+      if (e.age > 1000) continue;
+      // Its 8 frames from DRA set 9 (the parts' own palettes), stretched
+      // as it grows, facing the way it flies.
+      const SpriteSet* set = sprites_ ? sprites_->find("dra9") : nullptr;
+      if (set && set->has_frame(e.frame)) {
+        SpriteDraw d;
+        d.flip = e.facing_left;
+        d.scale_x = e.scale_x;
+        d.scale_y = e.scale_y;
+        draw_sprite(fb, sprites_->palettes, *set, e.frame, sx, sy, d);
+      } else {
+        fb.fill_rect(sx - 4, sy - 3, 9, 7, rgb(250, 140, 40));
+        fb.fill_rect(sx - 2, sy - 1, 5, 3, rgb(255, 230, 120));
+      }
+    } else {
+      draw_sonar(fb, e, fx_floor(player_.x) - vx, fx_floor(player_.y) - cam_y_);
+    }
+  }
+  if (debug_overlay_) {
+    // The original's hurtbox for the current pose, when its data is loaded.
+    const int hb = player_.anim.hitbox();
+    if (player_anims_ && hb >= 0 && hb < int(player_anims_->hitboxes.size())) {
+      const PlayerAnimData::Box b = player_anims_->hitboxes[size_t(hb)];
+      if (b.w > 0 && b.h > 0) {
+        const int cx = fx_floor(player_.x) - vx, cy = fx_floor(player_.y) - cam_y_;
+        const int hx = player_.facing_left ? cx - b.x : cx + b.x;
+        const uint32_t c = rgb(255, 80, 80);
+        fb.fill_rect(hx - b.w, cy + b.y - b.h, b.w * 2, 1, c);
+        fb.fill_rect(hx - b.w, cy + b.y + b.h - 1, b.w * 2, 1, c);
+        fb.fill_rect(hx - b.w, cy + b.y - b.h, 1, b.h * 2, c);
+        fb.fill_rect(hx + b.w - 1, cy + b.y - b.h, 1, b.h * 2, c);
+      }
+    }
+    // Combat boxes: the swing (yellow) and enemy bodies (orange).
+    auto outline = [&](const Rect& r, uint32_t c) {
+      if (r.empty()) return;
+      const int x = r.x - vx, y = r.y - cam_y_;
+      fb.fill_rect(x, y, r.w, 1, c);
+      fb.fill_rect(x, y + r.h - 1, r.w, 1, c);
+      fb.fill_rect(x, y, 1, r.h, c);
+      fb.fill_rect(x + r.w - 1, y, 1, r.h, c);
+    };
+    outline(player_.attack_box(), rgb(255, 230, 60));
+    for (const Enemy& e : enemies_) outline(e.body(), rgb(255, 150, 40));
+    for (const Prop& p : props_) outline(p.hitbox(), rgb(120, 220, 255));
+    // Background blocks with nothing to draw them from: a small marker each.
+    if (!stage_sprites())
+      for (const BgBlock& b : bg_blocks_.blocks()) {
+        const int x = fx_floor(b.x), y = fx_floor(b.y);
+        fb.fill_rect(x - 2, y, 5, 1, rgb(120, 255, 140));
+        fb.fill_rect(x, y - 2, 1, 5, rgb(120, 255, 140));
+      }
+    draw_text_shadowed(fb, 4, 4, status_line(), rgb(230, 230, 230));
+    draw_text_shadowed(fb, 4, 11, room_.name, rgb(170, 170, 200));
+  }
+  if (map_screen_.active()) draw_map_screen(fb);
+  // The fade into and out of the pause menu.
+  if (const int k = menu_.game_fade()) {
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y);
+        auto f = [k](int v) { return uint8_t(v * (255 - k) / 255); };
+        fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
+      }
+  }
+}
+
+// The bottom-corner box (BottomCornerText): money and items picked up. A
+// translucent box from x 7, blue at the top fading to black, the text in the
+// menu font (8 px a letter, 4 a space) from 16 px in; 304 frames.
+// TODO: the box's end pieces (tpage 0x1F, palette 0x197).
+void Game::draw_notice(Framebuffer& fb) const {
+  if (notice_.text.empty() || !notice_.timer) return;
+  int width = 4;
+  for (char ch : notice_.text) width += ch == ' ' ? 4 : 8;
+  const int x0 = 7, x1 = x0 + width + 0x20, y0 = 0xD0, y1 = 0xDF;
+  for (int y = y0; y <= y1; ++y) {
+    const int top = 0xAF * (y1 - y) / (y1 - y0);
+    for (int x = x0; x < x1; ++x) {
+      const uint32_t c = fb.get(x, y);
+      fb.put(x, y, rgb(uint8_t(red(c) / 2), uint8_t(green(c) / 2), uint8_t((blue(c) + top) / 2)));
+    }
+  }
+  const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
+  int x = x0 + 0x10;
+  for (char ch : notice_.text) {
+    if (ch != ' ') {
+      if (font) {
+        SpriteDraw d;
+        draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch), x, 0xD4, d);
+      } else {
+        draw_text_shadowed(fb, x, 0xD4, std::string(1, ch), rgb(240, 240, 240));
+      }
+    }
+    x += ch == ' ' ? 4 : 8;
+  }
+}
+
+std::string Game::status_line() const {
+  auto fmt_fx = [](fx v) {
+    char b[24];
+    const bool neg = v < 0;
+    const uint32_t a = neg ? uint32_t(-int64_t(v)) : uint32_t(v);
+    std::snprintf(b, sizeof b, "%s%u.%02u", neg ? "-" : "", a >> 16, ((a & 0xFFFF) * 100) >> 16);
+    return std::string(b);
+  };
+  char buf[160];
+  std::snprintf(buf, sizeof buf, "F:%u X:%s Y:%s VX:%s VY:%s %s/%d%s", frame_,
+                fmt_fx(player_.x).c_str(), fmt_fx(player_.y).c_str(), fmt_fx(player_.vx).c_str(),
+                fmt_fx(player_.vy).c_str(), player_state_name(player_.state), player_.sub,
+                player_.contact.ground ? " G" : "");
+  return buf;
+}
+
+uint64_t Game::state_hash() const {
+  uint64_t h = 1469598103934665603ull;  // FNV-1a
+  auto mix = [&](uint64_t v) {
+    for (int i = 0; i < 8; ++i) { h ^= (v >> (i * 8)) & 0xFF; h *= 1099511628211ull; }
+  };
+  mix(frame_);
+  if (!world_.empty()) mix(uint32_t(room_index_));
+  mix(uint32_t(view_w_));  // the spawn windows depend on it
+  mix(uint8_t(transition_.phase)); mix(uint32_t(transition_.fade)); mix(uint32_t(transition_.timer));
+  mix(uint32_t(player_.x)); mix(uint32_t(player_.y));
+  mix(uint32_t(player_.vx)); mix(uint32_t(player_.vy));
+  const Player& p = player_;
+  mix(p.facing_left);
+  mix(uint8_t(p.state)); mix(uint32_t(p.sub)); mix(p.state_timer);
+  mix(uint16_t(p.anim.anim)); mix(uint32_t(p.anim.pose)); mix(uint16_t(p.anim.timer));
+  auto flags = [](const ContactFlags& c) {
+    return uint64_t(c.ground) | uint64_t(c.ceiling) << 1 | uint64_t(c.wall_right) << 2 |
+           uint64_t(c.wall_left) << 3 | uint64_t(c.at_ledge) << 4 | uint64_t(c.on_platform) << 5 |
+           uint64_t(c.slope) << 8;
+  };
+  mix(flags(p.contact)); mix(flags(p.prev_contact));
+  mix(p.land_into_walk | p.apex_float_off << 1 | p.air_move_used << 2 | p.turned << 3);
+  mix(uint32_t(p.ledge_jump_timer)); mix(uint32_t(p.drop_through_timer)); mix(uint32_t(p.high_jump_timer));
+  mix(uint32_t(p.combo_stage)); mix(uint32_t(p.combo_timer)); mix(p.prev_held);
+  mix(p.swing.active | p.swing.grounded << 1 | p.swing.crouch << 2); mix(uint32_t(p.swing.timer)); mix(p.swing.id); mix(p.swing.data | uint32_t(p.swing.item) << 1);
+  for (const Prop& pr : props_) {
+    mix(uint32_t(pr.object)); mix(uint32_t(pr.step) | uint32_t(pr.timer) << 8 | uint32_t(pr.broken) << 16);
+    mix(uint32_t(pr.angle)); mix(uint32_t(pr.speed));
+  }
+  for (int sl : object_slot_) mix(uint32_t(sl));
+  mix(uint32_t(bridge_.active) | uint32_t(bridge_.step) << 1 | uint32_t(bridge_.hold) << 4); mix(uint32_t(bridge_.angle));
+  mix(uint32_t(run_.active) | uint32_t(run_.step) << 1 | uint32_t(run_.released) << 4 | uint32_t(run_.pad) << 8);
+  mix(uint32_t(run_.lead)); mix(uint32_t(run_.push));
+  mix(uint32_t(door_.active) | uint32_t(door_.step) << 1 | uint32_t(opening_done_) << 4 | uint32_t(door_.pad) << 8);
+  mix(uint32_t(coffin_.step()) | uint32_t(coffin_.box()) << 8);
+  mix(uint32_t(door_.speed));
+  mix(uint32_t(castle_door_.active) | uint32_t(castle_door_.step) << 1); mix(uint32_t(castle_door_.angle));
+  for (const RedDoor& d : red_doors_) { mix(uint32_t(d.object) | uint32_t(d.step) << 16); mix(uint32_t(d.angle)); }
+  mix(uint32_t(death_.active) | uint32_t(death_.step) << 1 | uint32_t(death_.death_step) << 8 | uint32_t(robbed_) << 16);
+  mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
+  mix(cutscene_flags_); mix(maria_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
+  mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
+  mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
+  mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);
+  for (int eq : status_.equipment) mix(uint32_t(eq));
+  for (uint8_t c : status_.hand_count) mix(c);
+  for (uint8_t c : status_.body_count) mix(c);
+  mix(relics_.found); mix(uint32_t(water_index_)); mix(uint32_t(menu_.active()));
+  for (uint8_t b : beaten_) mix(b);
+  for (const Enemy& e : enemies_) {
+    mix(uint32_t(e.hp) | uint32_t(e.defeated) << 16);
+    mix(uint32_t(e.x)); mix(uint32_t(e.y)); mix(uint32_t(e.step) | uint32_t(e.half_h) << 8);
+    mix(uint32_t(e.kind)); mix(uint32_t(e.step_s) | uint32_t(e.pose) << 8 | uint32_t(e.pose_timer) << 16);
+    mix(uint32_t(e.frame) | uint32_t(e.palette) << 16); mix(uint32_t(e.flash) | uint32_t(e.stun) << 8);
+    mix(uint32_t(e.item)); mix(uint32_t(e.timer)); mix(uint32_t(e.flags));
+  }
+  mix(uint32_t(beaten_guards_));
+  mix(uint32_t(zombie_spawner_.object) ^ uint32_t(zombie_spawner_.delay) << 8 ^ uint32_t(zombie_spawner_.side) << 20);
+  for (const SkyFlash& f : sky_flashes_.flashes()) { mix(uint32_t(f.x) | uint32_t(f.y) << 16); mix(uint32_t(f.frame) | uint32_t(f.timer) << 8 | uint32_t(f.life) << 16 | uint32_t(f.facing_left) << 24); }
+  for (const Critter& c : wildlife_.critters()) {
+    mix(uint32_t(c.x)); mix(uint32_t(c.y)); mix(uint32_t(c.vx)); mix(uint32_t(c.vy));
+    mix(uint32_t(c.step) | uint32_t(c.frame) << 8 | uint32_t(c.opacity) << 16);
+  }
+  for (const BlockMaker& m : bg_blocks_.makers()) {
+    mix(uint32_t(m.object)); mix(uint32_t(m.x)); mix(uint32_t(m.y)); mix(uint32_t(m.step)); mix(uint32_t(m.t));
+  }
+  for (const BgBlock& b : bg_blocks_.blocks()) {
+    mix(uint32_t(b.object)); mix(uint32_t(b.x)); mix(uint32_t(b.y)); mix(uint32_t(b.params));
+    mix(uint32_t(b.pose) | uint32_t(b.timer) << 8 | uint32_t(b.frame) << 16); mix(uint32_t(b.opacity));
+  }
+  mix(uint32_t(lightning_.step)); mix(uint32_t(lightning_.timer)); mix(lightning_.lit); mix(rng_); mix(uint32_t(hall_fade_)); mix(uint32_t(hall_shade_ + 1));
+  for (const Enemy& e : enemies_) {
+    mix(uint32_t(e.x)); mix(uint32_t(e.y)); mix(uint32_t(e.vx)); mix(uint32_t(e.vy));
+    mix(uint32_t(e.flip) | uint32_t(e.on_ground) << 1); mix(uint32_t(e.stagger)); mix(e.last_swing); mix(e.hits);
+  }
+  return h;
+}
+
+}  // namespace rq
+
+namespace rq {
+
+// ---------------------------------------------------------------------------
+// The front end and saves (front_end.h, save.h)
+// ---------------------------------------------------------------------------
+
+void Game::open_front_end(const std::string& saves_dir, uint32_t seed) {
+  saves_ = SaveStore(saves_dir);
+  saves_.scan();
+  front_settings_ = saves_.load_settings();
+  set_aspect(front_settings_.widescreen ? Aspect{16, 9} : Aspect{4, 3});
+  front_ = std::make_unique<FrontEnd>(&saves_, &front_settings_, seed);
+  save_slot_ = -1;
+}
+
+bool Game::load_menu_graphics(const std::string& path, std::string& error) {
+  if (standins_) return true;  // stand-ins only: the front end's own plain screens
+  return rq::load_menu_graphics(path, menu_gfx_, error);
+}
+
+void Game::type_text(char c) {
+  if (!front_) return;
+  std::vector<int> sounds;
+  front_->type_char(c, sounds);
+  for (int id : sounds) play_sfx(id);
+}
+
+void Game::step_front_end(uint16_t held) {
+  std::vector<int> sounds;
+  const FrontEnd::Action a = front_->step(held, sounds);
+  for (int id : sounds) play_sfx(id);
+  ++frame_;
+  switch (a) {
+    case FrontEnd::Action::SettingsChanged:
+      set_aspect(front_settings_.widescreen ? Aspect{16, 9} : Aspect{4, 3});
+      break;
+    case FrontEnd::Action::NewGame: {
+      const int slot = front_->slot();
+      save_name_ = front_->name();
+      save_icon_ = front_->icon();
+      front_.reset();
+      if (!world_.empty()) enter_room(start_room_);
+      else reset();
+      save_slot_ = slot;
+      std::string err;
+      save_game(err);  // the new file, ready for the save rooms
+      break;
+    }
+    case FrontEnd::Action::LoadGame: {
+      const int slot = front_->slot();
+      front_.reset();
+      if (!world_.empty()) enter_room(start_room_);
+      else reset();
+      if (const SaveData* s = saves_.get(slot)) {
+        save_slot_ = slot;
+        apply_save(*s);
+      }
+      break;
+    }
+    default: break;
+  }
+  prev_held_ = raw_prev_ = held;
+}
+
+SaveData Game::make_save() const {
+  SaveData s;
+  s.name = save_name_;
+  s.icon = save_icon_;
+  s.status = status_;
+  s.relics = relics_;
+  s.castle = castle_flags_;
+  s.castle.trapdoor = false;
+  s.map = castle_map_;
+  s.robbed = robbed_;
+  s.castle_turned_on = castle_music_;
+  s.opening_done = opening_done_;
+  return s;  // the place is filled in by a save room (none yet: a new file starts a new game)
+}
+
+void Game::apply_save(const SaveData& s) {
+  save_name_ = s.name;
+  save_icon_ = s.icon;
+  if (!s.room.empty())
+    for (int i = 0; i < int(world_.size()); ++i)
+      if (world_[size_t(i)].id == s.room) { enter_room(i); break; }
+  status_ = s.status;
+  status_.make_all(items_);
+  player_.weapon_item = status_.equipment[slot::HAND_1];
+  player_.weapon_item2 = status_.equipment[slot::HAND_2];
+  relics_ = s.relics;
+  castle_flags_ = s.castle;
+  castle_map_ = s.map;
+  set_robbed(s.robbed);
+  castle_music_ = s.castle_turned_on;
+  opening_done_ = s.opening_done;
+  if (!s.room.empty()) {
+    place_player(s.x, s.y);
+    player_.facing_left = s.facing_left;
+    update_camera(true);
+    if (room_.save_room) coffin_.start_loaded();  // the coffin opens round him
+  }
+}
+
+bool Game::load_save_coffin(const std::string& path, std::string& error) {
+  auto d = std::make_unique<SaveCoffinData>();
+  if (!rq::load_save_coffin(path, *d, error)) return false;
+  coffin_data_ = std::move(d);
+  return true;
+}
+
+// The save coffin's save: the game as it is, kept in this room with Alucard
+// in the middle (where a loaded game puts him).
+bool Game::write_save_here(std::string& error) {
+  if (save_slot_ < 0) { error = "no save file (started without the file menu)"; return false; }
+  SaveData s = make_save();
+  s.room = room_.id;
+  s.x = SaveCoffin::kLoadX;
+  s.y = SaveCoffin::kLoadY;
+  s.facing_left = player_.facing_left;
+  return saves_.write(save_slot_, s, error);
+}
+
+// The coffin's message, on the original's screen: a window that opens
+// downward then outward (x 56-200 from y 79), with "Data saved." (or the
+// failure) in the menu font. TODO(verify): the window's colours and size.
+void Game::draw_save_box(Framebuffer& fb) const {
+  const int open = coffin_.box();
+  if (!open) return;
+  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2;
+  const int full_w = 144, full_h = 24, x0 = ox + 56, y0 = 79;
+  const int h = open < 8 ? full_h * (open + 1) / 8 : full_h;
+  const int w = open < 8 ? 16 : 16 + (full_w - 16) * (open - 7) / 9;
+  const int x = x0 + (full_w - w) / 2;
+  for (int yy = 0; yy < h; ++yy)
+    for (int xx = 0; xx < w; ++xx) {
+      const int k = h > 1 ? yy * 255 / (h - 1) : 0;
+      uint32_t c = rgb(uint8_t(8 + k / 12), uint8_t(8 + k / 10), uint8_t(64 + k / 3));
+      if (xx == 0 || yy == 0 || xx == w - 1 || yy == h - 1) c = rgb(224, 224, 224);
+      fb.put(x + xx, y0 + yy, c);
+    }
+  if (open < 16) return;
+  const std::string text = coffin_.box_ok() ? "Data saved." : "Not saved.";
+  const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
+  int width = 0;
+  for (char ch : text) width += ch == ' ' ? 4 : 8;
+  int tx = ox + 128 - width / 2;
+  for (char ch : text) {
+    if (ch != ' ') {
+      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch), tx, y0 + 8, SpriteDraw{});
+      else draw_text_shadowed(fb, tx, y0 + 9, std::string(1, ch), rgb(240, 240, 240));
+    }
+    tx += ch == ' ' ? 4 : 8;
+  }
+}
+
+bool Game::save_game(std::string& error) {
+  if (save_slot_ < 0) { error = "no save file"; return false; }
+  return saves_.write(save_slot_, make_save(), error);
+}
+
+// The area name banner: the box as a vertical gradient half mixed in, the
+// name's outline (palette 0x19D) and fill (0x19F) added in by their
+// brightness, then its rows drifting apart. Its two halves are frames 1
+// and 2 of <stage>_stage_name (tools/convert_sprite_sets.py).
+// TODO(verify): the blend modes (the original's DRAW_TPAGE2 / DRAW_UNK_40
+// combinations) and the fill rows' tint.
+void Game::draw_stage_name(Framebuffer& fb) const {
+  const StageNameBanner& b = stage_name_;
+  if (!b.active() || b.step == StageNameBanner::Wait) return;
+  const int ox = (view_w_ - 256) / 2;
+  // The box: from (16, 40, 0) at the top to (8, 0, 56) at the bottom.
+  const int h = b.y1 - b.y0;
+  for (int y = b.y0; y <= b.y1; ++y) {
+    const int t = h > 0 ? (y - b.y0) * 256 / h : 0;
+    const int r = 16 + (8 - 16) * t / 256, gr = 40 - 40 * t / 256, bl = 56 * t / 256;
+    for (int x = b.x0; x <= b.x1; ++x) {
+      const int fx = ox + x;
+      if (fx < 0 || y < 0 || fx >= fb.width() || y >= fb.height()) continue;
+      const uint32_t c = fb.get(fx, y);
+      fb.put(fx, y, rgb(uint8_t((red(c) + r) / 2), uint8_t((green(c) + gr) / 2), uint8_t((blue(c) + bl) / 2)));
+    }
+  }
+  if (!sprites_) return;
+  const SpriteSet* name = sprites_->find(room_.stage + "_stage_name");
+  if (!name) return;
+  // One row of a half (0 left, 1 right) at a brightness, added in.
+  auto row = [&](int half, int r, int x, int pal, int bright) {
+    if (bright <= 0 || !name->has_frame(half + 1)) return;
+    const auto* colours = sprites_->palettes.find(pal);
+    if (!colours) return;
+    for (const SpriteSet::Part& p : name->frames[size_t(half + 1)]) {
+      if (r >= p.h) continue;
+      const int y = StageNameBanner::kTextY + r;
+      for (int u = 0; u < p.w; ++u) {
+        const uint16_t c = (*colours)[p.index[size_t(r) * p.w + u] & 15];
+        const int fx = ox + x + u;
+        if (!c || fx < 0 || y < 0 || fx >= fb.width() || y >= fb.height()) continue;
+        const uint32_t back = fb.get(fx, y);
+        auto add = [bright](int v, int k) { return uint8_t(std::min(255, v + k * 255 / 31 * bright / 128)); };
+        fb.put(fx, y, rgb(add(red(back), c & 31), add(green(back), (c >> 5) & 31), add(blue(back), (c >> 10) & 31)));
+      }
+    }
+  };
+  const int left = StageNameBanner::kLeft, middle = StageNameBanner::kMiddle;
+  if (b.step >= StageNameBanner::Outline && b.step <= StageNameBanner::FadeOut) {
+    for (int half = 0; half < 2; ++half)
+      for (int r = 0; r < 40; ++r) {
+        const int x = half ? middle : left;
+        row(half, r, x, 0x19D, b.outline);
+        row(half, r, x, 0x19F, std::max(b.fill, b.fill2));
+      }
+  } else if (b.step >= StageNameBanner::Dissolve) {
+    for (int k = 0; k < 80; ++k) {
+      const StageNameBanner::Strip& s = b.strips[size_t(k)];
+      const int half = k / 40, r = k % 40;
+      row(half, r, (half ? middle : left) + s.dx, 0x19F, s.bright);
+    }
+  }
+}
+
+}  // namespace rq

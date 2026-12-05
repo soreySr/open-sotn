@@ -1,0 +1,683 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+#include "requiem/bg_blocks.h"
+#include "requiem/castle_bridge.h"
+#include "requiem/opening_run.h"
+#include "requiem/castle_door.h"
+#include "requiem/content_pack.h"
+#include "requiem/intro_wildlife.h"
+#include "requiem/lightning_sprites.h"
+#include "requiem/pickups.h"
+#include "requiem/enemy.h"
+#include "requiem/framebuffer.h"
+#include "requiem/front_end.h"
+#include "requiem/menu_graphics.h"
+#include "requiem/save.h"
+#include "requiem/save_coffin.h"
+#include "requiem/hud.h"
+#include "requiem/mist_cloud.h"
+#include "requiem/transform_fx.h"
+#include "requiem/red_door.h"
+#include "requiem/castle_mechanisms.h"
+#include "requiem/twin_boss.h"
+#include "requiem/subweapons.h"
+#include "requiem/hand_items.h"
+#include "requiem/shield.h"
+#include "requiem/castle_map.h"
+#include "requiem/cutscene.h"
+#include "requiem/death_encounter.h"
+#include "requiem/maria_scene.h"
+#include "requiem/input.h"
+#include "requiem/menu.h"
+#include "requiem/sfx_ids.h"
+#include "requiem/sprites.h"
+#include "requiem/status.h"
+#include "requiem/player.h"
+#include "requiem/room.h"
+#include "requiem/scenery.h"
+
+namespace rq {
+
+constexpr int TICKS_PER_SECOND = 60;
+
+// The whole game, independent of any OS, window or GPU. A platform layer calls
+// step() exactly 60 times per second of game time and render() whenever it
+// wants a picture. Same inputs in, same state out, on every machine.
+// Effects the player sets off. Neither can hit anything yet (no enemies).
+//
+// Fireball: a simple stand-in; its real speed and size aren't modelled yet.
+//
+// Sonar (Echo of Bat), following the original: a fan-shaped wave that starts
+// 16 px in front of the bat's face and spreads over 128 px (16 segments of
+// 8 px, each taller than the last), riding along with the bat rather than
+// travelling on its own, with no wall collision. It shimmers as each segment
+// bobs on its own phase, fades in by 10/256 per frame to its peak, then fades
+// out the same way. Force of Echo raises the peak (longer and brighter) and
+// gives it a 40x12 hitbox centred 64 px ahead.
+struct Effect {
+  enum Kind : uint8_t { Fireball, Sonar } kind;
+  int x, y;           // px (fireball only; the sonar follows the player)
+  int vx;             // px/frame (the sonar's; the fireball keeps fx_x / fx_vx)
+  int age = 0;
+  // The bat's fireball (the original's EntityBatFireball): 3.5 px a frame,
+  // growing from a quarter size to 1.5 wide and full height, its 8 frames
+  // (DRA set 9) one a frame, gone when it hits something.
+  int32_t fx_x = 0, fx_vx = 0;
+  int scale_x = 0x40, scale_y = 0x40, frame = 1;
+  int attack = 0, element = 0, stun = 0, invincible = 0;
+  Rect box() const { return Rect{x - 4, y - 8, 8, 16}; }
+  int strength = 0;   // sonar: 0..peak, in 1/256ths
+  int peak = 0;
+  bool fading = false;
+  bool facing_left = false;
+};
+
+class Game {
+ public:
+  Game();
+
+  bool load_room(const std::string& path, std::string& error);
+  void set_room(const Room& room);  // for tests and generated content
+  void reset();
+
+  // A set of joined rooms (one stage). Rooms with a map position are linked
+  // by where they sit on the castle map: when the player's centre leaves the
+  // current room, the room on the far side is entered and the player keeps
+  // moving with the same state and speed. With no room there, the player is
+  // held at the edge (or, below the room, put back at the spawn point).
+  void set_world(std::vector<Room> rooms, int start_index);
+  // Loads every *.room file in a folder, sorted by name; returns how many.
+  int load_world_dir(const std::string& dir, std::string& error);
+  // Loads content packs (docs/CONTENT_PACKS.md): every folder holding a
+  // pack.json inside the given folders, in load order. Returns how many rooms
+  // the world has (0 on error) and starts in the last pack's "start" room.
+  int load_packs(const std::vector<std::string>& dirs, std::string& error);
+  // The packs the last load_packs used, in load order.
+  const std::vector<std::string>& loaded_packs() const { return loaded_packs_; }
+  // Stand-ins only: later loads keep every table, timing and hitbox but no
+  // pictures, so everything draws as its stand-in (docs/ASSET_IDS.md). Set
+  // before loading. For checking that the engine plays with no art.
+  void set_standins(bool on) { standins_ = on; }
+  bool standins() const { return standins_; }
+  // Sound, music and menu pictures the packs named, for the platform to load.
+  const PackMedia& pack_media() const { return pack_media_; }
+  void enter_room(int index);  // jump straight to a room's spawn point
+
+  // Alucard's animation data from your disc (tools/convert_player.py). Without
+  // it, built-in copies of the movement-relevant timing are used.
+  bool load_player_anims(const std::string& path, std::string& error);
+  bool has_player_anims() const { return player_anims_ != nullptr; }
+  // Hand equipment and weapon data from your disc (tools/convert_weapons.py);
+  // without it the stand-in sword is swung. Loaded from weapons.txt beside
+  // the animation data when there is one.
+  bool load_weapons(const std::string& path, std::string& error);
+  // The castle map's blueprint and colours (tools/convert_map.py); without
+  // it Select does nothing, though squares are still marked explored.
+  bool load_castle_map(const std::string& path, std::string& error);
+  const CastleMap& castle_map() const { return castle_map_; }
+  const MapScreen& map_screen() const { return map_screen_; }
+  bool has_weapons() const { return weapons_ != nullptr; }
+  const WeaponData* weapons() const { return weapons_.get(); }
+  // What the player's hands hold (status().equipment has all seven slots).
+  Equipment equipment() const { return Equipment{status_.equipment[slot::HAND_1], status_.equipment[slot::HAND_2]}; }
+  void equip_right_hand(int item);
+
+  // Alucard's status (level, experience, HP, stats, equipment, inventory),
+  // as the original's g_Status; the menu shows and changes it.
+  const Status& status() const { return status_; }
+  Status& mutable_status() { return status_; }
+  // Item data from your disc (tools/convert_items.py: names, stats, icons,
+  // the menu's text, the experience table); built-in basics without it.
+  const ItemDb& items() const { return items_; }
+  bool load_items(const std::string& path, std::string& error);
+  // Indexed animation sets and palettes (tools/convert_sprite_sets.py,
+  // convert_items.py): every *.isprites and *.palettes in a folder.
+  bool load_sprite_sets(const std::string& dir, std::string& error);
+  const SpriteBank* sprite_bank() const { return sprites_.get(); }
+  // The stage's own tables (tools/convert_stage_data.py): water areas and
+  // the items placed in rooms.
+  struct StageData {
+    std::vector<std::array<int, 8>> water;  // left, width, aspect, top, bottom, palettes x2, current
+    std::vector<int> prize_drops;
+    // From the pack's stage entry: the stage's music (0: none named) and
+    // the squares that lead to other stages.
+    int music = 0;
+    std::vector<StageTeleport> teleports;
+    std::vector<std::array<int, 5>> einit;  // the entity set-ups (EnemyContext::einit)
+    // Breakable types (the parameter's top four bits), from the stage's table.
+    struct BreakableType {
+      std::vector<std::array<int, 2>> anim;  // [frames, picture]
+      int hitbox_h = 8, explosion = 0, set = 3, blend = 0;
+    };
+    std::vector<BreakableType> breakables;
+  };
+  void set_stage_data(const std::string& stage, StageData d) { stage_data_[stage] = std::move(d); }
+
+  // The pause menu (START): while it is open the game stands still.
+  const PauseMenu& menu() const { return menu_; }
+  bool paused() const { return menu_.active() || map_screen_.active(); }
+  // The picture's size. Its width follows the aspect ratio (default 16:9,
+  // framebuffer.h); render() always draws this size, the 384-wide menu
+  // included (centred, or squeezed if the view is narrower). Changing it
+  // mid-game is fine: the camera and spawn windows follow next frame.
+  void set_aspect(Aspect a) { set_view_width(view_width_for(a)); }
+  void set_view_width(int w);
+  int view_width() const { return view_w_; }
+  int view_height() const { return SCREEN_H; }
+  int screen_width() const { return view_w_; }  // older name for view_width()
+  // The text box in the bottom corner (money and items picked up), with the
+  // frames it has left.
+  struct Notice { std::string text; int timer = 0; };
+  const Notice& notice() const { return notice_; }
+  int room_index() const { return room_index_; }
+  int room_count() const { return int(world_.size()); }
+  const Room& world_room(int i) const { return world_[size_t(i)]; }
+  uint32_t room_changes() const { return room_changes_; }
+
+  void step(const InputFrame& input);
+  // Debug/test: hit the player from one side (a normal enemy hit).
+  void hit_player(bool from_right) { player_.hit(from_right); }
+  void render(Framebuffer& fb) const;
+
+  // Hash of everything that affects future frames; used for determinism and
+  // replay checks.
+  uint64_t state_hash() const;
+  std::string status_line() const;
+
+  uint32_t frame() const { return frame_; }
+  const Player& player() const { return player_; }
+  const TransformFx& transform_fx() const { return transform_fx_; }
+  const std::vector<RedDoor>& red_doors() const { return red_doors_; }
+  const DeathEncounter& death_encounter() const { return death_; }
+  // The Alchemy Laboratory's meeting (maria_scene.h).
+  const MariaScene& maria_scene() const { return maria_; }
+  // The cutscene script running (cutscene.h), and the flags it shares with the scene.
+  const Dialogue& dialogue() const { return dialogue_; }
+  // The castle's doors, switches, weights and breakable rocks (castle_mechanisms.h),
+  // and what they have opened (kept across rooms; a save will keep it too).
+  const Mechanisms& mechanisms() const { return mechanisms_; }
+  // The room's twin boss fight (twin_boss.h), when one is on.
+  const TwinBossFight& twin_fight() const { return twin_; }
+  // Thrown sub-weapons (subweapons.h) and their table from your disc.
+  const Subweapons& subweapons() const { return subs_; }
+  // Food lying about and a drink taking effect (hand_items.h).
+  const HandItems& hand_items() const { return hand_items_; }
+  // The shield held up, or knocked away (shield.h).
+  const ShieldState& shield() const { return shield_; }
+  uint32_t blocks() const { return blocks_; }  // blows stopped by the shield so far
+  const SubweaponTable& subweapon_table() const { return subweapon_table_; }
+  void set_subweapon_table(const SubweaponTable& t) { subweapon_table_ = t; }
+  Status& status_mut() { return status_; }
+  const CastleFlags& castle_flags() const { return castle_flags_; }
+  // Puts the player at a room position, falling, at rest (tests and debugging).
+  void place_player(int x, int y) { player_.x = fx_from_int(x); player_.y = fx_from_int(y); player_.vx = player_.vy = 0; player_.state = PlayerState::Fall; }
+  void set_castle_flags(const CastleFlags& f) { castle_flags_ = f; }
+  uint32_t cutscene_flags() const { return cutscene_flags_; }
+  // Death's swirling sky (death_sky_swirl): turning, in place of the room's
+  // background layer, until the encounter's fade takes it away.
+  bool sky_swirl_active() const { return sky_swirl_; }
+  int sky_swirl_angle() const { return sky_angle_; }
+  bool lightning_idle() const { return lightning_idle_; }
+  // The stages' converted cutscene scripts (<stage>_cutscene.bin beside the sprite sets).
+  bool has_cutscenes(const std::string& stage) const { return cutscenes_.count(stage) != 0; }
+  const std::vector<RoomForeground>& room_foregrounds() const { return room_fgs_; }
+  bool robbed() const { return robbed_; }
+  // An announcement on show: the game stands still until it has gone.
+  bool frozen_for_announcement() const { return !announcements_.empty(); }
+  // Marking the castle robbed (a save, or a test) also calls off an encounter under way.
+  void set_robbed(bool r) {
+    robbed_ = r;
+    if (r) { death_ = DeathEncounter{}; dialogue_ = Dialogue{}; cutscene_flags_ = 0; sky_swirl_ = false; }
+  }
+  const Room& room() const { return room_; }
+  const std::vector<Effect>& effects() const { return effects_; }
+
+  // Enemies in the current room. A room's own enemies (Room::enemies) appear
+  // whenever it is entered or reset; spawn_enemy() adds one by hand.
+  const std::vector<Enemy>& enemies() const { return enemies_; }
+  void spawn_enemy(EnemyKind kind, int feet_x, int feet_y) { enemies_.push_back(make_enemy(kind, feet_x, feet_y)); }
+  void add_entity(const Enemy& e) { enemies_.push_back(e); }
+  // Enemy definitions by name (the test enemies built in, the rest from packs'
+  // "enemy_defs"). Rooms and spawners name these.
+  const EnemyDefs& enemy_defs() const { return enemy_defs_; }
+  void set_enemy_defs(EnemyDefs d) { enemy_defs_ = std::move(d); }
+  void clear_enemies() { enemies_.clear(); }
+  uint32_t hits_landed() const { return hits_landed_; }
+
+  // Health (combat.h): the player's stats, and death. At 0 HP the player is
+  // frozen while the screen fades out for DEATH_FRAMES, then the room
+  // restarts with full HP.
+  // The HUD's numbers (from status()).
+  PlayerStats stats() const {
+    return PlayerStats{status_.hp, status_.hp_max, status_.mp, status_.mp_max, status_.hearts, status_.hearts_max,
+                       status_.gold};
+  }
+  void set_stats(const PlayerStats& s) {
+    status_.hp = s.hp; status_.hp_max = s.max_hp; status_.mp = s.mp; status_.mp_max = s.max_mp;
+    status_.hearts = s.hearts; status_.hearts_max = s.max_hearts; status_.gold = s.gold;
+  }
+  bool dying() const { return dying_ > 0; }
+  // Floating damage numbers: room position, amount, age in frames.
+  struct DamageNumber { int x, y, amount, age; bool to_player; bool heal = false; };
+  const std::vector<DamageNumber>& damage_numbers() const { return damage_numbers_; }
+  // Hearts, money and equipment lying about (candles' and enemies' drops,
+  // and the items rooms place): the drop entities among enemies().
+  int drops() const { int n = 0; for (const Enemy& e : enemies_) n += e.is_drop(); return n; }
+
+  // Sound effects started since the last call, by the game's own effect IDs
+  // (sound.h plays them). Output only: not part of the simulated state.
+  std::vector<int> take_sound_events() {
+    std::vector<int> e;
+    e.swap(sound_events_);
+    for (int& id : e) id &= 0xFFFF;
+    return e;
+  }
+  // The same with each effect's volume and pan, as the original's
+  // PlaySfxVolPan: effect id in the low 16 bits, then the volume (1-127;
+  // 0 the effect's own), then the pan + 9 (1-17 for -8 left .. 8 right; 0 centre).
+  std::vector<int> take_sound_events_with_levels() { std::vector<int> e; e.swap(sound_events_); return e; }
+  // The music that should be playing (the decomp's MU_ IDs; 0: none).
+  // The Castle Entrance plays "Dracula's Castle", except that on the first
+  // visit the hallway with the special lightning (bg_lightning with
+  // parameter 1) plays the quiet intro wind until the player gets past
+  // x 0x300 there, as the original's lightning object does.
+  int music_id() const;
+  // How loud the music stream plays, 0-128 (a scene fading the music out).
+  int music_volume() const;
+  static constexpr int kSceneFadeFrames = 64;  // TODO(verify): the length of the original's fade
+  enum Music : int { MU_DRACULAS_CASTLE = 0x30F, SE_INTRO_WIND = 0x32A, SE_INTRO_WIND_QUIET = 0x32C };
+  // The effects the engine plays, by the decomp's names (sfx_ids.h).
+  enum Sfx : int {
+    SFX_WEAPON_SWISH = sfx::WEAPON_SWISH_A, SFX_EXPLODE_SMALL = sfx::EXPLODE_SMALL,
+    SFX_BAT_DEATH = sfx::BAT_SCREECH_SWISH, SFX_SKELETON_DEATH = sfx::SKELETON_DEATH_C,
+    SFX_MERMAN_DEATH = sfx::MERMAN_DEATH, SFX_CANDLE_HIT = sfx::CANDLE_HIT, SFX_DOOR_SLAM = sfx::START_SLAM_B,
+    SFX_LAND_SOFT = sfx::STOMP_SOFT_A, SFX_THUNDER = sfx::THUNDER_B, SFX_HEART_PICKUP = sfx::HEART_PICKUP,
+    SFX_GOLD_PICKUP = sfx::GOLD_PICKUP, SFX_SHUTTING_WINDOW = sfx::SHUTTING_WINDOW,
+    SFX_BRANCH_SNAP = sfx::TREE_BRANCH_SNAP, SFX_GATE_RISE = sfx::CASTLE_GATE_RISE,
+    SFX_ITEM_PICKUP = sfx::ITEM_PICKUP, SFX_LEVEL_UP = sfx::LEVEL_UP,
+    SFX_METAL_CLANG = sfx::METAL_CLANG_E, SFX_WEAPON_HIT = sfx::WEAPON_HIT_A, SFX_WEAPON_STAB = sfx::WEAPON_STAB_B,
+    SFX_UI_CONFIRM = sfx::UI_CONFIRM, SFX_WATER_SPLASH = sfx::WATER_SPLASH_JUMP,
+    SFX_WATER_WADE = sfx::WATER_SPLASH_MOVE, SFX_SCRAPE = sfx::RAPID_SCRAPE_3X, SFX_TRANSFORM = sfx::TRANSFORM,
+    SFX_TRANSFORM_LOW = sfx::TRANSFORM_LOW, SFX_BAT_SCREECH = sfx::BAT_SCREECH, SFX_WOLF_BARK = sfx::ALU_WOLF_BARK,
+    // Alucard's pain voices (g_SfxPainGrunts): a big hit's yell ... grunts.
+    VO_PAIN_A = sfx::VO_ALU_PAIN_A, VO_PAIN_B = sfx::VO_ALU_PAIN_B, VO_PAIN_C = sfx::VO_ALU_PAIN_C,
+    VO_PAIN_D = sfx::VO_ALU_PAIN_D, VO_PAIN_E = sfx::VO_ALU_PAIN_E, VO_SILENCE = sfx::VO_ALU_SILENCE,
+    VO_PAIN_YELL = sfx::VO_ALU_YELL, VO_DEATH = sfx::VO_ALU_DEATH, VO_ATTACK_A = sfx::VO_ALU_ATTACK_A,
+    VO_ATTACK_B = sfx::VO_ALU_ATTACK_B,
+  };
+
+  // Background lightning in outdoor rooms (Room::lightning), following the
+  // original: a flicker of lit, dark, lit, dark, lit, dark (4, 2, 2, 2, 2, 2
+  // frames), then a random wait of 64-191 frames before the next. The first
+  // flash comes as the room is entered.
+  // Candles and other scenery the room places (see scenery.h).
+  const std::vector<Prop>& props() const { return props_; }
+  const StageNameBanner& stage_name() const { return stage_name_; }
+  // Which of the room's objects are alive right now. Following the original,
+  // an object appears when it comes within 64 px of the screen's left or top
+  // edge, or within 320 px right of the camera / 288 px below it, as the
+  // view scrolls; objects sharing a slot replace or wait for each other
+  // (Room::Object). Candles vanish again once they leave that window, and
+  // come back when scrolled to again.
+  bool object_alive(int i) const { return i >= 0 && size_t(i) < object_slot_.size() && object_slot_[size_t(i)] >= 0; }
+  const std::vector<int>& object_slots() const { return object_slot_; }
+  void set_candle_sprites(std::unique_ptr<ObjectSprites> s) { candle_sprites_ = std::move(s); }
+  // Background blocks and the objects that place them (see bg_blocks.h).
+  const BgBlocks& bg_blocks() const { return bg_blocks_; }
+  // The approach's drawbridge, while its room object is alive (castle_bridge.h).
+  const CastleBridge& castle_bridge() const { return bridge_; }
+  // The scripted opening run, while its room object is alive (opening_run.h).
+  const OpeningRun& opening_run() const { return run_; }
+  const DoorPush& door_push() const { return door_; }
+  const CastleDoor& castle_door() const { return castle_door_; }
+  const IntroWildlife& wildlife() const { return wildlife_; }
+  const LightningSprites& sky_flashes() const { return sky_flashes_; }
+  bool opening_finished() const { return opening_done_; }
+  // The stage's own animation set, which the blocks draw from (see scenery.h).
+  void set_stage_sprites(std::unique_ptr<StageSprites> s) { stage_sprites_ = std::move(s); }
+  bool has_stage_sprites() const { return stage_sprites() != nullptr; }
+  bool lightning_lit() const { return lightning_.lit; }
+  uint32_t lightning_flashes() const { return lightning_.flashes; }
+
+  // The original's CASTLE_TURNED_ON (the castle's music has started; the
+  // zombies' spawners wait for it).
+  bool castle_turned_on() const { return castle_music_; }
+  void set_castle_turned_on(bool on) { castle_music_ = on; }
+  int hall_shade() const { return hall_shade_; }  // the first hallway's palette state; -1 lit
+
+  const Relics& relics() const { return relics_; }
+  Relics& mutable_relics() { return relics_; }
+  const MistCloud& mist_cloud() const { return mist_; }
+  void set_relics(const Relics& r) { relics_ = r; }
+
+  // The front end (front_end.h): the title screen, the file menu and the
+  // options, before a game starts. The app opens it; tests and the headless
+  // runner start straight in the game. `saves_dir` holds the save files and
+  // settings (save.h); `seed` picks the new files' icons.
+  void open_front_end(const std::string& saves_dir, uint32_t seed = 1);
+  bool front_end_active() const { return front_ != nullptr; }
+  const FrontEnd* front_end() const { return front_.get(); }
+  // The front end's pictures from your disc (tools/convert_menu.py); without
+  // them it draws plain stand-ins.
+  bool load_menu_graphics(const std::string& path, std::string& error);
+  // A key typed on a keyboard (the name entry): see FrontEnd::type_char.
+  void type_text(char c);
+  const FrontSettings& front_settings() const { return front_settings_; }
+  int sound_volume() const { return 128 * front_settings_.sound / 10; }  // 0-128
+  // Saves (save.h): the file this game belongs to (-1: none, e.g. tests),
+  // the game as a save, and writing it to its file (save rooms will call
+  // this). Loading one puts the game back as it was saved.
+  int save_slot() const { return save_slot_; }
+  SaveData make_save() const;
+  void apply_save(const SaveData& s);
+  bool save_game(std::string& error);
+  SaveStore& saves() { return saves_; }
+  // The save rooms' coffin (save_coffin.h); its shapes and texture from your
+  // disc (tools/convert_save_coffin.py), a plain stand-in without them.
+  bool load_save_coffin(const std::string& path, std::string& error);
+  const SaveCoffin& save_coffin() const { return coffin_; }
+
+  // Draw the room from its collision codes even when it has artwork.
+  bool show_collision() const { return show_collision_; }
+  void set_show_collision(bool on) { show_collision_ = on; }
+
+  bool debug_overlay() const { return debug_overlay_; }
+  void set_debug_overlay(bool on) { debug_overlay_ = on; }
+
+ private:
+  void step_front_end(uint16_t held);
+  bool write_save_here(std::string& error);
+  void draw_save_box(Framebuffer& fb) const;
+  std::unique_ptr<SaveCoffinData> coffin_data_;
+  SaveCoffin coffin_;
+  mutable SaveCoffin::Picture coffin_pic_;
+  SaveCoffin::Frame coffin_frame_;
+  std::unique_ptr<FrontEnd> front_;
+  MenuGraphics menu_gfx_;
+  SaveStore saves_;
+  FrontSettings front_settings_;
+  int save_slot_ = -1, save_icon_ = 0;
+  std::string save_name_;
+  int start_room_ = 0;  // where a new game starts (the packs' start room)
+  void update_camera(bool snap = false);
+  void spawn_room_enemies();
+  void start_room_scenery();
+  void spawn_objects(bool entering);
+  void spawn_object(int i);
+  void despawn_object(int i);
+  void update_lightning();
+  uint32_t next_random();
+  void resolve_combat();
+  void check_room_exit();
+  int find_room_at(int wx, int wy) const;  // world px; -1 if none
+
+  Room room_;
+  std::vector<Room> world_;
+  int room_index_ = -1;
+  uint32_t room_changes_ = 0;
+  Player player_;
+  Relics relics_;
+  std::vector<Effect> effects_;
+  std::vector<Enemy> enemies_;
+  std::vector<Prop> props_;
+  std::vector<int> slot_owner_;    // by slot: the object living there, or -1
+  std::vector<int> object_slot_;   // by object: its slot while alive, or -1
+  std::vector<uint8_t> in_view_;   // by object: inside the spawn window last frame
+  std::unique_ptr<ObjectSprites> candle_sprites_;
+  std::map<int, ObjectSprites> shared_sets_;   // DRA animation sets 6 and 12 (room foregrounds)
+  std::vector<RoomForeground> room_fgs_;      // the room's foreground pieces
+  BgBlocks bg_blocks_;
+  CastleBridge bridge_;
+  OpeningRun run_;
+  DoorPush door_;
+  std::vector<RedDoor> red_doors_;  // the red doors between areas (red_door.h)
+  DeathEncounter death_;  // Death taking the gear (death_encounter.h)
+  MariaScene maria_;      // the laboratory's meeting (maria_scene.h)
+  void update_maria_scene();
+  Dialogue dialogue_;     // a cutscene script running (cutscene.h)
+  uint32_t cutscene_flags_ = 0;  // the original's g_CutsceneFlags
+  std::map<std::string, CutsceneData> cutscenes_;  // by stage
+  SpriteGlyphs glyphs_;   // the dialogue's letters (pointers into sprites_)
+  Mechanisms mechanisms_;     // the room's doors, switches and the like
+  TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
+  void start_twin_fight();
+  SubweaponTable subweapon_table_;
+  Subweapons subs_;           // thrown sub-weapons, the stopwatch's time stop
+  HandItems hand_items_;      // food tossed, a drink taking effect
+  ShieldState shield_;
+  // A cutscene that stops the music: from then until the scene gives the
+  // castle's music back, only its spoken lines and effects are heard. The
+  // song playing as it stopped fades out over kSceneFadeFrames.
+  bool scene_quiet() const;
+  bool was_scene_quiet_ = false;
+  int last_music_ = 0, fading_music_ = 0, music_fade_ = 0;
+  uint32_t blocks_ = 0;
+  bool shield_picture(struct WeaponPicture& out) const;
+  int using_hand_ = -1;       // the hand whose item this frame's press uses (-1: none)
+  uint32_t shot_ids_ = 0;
+  CastleFlags castle_flags_;  // what they have opened
+  std::string flags_stage_;   // the stage the trapdoor flag belongs to
+  bool sky_swirl_ = false;  // EntityDeathSkySwirl alive (it hides background layer 0)
+  int sky_angle_ = 0;       // its turn, 4096 a revolution
+  // A bg_lightning with parameter 0x100 (Death's room) only holds the sky's
+  // colour; the encounter's end starts a fresh one that flashes.
+  bool lightning_idle_ = false;
+  bool start_tap_ = false;  // Start pressed this frame (skips a cutscene); input, not state
+  bool robbed_ = false;   // the original's IVE_BEEN_ROBBED: the encounter is over for good
+  CastleDoor castle_door_;
+  IntroWildlife wildlife_;
+  LightningSprites sky_flashes_;
+  bool opening_done_ = false;  // kept across room changes like the original's castle flag; reset() clears it
+  bool snap_camera_ = false;
+  void link_to_room(int index);
+  std::unique_ptr<StageSprites> stage_sprites_;  // set by tests; the fallback
+  // Each stage's own scenery set (<stage>_ovl1*.sprites), by stage.
+  std::map<std::string, std::unique_ptr<StageSprites>> stage_sprite_sets_;
+  // The current room's stage's set (NP3 uses the Castle Entrance's).
+  const StageSprites* stage_sprites() const {
+    for (const std::string& s : {room_.stage, std::string(room_.stage == "np3" ? "no3" : "")}) {
+      const auto it = stage_sprite_sets_.find(s);
+      if (!s.empty() && it != stage_sprite_sets_.end()) return it->second.get();
+    }
+    return stage_sprites_.get();
+  }
+  uint32_t hits_landed_ = 0;
+  Status status_;
+  ItemDb items_ = builtin_item_db();
+  std::unique_ptr<SpriteBank> sprites_;
+  std::map<std::string, StageData> stage_data_;
+  StageNameBanner stage_name_;  // the area name banner (scenery.h)
+  // The camera shake (the original's ShakeCamera, SHAKE_Y_SMALL): frames
+  // left of the picture jumping up and down. TODO(verify): its length and
+  // amplitude (16 frames, 2 px here); only the picture moves, not the game.
+  int shake_ = 0;
+  void draw_stage_name(Framebuffer& fb) const;
+  PauseMenu menu_;
+  Notice notice_;
+  // The relic orb (the original's EntityRelicOrb): floating, its sparkles,
+  // and once taken the "Obtained" box: two bars that open out from the
+  // middle of the screen, then the line of text, about 115 frames in all.
+  struct RelicSparkle { int x = 0, y = 0, life = 0; };
+  std::vector<RelicSparkle> relic_sparkles_;
+  struct RelicMessage { std::string text; int step = 0, timer = 0; };
+  RelicMessage relic_msg_;
+  void update_relic_orbs();
+  void draw_relic_message(Framebuffer& fb) const;
+  // The status display and the "Level up" style announcements, from your
+  // disc's pictures when tools/convert_hud.py has been run (hud.txt beside
+  // the sprite sets); plain shapes otherwise. Drawing only: not hashed.
+  HudLayout hud_layout_;
+  HudState hud_;
+  std::vector<Announcement> announcements_;
+  MistCloud mist_;  // the mist form's cloud (drawing only)
+  TransformFx transform_fx_;  // the ripple and flash between forms (drawing only)
+  uint16_t raw_prev_ = 0;               // the pad as it was last frame (menu presses)
+  uint16_t pressed_now_ = 0;            // buttons pressed this frame (input, not state)
+  std::array<int, 16> held_for_{};      // frames each button has been held (menu repeat)
+  // Rooms' placed items and relics taken this game (room id + object), and
+  // objects beaten in the current room (the original's
+  // PreventEntityFromRespawning, until the room is left).
+  std::set<std::string> taken_;
+  std::vector<uint8_t> beaten_;
+  int water_index_ = -1;      // the room's water area (alu_water_effect), -1 none
+  int water_pain_ = 0;        // deep water: frames before the next pain voice
+  bool bat_screech_ = false;
+  int wade_timer_ = 0;        // frames before the next wading ripple sound  // the bat flew straight last frame (g_BatScreechDone)
+  int pending_damage_ = -1;   // damage of an enemy's hit about to land; -1: none queued
+  int pending_element_ = 0;
+  int dying_ = 0;            // frames until coming back; 0: alive
+  std::vector<DamageNumber> damage_numbers_;
+  std::vector<int> sound_events_;
+  bool castle_music_ = false;  // the original's CASTLE_TURNED_ON
+  bool quiet_wind_ = false;    // the first hallway has turned the wind down
+  // The first hallway's lights (bg_lightning, parameter 1): its palettes
+  // are dark until CASTLE_TURNED_ON, then fade up over 15 steps of 8
+  // frames. hall_fade_: frames into the fade (0: not fading). hall_shade_:
+  // the ShadeTiles state to draw (-1: lit, the ordinary pictures).
+  int hall_fade_ = 0;
+  int hall_shade_ = -1;
+  void play_sfx(int id) { if (sound_events_.size() < 64) sound_events_.push_back(id); }
+  void play_sfx(int id, int volume, int pan) {
+    if (sound_events_.size() < 64) sound_events_.push_back(id | std::clamp(volume, 1, 127) << 16 | (pan + 9) << 24);
+  }
+  // PlaySfxPositional: louder and centred the nearer the middle of the screen.
+  void play_sfx_at(int id, int screen_x, int screen_y) {
+    int vol = 0, pan = 0;
+    if (positional_level(screen_x, screen_y, vol, pan)) play_sfx(id, vol, pan);
+  }
+  void break_prop(Prop& p);
+  // The original's HitDetection for one entity hit by one of the player's
+  // attacks (attacker: 0 the weapon, 1 shots, 2 the body).
+  void hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
+                 int hit_effect, bool from_right);
+  void defeat_enemy(Enemy& e);
+  void collect_drop(Enemy& d);
+  void update_entities();
+  void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);
+  void update_water();
+  void step_menu(uint16_t held);
+  void show_notice(const std::string& text) { notice_.text = text; notice_.timer = 0x130; }
+  int rand8() { return int(next_random() >> 8) & 0xFF; }  // the original's rand() & 0xFF
+  void draw_notice(Framebuffer& fb) const;
+  bool weapon_picture(struct WeaponPicture& out) const;
+  struct Sparkle { int x = 0, y = 0, life = 0, delay = 0; bool left = false, green = false; };
+  std::vector<Sparkle> sparkles_;  // the sword's sparks (display only)
+  void update_sparkles();
+  std::map<int, std::array<int, 2>> weapon_draw_;  // weapon file -> blend, palette offset
+  bool blink_hidden() const;
+  // The red door holding the player's buttons, if one is (walking him through).
+  const RedDoor* red_door_control() const {
+    for (const RedDoor& d : red_doors_) if (d.controls_player()) return &d;
+    return nullptr;
+  }
+  void draw_health(Framebuffer& fb) const;
+  struct Lightning {
+    int step = -1;      // place in the flicker; -1 waiting
+    int timer = 0;      // frames left in this step (or of the wait)
+    bool lit = false;
+    uint32_t flashes = 0;
+  } lightning_;
+  // The room transition (see in_room_transition()).
+  struct Transition {
+    enum Phase : uint8_t { NONE, FADE_OUT, BLACK, FADE_IN } phase = NONE;
+    int fade = 0;     // 0..0xFF
+    int timer = 0;    // frames left in BLACK
+    int target = -1;  // the room being entered
+    int dx = 0, dy = 0;  // map offset from the old room to the new one (px)
+    bool link = false;   // a hand-picked link (Room::exit_right): start at the new room's spawn point
+    bool teleport = false;  // into another stage (StageTeleport): Alucard at tx, ty there
+    int tx = 0, ty = 0;
+  } transition_;
+  // The way into another stage through the map square at world pixel
+  // (wx, wy), from the current stage's teleports; nullptr if none.
+  const StageTeleport* teleport_at(int wx, int wy) const;
+  void enter_teleport(int next, int x, int y);
+  void step_room_transition();
+  void enter_linked_room(int next, int dx, int dy);
+  int view_w_ = view_width_for(DEFAULT_ASPECT);
+  uint32_t rng_ = 0x2545F491u;
+  uint16_t prev_held_ = 0;
+  uint32_t frame_ = 0;
+  int cam_x_ = 0, cam_y_ = 0;
+
+ public:
+  // The original's camera: the left edge of its 256-wide screen. Every rule
+  // the original ties to the screen uses this, so they keep their timing in
+  // a wider picture.
+  int camera_x() const { return cam_x_; }
+  int camera_y() const { return cam_y_; }
+  // The left edge of the picture actually drawn: the original's screen with
+  // the extra width added around it, kept inside the room (or centred on a
+  // room narrower than the picture, with black either side).
+  int view_x() const;
+  // How far the original's screen sits from the picture's left edge.
+  int view_offset() const { return cam_x_ - view_x(); }
+  // The camera that scenery scrolls by: parallax rows, the background
+  // layer, background blocks, owls, lightning. The original's screen centred
+  // in the picture, so it moves exactly when the picture moves and stands
+  // still when the picture is held at a room's edge, whatever its width; at
+  // the original's width it is the original's camera. Game rules (spawn
+  // windows, enemies, sound) keep using camera_x().
+  int scenery_x() const { return view_x() + view_extra() / 2; }
+  // Where scenery's screen sits from the picture's left edge.
+  int scenery_offset() const { return scenery_x() - view_x(); }
+  // Extra width beyond the original's 256 (0 at the original's width): the
+  // spawn windows and off-screen limits grow by this on each side, so
+  // nothing pops in at the wider edges.
+  int view_extra() const { return view_w_ - ORIGINAL_SCREEN_W; }
+
+  // Moving between rooms, as the original's RunMainEngine (Engine_3): the
+  // game stands still while the screen fades to black, the next room is
+  // set up behind the black, then it fades back in, and play goes on.
+  // `transition_fade()` is the black over the picture (0 none .. 0xFF).
+  bool in_room_transition() const { return transition_.phase != Transition::NONE; }
+  int transition_fade() const { return transition_.fade; }
+
+ private:
+  bool debug_overlay_ = true;
+  bool show_collision_ = false;
+  std::vector<std::unique_ptr<Tileset>> tilesets_;  // rooms point into these
+  std::vector<std::unique_ptr<ScenePages>> scene_pages_;  // and these
+  std::vector<std::unique_ptr<ShadeTiles>> shade_tiles_;  // and these
+  std::unique_ptr<PlayerAnimData> player_anims_;
+  std::vector<std::string> loaded_packs_;
+  PackMedia pack_media_;
+  bool standins_ = false;
+  std::unique_ptr<SpriteBank> glyph_bank_;  // stand-ins only: the sets, for the letters' widths
+  std::unique_ptr<WeaponData> weapons_;
+  std::unique_ptr<CastleMapData> castle_map_data_;
+  CastleMap castle_map_;
+  MapScreen map_screen_;
+  std::vector<uint8_t> map_picture_;  // rebuilt when the map opens
+  void step_map_screen(uint16_t pressed);
+  void draw_map_screen(Framebuffer& fb) const;
+  void explore_map();
+  EnemyDefs enemy_defs_ = builtin_enemy_defs();
+  // Guard skeletons (bone_scimitar placed with parameters) beaten this game,
+  // by their parameter bits: they don't come back (the original's flag).
+  int beaten_guards_ = 0;
+  // The original's floor-zombie spawner (src/st/e_zombie.h): while one of the
+  // room's zombie_spawner objects is in its spawn window, every 32-95 frames
+  // a zombie drops in 96-159 px to one side of the screen's centre, sides
+  // alternating, never within 128 px of the room's ends; at most 8 at once.
+  struct ZombieSpawner { int object = -1; int y = 0; int delay = 0; int side = 0; };
+  ZombieSpawner zombie_spawner_;
+  int merman_spawner_ = -1;  // the room's merman_spawner object in its window (-1: none)
+  void update_merman_spawner();
+  void update_zombie_spawner();
+  // Loads each stage's files and points the rooms at them; the animation set
+  // of `sprite_stage` becomes the stage sprites. Missing files are skipped.
+  void install_stage_files(std::vector<Room>& rooms, const std::map<std::string, StageFiles>& stages,
+                           const std::string& sprite_stage, const std::string& candle_file,
+                           const std::string& anim_file, const std::string& sprite_sets = "",
+                           const std::string& items_file = "");
+};
+
+}  // namespace rq

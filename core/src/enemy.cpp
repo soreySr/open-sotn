@@ -1,0 +1,3479 @@
+#include "requiem/enemy.h"
+
+#include <cmath>
+
+#include "requiem/anim_pairs.h"
+#include "requiem/collision.h"
+#include "requiem/game_tables.h"
+#include "requiem/sfx_ids.h"
+#include "requiem/json.h"
+#include "requiem/room.h"
+#include "requiem/sprites.h"
+#include "requiem/trig.h"
+#include "requiem/twin_boss.h"
+
+namespace rq {
+
+// ---------------------------------------------------------------------------
+// Names and definitions
+
+const char* enemy_kind_name(EnemyKind k) {
+  switch (k) {
+    case EnemyKind::Dummy: return "dummy";
+    case EnemyKind::Walker: return "walker";
+    case EnemyKind::Zombie: return "zombie";
+    case EnemyKind::Bat: return "bat";
+    case EnemyKind::Warg: return "warg";
+    case EnemyKind::BoneScimitar: return "bone_scimitar";
+    case EnemyKind::Merman: return "merman";
+    case EnemyKind::Merman2: return "merman2";
+    case EnemyKind::Skeleton: return "skeleton";
+    case EnemyKind::BloodSkeleton: return "blood_skeleton";
+    case EnemyKind::BloodyZombie: return "bloody_zombie";
+    case EnemyKind::AxeKnight: return "axe_knight";
+    case EnemyKind::Spittlebone: return "spittlebone";
+    case EnemyKind::GlobeTable: return "globe_table";
+    case EnemyKind::Container: return "container";
+    case EnemyKind::Cloche: return "cloche";
+    case EnemyKind::TwinGround: return "twin_ground";
+    case EnemyKind::TwinFlyer: return "twin_flyer";
+    case EnemyKind::TwinWeapon: return "twin_weapon";
+    case EnemyKind::TwinGroundShot: return "twin_ground_shot";
+    case EnemyKind::TwinFlyerShot: return "twin_flyer_shot";
+    case EnemyKind::TwinFlyerBigShot: return "twin_flyer_big_shot";
+    case EnemyKind::TwinTrail: return "twin_trail";
+    case EnemyKind::ClocheGlass: return "cloche_glass";
+    case EnemyKind::ClocheBubble: return "cloche_bubble";
+    case EnemyKind::BurningDrop: return "burning_drop";
+    case EnemyKind::Ornament: return "ornament";
+    case EnemyKind::JarShine: return "jar_shine";
+    case EnemyKind::Spit: return "spit";
+    case EnemyKind::WallDebris: return "wall_debris";
+    case EnemyKind::SpittlePiece: return "spittle_piece";
+    case EnemyKind::AcidDrop: return "acid_drop";
+    case EnemyKind::KnightAxe: return "knight_axe";
+    case EnemyKind::KnightPiece: return "knight_piece";
+    case EnemyKind::BloodDrip: return "blood_drip";
+    case EnemyKind::BloodSplatter: return "blood_splatter";
+    case EnemyKind::SkeletonBone: return "skeleton_bone";
+    case EnemyKind::SkeletonPiece: return "skeleton_piece";
+    case EnemyKind::Fireball: return "fireball";
+    case EnemyKind::WaterBlast: return "water_blast";
+    case EnemyKind::FlameSpit: return "flame_spit";
+    case EnemyKind::Explosion: return "explosion";
+    case EnemyKind::ExplosionVariant: return "explosion_variant";
+    case EnemyKind::GreyPuff: return "grey_puff";
+    case EnemyKind::IntenseExplosion: return "intense_explosion";
+    case EnemyKind::PuffOpaque: return "puff_opaque";
+    case EnemyKind::PuffTrans: return "puff_trans";
+    case EnemyKind::BonePart: return "bone_part";
+    case EnemyKind::JumpBubble: return "jump_bubble";
+    case EnemyKind::WaterSplash: return "water_splash";
+    case EnemyKind::HighSplash: return "high_splash";
+    case EnemyKind::SplashDrop: return "splash_drop";
+    case EnemyKind::MermanBurst: return "merman_burst";
+    case EnemyKind::DeadMerman: return "dead_merman";
+    case EnemyKind::PrizeDrop: return "prize_drop";
+    case EnemyKind::EquipDrop: return "equip_drop";
+  }
+  return "?";
+}
+
+bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
+  static constexpr EnemyKind kBehaviours[] = {EnemyKind::Dummy, EnemyKind::Walker, EnemyKind::Zombie,
+                                              EnemyKind::Bat, EnemyKind::Warg, EnemyKind::BoneScimitar,
+                                              EnemyKind::Merman, EnemyKind::Merman2, EnemyKind::Skeleton,
+                                              EnemyKind::BloodSkeleton, EnemyKind::BloodyZombie,
+                                              EnemyKind::AxeKnight, EnemyKind::Spittlebone, EnemyKind::GlobeTable,
+                                              EnemyKind::Container, EnemyKind::Ornament, EnemyKind::Cloche,
+                                              EnemyKind::TwinGround, EnemyKind::TwinFlyer};
+  for (EnemyKind k : kBehaviours)
+    if (name == enemy_kind_name(k)) { out = k; return true; }
+  return false;
+}
+
+EnemyDefs builtin_enemy_defs() {
+  EnemyDefs d;
+  auto add = [&](const char* name, EnemyKind k, int hp, int atk, int w, int h) {
+    EnemyDef e;
+    e.name = name;
+    e.title = name;
+    e.behavior = k;
+    e.hp = hp;
+    e.attack = atk;
+    e.half_w = w;
+    e.half_h = h;
+    d[name] = e;
+  };
+  add("dummy", EnemyKind::Dummy, 0, 1, 8, 16);  // hurts (1) on contact; can't be beaten
+  d["dummy"].flags = 0;
+  add("walker", EnemyKind::Walker, 30, 5, 7, 12);
+  // STAND-IN numbers (close to the original's) for when no pack defines them;
+  // the vanilla ones come from your disc through the pack.
+  add("zombie", EnemyKind::Zombie, 1, 14, 10, 16);
+  add("bat", EnemyKind::Bat, 1, 16, 8, 8);
+  add("warg", EnemyKind::Warg, 32, 20, 0, 0);
+  d["warg"].bite_attack = 28;
+  add("bone_scimitar", EnemyKind::BoneScimitar, 18, 5, 8, 18);
+  add("merman", EnemyKind::Merman, 10, 13, 5, 17);
+  d["merman"].shot_attack = 20;
+  add("merman2", EnemyKind::Merman2, 10, 14, 4, 21);
+  d["merman2"].shot_attack = 24;
+  add("skeleton", EnemyKind::Skeleton, 9, 2, 6, 18);
+  add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
+  add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
+  add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
+  add("spittlebone", EnemyKind::Spittlebone, 18, 7, 8, 8);
+  add("globe_table", EnemyKind::GlobeTable, 0, 0, 8, 12);
+  for (const char* n : {"blue_flame_table", "life_max_tank", "relic_container"}) {
+    add(n, EnemyKind::Container, 0, 0, 8, 12);
+    d[n].hitbox_state = 2;
+    d[n].flags = eflag::KEEP_ALIVE;
+  }
+  add("subwpn_container", EnemyKind::Cloche, 0, 0, 14, 32);
+  d["subwpn_container"].hitbox_state = 2;
+  d["subwpn_container"].flags = eflag::KEEP_ALIVE;
+  add("red_eye_bust", EnemyKind::Ornament, 0, 0, 0, 0);
+  d["red_eye_bust"].hitbox_state = 0;
+  d["red_eye_bust"].flags = eflag::KEEP_ALIVE;
+  d["globe_table"].hitbox_state = 2;
+  d["globe_table"].flags = eflag::KEEP_ALIVE;
+  d["spittlebone"].shot_attack = 5;
+  d["axe_knight"].shot_attack = 8;
+  // The twin bosses (twin_boss.h): STAND-IN numbers; a pack can give its own.
+  add("twin_ground", EnemyKind::TwinGround, 200, 6, 16, 26);
+  d["twin_ground"].bite_attack = 9;     // its weapon
+  d["twin_ground"].shot_attack = 10;    // the shot from its weapon
+  d["twin_ground"].shot_w = d["twin_ground"].shot_h = 4;
+  add("twin_flyer", EnemyKind::TwinFlyer, 200, 7, 15, 24);
+  d["twin_flyer"].shot_attack = 8;
+  d["twin_flyer"].shot_w = d["twin_flyer"].shot_h = 4;
+  d["twin_flyer"].big_shot_attack = 12;
+  for (const char* n : {"twin_ground", "twin_flyer"}) {
+    d[n].level = 6;
+    d[n].exp = 200;
+    d[n].element = 33;
+    d[n].shot_element = 33;
+    d[n].big_shot_element = 33;
+    d[n].flags = eflag::KEEP_ALIVE | eflag::COUNTS_KILL | eflag::BLOOD;
+  }
+  d["skeleton"].shot_attack = 8;
+  return d;
+}
+
+bool add_enemy_defs(const Json& j, EnemyDefs& defs, std::string& error) {
+  if (!j.is_object()) { error = "enemy definitions must be an object of name -> fields"; return false; }
+  for (const auto& [name, v] : j.o) {
+    if (!v.is_object()) { error = "enemy '" + name + "' must be an object"; return false; }
+    EnemyDef d;
+    const auto it = defs.find(name);
+    if (it != defs.end()) d = it->second;  // a later pack changes only what it names
+    d.name = name;
+    if (v.has("behavior") && !enemy_kind_from_name(v["behavior"].as_string(), d.behavior)) {
+      error = "enemy '" + name + "': unknown behavior '" + v["behavior"].as_string() + "'";
+      return false;
+    }
+    if (!v.has("behavior") && it == defs.end()) { error = "enemy '" + name + "' needs a \"behavior\""; return false; }
+    auto num = [&](const Json& obj, const char* key, int& out, double lo, double hi) {
+      if (!obj.has(key)) return true;
+      if (!obj[key].is_number() || obj[key].n < lo || obj[key].n > hi) {
+        error = "enemy '" + name + "': \"" + key + "\" must be a number from " + std::to_string(int64_t(lo)) +
+                " to " + std::to_string(int64_t(hi));
+        return false;
+      }
+      out = int(int64_t(obj[key].n));
+      return true;
+    };
+    int flags = int(d.flags);
+    double flags_hi = 4294967295.0;
+    if (!num(v, "hp", d.hp, 0, 32767) || !num(v, "attack", d.attack, 0, 9999) ||
+        !num(v, "defense", d.defense, -999, 9999) || !num(v, "element", d.element, 0, 65535) ||
+        !num(v, "level", d.level, 0, 99) || !num(v, "exp", d.exp, 0, 65535) ||
+        !num(v, "bite_attack", d.bite_attack, 0, 9999) || !num(v, "weak", d.weak, 0, 65535) ||
+        !num(v, "strong", d.strong, 0, 65535) || !num(v, "immune", d.immune, 0, 65535) ||
+        !num(v, "absorb", d.absorb, 0, 65535) || !num(v, "hitbox_state", d.hitbox_state, 0, 255) ||
+        !num(v, "rare_item", d.rare_item, 0, 0x7FFF) || !num(v, "uncommon_item", d.uncommon_item, 0, 0x7FFF) ||
+        !num(v, "rare_rate", d.rare_rate, 0, 255) || !num(v, "uncommon_rate", d.uncommon_rate, 0, 255))
+      return false;
+    if (v.has("flags")) {
+      if (!v["flags"].is_number() || v["flags"].n < 0 || v["flags"].n > flags_hi) {
+        error = "enemy '" + name + "': \"flags\" must be a number";
+        return false;
+      }
+      flags = int(uint32_t(int64_t(v["flags"].n)));
+    }
+    d.flags = uint32_t(flags);
+    if (v.has("title") && v["title"].is_string()) d.title = v["title"].s;
+    auto box = [&](const Json& h, int& w_out, int& h_out) {
+      if (!h.is_array() || h.a.size() != 2 || !h.a[0].is_number() || !h.a[1].is_number() || h.a[0].n < 0 ||
+          h.a[1].n < 0 || h.a[0].n > 255 || h.a[1].n > 255) {
+        error = "enemy '" + name + "': \"hitbox\" must be [half-width, half-height]";
+        return false;
+      }
+      w_out = int(h.a[0].n);
+      h_out = int(h.a[1].n);
+      return true;
+    };
+    if (v.has("hitbox") && !box(v["hitbox"], d.half_w, d.half_h)) return false;
+    if (v.has("shot")) {
+      const Json& s = v["shot"];
+      if (!s.is_object()) { error = "enemy '" + name + "': \"shot\" must be an object"; return false; }
+      if (!num(s, "attack", d.shot_attack, 0, 9999) || !num(s, "element", d.shot_element, 0, 65535)) return false;
+      if (s.has("hitbox") && !box(s["hitbox"], d.shot_w, d.shot_h)) return false;
+    }
+    if (v.has("big_shot")) {
+      const Json& s = v["big_shot"];
+      if (!s.is_object()) { error = "enemy '" + name + "': \"big_shot\" must be an object"; return false; }
+      if (!num(s, "attack", d.big_shot_attack, 0, 9999) || !num(s, "element", d.big_shot_element, 0, 65535)) return false;
+      if (s.has("hitbox") && !box(s["hitbox"], d.big_shot_w, d.big_shot_h)) return false;
+    }
+    defs[name] = d;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// The original's stage helpers (decomp: src/st/st_common.h,
+// animate_entity.h), re-implemented.
+
+namespace {
+
+constexpr int OVL = 0x8000;
+constexpr int ZCENTER = 0x94;  // the player's priority (g_zEntityCenter)
+
+// Plays an enemy's animation (anim_pairs.h): e.pose is the next pair,
+// e.pose_timer the frames left of this one.
+int animate(Enemy& e, const uint8_t* frames) { return play_pairs(e.pose, e.pose_timer, e.frame, frames); }
+
+// Shared by the explosion pieces and puffs. Their priority can come in the
+// high byte of params, and params & 0xF0 asks for the dim translucent look.
+void take_priority(Enemy& e) {
+  if (e.params & 0xFF00) e.z = (e.params >> 8) & 0xFF;
+}
+bool wants_dim(const Enemy& e) { return (e.params & 0xF0) != 0; }
+void look_dim(Enemy& e) {
+  e.palette = 0x8000 | 0x195;
+  e.blend = blend_mode::HALF;
+}
+// A piece that drifts `dy` a frame, shows its next picture every second
+// frame and is gone after `life` frames.
+void drift_and_flip(Enemy& e, fx dy, int life) {
+  e.y += dy;
+  if (++e.pose_timer % 2 == 0) ++e.frame;
+  if (e.pose_timer > life) e.gone = true;
+}
+// A piece that drifts by its own speed while its animation plays, gone when
+// the animation ends.
+void drift_and_animate(Enemy& e, const uint8_t* frames) {
+  e.y += e.vy;
+  if (!animate(e, frames)) e.gone = true;
+}
+
+void set_step(Enemy& e, int step) { e.step = step; e.step_s = 0; e.pose = 0; e.pose_timer = 0; }
+void set_sub(Enemy& e, int s) { e.step_s = s; e.pose = 0; e.pose_timer = 0; }
+
+int px(const Enemy& e) { return fx_floor(e.x); }
+int py(const Enemy& e) { return fx_floor(e.y); }
+void set_py(Enemy& e, int y) { e.y = fx_from_int(y) | (e.y & 0xFFFF); }
+void set_px(Enemy& e, int x) { e.x = fx_from_int(x) | (e.x & 0xFFFF); }
+
+Collider col(const EnemyContext& c, int x, int y) {
+  if (!c.room || x < 0 || y < 0 || x >= c.room->pixel_width() || y >= c.room->pixel_height()) return Collider{};
+  return classify(*c.room, x, y);
+}
+
+constexpr uint32_t NOTHROUGH = fx_bits::SOLID | fx_bits::SINK;
+
+int dist_x(const Enemy& e, const EnemyContext& c) { const int d = px(e) - c.player_x; return d < 0 ? -d : d; }
+int dist_y(const Enemy& e, const EnemyContext& c) { const int d = py(e) - c.player_y; return d < 0 ? -d : d; }
+// GetSideToPlayer: bit 0 the player is to the left, bit 1 above.
+int side(const Enemy& e, const EnemyContext& c) { return (px(e) > c.player_x ? 1 : 0) | (py(e) > c.player_y ? 2 : 0); }
+// The original's "facingLeft = (GetSideToPlayer() & 1) ^ 1": face the player.
+void face_player(Enemy& e, const EnemyContext& c) { e.flip = !(side(e, c) & 1); }
+
+void move(Enemy& e) { e.x += e.vx; e.y += e.vy; }
+void fall(Enemy& e) { if (e.vy < FX(6)) e.vy += FX(0.25); }
+
+// UnkCollisionFunc3: moves and falls, then four chained sensors look for a
+// floor; on one it snaps to the surface and stops. 1: landed.
+int collision3(Enemy& e, const EnemyContext& c, const int16_t* sensors) {
+  move(e);
+  fall(e);
+  if (e.vy >= 0) {
+    int x = px(e), y = py(e);
+    for (int i = 0; i < 4; ++i) {
+      x += sensors[i * 2];
+      y += sensors[i * 2 + 1];
+      const Collider k = col(c, x, y);
+      if (k.effects & fx_bits::FLOOR_SLOPE) {
+        if (i == 1) {
+          if (k.effects & fx_bits::SOLID) {
+            const Collider back = col(c, x, y - 8);
+            if (!(back.effects & fx_bits::SOLID)) {
+              set_py(e, py(e) + 4 + k.top);
+              e.vx = e.vy = 0;
+              e.on_ground = true;
+              return 1;
+            }
+          }
+          continue;
+        }
+      }
+      if ((k.effects & NOTHROUGH) && i != 1) {
+        if (k.effects & fx_bits::SINK) return 4;
+        const Collider back = col(c, x, y - 8);
+        if (!(back.effects & fx_bits::SOLID)) {
+          set_py(e, py(e) + k.top);
+          e.vx = e.vy = 0;
+          e.on_ground = true;
+          return 1;
+        }
+      }
+    }
+  }
+  e.on_ground = false;
+  return 0;
+}
+
+// UnkCollisionFunc2: walks along the floor (feet sensor at posX + s[0],
+// posY + 3 + s[1]), then probes a wall and the floor ahead. 1: fine, 0: no
+// floor under it, 0xFF: a wall (stopped), 0x80: no floor ahead (stopped),
+// 0x61: a slope.
+int collision2(Enemy& e, const EnemyContext& c, const int16_t* s) {
+  e.x += e.vx;
+  set_py(e, py(e) + 3);
+  int x = px(e) + s[0], y = py(e) + s[1];
+  Collider k = col(c, x, y);
+  if (!(k.effects & fx_bits::SOLID)) return 0;
+  set_py(e, py(e) + k.top);
+  if (e.vx == 0) return 1;
+  x += e.vx < 0 ? -s[2] : s[2];
+  y += s[3] - 7;
+  k = col(c, x, y);
+  if (k.effects & fx_bits::SOLID) {
+    if ((k.effects & fx_bits::FLOOR_SLOPE) || !(k.effects & fx_bits::SIDE)) return 0x61;
+    e.x -= e.vx;
+    e.vx = 0;
+    return 0xFF;
+  }
+  y += 15;
+  k = col(c, x, y);
+  if (k.effects & fx_bits::SOLID) return (k.effects & fx_bits::FLOOR_SLOPE) ? 0x61 : 1;
+  e.x -= e.vx;
+  e.vx = 0;
+  return 0x80;
+}
+
+// UnkCollisionFunc: a wall along chained sensors ahead (2), else 0.
+int collision_wall(const Enemy& e, const EnemyContext& c, const int16_t* s, int count) {
+  if (e.vx == 0) return 0;
+  int x = px(e), y = py(e);
+  for (int i = 0; i < count; ++i) {
+    x += e.vx < 0 ? s[i * 2] : -s[i * 2];
+    y += s[i * 2 + 1];
+    const Collider k = col(c, x, y);
+    if ((k.effects & fx_bits::SIDE) && (!(k.effects & fx_bits::FLOOR_SLOPE) || i)) return 2;
+  }
+  return 0;
+}
+
+// CheckFieldCollision: pushes out of a wall met along the sensors.
+void field_collision(Enemy& e, const EnemyContext& c, const int16_t* s, int count) {
+  if (e.vx == 0) return;
+  int x = px(e), y = py(e);
+  for (int i = 0; i < count; ++i) {
+    x += e.vx < 0 ? s[i * 2] : -s[i * 2];
+    y += s[i * 2 + 1];
+    const Collider k = col(c, x, y);
+    if ((k.effects & fx_bits::SIDE) && (!(k.effects & fx_bits::FLOOR_SLOPE) || i)) {
+      set_px(e, px(e) + (e.vx < 0 ? k.right : k.left));
+      break;
+    }
+  }
+}
+
+// A new entity at another's position, sharing its facing.
+Enemy child(const Enemy& from, EnemyKind kind) {
+  Enemy n;
+  n.kind = kind;
+  n.x = from.x;
+  n.y = from.y;
+  n.flip = from.flip;
+  n.z = from.z;
+  n.hitbox_state = 0;
+  n.half_w = n.half_h = 0;
+  n.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
+  return n;
+}
+void spawn(EnemyContext& c, const Enemy& n) { if (c.spawned) c.spawned->push_back(n); }
+// A small enemy beaten: an explosion (kind `explosion`) where it was, a
+// sound from there, and gone.
+void pop(Enemy& e, EnemyContext& c, int explosion, int sound) {
+  Enemy boom = child(e, EnemyKind::Explosion);
+  boom.params = explosion;
+  spawn(c, boom);
+  c.sfx_at(sound, px(e) - c.cam_x, py(e) - c.cam_y);
+  e.gone = true;
+}
+
+// ---------------------------------------------------------------------------
+// Explosions and puffs (decomp: e_collect.h EntityExplosion, e_misc.h,
+// e_explosion_puff_opaque.h, no3/e_warg.c's transparent puff).
+
+const GameTable<uint8_t> kExplodeSmall("enemy.explode_small", 18);
+const GameTable<uint8_t> kExplodeFire("enemy.explode_fire", 26);
+const GameTable<uint8_t> kExplodeMulti("enemy.explode_multi", 46);
+const GameTable<uint8_t> kExplodeBig("enemy.explode_big", 50);
+const uint8_t kExplode43[] = {1, 0x43, 0, 0};
+const uint8_t* const kExplosions[] = {kExplodeSmall, kExplodeFire, kExplodeMulti, kExplodeBig, kExplode43};
+constexpr fx kExplosionVy[] = {FX(-1.0), FX(-1.5), FX(-1.5), FX(-1.5), FX(-3.0)};
+
+void update_explosion(Enemy& e) {
+  if (e.step != 0) return drift_and_animate(e, kExplosions[e.params]);
+  e.step = 1;
+  e.anim_set = 2;
+  e.blend = blend_mode::ADD;
+  if (wants_dim(e)) look_dim(e);
+  take_priority(e);
+  e.params &= 15;
+  if (e.params > 4) e.params = 0;  // five kinds: small, fire, several, big, one frame of 0x43
+  e.vy = kExplosionVy[e.params];
+}
+
+constexpr fx kVariantVy[] = {FX(4.0 / 128), FX(20.0 / 128), FX(36.0 / 128), FX(56.0 / 128), FX(112.0 / 128), FX(144.0 / 128)};
+const GameTable<int> kVariantSize("enemy.variant_size", 8);
+// By size (params & 3): the first picture and how long it lasts. The
+// merman's bursts use the same.
+constexpr int kVariantStart[] = {1, 9, 21, 43};
+constexpr int kVariantLife[] = {16, 24, 42, 47};
+
+// EntityExplosionVariants: params picks the start frame and life; `cycle`
+// (ext.destructAnim.index) the rise speed and size.
+void update_explosion_variant(Enemy& e) {
+  const int size = e.params & 3;
+  if (e.step != 0) return drift_and_flip(e, -e.vy, kVariantLife[size]);
+  e.step = 1;
+  e.anim_set = 2;
+  look_dim(e);
+  e.frame = kVariantStart[size];
+  e.vy = kVariantVy[std::min(e.cycle, 5)];
+}
+void spawn_explosion_variants(EnemyContext& c, const Enemy& self, int count, int params, int dx, int dy, int index,
+                              int gap) {
+  for (int i = 0; i < count; ++i) {
+    Enemy n = child(self, EnemyKind::ExplosionVariant);
+    n.flip = false;
+    n.x = fx_from_int(px(self) + dx + i * gap);
+    n.y = fx_from_int(py(self) + dy);
+    n.params = params;
+    n.cycle = i + index;
+    n.scale_x = n.scale_y = kVariantSize[(i + index) & 7];
+    n.z = self.z + 1;
+    n.flags = eflag::KEEP_ALIVE;
+    spawn(c, n);
+  }
+}
+
+const GameTable<int> kGreyPuffScale("enemy.grey_puff_scale", 8);
+constexpr fx kGreyPuffVy[] = {FX(2.0 / 128), FX(18.0 / 128), FX(30.0 / 128), FX(48.0 / 128), FX(60.0 / 128), FX(96.0 / 128)};
+void update_grey_puff(Enemy& e) {
+  if (e.step != 0) return drift_and_flip(e, -e.vy, 36);
+  const int kind = e.params & 7;
+  e.step = 1;
+  e.anim_set = 5;
+  e.frame = 1;
+  look_dim(e);
+  if (e.scale_x == 0x100 && e.cycle == 0) e.scale_x = e.scale_y = kGreyPuffScale[kind];
+  e.vy = kGreyPuffVy[std::min(kind, 5)];
+}
+
+void update_intense_explosion(Enemy& e) {
+  if (e.step != 0) return drift_and_flip(e, -FX(0.25), 36);
+  e.step = 1;
+  e.anim_set = 5;
+  e.frame = 1;
+  if (wants_dim(e)) {
+    look_dim(e);
+  } else {
+    e.palette = 0x8000 | 0x170;
+    e.blend = blend_mode::ADD;
+  }
+  take_priority(e);
+  e.z += 8;
+}
+
+const GameTable<uint8_t> kPuffOne("enemy.puff_one", 28);
+const GameTable<uint8_t> kPuffTwo("enemy.puff_two", 30);
+
+// EntityExplosionPuffOpaque (the Castle Entrance's four kinds): 0 and 3 from
+// DRA set 14 (shifted texture pages, palette 0xD0 + n, added), 1 and 2 from
+// the stage's set 9. Kind 3 (the zombie's) drifts up, stretched; kind 2
+// flies out along `spin` (angle) at a speed (`cycle`), as CreateExplosionPuff
+// sends six of them.
+void update_puff_opaque(Enemy& e, EnemyContext& c) {
+  struct Config { int set, palette, blend; const uint8_t* anim; };
+  static const Config kConfig[4] = {{14, 0, blend_mode::ADD, kPuffOne},
+                                    {OVL | 9, 0, 0, kPuffTwo},
+                                    {OVL | 9, 3, 0, kPuffTwo},
+                                    {14, 4, blend_mode::ADD, kPuffOne}};
+  const Config& k = kConfig[e.params & 3];
+  if (e.step == 0) {
+    e.anim_set = k.set;
+    e.palette = k.palette + 0xD0;
+    e.blend = k.blend;
+    e.step = (e.params & 0xF) + 1;
+    if (e.params & 0xFF00) e.z = (e.params & 0xFF00) >> 8;
+    if (e.params & 0xF0) { e.palette = 0x8000 | 0x19F; e.blend = blend_mode::HALF; e.flip = true; }
+    return;
+  }
+  switch (e.step) {
+    case 1:
+      move(e);
+      e.vy = FX(1);
+      if (!animate(e, k.anim)) e.gone = true;
+      break;
+    case 2:
+      if (!animate(e, k.anim)) { e.gone = true; break; }
+      if (e.step_s == 0) { e.opacity = 0x80; ++e.step_s; }
+      else if (e.step_s == 1) { if (e.pose == 5) ++e.step_s; }
+      else e.opacity -= 4;
+      break;
+    case 3:
+      if (e.step_s == 0) {
+        if (e.sub == 1) { if (e.cycle > 3) { e.cycle -= 3; e.spin -= 0x800; } }
+        else if (e.sub == 2) e.spin += e.cycle * 0xC0;
+        e.spin &= 0xFFF;
+        e.rotate = e.spin;
+        const int speed = e.cycle * 0x140 / 28;
+        e.vx = speed * isin(e.spin);
+        e.vy = -(speed * icos(e.spin));
+        ++e.step_s;
+      }
+      if (e.pose > 12) { e.vx -= e.vx / 4; e.vy -= e.vy / 4; }
+      move(e);
+      if (!animate(e, k.anim)) e.gone = true;
+      break;
+    case 4:
+      if (e.step_s == 0) {
+        e.flip = c.rnd() & 1;
+        e.scale_x = 0xC0;
+        e.vy = FX(-0.75);
+        ++e.step_s;
+      }
+      move(e);
+      if (!animate(e, k.anim)) e.gone = true;
+      break;
+  }
+}
+// Six opaque puffs (kind 2) burst out together, sharing one random style
+// and one random heading within half a turn; each is one step further out
+// (cycle 6 down to 1). (As the original's CreateExplosionPuff.)
+void create_explosion_puff(EnemyContext& c, const Enemy& self) {
+  Enemy puff = child(self, EnemyKind::PuffOpaque);
+  puff.params = 2;
+  puff.sub = c.rnd() & 3;                            // style
+  puff.spin = ((c.rnd() & 0xF) << 8) - 0x800;        // heading
+  for (puff.cycle = 6; puff.cycle > 0; --puff.cycle) spawn(c, puff);
+}
+
+const GameTable<uint8_t> kPuffTrans("enemy.puff_trans", 28);
+void update_puff_trans(Enemy& e) {
+  if (e.step != 0) return drift_and_animate(e, kPuffTrans);
+  e.step = 1;
+  e.anim_set = 14;
+  e.palette = 0xD0;
+  e.blend = blend_mode::ADD;
+  e.opacity = 0x60;
+  take_priority(e);
+  e.vy -= FX(1);  // a little rise on top of the speed it was given
+}
+
+// ---------------------------------------------------------------------------
+// Zombie (decomp: src/st/e_zombie.h).
+
+const uint8_t kZombieWalk[] = {8, 1, 8, 2, 0, 0};
+const GameTable<uint8_t> kZombieRise("enemy.zombie_rise", 20);
+const GameTable<uint8_t> kZombieSink("enemy.zombie_sink", 20);
+const GameTable<int16_t> kZombieFloor("enemy.zombie_floor", 8);
+const int16_t kZombieWalkSensors[] = {0, 20, 12, 0};
+
+void update_zombie(Enemy& e, EnemyContext& c) {
+  if (e.defeated && e.step < 4) {
+    c.sfx_at(sfx::EXPLODE_SMALL, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+    e.hitbox_state = 0;
+    Enemy p = child(e, EnemyKind::PuffOpaque);
+    p.z = e.z + 1;
+    p.y += fx_from_int(12);
+    p.params = 3;
+    spawn(c, p);
+    e.gone = true;
+    return;
+  }
+  switch (e.step) {
+    case 0:
+      e.anim_set = OVL | 7;
+      e.palette = 0x2D3;
+      e.z = ZCENTER - 0xC + 4;
+      e.half_w = 8;
+      e.half_h = 0;
+      e.off_y = 0x10;
+      if (c.timer & 1) ++e.palette;
+      if (c.rnd() & 1) ++e.palette;
+      e.frame = 0;
+      e.step = 1;
+      break;
+    case 1:
+      if (collision3(e, c, kZombieFloor) & 1) {
+        face_player(e, c);
+        ++e.step;
+      }
+      break;
+    case 2:
+      if (!animate(e, kZombieRise)) set_step(e, 3);
+      if (!e.pose_timer) { e.off_y -= 2; e.half_h += 2; }
+      break;
+    case 3: {
+      animate(e, kZombieWalk);
+      const int r = collision2(e, c, kZombieWalkSensors);
+      e.vx = e.flip ? FX(0.5) : FX(-0.5);
+      if (r & 0xC0) {
+        e.hitbox_state = 0;
+        set_step(e, 4);
+      }
+      break;
+    }
+    case 4:
+      if (!animate(e, kZombieSink)) e.gone = true;
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bat (decomp: src/st/e_bat.h).
+
+const GameTable<uint8_t> kBatFly("enemy.bat_fly", 28);
+const GameTable<uint8_t> kBatDrop("enemy.bat_drop", 26);
+
+// A bat hangs (step 1) until Alucard is within 0x60 px across and down and
+// not above it, drops (2) while its drop animation plays, then swoops (3)
+// at him until level with him (within 0x20 px), and flies on level (4),
+// bobbing between climbing and sinking 1 px a frame.
+enum BatStep { BAT_START, BAT_HANG, BAT_DROP, BAT_SWOOP, BAT_LEVEL };
+
+void update_bat(Enemy& e, EnemyContext& c) {
+  if (e.defeated) return pop(e, c, 1, sfx::BAT_SCREECH_SWISH);
+  const auto forward = [&e](fx v) { return e.flip ? v : -v; };
+  if (e.step == BAT_SWOOP || e.step == BAT_LEVEL) {
+    animate(e, kBatFly);
+    move(e);
+  }
+  switch (e.step) {
+    case BAT_START:
+      e.anim_set = OVL | 5;
+      e.palette = 0x2C8;
+      e.z = ZCENTER - 0xC;
+      e.frame = 31;
+      e.step = BAT_HANG;
+      return;
+    case BAT_HANG: {
+      const bool below_and_near = dist_x(e, c) < 0x60 && dist_y(e, c) < 0x60 && !(side(e, c) & 2);
+      if (below_and_near) e.step = BAT_DROP;
+      return;
+    }
+    case BAT_DROP:
+      if (animate(e, kBatDrop)) return;
+      face_player(e, c);
+      e.vx = forward(FX(0.25));
+      e.vy = FX(0.875);
+      e.pose = (c.rnd() & 3) * 3;  // the wings start at a random beat
+      e.pose_timer = 0;
+      e.step = BAT_SWOOP;
+      return;
+    case BAT_SWOOP:
+      if (dist_y(e, c) >= 0x20) return;
+      e.vx = forward(FX(1));
+      e.ay = FX(0.03125);
+      e.step = BAT_LEVEL;
+      return;
+    case BAT_LEVEL:
+      if (e.vy < FX(-1) || e.vy > FX(1)) e.ay = -e.ay;
+      e.vy += e.ay;
+      return;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bone Scimitar (decomp: src/st/e_bone_scimitar.h).
+
+const GameTable<uint8_t> kSkelWalk("enemy.skel_walk", 14);
+const GameTable<uint8_t> kSkelWalkBack("enemy.skel_walk_back", 14);
+const GameTable<uint8_t> kSkelSwing("enemy.skel_swing", 26);
+const GameTable<uint8_t> kSkelJump("enemy.skel_jump", 10);
+const GameTable<uint8_t> kSkelLand("enemy.skel_land", 12);
+const GameTable<int> kBoneRot("enemy.bone_rot", 7);
+constexpr int kBoneTimer[] = {0x30, 0x20, 0x14, 0x0C, 0x18, 0x10, 0x14};
+constexpr fx kBoneVx[] = {FX(.75), FX(1.75), FX(1.5), FX(1), FX(2), FX(1.75), FX(0.75)};
+constexpr fx kBoneVy[] = {FX(-5), FX(-3), FX(-2), FX(-3), FX(-4), FX(-.875), FX(-4)};
+const GameTable<int> kBoneX("enemy.bone_x", 7);
+const GameTable<int> kBoneY("enemy.bone_y", 7);
+const GameTable<std::array<int, 4>> kSkelWaits("enemy.skel_waits", 2);
+const GameTable<int16_t> kSkelGround("enemy.skel_ground", 8);
+const int16_t kSkelSpecial[] = {0, 20, 12, 0};
+const GameTable<int16_t> kSkelMove("enemy.skel_move", 6);
+
+void update_bone_scimitar(Enemy& e, EnemyContext& c) {
+  enum { INIT, IDLE, TOWARD, AWAY, ATTACK, JUMP, SPECIAL, DESTROY };
+  if (e.defeated) e.step = DESTROY;
+  auto attack_check = [&]() {  // BoneScimitarAttackCheck
+    const int r = collision2(e, c, kSkelSpecial);
+    const int w = collision_wall(e, c, kSkelMove, 3);
+    if (r == 0x80 || (w & 2)) { set_step(e, JUMP); return; }
+    if (!e.attack_timer) {
+      if (dist_x(e, c) < 64 && (e.flip ^ (side(e, c) & 1))) set_step(e, ATTACK);
+    } else {
+      --e.attack_timer;
+    }
+  };
+  switch (e.step) {
+    case INIT:
+      e.anim_set = OVL | 2;
+      e.frame = 1;
+      e.palette = 0x2C5;
+      if (const auto* in = c.init_for(0x69)) {  // this stage's set-up (NZ0: set 3, palette 0x204)
+        e.anim_set = in->at(0);
+        e.frame = in->at(1);
+        e.palette = in->at(3);
+      }
+      e.z = ZCENTER - 0xC;
+      if (e.params) {
+        e.palette += e.params;
+        e.flags &= ~(eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF | 0xC00u);
+        e.anchor = px(e);
+      }
+      e.attack_timer = 80;
+      e.backward = false;  // ext.skeleton.facingLeft: which way it walks
+      e.cycle = 0;
+      e.step = IDLE;
+      break;
+    case IDLE:
+      if (collision3(e, c, kSkelGround)) {
+        ++e.step;
+        if (e.params) set_step(e, SPECIAL);
+      }
+      break;
+    case TOWARD:
+      if (!animate(e, kSkelWalk)) face_player(e, c);
+      e.backward = e.flip;
+      e.vx = e.backward ? FX(0.5) : FX(-0.5);
+      if (dist_x(e, c) < 76) e.step = AWAY;
+      attack_check();
+      break;
+    case AWAY:
+      if (!animate(e, kSkelWalkBack)) face_player(e, c);
+      e.backward = !e.flip;
+      e.vx = e.backward ? FX(0.5) : FX(-0.5);
+      if (dist_x(e, c) > 92) e.step = TOWARD;
+      attack_check();
+      break;
+    case ATTACK: {
+      const int r = animate(e, kSkelSwing);
+      if (e.frame == 12) { e.half_w = 20; e.half_h = 17; e.off_back = -11; e.off_y = -14; }
+      else { e.half_w = 8; e.half_h = 18; e.off_back = -1; e.off_y = 0; }
+      if (e.pose == 7 && !e.pose_timer) c.sfx_at(sfx::BONE_SWORD_SWISH_B, px(e) - c.cam_x, py(e) - c.cam_y);
+      if (!r) {
+        set_step(e, AWAY);
+        e.cycle = (e.cycle + 1) & 3;
+        e.attack_timer = kSkelWaits[e.params & 1][e.cycle];
+        if (e.params) set_step(e, SPECIAL);
+      }
+      break;
+    }
+    case JUMP:
+      switch (e.step_s) {
+        case 0:
+          if (!(animate(e, kSkelJump) & 1)) {
+            bool right = e.backward;
+            if ((c.rnd() & 3) == 0) right = !right;
+            e.vx = right ? FX(2) : FX(-2);
+            e.vy = FX(-3);
+            e.pose = e.pose_timer = 0;
+            ++e.step_s;
+          }
+          break;
+        case 1:
+          if (collision3(e, c, kSkelGround)) ++e.step_s;
+          field_collision(e, c, kSkelMove, 2);
+          break;
+        case 2:
+          if (!animate(e, kSkelLand)) set_step(e, AWAY);
+          break;
+      }
+      break;
+    case SPECIAL: {
+      face_player(e, c);
+      collision2(e, c, kSkelSpecial);
+      const bool toward = (e.vx < 0) ^ e.flip;
+      if (toward) animate(e, kSkelWalk); else animate(e, kSkelWalkBack);
+      if (e.step_s == 0) { e.vx = FX(0.5); if (px(e) - e.anchor > 32) ++e.step_s; }
+      else { e.vx = FX(-0.5); if (px(e) - e.anchor < -32) --e.step_s; }
+      if (e.attack_timer) { --e.attack_timer; return; }
+      if (dist_x(e, c) < 48 && dist_y(e, c) < 32) set_step(e, ATTACK);
+      break;
+    }
+    case DESTROY:
+      c.sfx(sfx::SKELETON_DEATH_C);
+      for (int i = 0; i < 7; ++i) {
+        Enemy b = child(e, EnemyKind::BonePart);
+        b.params = i | (e.params << 8);
+        b.timer = kBoneTimer[i];
+        set_px(b, px(e) + (e.flip ? -kBoneX[i] : kBoneX[i]));
+        set_py(b, py(e) + kBoneY[i]);
+        b.vx = kBoneVx[i];
+        b.vy = kBoneVy[i];
+        spawn(c, b);
+      }
+      if (e.params) {  // a guard drops its sword: Short sword (odd) or Red Rust
+        spawn(c, make_drop(0x80 + ((e.params & 1) ? 0x13 : 0x1A), px(e), py(e), true, false));
+      }
+      e.gone = true;
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton (decomp: src/st/e_skeleton.h): the bone thrower. It walks toward
+// Alucard until within 76 px, backs off until past 92, lobs a bone whenever
+// its attack timer runs out (the waits cycle through a table by its
+// parameter), hops when a wall or gap is ahead, and breaks into six pieces
+// when beaten. Its pictures, palette and first frame come from the stage's
+// set-up for enemy 0x4B (the laboratory: set 6, palette 0x20C).
+
+const GameTable<uint8_t> kBoneThrowerWalk("enemy.bone_thrower_walk", 14);
+const GameTable<uint8_t> kBoneThrowerBack("enemy.bone_thrower_back", 14);
+const GameTable<uint8_t> kBoneThrowerThrow("enemy.bone_thrower_throw", 14);
+const GameTable<uint8_t> kBoneThrowerHop("enemy.bone_thrower_hop", 10);
+const GameTable<uint8_t> kBoneThrowerLand("enemy.bone_thrower_land", 12);
+const GameTable<std::array<int, 4>> kThrowerWaits("enemy.thrower_waits", 2);
+const GameTable<int16_t> kThrowerGround("enemy.thrower_ground", 8);
+const int16_t kThrowerSpecial[] = {0, 19, 8, 0};
+const GameTable<int16_t> kThrowerMove("enemy.thrower_move", 6);
+// Its pieces: which frame (15 + n), how long before each bursts, how fast
+// each turns, where it starts and how it flies.
+constexpr int kPieceLife[] = {0x30, 0x20, 0x14, 0x0C, 0x18, 0x10};
+const GameTable<int> kPieceTurn("enemy.piece_turn", 6);
+constexpr fx kPieceVx[] = {FX(.75), FX(1.75), FX(1.5), FX(1), FX(2), FX(1.75)};
+constexpr fx kPieceVy[] = {FX(-5), FX(-3), FX(-2), FX(-3), FX(-4), FX(-.875)};
+const GameTable<int> kPieceX("enemy.piece_x", 6);
+const GameTable<int> kPieceY("enemy.piece_y", 6);
+// The thrown bone's sideways speed by Alucard's distance in 32 px steps.
+constexpr fx kBoneThrowVx[] = {FX(.125), FX(.5), FX(1), FX(1.5), FX(2), FX(2.5), FX(3), FX(3.5)};
+
+void thrower_look(Enemy& e, const EnemyContext& c, int enemy_id, int fallback_frame) {
+  const auto* in = c.init_for(enemy_id);
+  e.anim_set = in ? in->at(0) : OVL | 6;
+  e.palette = in ? in->at(3) : 0x20C;
+  e.frame = in ? in->at(1) : fallback_frame;
+}
+
+namespace bone_thrower {
+
+enum Step { START, LANDING, APPROACH, RETREAT, THROW, HOP, BREAK };
+
+void start(Enemy& e, const EnemyContext& c) {
+  thrower_look(e, c, 0x4B, 1);
+  e.z = ZCENTER - 0xC;
+  e.attack_timer = 80;
+  e.backward = false;
+  e.cycle = 0;
+  e.step = LANDING;
+}
+
+// It keeps 76 to 92 px from Alucard, always facing him: walking at him from
+// further than 92, backing off from nearer than 76. Each step it also backs
+// off a ledge edge, hops at a wall, and throws when its timer runs out.
+void walk(Enemy& e, EnemyContext& c, bool approaching) {
+  face_player(e, c);
+  e.backward = approaching ? e.flip : !e.flip;
+  animate(e, approaching ? kBoneThrowerWalk : kBoneThrowerBack);
+  e.vx = e.backward ? FX(0.5) : FX(-0.5);
+  const int gap = dist_x(e, c);
+  if (approaching && gap < 76) e.step = RETREAT;
+  if (!approaching && gap > 92) e.step = APPROACH;
+  if ((collision2(e, c, kThrowerSpecial) & 0x60) == 0x60) e.x -= e.vx;
+  if (collision_wall(e, c, kThrowerMove, 3) & 2) return set_step(e, HOP);
+  if (--e.attack_timer <= 0) set_step(e, THROW);
+}
+
+// The bone, from its hand: the enemy table's hitbox for it (e.sub, else
+// 4 x 4), one hit point, and a lob sized to Alucard's distance.
+Enemy make_bone(const Enemy& e, const EnemyContext& c) {
+  Enemy bone = child(e, EnemyKind::SkeletonBone);
+  set_px(bone, px(e) + (e.flip ? 8 : -8));
+  set_py(bone, py(e) - 16);
+  bone.contact_damage = e.bite_damage;
+  bone.element = e.cycle;
+  bone.half_w = e.sub ? e.sub >> 8 : 4;
+  bone.half_h = e.sub ? e.sub & 0xFF : 4;
+  bone.hitbox_state = 3;
+  bone.max_hp = bone.hp = 1;
+  bone.flags = eflag::DESTROY_OFF;
+  bone.params = std::min(7, dist_x(e, c) >> 5);
+  return bone;
+}
+
+// The throw: the bone leaves when picture 10 comes up, if the thrower is on
+// screen. Afterwards it backs off and waits the next of its four waits.
+void throw_bone(Enemy& e, EnemyContext& c) {
+  const int playing = animate(e, kBoneThrowerThrow);
+  if (!playing) {
+    set_step(e, RETREAT);
+    e.cycle = (e.cycle + 1) & 3;
+    e.attack_timer = kThrowerWaits[e.params & 1][e.cycle];
+    return;
+  }
+  if (!(playing & 0x80) || e.frame != 10) return;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (sx < -16 || sx > 272 || sy < 0 || sy > 240) return;
+  c.sfx_at(sfx::BONE_THROW, sx, sy);
+  spawn(c, make_bone(e, c));
+}
+
+// The hop: crouch (its animation), leap 2 px a frame the way it was
+// walking (one time in four the other way) and 3 up, land, recover.
+void hop(Enemy& e, EnemyContext& c) {
+  if (e.step_s == 0) {
+    if (animate(e, kBoneThrowerHop) & 1) return;
+    const bool turn = (c.rnd() & 3) == 0;
+    e.vx = (e.backward != turn) ? FX(2) : FX(-2);
+    e.vy = FX(-3);
+    e.pose = e.pose_timer = 0;
+    e.step_s = 1;
+  } else if (e.step_s == 1) {
+    if (collision3(e, c, kThrowerGround)) e.step_s = 2;
+    field_collision(e, c, kThrowerMove, 2);
+  } else if (e.step_s == 2 && (animate(e, kBoneThrowerLand) & 1)) {
+    e.step_s = 0;
+    set_step(e, RETREAT);
+  }
+}
+
+// Beaten: it falls into six pieces, each with its own place, flight and life.
+void fall_apart(Enemy& e, EnemyContext& c) {
+  c.sfx(sfx::SKELETON_DEATH_C);
+  const int mirror = e.flip ? -1 : 1;
+  for (int k = 0; k < 6; ++k) {
+    Enemy piece = child(e, EnemyKind::SkeletonPiece);
+    piece.params = k;
+    piece.timer = kPieceLife[k];
+    set_px(piece, px(e) + mirror * kPieceX[k]);
+    set_py(piece, py(e) + kPieceY[k]);
+    piece.vx = kPieceVx[k];
+    piece.vy = kPieceVy[k];
+    spawn(c, piece);
+  }
+  e.gone = true;
+}
+
+}  // namespace bone_thrower
+
+void update_skeleton(Enemy& e, EnemyContext& c) {
+  using namespace bone_thrower;
+  if (e.defeated) e.step = BREAK;
+  switch (e.step) {
+    case START: return start(e, c);
+    case LANDING:
+      if (collision3(e, c, kThrowerGround)) e.step = APPROACH;
+      return;
+    case APPROACH: return walk(e, c, true);
+    case RETREAT: return walk(e, c, false);
+    case THROW: return throw_bone(e, c);
+    case HOP: return hop(e, c);
+    case BREAK: return fall_apart(e, c);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Blood skeleton (decomp: src/st/e_blood_skeleton.h). It wanders, stepping
+// a few pixels at the start of each walking pose, turning toward Alucard
+// now and then when he is level with it, and turning back at walls and
+// ledges. Struck down it falls apart into a pile; 240 frames later (4 with
+// a parameter) it shakes and puts itself back together, with no hit points
+// left, so the next blow drops it again. It can't be beaten for good.
+
+const GameTable<uint8_t> kBloodWalk("enemy.blood_walk", 20);
+const GameTable<int> kBloodStride("enemy.blood_stride", 10);
+const GameTable<uint8_t> kBloodFall("enemy.blood_fall", 26);
+const GameTable<uint8_t> kBloodRise("enemy.blood_rise", 28);
+const GameTable<uint8_t> kBloodRiseQuick("enemy.blood_rise_quick", 28);
+const GameTable<int16_t> kBloodGround("enemy.blood_ground", 8);
+
+// The original's CheckColliderOffsets: one bit per point (the first point
+// the highest), set where the point ahead (by facing) is solid.
+int solid_points(const Enemy& e, const EnemyContext& c, std::initializer_list<std::array<int, 2>> pts) {
+  int r = 0;
+  for (const auto& p : pts) {
+    r <<= 1;
+    const int x = px(e) + (e.flip ? p[0] : -p[0]);
+    if (col(c, x, py(e) + p[1]).effects & fx_bits::SOLID) r |= 1;
+  }
+  return r;
+}
+
+void update_blood_skeleton(Enemy& e, EnemyContext& c) {
+  enum { INIT, IDLE, WALK, COLLAPSE, REBUILD };
+  if (e.defeated && e.step < COLLAPSE) {
+    c.sfx_at(sfx::RED_SKEL_COLLAPSE, px(e) - c.cam_x, py(e) - c.cam_y);
+    e.hitbox_state = 0;
+    set_step(e, COLLAPSE);
+  }
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0x46);
+      e.anim_set = in ? in->at(0) : OVL | 2;
+      e.palette = (in ? in->at(3) : 0x200) + e.params;
+      e.frame = 1;
+      e.z = ZCENTER - 0xC;
+      e.flip = c.rnd() & 1;
+      // The laboratory's stay when off screen.
+      e.flags &= ~(eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF);
+      e.step = IDLE;
+      break;
+    }
+    case IDLE:
+      if (collision3(e, c, kBloodGround) & 1) { e.step_s = 0; ++e.step; }
+      break;
+    case WALK:
+      if (!e.pose_timer) e.x += fx_from_int(e.flip ? kBloodStride[e.pose % 10] : -kBloodStride[e.pose % 10]);
+      if (!animate(e, kBloodWalk) && dist_y(e, c) < 48 && (c.rnd() & 3) == 0) face_player(e, c);
+      // Floor ahead and no wall ahead: walk on; otherwise turn.
+      if (solid_points(e, c, {{10, 28}, {10, 20}}) != 2) e.flip = !e.flip;
+      break;
+    case COLLAPSE:
+      if (!animate(e, kBloodFall)) {
+        e.defeated = false;
+        e.timer = e.params ? 4 : 0xF0;
+        set_step(e, REBUILD);
+      }
+      break;
+    case REBUILD:
+      switch (e.step_s) {
+        case 0:  // the pile lies still, then starts to shake
+          if (--e.timer <= 0) {
+            e.rotate = 0;
+            c.sfx_at(sfx::RED_SKEL_REBUILD, px(e) - c.cam_x, py(e) - c.cam_y);
+            ++e.step_s;
+          }
+          break;
+        case 1:  // rocking 1.4 degrees each way, a turn every third frame
+          if (c.timer % 3 == 0) {
+            ++e.timer;
+            e.rotate = (e.timer & 1) ? 16 : -16;
+          }
+          if (e.timer > 8) { e.rotate = 0; ++e.step_s; }
+          break;
+        case 2:
+          if (!animate(e, e.params ? kBloodRiseQuick : kBloodRise)) {
+            e.hp = 0;
+            e.hitbox_state = 3;
+            set_step(e, WALK);
+          }
+          break;
+      }
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bloody zombie (decomp: src/st/e_bloody_zombie.h). It ambles at 0.375 px a
+// frame, turning every 128 frames; when Alucard is within 128 px with his
+// back to it, it chases at 0.75 and slashes once within 40 px. A hit while
+// it walks or chases makes it flinch and bleed; beaten, it sprays blood
+// for a while, crumples and bursts. Blood drips from its knife now and then.
+// Its pictures, palette and first frame: the stage's set-up for enemy 0x0D.
+
+const GameTable<int16_t> kBloodyGround("enemy.bloody_ground", 8);
+const int16_t kBloodyMove[] = {0, 28, 8, 0};
+const GameTable<uint8_t> kBloodyWalk("enemy.bloody_walk", 16);
+const GameTable<uint8_t> kBloodyChase("enemy.bloody_chase", 16);
+const GameTable<uint8_t> kBloodySlash("enemy.bloody_slash", 34);
+const GameTable<uint8_t> kBloodyFlinch("enemy.bloody_flinch", 20);
+// Dying: the flinch, held, then it crumples (frames 23-29) and twitches
+// between 30 and 31 (twelve times each).
+const GameTable<uint8_t> kBloodyDie("enemy.bloody_die", 70);
+
+void bleed(Enemy& e, EnemyContext& c, EnemyKind kind, int dx, int dy, bool right) {
+  Enemy b = child(e, kind);
+  set_px(b, px(e) + dx);
+  set_py(b, py(e) + dy);
+  b.flip = right;
+  b.anim_set = -1;
+  spawn(c, b);
+}
+
+void update_bloody_zombie(Enemy& e, EnemyContext& c) {
+  enum { INIT, WALK, LAND, CHASE, SLASH, FLINCH = 6, DYING = 8, BURST };
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if ((e.hit_flags & 0xF) && (e.step & 1)) {  // hit while walking or chasing
+    c.sfx_at(sfx::BLOODY_ZOMBIE_PAIN, sx, sy);
+    c.sfx_at(sfx::BLOODY_ZOMBIE_BODY_HIT, sx, sy);
+    set_step(e, FLINCH);
+  }
+  if (e.defeated && e.step < DYING) {
+    c.sfx_at(sfx::BLOODY_ZOMBIE_DEATH, sx, sy);
+    e.hitbox_state = 0;
+    set_step(e, DYING);
+  }
+  auto drip = [&](int ahead) {  // now and then, a drop from the knife
+    if ((c.rnd() & 0x3F) == 0) bleed(e, c, EnemyKind::BloodDrip, e.flip ? ahead : -ahead, 12, e.flip);
+  };
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0x0D);
+      e.anim_set = in ? in->at(0) : OVL | 5;
+      e.palette = in ? in->at(3) : 0x209;
+      e.frame = in ? in->at(1) : 1;
+      e.z = ZCENTER - 0xC;
+      set_step(e, LAND);
+      break;
+    }
+    case LAND:
+      if (collision3(e, c, kBloodyGround) & 1) set_step(e, WALK);
+      break;
+    case WALK: {
+      if (!e.step_s) { e.timer = 128; ++e.step_s; }
+      animate(e, kBloodyWalk);
+      collision2(e, c, kBloodyMove);
+      e.vx = e.flip ? FX(0.375) : FX(-0.375);
+      if (--e.timer == 0) { e.timer = 128; e.flip = !e.flip; }
+      drip(16);
+      // Alucard within 128 px and facing away from it: chase.
+      const int side_x = side(e, c) & 1;  // 1: Alucard is to the left
+      if (c.player_facing_left == (side_x != 0) && dist_x(e, c) < 128) {
+        e.flip = !side_x;
+        set_step(e, CHASE);
+      }
+      break;
+    }
+    case CHASE:
+      if (!animate(e, kBloodyChase)) face_player(e, c);
+      collision2(e, c, kBloodyMove);
+      e.vx = e.flip ? FX(0.75) : FX(-0.75);
+      drip(18);
+      if (dist_x(e, c) < 40) set_step(e, SLASH);
+      break;
+    case SLASH: {
+      const int r = animate(e, kBloodySlash);
+      if ((r & 0x80) && e.pose == 10) c.sfx_at(sfx::WEAPON_SWISH_B, sx, sy);
+      if (!r) set_step(e, WALK);
+      break;
+    }
+    case FLINCH:
+      if (!e.step_s) {
+        bleed(e, c, EnemyKind::BloodSplatter, 0, 0, !(side(e, c) & 1));
+        ++e.step_s;
+      }
+      if (!animate(e, kBloodyFlinch)) { set_step(e, WALK); ++e.step_s; }
+      break;
+    case DYING:
+      // While it reels, a splatter every 8 frames to alternating sides;
+      // once it crumples, a spurt every 4.
+      if (e.pose < 13) {
+        if (c.timer % 8 == 0) {
+          c.sfx_at(sfx::BLOODY_ZOMBIE_SPLATTER, sx, sy);
+          bleed(e, c, EnemyKind::BloodSplatter, e.flip ? -4 : 4, 4, e.backward);
+          e.backward = !e.backward;
+        }
+        e.timer = 0;
+      } else {
+        if (!e.timer) c.sfx_at(sfx::BLOODY_ZOMBIE_SPLATTER, sx, sy);
+        ++e.timer;
+        if (c.timer % 4 == 0) {
+          bleed(e, c, EnemyKind::BloodSplatter, e.flip ? 8 : -8, 0, e.backward);
+          e.backward = !e.backward;
+        }
+      }
+      if (!animate(e, kBloodyDie)) {
+        Enemy x = child(e, EnemyKind::Explosion);
+        x.params = 2;
+        set_py(x, py(e) + 16);
+        set_px(x, px(e) + (e.flip ? 8 : -8));
+        spawn(c, x);
+        e.timer = 64;
+        e.frame = 0;
+        c.sfx_at(sfx::STUTTER_EXPLODE_LOW, sx, sy);
+        ++e.step;
+      }
+      break;
+    case BURST:
+      if (--e.timer <= 0) e.gone = true;
+      break;
+  }
+  // Its hitbox: the outstretched knife on frames 11 and 12, the body otherwise.
+  if (e.frame == 11 || e.frame == 12) { e.half_w = 18; e.half_h = 12; e.off_back = -12; e.off_y = -12; }
+  else { e.half_w = 4; e.half_h = 22; e.off_back = 1; e.off_y = 4; }
+}
+
+// A drop of blood: falls (3/32 px a frame faster each frame) as a short red
+// streak, and runs out on the floor. A splatter: a short-lived red spray.
+// TODO(verify): the splatter's own pictures (texture page 0x1A, palette
+// 0x1B7) aren't cut yet; a plain spray stands in.
+void update_blood(Enemy& e, EnemyContext& c) {
+  if (e.kind == EnemyKind::BloodDrip) {
+    if (e.step == 0) { e.timer = 0; e.step = 1; }
+    if (col(c, px(e), py(e)).effects & fx_bits::SOLID) {
+      e.timer += 2;  // the streak shortens into the floor
+      if (e.timer > 8) e.gone = true;
+    } else {
+      e.vy += FX(0.09375);
+      e.y += e.vy;
+    }
+    return;
+  }
+  if (++e.timer > 32) e.gone = true;
+}
+
+// ---------------------------------------------------------------------------
+// Axe knight (decomp: src/st/entity_axe_knight.h; NZ0 uses its own sprite
+// bank for the death pieces). It steps toward Alucard at 0.1875 px a frame
+// (swaying with its stride) until within 96 px, then backs off until past
+// 80. Its throw timer starts at 512 and falls 3 a frame; when it runs out it
+// throws standing or ducking (half each) and the timer goes back to 256.
+// The axe flies at 2 px a frame, and after 64 frames slows by 1/8 a frame
+// for 32 frames, coming back like a boomerang. Beaten, it bursts every 8
+// frames, slumps, and its armour comes apart into the pieces of its last
+// picture, which bounce on the floor and blow up.
+
+const int16_t kKnightMove[] = {0, 32, 8, 0};
+const GameTable<int16_t> kKnightGround("enemy.knight_ground", 8);
+const GameTable<uint8_t> kKnightWalk("enemy.knight_walk", 14);
+const GameTable<uint8_t> kKnightDuck("enemy.knight_duck", 18);
+const GameTable<uint8_t> kKnightStand("enemy.knight_stand", 22);
+const GameTable<uint8_t> kKnightDie("enemy.knight_die", 10);
+// Hitbox by picture (offset x, offset y, half width, half height).
+const GameTable<std::array<int, 4>> kKnightBoxes("enemy.knight_boxes", 4);
+const GameTable<uint8_t> kKnightBoxOf("enemy.knight_box_of", 48);
+const GameTable<std::array<int, 2>> kKnightBursts("enemy.knight_bursts", 8);
+
+void update_axe_knight(Enemy& e, EnemyContext& c) {
+  enum { INIT, IDLE, TOWARD, AWAY, STAND_THROW, DUCK_THROW, DYING = 8 };
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (e.defeated && e.step != DYING) {
+    c.sfx_at(sfx::AXE_KNIGHT_DEATH, sx, sy);
+    spawn(c, child(e, EnemyKind::PuffOpaque));
+    e.hitbox_state = 0;
+    e.z -= 0x10;
+    e.timer = 65;
+    set_step(e, DYING);
+  }
+  auto throw_timer = [&]() {
+    if (e.attack_timer > 0) { e.attack_timer -= 3; return; }
+    set_step(e, (c.rnd() & 1) ? DUCK_THROW : STAND_THROW);  // the table alternates over Random() & 7
+    e.attack_timer = 0x100;
+  };
+  auto walk = [&](bool toward, fx sway) {
+    const fx base = FX(0.1875);
+    if (!e.step_s) { e.vx = (e.flip == toward) ? base : -base; ++e.step_s; }
+    const int r = animate(e, kKnightWalk);
+    if (!e.pose_timer) face_player(e, c);
+    if (!r) {
+      e.vx = (e.flip == toward) ? base : -base;
+      if (toward && dist_x(e, c) < 96) set_step(e, AWAY);
+      if (!toward && dist_x(e, c) > 80) set_step(e, TOWARD);
+    }
+    // The stride: a push on poses 1 and 4, held back otherwise.
+    const bool push = e.pose == 1 || e.pose == 4;
+    const fx s = (push == toward) == e.flip ? sway : -sway;
+    e.vx += s;
+    if (collision2(e, c, kKnightMove) & 0x60) { e.x -= e.vx; e.vx = 0; }
+    throw_timer();
+  };
+  auto throw_axe = [&](int params, int dy) {
+    c.sfx_at(sfx::AXE_KNIGHT_ATTACK, sx, sy);
+    Enemy a = child(e, EnemyKind::KnightAxe);
+    a.params = params;
+    set_py(a, py(e) + dy);
+    set_px(a, px(e) + (e.flip ? 8 : -8));
+    a.contact_damage = e.bite_damage;
+    a.element = e.cycle;
+    a.half_w = e.sub ? e.sub >> 8 : 8;
+    a.half_h = e.sub ? e.sub & 0xFF : 8;
+    a.hitbox_state = 3;
+    a.max_hp = a.hp = 1;
+    a.flags = eflag::DESTROY_OFF;
+    spawn(c, a);
+  };
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0xF6);
+      e.anim_set = in ? in->at(0) : OVL | 4;
+      e.palette = (in ? in->at(3) : 0x207) + (e.params ? 2 : 0);
+      e.frame = in ? in->at(1) : 1;
+      e.z = ZCENTER - 0xC;
+      face_player(e, c);
+      e.attack_timer = 512;
+      e.step = IDLE;
+      [[fallthrough]];
+    }
+    case IDLE:
+      if (collision3(e, c, kKnightGround) & 1) { face_player(e, c); set_step(e, TOWARD); }
+      break;
+    case TOWARD:
+      walk(true, 0x300);
+      break;
+    case AWAY:
+      walk(false, 0x200);
+      break;
+    case STAND_THROW:
+    case DUCK_THROW: {
+      const bool duck = e.step == DUCK_THROW;
+      const int r = animate(e, duck ? kKnightDuck : kKnightStand);
+      if (!r) set_step(e, dist_x(e, c) > 88 ? TOWARD : AWAY);
+      else if ((r & 0x80) && e.pose == (duck ? 6 : 7)) throw_axe(duck ? 1 : 0, duck ? 12 : -12);
+      break;
+    }
+    case DYING:
+      if (e.timer > 0) {
+        const int t = --e.timer;
+        if (!(t & 7)) {
+          Enemy x = child(e, EnemyKind::Explosion);
+          x.params = 2;
+          set_px(x, px(e) + kKnightBursts[(t >> 3) & 7][0]);
+          set_py(x, py(e) + kKnightBursts[(t >> 3) & 7][1]);
+          spawn(c, x);
+        }
+      }
+      if (!animate(e, kKnightDie)) {
+        if (e.step_s == 0) {
+          // The armour comes apart: each part of the last picture a piece.
+          c.sfx_at(sfx::FM_EXPLODE_B, sx, sy);
+          for (int k = 0; k < 24; ++k) {
+            Enemy p = child(e, EnemyKind::KnightPiece);
+            p.anim_set = e.anim_set;
+            p.palette = e.palette;
+            p.frame = 35;
+            p.params = k;       // which part; the renderer skips parts the frame lacks
+            p.vy = FX(-1);
+            p.timer = 0x100;
+            p.z = e.z + 2;
+            spawn(c, p);
+          }
+          e.step_s = 1;
+          e.frame = 0;
+          e.timer = 0;
+        } else {
+          e.frame = 0;
+          if (++e.timer > 0x100) e.gone = true;
+        }
+      }
+      break;
+  }
+  const auto& box = kKnightBoxes[kKnightBoxOf[std::min<int>(e.frame, 47)]];
+  e.off_back = box[0];
+  e.off_y = box[1];
+  e.half_w = box[2];
+  e.half_h = box[3];
+}
+
+void update_knight_axe(Enemy& e, EnemyContext& c) {
+  if (e.defeated) {
+    c.sfx_at(sfx::AXE_KNIGHT_WEAPON_BREAK, px(e) - c.cam_x, py(e) - c.cam_y);
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+    return;
+  }
+  if (e.step == 0) {
+    const auto* in = c.init_for(0x18F);
+    e.anim_set = in ? in->at(0) : OVL | 4;
+    e.palette = in ? in->at(3) : 0x205;
+    e.frame = in ? in->at(1) : 47;
+    e.vx = e.flip ? FX(2) : -FX(2);
+    e.vy = 0;
+    e.timer = -0x40;
+    e.step = 1;
+    return;
+  }
+  e.rotate = (e.rotate + (e.params ? 0x80 : -0x80)) & 0xFFF;
+  if (e.timer >= 0 && e.timer < 0x20) e.vx += e.flip ? -FX(0.125) : FX(0.125);
+  ++e.timer;
+  move(e);
+}
+
+// A piece of the knight's armour: it falls, bounces off the floor losing
+// half its speed, and after 256 frames (or once it stops bouncing) blows up.
+void update_knight_piece(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    // Spread the pieces as the parts lie in the picture; the renderer
+    // draws part `params` alone.
+    // TODO(verify): the original places each piece where its part lies in
+    // the picture; here they are spread over the body above the feet.
+    e.x += fx_from_int(((e.params * 7) % 17) - 8);
+    e.y += fx_from_int(((e.params * 5) % 23) - 22);
+    e.step = 1;
+  }
+  const Collider k = e.vy > 0 ? col(c, px(e), py(e) + 4) : Collider{};
+  if (k.effects & fx_bits::SOLID) {
+    set_py(e, py(e) + k.top);
+    if (e.vy < FX(0.25)) e.timer = 1;
+    e.vy = -e.vy;
+    e.vy -= e.vy / 2;
+  }
+  e.vy += 0x1800;
+  e.y += e.vy;
+  if (--e.timer <= 0) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    spawn(c, x);
+    c.sfx_at(sfx::EXPLODE_B, px(e) - c.cam_x, py(e) - c.cam_y);
+    e.gone = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Crawling round surfaces (the original's UnkCollisionFunc4). The state's low
+// two bits say which surface the crawler clings to: 0 a floor below, 1 a
+// ceiling above, 2 a wall to the right, 3 a wall to the left. Each frame it
+// moves, presses 3 px into its surface and settles onto it; a wall ahead
+// turns it onto that wall (0x40), running off an edge turns it round the
+// edge (0x80), its speed carried along the new surface. Bits 2-5 tell the
+// surface's slope (floor slopes 4/8/0xC by steepness, 0x10 high side left,
+// 0x20 a sloped ceiling).
+int crawl(fx& x, fx& y, fx& vx, fx& vy, const EnemyContext& c, int state) {
+  x += vx;
+  y += vy;
+  int surface = state & 3, turned = 0;
+  uint32_t effects = 0;
+  const bool horizontal = surface < 2;   // on a floor or ceiling: travelling sideways
+  const int into = (surface == 0 || surface == 2) ? 3 : -3;
+  if (horizontal) y += fx_from_int(into); else x += fx_from_int(into);
+  const Collider k = col(c, fx_floor(x), fx_floor(y));
+  if (k.effects) {
+    effects = k.effects;
+    // Settle onto the surface, then look 4 px back out for a wall across the way.
+    switch (surface) {
+      case 0: y += fx_from_int(k.top); break;
+      case 1: y += fx_from_int(k.bottom); break;
+      case 2: x += fx_from_int(k.left); break;
+      default: x += fx_from_int(k.right); break;
+    }
+    const int bx = fx_floor(x) + (horizontal ? 0 : -into * 4 / 3), by = fx_floor(y) + (horizontal ? -into * 4 / 3 : 0);
+    const Collider ahead = col(c, bx, by);
+    if (ahead.effects & (horizontal ? fx_bits::SIDE : fx_bits::SOLID)) {
+      turned = 0x40;  // onto the wall (or floor or ceiling) in the way
+      if (horizontal) {
+        const fx speed = vx > 0 ? vx : -vx;
+        surface = vx > 0 ? 2 : 3;
+        vy = surface == 0 ? -speed : (state & 3) == 0 ? -speed : speed;
+        vx = 0;
+      } else {
+        const fx speed = vy > 0 ? vy : -vy;
+        surface = vy > 0 ? 0 : 1;
+        vx = (state & 3) == 2 ? -speed : speed;
+        vy = 0;
+      }
+    }
+  } else {
+    turned = 0x80;  // ran off the edge: round it
+    if (horizontal) {
+      x -= vx;
+      const fx speed = vx > 0 ? vx : -vx;
+      surface = vx > 0 ? 3 : 2;
+      vy = (state & 3) == 0 ? speed : -speed;
+      vx = 0;
+    } else {
+      y -= vy;
+      const fx speed = vy > 0 ? vy : -vy;
+      surface = vy > 0 ? 1 : 0;
+      vx = (state & 3) == 2 ? speed : -speed;
+      vy = 0;
+    }
+  }
+  int slope = 0;
+  if (effects & fx_bits::FLOOR_SLOPE) slope = 4;
+  if (effects & fx_bits::GENTLE) slope = 8;
+  if (effects & fx_bits::GENTLER) slope = 0xC;
+  if (effects & fx_bits::CEIL_SLOPE) slope |= 0x20;
+  if (effects & fx_bits::RISES_LEFT) slope |= 0x10;
+  return surface | slope | turned;
+}
+
+// ---------------------------------------------------------------------------
+// Spittlebone (decomp: st/nz0/e_spittle_bone.c). It lands, then crawls at
+// 1 px a frame round floors, walls and ceilings; a guide point 16 px ahead
+// crawls the same way and, whenever its surface changes, the body turns
+// toward that surface's angle over 32 frames. Clinging to a flat ceiling it
+// spits now and then (1 in 32 a frame): the drop swells at its mouth, falls
+// and splashes into nine droplets. Beaten, it breaks into six pieces.
+
+const GameTable<int16_t> kSpittleGround("enemy.spittle_ground", 8);
+constexpr int kSurfaceAngle[] = {0x000, 0x800, 0xC00, 0x400};
+const GameTable<int> kSlopeAngle("enemy.slope_angle", 16);
+const GameTable<uint8_t> kSpittleCrawl("enemy.spittle_crawl", 14);
+const GameTable<uint8_t> kSpitFall("enemy.spit_fall", 8);
+constexpr fx kSpittlePieceVx[] = {FX(5.0 / 8), FX(-5.0 / 8), FX(-1.0 / 8), 0, FX(9.0 / 8), FX(-9.0 / 8)};
+constexpr int kSpittlePieceLife[] = {0x20, 0x20, 0x28, 0x30, 0x30, 0x30};
+constexpr fx kAcidVx[] = {0, 0x2000, 0x4000, 0x6000, 0x8000, -0x2000, -0x4000, -0x6000, -0x8000};
+constexpr fx kAcidVy[] = {-0x24000, -0x23000, -0x22000, -0x20000, -0x1C000, -0x23000, -0x22000, -0x20000, -0x1C000};
+
+void spittle_look(Enemy& e, const EnemyContext& c, int id, int frame) {
+  const auto* in = c.init_for(id);
+  e.anim_set = in ? in->at(0) : OVL | 7;
+  e.palette = in ? in->at(3) : 0x20D;
+  e.frame = in ? in->at(1) : frame;
+}
+
+void update_spittlebone(Enemy& e, EnemyContext& c) {
+  if (e.defeated && e.step < 3) e.step = 3;
+  switch (e.step) {
+    case 0:
+      spittle_look(e, c, 0x51, 52);
+      e.z = ZCENTER - 0xC;
+      e.flip = e.params != 0;
+      e.rotate = 0;
+      e.step = 1;
+      break;
+    case 1:
+      if (collision3(e, c, kSpittleGround) & 1) {
+        e.crawl = 0;
+        e.vx = e.flip ? FX(1) : -FX(1);
+        e.vy = 0;
+        e.aux_x = e.x + fx_from_int(e.flip ? 16 : -16);
+        e.aux_y = e.y;
+        e.aux_vx = e.vx;
+        e.aux_vy = 0;
+        e.aux_state = 0;
+        e.step = 2;
+      }
+      break;
+    case 2: {
+      animate(e, kSpittleCrawl);
+      e.crawl = crawl(e.x, e.y, e.vx, e.vy, c, e.crawl);
+      // The guide point: when its surface changes, the body turns toward it.
+      const int before = e.aux_state & 0x3F;
+      e.aux_state = crawl(e.aux_x, e.aux_y, e.aux_vx, e.aux_vy, c, e.aux_state);
+      const int now = e.aux_state & 0x3F;
+      if (now != before) {
+        int target = (now & 0x3C) ? kSlopeAngle[(now & 0x3C) >> 2] : kSurfaceAngle[now & 3];
+        if (e.flip) target = -target;
+        int d = ((target - e.rotate) & 0xFFF);
+        if (d > 0x800) d -= 0x1000;
+        e.turn = d / 0x20;
+        e.turn_left = 0x20;
+        e.anchor = target;
+      }
+      if (e.turn_left) {
+        e.rotate += e.turn;
+        if (--e.turn_left == 0) e.rotate = e.anchor;
+      }
+      if ((e.crawl & 0x3F) == 1 && (c.rnd() & 0x1F) == 0) {  // on a flat ceiling: spit
+        Enemy s = child(e, EnemyKind::Spit);
+        set_py(s, py(e) + 24);
+        s.contact_damage = e.bite_damage;
+        s.element = e.cycle;
+        s.half_w = e.sub ? e.sub >> 8 : 4;
+        s.half_h = e.sub ? e.sub & 0xFF : 4;
+        s.hitbox_state = 1;
+        s.flags = eflag::DESTROY_OFF;
+        s.anchor = e.rotate & 0xFFF;  // the body upside down: it swells at the mouth first
+        spawn(c, s);
+      }
+      // The hitbox turns with the body: 16 px out from its feet.
+      e.off_back = (isin(e.rotate) * 16) >> 12;
+      e.off_y = (icos(e.rotate) * -16) >> 12;
+      break;
+    }
+    case 3:
+      for (int i = 0; i < 6; ++i) {
+        Enemy p = child(e, EnemyKind::SpittlePiece);
+        spittle_look(p, c, 0x51, 52);
+        p.frame = 0x3A + i;
+        p.rotate = e.rotate;
+        p.vx = kSpittlePieceVx[i];
+        p.vy = FX(-3) - ((c.rnd() & 3) << 15);
+        p.timer = kSpittlePieceLife[i];
+        p.step = 1;
+        spawn(c, p);
+      }
+      {
+        Enemy x = child(e, EnemyKind::Explosion);
+        x.params = 1;
+        set_px(x, px(e) + ((isin(e.rotate) * -16) >> 12));
+        set_py(x, py(e) + ((icos(e.rotate) * -16) >> 12));
+        spawn(c, x);
+      }
+      c.sfx_at(sfx::SKELETON_DEATH_C, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.gone = true;
+      break;
+  }
+}
+
+// Rubble from the secret wall (decomp: st/nz0/e_left_secret_room_wall.c,
+// EntitySecretWallDebris): a big piece (frame 1 or 2 of the stage's set 1)
+// flies out at a random angle, turning, and on landing breaks into two
+// small ones (frame 3), which bounce, losing a third of their speed, and
+// burst once they hardly bounce.
+namespace debris {
+
+// Sends a piece flying: a random speed of 16-47 at a random angle. A big
+// piece goes up and out (0xC00 on, in steps of 16) showing frame 1 or 2; a
+// small one (params set) shows frame 3 and rolls a new speed and a new
+// angle from 0x900 on. The big piece's rolls are made for small ones too
+// and then replaced, as the original does, which keeps the random numbers
+// in step.
+void launch(Enemy& e, EnemyContext& c) {
+  const bool small = e.params != 0;
+  int speed = (c.rnd() & 0x1F) + 16;
+  int angle = 0xC00 + (c.rnd() & 0x3F) * 16;
+  const int big_frame = (c.rnd() & 1) ? 1 : 2;
+  if (small) {
+    speed = (c.rnd() & 0x1F) + 16;
+    angle = 0x900 + c.rnd() * 6;
+  }
+  e.anim_set = OVL | 1;
+  e.palette = 0;
+  e.frame = small ? 3 : big_frame;
+  e.vx = speed * icos(angle);
+  e.vy = speed * isin(angle);
+  e.flip = e.vx < 0;
+  e.step = 1;
+}
+
+// A big piece hitting the ground cracks into two small ones.
+void crack(Enemy& e, EnemyContext& c) {
+  c.sfx_at(sfx::WALL_DEBRIS_B, px(e) - c.cam_x, py(e) - c.cam_y);
+  Enemy small = child(e, EnemyKind::WallDebris);
+  small.params = 1;
+  spawn(c, small);
+  spawn(c, small);
+  e.gone = true;
+}
+
+}  // namespace debris
+
+void update_wall_debris(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) debris::launch(e, c);
+  const bool small = e.params != 0;
+  move(e);
+  e.rotate += small ? 0x40 : 0x20;  // small pieces spin twice as fast
+  e.vy += FX(0.125);
+  const Collider ground = col(c, px(e), py(e) + 6);
+  if (!(ground.effects & fx_bits::SOLID)) return;
+  set_py(e, py(e) + ground.top);
+  if (!small) return debris::crack(e, c);
+  if (e.vy >= FX(0.5)) {  // still bouncing: back up with two thirds of the speed
+    e.vy = -e.vy * 2 / 3;
+    return;
+  }
+  spawn(c, make_intense_explosion(px(e), py(e), 16, e.z));
+  e.gone = true;
+}
+
+void update_spittle_piece(Enemy& e, EnemyContext& c) {
+  move(e);
+  e.vy += FX(0.15625);
+  if (--e.timer <= 0) {
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+  }
+}
+
+void update_spit(Enemy& e, EnemyContext& c) {
+  switch (e.step) {
+    case 0:
+      spittle_look(e, c, 0x52, 64);
+      e.scale_x = e.scale_y = 0;
+      e.timer = 0;
+      e.step = 1;
+      [[fallthrough]];
+    case 1:
+      if (e.anchor == 0x800) {  // swelling at the mouth for 16 frames
+        e.scale_x += 16;
+        e.scale_y += 20;
+        if (++e.timer > 16) { e.timer = 0; e.step = 2; }
+      } else {
+        e.scale_x = 0x100;
+        e.scale_y = 0x140;
+        e.step = 2;
+      }
+      break;
+    case 2:
+      animate(e, kSpitFall);
+      move(e);
+      e.vy += FX(0.0625);
+      if (col(c, px(e), py(e)).effects) {
+        c.sfx_at(sfx::SPITTLEBONE_ACID_SPLAT, px(e) - c.cam_x, py(e) - c.cam_y);
+        Enemy v = child(e, EnemyKind::ExplosionVariant);
+        v.params = 1;
+        spawn(c, v);
+        for (int i = 0; i < 9; ++i) {
+          Enemy d = child(e, EnemyKind::AcidDrop);
+          d.vx = kAcidVx[i];
+          d.vy = kAcidVy[i];
+          d.anim_set = -1;
+          d.timer = 0x30;
+          spawn(c, d);
+        }
+        e.frame = 0;
+        e.hitbox_state = 0;
+        e.timer = 0x30;
+        e.step = 3;
+      }
+      break;
+    case 3:  // the drop flattens away
+      e.scale_y = std::max(0, e.scale_y - 0x14);
+      if (--e.timer <= 0) e.gone = true;
+      break;
+  }
+}
+
+void update_acid_drop(Enemy& e, EnemyContext& c) {
+  e.x += e.vx;
+  e.y += e.vy;
+  e.vy += 0x1800;
+  if (e.vy > 0 && col(c, px(e), py(e) + 16).effects) e.hit_flags = 0, e.frame = -1;  // hidden on the floor
+  if (--e.timer <= 0) e.gone = true;
+}
+
+// ---------------------------------------------------------------------------
+// A table with a globe (decomp: st/nz0/e_nz0_room2.c, EntityTableWithGlobe):
+// the globe glints (frames 1-2); a hit shatters it (frames 3-13, glass
+// breaking) and drops one of the stage's room items, chosen by the table's
+// parameter (0, 1, 2, 6 or 10 of the table). `item` < 0: already taken.
+constexpr int kGlobeItem[] = {0, 1, 2, 6, 10};
+const uint8_t kGlobeGlint[] = {2, 1, 2, 2, 0, 0};
+const GameTable<uint8_t> kGlobeBreak("enemy.globe_break", 24);
+
+void update_globe_table(Enemy& e, EnemyContext& c) {
+  switch (e.step) {
+    case 0: {
+      const auto* in = c.init_for(5);  // set 8 shares its set-up with the breakables
+      e.anim_set = OVL | 8;
+      for (const auto& s : c.einit ? *c.einit : std::vector<std::array<int, 5>>{})
+        if (s[0] == (OVL | 8)) { e.palette = s[3]; break; }
+      if (!e.palette) e.palette = 0x219;
+      (void)in;
+      e.z = 0x6A;
+      e.half_w = 8;
+      e.half_h = 12;
+      e.off_back = 0;
+      e.off_y = -10;
+      e.hitbox_state = 2;
+      e.step = 1;
+      [[fallthrough]];
+    }
+    case 1:
+      animate(e, kGlobeGlint);
+      if (e.hit_flags & 0xF) {
+        c.sfx_at(sfx::GLASS_BREAK_E, px(e) - c.cam_x, py(e) - c.cam_y);
+        e.hitbox_state = 0;
+        const int k = kGlobeItem[std::clamp(e.params, 0, 4)];
+        if (e.item >= 0 && c.prizes && size_t(k) < c.prizes->size()) {
+          Enemy d = make_drop((*c.prizes)[size_t(k)], px(e), py(e), true, false);
+          d.object = e.object;
+          spawn(c, d);
+        }
+        set_step(e, 2);
+      }
+      break;
+    case 2:
+      animate(e, kGlobeBreak);
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The laboratory's breakable furniture (decomp: st/nz0/e_blue_flame_table.c,
+// e_life_max_tank.c). Each loops its picture until hit, then breaks:
+//   blue flame table: flame frames 10-17; broken, frame 18, and the room
+//     item its parameter picks (entry 7, 8, ...).
+//   life-max tank: bubbling frames 1-8; it cracks (frames 9-20, glass
+//     breaking), then drops entry 3 or 0 with a burst.
+//   relic jar: its glint (frames 1-3) with a shine over the glass; broken,
+//     frame 4 and, by its parameter, a relic orb (relic 0x12 or 6) or a
+//     room item (entry 7 or 8), with a burst and breaking glass.
+// `def_name` tells them apart; `item` < 0: its room item was already taken.
+constexpr int kContainerPrize[] = {7, 8, 0x12, 6};
+const GameTable<uint8_t> kFlameTable("enemy.flame_table", 18);
+const GameTable<uint8_t> kTankBubble("enemy.tank_bubble", 18);
+const GameTable<uint8_t> kTankBreak("enemy.tank_break", 26);
+const GameTable<uint8_t> kJarGlint("enemy.jar_glint", 36);
+const GameTable<uint8_t> kJarShine("enemy.jar_shine", 18);
+
+void stage_look(Enemy& e, const EnemyContext& c, int set) {
+  e.anim_set = OVL | set;
+  if (c.einit)
+    for (const auto& s : *c.einit)
+      if (s[0] == (OVL | set)) { e.palette = s[3]; break; }
+}
+
+void update_container(Enemy& e, EnemyContext& c) {
+  const bool tank = e.def_name == "life_max_tank", jar = e.def_name == "relic_container";
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  auto drop_item = [&](int index) {
+    if (e.item < 0 || !c.prizes || index < 0 || size_t(index) >= c.prizes->size()) return;
+    Enemy d = make_drop((*c.prizes)[size_t(index)], px(e), py(e), true, false);
+    d.object = e.object;
+    spawn(c, d);
+  };
+  auto burst = [&]() {
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 2;
+    set_py(x, py(e) - 8);
+    spawn(c, x);
+  };
+  switch (e.step) {
+    case 0:
+      stage_look(e, c, tank ? 9 : 10);
+      e.z = 0x6A;
+      e.half_w = 8;
+      e.half_h = tank || jar ? 12 : 16;
+      e.off_back = 0;
+      e.off_y = -10;
+      e.hitbox_state = 2;
+      if (jar) {  // the shine over its glass
+        Enemy s = child(e, EnemyKind::JarShine);
+        stage_look(s, c, 10);
+        s.blend = blend_mode::ADD;
+        s.z = e.z + 1;
+        s.flags = eflag::KEEP_ALIVE;
+        s.anchor = e.object;
+        spawn(c, s);
+      }
+      e.step = 1;
+      [[fallthrough]];
+    case 1:
+      animate(e, tank ? kTankBubble : jar ? kJarGlint : kFlameTable);
+      if (e.hit_flags & 0xF) {
+        c.sfx_at(tank ? sfx::GLASS_BREAK_A : jar ? sfx::GLASS_BREAK_E : sfx::CANDLE_HIT, sx, sy);
+        e.hitbox_state = 0;
+        set_step(e, 2);
+      }
+      break;
+    case 2:
+      if (tank) {
+        if (animate(e, kTankBreak)) break;
+        drop_item(e.params == 0 ? 3 : 0);
+        burst();
+      } else if (jar) {
+        const int prize = kContainerPrize[std::clamp(e.params, 0, 3)];
+        if (e.params > 1) {
+          if (!((c.relics_found >> prize) & 1)) {  // a relic orb, unless it's already had
+            Enemy r;
+            r.kind = EnemyKind::Dummy;
+            r.def_name = "relic_orb";
+            r.x = e.x;
+            r.y = e.y;
+            r.params = prize;
+            r.hitbox_state = 1;
+            r.half_w = r.half_h = 8;
+            r.max_hp = 0;
+            r.flags = eflag::KEEP_ALIVE;
+            r.anim_set = -1;
+            r.vy = FX(0.25);
+            r.ay = -FX(1.0 / 128);
+            spawn(c, r);
+          }
+        } else {
+          drop_item(prize);
+        }
+        burst();
+        c.sfx_at(sfx::GLASS_BREAK_E, sx, sy);
+      } else {
+        drop_item(kContainerPrize[std::clamp(e.params, 0, 3)]);
+      }
+      e.step = 3;
+      [[fallthrough]];
+    case 3:
+      e.frame = tank ? 20 : jar ? 4 : 18;
+      break;
+  }
+}
+
+void update_jar_shine(Enemy& e, EnemyContext& c) {
+  (void)c;
+  animate(e, kJarShine);
+}
+
+void update_ornament(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {  // the red-eyed bust: the stage's set 1, frame 7
+    stage_look(e, c, 1);
+    e.frame = 7;
+    e.z = 0x70;
+    e.hitbox_state = 0;
+    e.step = 1;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The sub-weapon cloches (decomp: st/e_subweapon_container.h): a glass bell
+// of liquid (the stage's set 12, palette by its parameter) with a sub-weapon
+// floating inside, bubbles rising every 16 frames. A hit shatters it: nine
+// glass pieces, 96 burning drops of the liquid, and the sub-weapon drops
+// free (the game lets go of the held prize, Game::update_entities).
+const GameTable<int> kClocheItem("enemy.cloche_item", 9);
+const GameTable<std::array<int, 4>> kGlassPiece("enemy.glass_piece", 9);
+constexpr fx kBubbleRise[] = {FX(-1), FX(-1), FX(-0.5), FX(-0.25)};
+
+void update_cloche(Enemy& e, EnemyContext& c) {
+  switch (e.step) {
+    case 0: {
+      stage_look(e, c, 12);
+      e.palette += e.params;
+      e.blend = blend_mode::HALF;
+      e.frame = 1;
+      e.z = 0x70;
+      e.half_w = 14;
+      e.half_h = 32;
+      e.off_back = 0;
+      e.off_y = -0x38;
+      e.hitbox_state = 2;
+      // Its sub-weapon, 72 px up, floating until the glass breaks.
+      Enemy w = make_drop(kClocheItem[std::clamp(e.params, 0, 8)], px(e), py(e) - 72, false, false);
+      w.held = true;
+      w.anchor = e.object;
+      w.z = e.z - 2;
+      spawn(c, w);
+      e.step = 1;
+      break;
+    }
+    case 1:
+      if (!(c.timer & 0xF)) {
+        Enemy b = child(e, EnemyKind::ClocheBubble);
+        stage_look(b, c, 12);
+        const int dx = (c.rnd() & 0x18) - 12;
+        set_px(b, px(e) + dx);
+        set_py(b, py(e) - 30);
+        b.params = c.rnd() & 3;
+        if (!b.params && std::abs(dx) > 8) b.params = 1;
+        b.z = e.z - 1;
+        spawn(c, b);
+      }
+      if (e.hit_flags & 0xF) e.step = 2;
+      break;
+    case 2:
+      c.sfx(sfx::SUBWEAPON_CONTAINER_BREAK);
+      for (const auto& g : kGlassPiece) {
+        Enemy p = child(e, EnemyKind::ClocheGlass);
+        stage_look(p, c, 12);
+        p.palette += e.params;
+        set_px(p, px(e) + g[0]);
+        set_py(p, py(e) + g[1]);
+        p.vx = g[0] * 0x1000 - (c.rnd() * 0x100 - FX(0.5));
+        p.vy = -(c.rnd() & 0x1F) * 0x1000;
+        p.frame = g[2];
+        p.flip = g[3] != 0;
+        p.timer = 120;
+        spawn(c, p);
+      }
+      for (int i = 0; i < 0x60; ++i) {
+        Enemy d = child(e, EnemyKind::BurningDrop);
+        const int rx = (c.rnd() & 0x1F) - 16, ry = -(c.rnd() & 0x3F) - 16;
+        set_px(d, px(e) + rx);
+        set_py(d, py(e) + ry);
+        const int a = int(std::atan2(double(ry), double(rx)) * 2048.0 / 3.14159265358979);
+        d.vx = icos(a) * 0x10;
+        d.vy = isin(a) * 0x10;
+        d.anim_set = 2;
+        d.palette = 0x8000 | 0x16D;
+        d.blend = blend_mode::QUARTER;
+        d.frame = 1;
+        d.z = e.z + 1;
+        spawn(c, d);
+      }
+      c.sfx_at(sfx::GLASS_BREAK_E, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.hitbox_state = 0;
+      e.frame = 2;
+      e.step = 3;
+      break;
+    default:
+      break;
+  }
+}
+
+void update_cloche_piece(Enemy& e, EnemyContext& c) {
+  if (e.kind == EnemyKind::ClocheBubble) {
+    if (e.step == 0) { e.frame = e.params + 8; e.scale_x = e.scale_y = 0x100; e.vy = kBubbleRise[e.params & 3]; e.step = 1; }
+    move(e);
+    e.vy -= 0x400;
+    e.scale_x = e.scale_y = e.scale_y - 8;
+    if (e.scale_x <= 0) e.gone = true;
+    return;
+  }
+  if (e.kind == EnemyKind::ClocheGlass) {
+    move(e);
+    e.vy += FX(0.125);
+    e.rotate += ((e.vx != 0) == e.flip ? 16 : -16);
+    if (--e.timer <= 0 || py(e) - c.cam_y > 300) e.gone = true;
+    return;
+  }
+  // A burning drop: falls, and on landing spreads flat and shrinks away.
+  if (e.step == 0) {
+    move(e);
+    e.vy += FX(0.125);
+    if (col(c, px(e), py(e) + 8).effects & fx_bits::SOLID) {
+      e.scale_y = 0x100;
+      e.vx *= 8;
+      e.vy = FX(0.25);
+      e.step = 1;
+    }
+    if (py(e) - c.cam_y > 300) e.gone = true;
+  } else {
+    move(e);
+    e.scale_y -= 8;
+    if (e.scale_y <= 0) e.gone = true;
+  }
+}
+
+void update_skeleton_bone(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    thrower_look(e, c, 0x4C, 21);
+    e.y -= FX(0.0625);
+    const fx v = kBoneThrowVx[std::clamp(e.params, 0, 7)];
+    e.vx = e.flip ? v : -v;
+    e.vy = FX(-4.5);
+    e.step = 1;
+    return;
+  }
+  if (e.defeated) {
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+    return;
+  }
+  e.rotate += 0x80;   // 11.25 degrees a frame
+  e.vy += 0x2400;
+  move(e);
+  if (py(e) - c.cam_y > 240) e.gone = true;
+}
+
+void update_skeleton_piece(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    thrower_look(e, c, 0x4B, 1);
+    e.frame = e.params + 15;
+    if (e.flip) e.vx = -e.vx;
+    e.step = 1;
+    return;
+  }
+  if (--e.timer > 0) {
+    e.rotate += kPieceTurn[e.params % 6];
+    fall(e);
+    move(e);
+    return;
+  }
+  Enemy x = child(e, EnemyKind::Explosion);
+  spawn(c, x);
+  e.gone = true;
+}
+
+void update_bone_part(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    const auto* in = c.init_for(0x69);  // the scimitar's set and palette in this stage
+    e.anim_set = in ? in->at(0) : OVL | 2;
+    e.palette = (in ? in->at(3) : 0x2C5) + ((e.params & 0xF00) >> 8);
+    e.frame = (e.params & 0xFF) + 16;
+    if (e.flip) e.vx = -e.vx;
+    e.step = 1;
+    e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
+    return;
+  }
+  if (--e.timer) {
+    e.rotate += kBoneRot[(e.params & 0xFF) % 7];
+    fall(e);
+    move(e);
+    return;
+  }
+  // It becomes a small explosion.
+  e.kind = EnemyKind::Explosion;
+  e.params = 0;
+  e.step = 0;
+  e.palette = 0;
+  e.rotate = 0;
+  e.pose = e.pose_timer = 0;
+  update_explosion(e);
+}
+
+// ---------------------------------------------------------------------------
+// Warg (decomp: src/st/no3/e_warg.c).
+
+const GameTable<uint8_t> kWargPace("enemy.warg_pace", 13);
+const GameTable<uint8_t> kWargPaceBack("enemy.warg_pace_back", 13);
+const uint8_t kWargIdle[] = {26, 7, 26, 8, 2, 9, 0};
+const GameTable<uint8_t> kWargTurn("enemy.warg_turn", 22);
+const GameTable<uint8_t> kWargBite("enemy.warg_bite", 24);
+const uint8_t kWargGrowl[] = {1, 10, 1, 11, 0};
+const uint8_t kWargWatch[] = {1, 12, 1, 13, 0};
+const GameTable<uint8_t> kWargDie("enemy.warg_die", 40);
+const uint8_t kWargHurt[] = {4, 40, 20, 42, 255, 0};
+const uint8_t kWargRecover[] = {4, 40, 1, 14, 255, 0};
+const int16_t kWargWalk[] = {0, 40, 48, 0};
+const GameTable<int16_t> kWargFloor("enemy.warg_floor", 8);
+constexpr fx kWargFwd[] = {FX(6.0 / 7), FX(3.0 / 7), FX(2.0 / 7), FX(6.0 / 7), FX(3.0 / 7), FX(2.0 / 7)};
+constexpr fx kWargBack[] = {FX(2.0 / 7), FX(3.0 / 7), FX(6.0 / 7), FX(2.0 / 7), FX(3.0 / 7), FX(6.0 / 7)};
+// Per frame: body (offX, offY, half w, half h), then the jaws (the same).
+const GameTable<std::array<int16_t, 8>> kWargBoxes("enemy.warg_boxes", 61);
+int warg_box_index(int frame) {
+  const int i = frame >= 0x60 ? frame - 0x30 : frame - 1;
+  return i >= 0 && i < int(kWargBoxes.size()) ? i : -1;
+}
+
+namespace warg {
+
+enum Step { START = 0, FALL_IN = 1, SLEEP = 2, PACE = 3, TURN = 5, ATTACK = 6, WATCH = 7, FALL_DOWN = 8, HURT = 10,
+            DYING = 11 };
+
+// Its attack timer runs down every frame of pacing, watching, turning and
+// hurting, twice as fast with Alucard within 0x60 px; at zero it attacks.
+void wind_down(Enemy& e, const EnemyContext& c) {
+  if (!e.attack_timer) return;
+  e.attack_timer = dist_x(e, c) < 0x60 ? std::max(0, e.attack_timer - 2) : e.attack_timer - 1;
+}
+
+// It turns round when its facing equals side(): the original's test reads
+// that way (facingLeft == GetSideToPlayer() & 1, which C groups as
+// facingLeft == side), so with Alucard above or below it never turns.
+bool should_turn(const Enemy& e, const EnemyContext& c) { return int(e.flip) == side(e, c); }
+
+// The attack starts with a growl: standing, for 0x20 frames.
+void growl(Enemy& e, EnemyContext& c) {
+  e.vx = 0;
+  e.attack_timer = 0x100;
+  set_step(e, ATTACK);
+  c.sfx(sfx::WARG_GROWL);
+  e.timer = 0x20;
+}
+
+// What it does after a turn, an attack or a hurt: face Alucard, else attack
+// if its timer has run out, else pace back to its post when more than 16 px
+// away, else watch.
+void choose_next(Enemy& e, EnemyContext& c) {
+  if (should_turn(e, c)) return set_step(e, TURN);
+  if (!e.attack_timer) return growl(e, c);
+  const int to_post = e.anchor - px(e);
+  if (std::abs(to_post) > 16) {
+    set_step(e, PACE);
+    e.backward = (to_post > 16) != e.flip;  // backing towards the post if it faces away from it
+  } else {
+    set_step(e, WATCH);
+  }
+  e.timer = 0;
+  e.delay = 32;
+}
+
+// While pacing and watching, once its delay is over it turns to face
+// Alucard or attacks when its timer runs out. True if it did either.
+bool reacts(Enemy& e, EnemyContext& c) {
+  if (e.delay) {
+    --e.delay;
+    return true;
+  }
+  if (should_turn(e, c)) {
+    set_step(e, TURN);
+    return true;
+  }
+  if (e.attack_timer) return false;
+  growl(e, c);
+  return true;
+}
+
+// Pacing about its post. Each stride's speed depends on the pose it starts
+// (a slow-fast rhythm, forward and backward each with their own); a stride
+// carries it the way it faces, or the other way when backing. Straying more
+// than 16 px from the post it pauses 0x10 frames and reverses its step.
+void pace(Enemy& e, EnemyContext& c) {
+  wind_down(e, c);
+  const int to_post = e.anchor - px(e);
+  if (e.timer) {
+    --e.timer;
+    e.pose_timer = 0;
+    return;
+  }
+  const bool backing = e.backward;
+  if (animate(e, backing ? kWargPaceBack : kWargPace) != 1) {  // a new stride (or the cycle restarting)
+    const int stride = (e.pose + 5) % 6;
+    const fx speed = backing ? kWargBack[stride] : kWargFwd[stride];
+    const bool rightward = e.flip != backing;
+    e.vx = rightward ? speed : -speed;
+    if (rightward ? to_post < -0x10 : to_post > 0x10) {
+      e.backward = !backing;
+      e.pose = 7 - e.pose;  // the same point of the stride, played the other way
+      e.timer = 0x10;
+    }
+  }
+  collision2(e, c, kWargWalk);
+  if (reacts(e, c)) return;
+  if (std::abs(to_post) < 0x10) {
+    e.vx = 0;
+    set_step(e, WATCH);
+  }
+}
+
+// After the growl, the bite: on pose 7 it lunges 6 px a frame (with the
+// lunge's own attack), braking by 0.375 a frame; standing still its bite
+// does its normal damage.
+void attack(Enemy& e, EnemyContext& c) {
+  if (e.step_s == 0) {
+    animate(e, kWargGrowl);
+    if (!--e.timer) set_sub(e, 1);
+    return;
+  }
+  const int playing = animate(e, kWargBite);
+  if (e.vx == 0) e.bite_damage = e.contact_damage;
+  else e.vx += e.vx < 0 ? FX(0.375) : -FX(0.375);
+  if ((playing & 0x80) && e.pose == 7) {
+    e.vx = e.flip ? FX(6.0) : FX(-6.0);
+    c.sfx(sfx::WARG_ATTACK);
+    e.bite_damage = e.alpha;  // entry 0xB0 of the enemy table
+  }
+  collision2(e, c, kWargWalk);
+  if (!playing) choose_next(e, c);
+}
+
+// Hurt: knocked back 2 px a frame, slowing by 1/8, dust kicked up at both
+// feet while it slides; then it recovers.
+void hurt(Enemy& e, EnemyContext& c) {
+  wind_down(e, c);
+  if (e.step_s == 0) {
+    set_sub(e, 1);
+    c.sfx(sfx::WARG_PAIN);
+    e.vx = e.flip ? FX(-2.0) : FX(2.0);
+    return;
+  }
+  if (e.step_s == 2) {
+    if (!animate(e, kWargRecover)) choose_next(e, c);
+    return;
+  }
+  collision2(e, c, kWargWalk);
+  if (e.vx) {
+    e.vx += e.flip ? FX(0.125) : -FX(0.125);
+    const int gap = e.flip ? -4 : 4;
+    for (const int foot : {e.flip ? -0x20 : -2, e.flip ? 2 : 0x20})
+      spawn_explosion_variants(c, e, 1, 1, foot, 0x26, (c.rnd() & 3) + 1, gap);
+  }
+  if (!animate(e, kWargHurt)) set_sub(e, 2);
+}
+
+// Beaten: it stops where it stands (turned the right way if caught mid-turn).
+void start_dying(Enemy& e, EnemyContext& c) {
+  if (e.frame >= 0x2B && e.frame <= 0x30) e.flip = !e.flip;
+  e.vx = e.vy = 0;
+  e.death_x = px(e);
+  e.death_y = py(e);
+  c.sfx(sfx::STUTTER_EXPLODE_A);
+  set_step(e, DYING);
+  e.timer = 0;
+}
+
+// Dying: a translucent puff every other frame somewhere over its body, and
+// once it lies on the floor it fades out, howling halfway.
+void die(Enemy& e, EnemyContext& c) {
+  if (++e.timer & 1) {
+    Enemy puff = child(e, EnemyKind::PuffTrans);
+    puff.params = ((ZCENTER - (c.rnd() & 7) - 8) << 8) + 1;
+    puff.x = fx_from_int(e.death_x + ((c.rnd() & 0xF) - (e.flip ? 8 : 7)) * 8);
+    puff.y = fx_from_int(e.death_y + ((c.rnd() & 7) - 2) * 8);
+    puff.flags = eflag::KEEP_ALIVE;
+    spawn(c, puff);
+  }
+  if (e.step_s == 0) {
+    if (collision3(e, c, kWargFloor) & 1) {
+      e.opacity = 0x80;
+      set_sub(e, 1);
+    }
+    return;
+  }
+  // TODO: the original then redraws it as a white silhouette that fades a
+  // second time (an off-screen render); here it is gone after the first.
+  animate(e, kWargDie);
+  e.opacity -= 2;
+  if (e.opacity == 0x40) c.sfx(sfx::WARG_DEATH_HOWL);
+  if (e.opacity <= 0) e.gone = true;
+}
+
+// The hit box and jaws follow the picture shown.
+void fit_boxes(Enemy& e) {
+  const int i = e.frame ? warg_box_index(e.frame) : -1;
+  if (i < 0) return;
+  const auto& box = kWargBoxes[size_t(i)];
+  e.off_back = box[0];
+  e.off_y = box[1];
+  e.half_w = box[2];
+  e.half_h = box[3];
+}
+
+}  // namespace warg
+
+void update_warg(Enemy& e, EnemyContext& c) {
+  using namespace warg;
+  if (e.defeated) {
+    if (e.step != DYING) start_dying(e, c);
+  } else if (e.hit_flags & 0xF) {
+    if (e.attack_timer >= 0x10) e.attack_timer /= 2;  // hits make it attack sooner
+    if (e.step == SLEEP || e.step == PACE || e.step == WATCH) set_step(e, HURT);
+  }
+  switch (e.step) {
+    case START:  // placed 0x20 px further from Alucard than its spot, facing him
+      e.anim_set = OVL | 6;
+      e.frame = 7;
+      e.palette = 0x2D0;
+      e.z = ZCENTER - 0xC;
+      e.flip = !(side(e, c) & 1);
+      set_px(e, px(e) + (e.flip ? -0x20 : 0x20));
+      e.attack_timer = 0x40;
+      e.step = FALL_IN;
+      break;
+    case FALL_IN:  // until it stands on the floor, which becomes its post
+      animate(e, kWargIdle);
+      if (collision3(e, c, kWargFloor) & 1) {
+        set_step(e, SLEEP);
+        e.anchor = px(e);
+      }
+      break;
+    case SLEEP:  // until Alucard is within 0x80 px or it is hit
+      animate(e, kWargIdle);
+      if (dist_x(e, c) < 0x80 || e.hit_flags) set_step(e, WATCH);
+      break;
+    case PACE: pace(e, c); break;
+    case TURN:
+      wind_down(e, c);
+      if (!animate(e, kWargTurn)) {
+        e.flip = !e.flip;
+        e.frame = 0xE;
+        choose_next(e, c);
+      }
+      break;
+    case ATTACK: attack(e, c); break;
+    case WATCH:
+      ++e.timer;
+      wind_down(e, c);
+      animate(e, kWargWatch);
+      reacts(e, c);
+      break;
+    case FALL_DOWN:
+      if (!animate(e, kWargDie)) choose_next(e, c);
+      break;
+    case HURT: hurt(e, c); break;
+    case DYING: die(e, c); break;
+  }
+  fit_boxes(e);
+}
+
+// ---------------------------------------------------------------------------
+// Mermen (decomp: src/st/e_merman.h, e_merman2.h).
+
+// CheckMermanEnteringWater: true when not over a floor at posY + y_off; on
+// touching water (first time) a splash.
+bool merman_entering_water(Enemy& e, EnemyContext& c, int y_off) {
+  const Collider k = col(c, px(e), py(e) + y_off);
+  const bool res = !(k.effects & fx_bits::SOLID);
+  if ((k.effects & fx_bits::WATER) && !e.underwater) {
+    Enemy s = child(e, EnemyKind::WaterSplash);
+    s.y += fx_from_int(y_off);
+    s.z = e.z;
+    spawn(c, s);
+    c.sfx(sfx::WATER_SPLASH_JUMP);
+    e.underwater = true;
+  }
+  return res;
+}
+
+constexpr fx kSwimV[4][2] = {{FX(0.5), FX(-0.5)}, {FX(-0.5), FX(-0.5)}, {FX(0.5), FX(0.5)}, {FX(-0.5), FX(0.5)}};
+constexpr int kWalkTimes[] = {0x40, 0x30, 0x50, 0x40};
+
+const GameTable<int16_t> kMer1Floor("enemy.mer1_floor", 8);
+const GameTable<int16_t> kMer1Lunge("enemy.mer1_lunge", 8);
+const GameTable<int16_t> kMer1Dying("enemy.mer1_dying", 8);
+const int16_t kMer1Walk[] = {0, 21, 8, 0};
+const GameTable<uint8_t> kMer1WalkAnim("enemy.mer1_walk_anim", 9);
+const GameTable<uint8_t> kMer1Spit("enemy.mer1_spit", 14);
+const GameTable<uint8_t> kMer1Leap("enemy.mer1_leap", 17);
+const GameTable<uint8_t> kMer1Swim("enemy.mer1_swim", 9);
+const GameTable<uint8_t> kMer1Land("enemy.mer1_land", 14);
+const GameTable<uint8_t> kMer1Spin("enemy.mer1_spin", 17);
+const GameTable<uint8_t> kMer1Ball("enemy.mer1_ball", 17);
+const GameTable<uint8_t> kMer1Bubble("enemy.mer1_bubble", 8);
+constexpr fx kMer1BubbleVx[] = {0, FX(-5.0 / 8), FX(-1.25), FX(-5.0 / 8), 0, FX(5.0 / 8), FX(1.25), FX(5.0 / 8), 0};
+
+// UnkCollisionFunc5 as the lunge uses it: falls with the sensors' floor
+// check, without the slope cases.
+void lunge_collision(Enemy& e, EnemyContext& c) { collision3(e, c, kMer1Lunge); }
+
+void update_merman(Enemy& e, EnemyContext& c) {
+  enum { INIT, SWIM_UP, SWIM = 3, JUMP, WALK, SPIT, LUNGE, FALLING, DYING };
+  if (e.underwater) e.palette = e.pal2;
+  if (e.ignore_col && e.step < FALLING) set_step(e, FALLING);
+  if (e.defeated && e.step < DYING) {
+    c.sfx_at(sfx::MERMAN_DEATH, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+    e.hitbox_state = 0;
+    if (e.step == LUNGE) {
+      Enemy x = child(e, EnemyKind::Explosion);
+      x.params = 2;
+      spawn(c, x);
+      e.gone = true;
+      return;
+    }
+    set_step(e, DYING);
+  }
+  switch (e.step) {
+    case INIT:
+      e.anim_set = OVL | 4;
+      e.frame = 1;
+      e.pal2 = 0x2B9;
+      e.z = 0xA9;
+      e.vy = FX(-1);
+      e.palette = e.pal2;
+      e.half_w = 5;
+      e.half_h = 17;
+      e.underwater = true;
+      e.step = SWIM_UP;
+      break;
+    case SWIM_UP:
+      if (!e.step_s) { e.half_w = 18; e.half_h = 4; ++e.step_s; }
+      animate(e, kMer1Swim);
+      move(e);
+      if (!(col(c, px(e), py(e) - 24).effects & fx_bits::WATER)) set_step(e, SWIM);
+      break;
+    case SWIM: {
+      if (!e.step_s) {
+        e.half_w = 5;
+        e.half_h = 17;
+        const int r = c.rnd() & 3;
+        e.vx = kSwimV[r][0];
+        e.vy = kSwimV[r][1];
+        ++e.step_s;
+      }
+      if (!animate(e, kMer1Swim)) face_player(e, c);
+      move(e);
+      if (!(col(c, px(e), py(e) - 24).effects & fx_bits::WATER)) e.vy = FX(0.5);
+      if (py(e) - 24 > c.water_bottom) set_py(e, c.water_bottom - 24);
+      if (e.timer2++ > 32) {
+        e.timer2 = 0;
+        e.step_s = 0;
+        if (dist_x(e, c) >= 48 && !(c.rnd() & 1)) set_step(e, JUMP);
+      }
+      break;
+    }
+    case JUMP:
+      switch (e.step_s) {
+        case 0:
+          e.vx = 0;
+          e.vy = FX(-8.5);
+          ++e.step_s;
+          break;
+        case 1:
+          move(e);
+          if (py(e) - 20 < c.water_top) {
+            c.sfx(sfx::WATER_SPLASH_JUMP);
+            Enemy s = child(e, EnemyKind::WaterSplash);
+            s.y -= fx_from_int(20);
+            s.z = e.z;
+            spawn(c, s);
+            e.underwater = false;
+            ++e.step_s;
+          }
+          break;
+        case 2:
+          animate(e, kMer1Leap);
+          if (!e.underwater) {
+            if (collision3(e, c, kMer1Floor) & 1) { e.pose_timer = e.pose = 0; ++e.step_s; }
+          } else {
+            e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+            move(e);
+            e.vy += FX(0.25);
+          }
+          ++e.timer;
+          if (e.vy < 0) {
+            if (e.pal2 > 0x2B2 && !(e.timer % 4)) --e.pal2;
+            e.palette = e.pal2;
+            Enemy b = child(e, EnemyKind::JumpBubble);
+            b.anim_set = OVL | 4;
+            b.palette = 0x2B2;
+            b.z = e.z + 4;
+            set_px(b, px(e) + (c.rnd() & 3) * 4 - 6);
+            b.vx = kMer1BubbleVx[(e.pose - 1 + 9) % 9];
+            spawn(c, b);
+          } else {
+            e.palette = 0x2B2;
+            if (e.vy > 0) merman_entering_water(e, c, 0x15);
+          }
+          break;
+        case 3:
+          if (animate(e, kMer1Land)) break;
+          set_step(e, WALK);
+          break;
+      }
+      break;
+    case WALK:
+      if (e.step_s == 0) {
+        face_player(e, c);
+        e.vx = e.flip ? FX(0.375) : FX(-0.375);
+        e.timer2 = kWalkTimes[c.rnd() & 3];
+        ++e.step_s;
+      } else {
+        animate(e, kMer1WalkAnim);
+        const int r = collision2(e, c, kMer1Walk);
+        if (r == 0xFF) e.flip = !e.flip;
+        e.vx = e.flip ? FX(0.375) : FX(-0.375);
+        if (r & 0x80) e.x += e.vx;
+        if (!--e.timer2) {
+          if (c.rnd() & 1) set_step(e, SPIT);
+          else set_step(e, LUNGE);
+        }
+        if (merman_entering_water(e, c, 0x15)) e.ignore_col = true;
+      }
+      break;
+    case SPIT:
+      if (e.step_s == 0) {
+        face_player(e, c);
+        ++e.step_s;
+      } else {
+        if (!animate(e, kMer1Spit)) set_step(e, WALK);
+        if (e.pose == 4 && !e.pose_timer) {
+          c.sfx_at(sfx::FIREBALL_SHOT_C, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+          Enemy f = child(e, EnemyKind::Fireball);
+          set_px(f, px(e) + (e.flip ? 12 : -12));
+          set_py(f, py(e) - 10);
+          f.contact_damage = e.bite_damage;
+          f.element = e.cycle;
+          f.half_w = e.sub ? e.sub >> 8 : 6;
+          f.half_h = e.sub ? e.sub & 0xFF : 3;
+          f.hitbox_state = 3;
+          f.max_hp = f.hp = 1;
+          f.flags = eflag::DESTROY_OFF;
+          spawn(c, f);
+        }
+      }
+      break;
+    case LUNGE:
+      switch (e.step_s) {
+        case 0:
+          if (!animate(e, kMer1Land)) ++e.step_s;
+          break;
+        case 1:
+          e.vx = e.flip ? FX(2.5) : FX(-2.5);
+          e.vy = FX(-2);
+          e.timer2 = 64;
+          e.frame = 12;
+          e.half_w = 18;
+          e.half_h = 4;
+          ++e.step_s;
+          break;
+        case 2: {
+          const int x = px(e) + (e.flip ? 24 : -24);
+          if (col(c, x, py(e) + 8).effects & fx_bits::SOLID) e.vx = 0;
+          lunge_collision(e, c);
+          if (e.flip) e.vx -= FX(0.03125); else e.vx += FX(0.03125);
+          if (!--e.timer2) {
+            e.vx = 0;
+            e.vy = FX(2);
+            set_py(e, py(e) - 9);
+            collision3(e, c, kMer1Floor);
+            e.pose = 2;
+            e.pose_timer = 0;
+            e.half_w = 5;
+            e.half_h = 17;
+            ++e.step_s;
+          }
+          merman_entering_water(e, c, 11);
+          if (e.underwater) e.ignore_col = true;
+          break;
+        }
+        case 3:
+          collision3(e, c, kMer1Floor);
+          if (!animate(e, kMer1Land)) { e.vy = 0; set_step(e, WALK); }
+          merman_entering_water(e, c, 11);
+          if (e.underwater) e.ignore_col = true;
+          break;
+      }
+      break;
+    case FALLING:
+      if (!e.step_s) { e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF; ++e.step_s; }
+      move(e);
+      e.vy += FX(0.25);
+      if (!merman_entering_water(e, c, 21) && !e.underwater) { e.ignore_col = false; set_step(e, WALK); }
+      break;
+    case DYING:
+      switch (e.step_s) {
+        case 0:
+          e.pal2 = 0x2BC;
+          e.vy = 0;
+          ++e.step_s;
+          [[fallthrough]];
+        case 1:
+          if (collision3(e, c, kMer1Dying) & 1) {
+            e.vx = (side(e, c) & 1) ? FX(0.5) : FX(-0.5);
+            ++e.step_s;
+          }
+          [[fallthrough]];
+        case 2:
+          animate(e, kMer1Spin);
+          move(e);
+          e.palette = e.pal2;
+          if (!(c.timer % 8)) {
+            ++e.pal2;
+            if (e.pal2 == 0x2C0) {
+              c.sfx_at(sfx::FM_EXPLODE_B, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+              Enemy b = child(e, EnemyKind::MermanBurst);
+              b.params = 2;
+              spawn(c, b);
+            }
+          }
+          if (e.pal2 > 0x2C4) e.gone = true;
+          break;
+      }
+      break;
+  }
+}
+
+void update_fireball(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.anim_set = OVL | 4;
+    e.palette = 0x2B2;
+    e.frame = 0;
+    e.vx = e.flip ? FX(1.5) : FX(-1.5);
+    e.scale_x = e.scale_y = 0x80;
+    Enemy p = child(e, EnemyKind::GreyPuff);
+    p.params = 4;
+    p.cycle = 1;  // its own scale
+    p.scale_x = p.scale_y = 192;
+    p.z = e.z + 8;
+    spawn(c, p);
+    e.step = 1;
+    return;
+  }
+  animate(e, kMer1Ball);
+  move(e);
+  if (e.scale_x < 0x100) { e.scale_x += 8; e.scale_y = e.scale_x; }
+  if (e.defeated) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    spawn(c, x);
+    e.gone = true;
+  }
+}
+
+const GameTable<uint8_t> kMer2Walk("enemy.mer2_walk", 9);
+const GameTable<uint8_t> kMer2Spit("enemy.mer2_spit", 22);
+const GameTable<uint8_t> kMer2Stand("enemy.mer2_stand", 8);
+const uint8_t kMer2Swim[] = {11, 15, 11, 16, 0};
+const GameTable<uint8_t> kMer2Blast("enemy.mer2_blast", 9);
+const GameTable<uint8_t> kMer2Flame("enemy.mer2_flame", 8);
+const GameTable<uint8_t> kMer2Bubble("enemy.mer2_bubble", 8);
+const GameTable<int16_t> kMer2Floor("enemy.mer2_floor", 8);
+const GameTable<int16_t> kMer2Dying("enemy.mer2_dying", 8);
+const int16_t kMer2WalkSensors[] = {0, 27, 8, 0};
+
+void update_merman2(Enemy& e, EnemyContext& c) {
+  enum { INIT, SWIM_UP, SWIM = 3, JUMP, WALK, SPIT, FALLING, DYING };
+  if (e.ignore_col && e.step < FALLING) set_step(e, FALLING);
+  if (e.defeated && e.step < DYING) {
+    c.sfx_at(sfx::MERMAN_DEATH, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+    e.rotate = 0;
+    e.hitbox_state = 0;
+    set_step(e, DYING);
+  }
+  auto stop_spin = [&]() { e.rotate = 0; };
+  switch (e.step) {
+    case INIT:
+      e.anim_set = OVL | 3;
+      e.frame = 1;
+      e.palette = 0x28C + (e.params ? 1 : 0);
+      e.off_y = 8;
+      e.z = 0xA9;
+      e.vy = FX(-1);
+      e.underwater = true;
+      e.step = SWIM_UP;
+      break;
+    case SWIM_UP:
+      animate(e, kMer2Swim);
+      move(e);
+      if (!(col(c, px(e), py(e) - 24).effects & fx_bits::WATER)) set_step(e, SWIM);
+      break;
+    case SWIM: {
+      if (!e.step_s) {
+        const int r = c.rnd() & 3;
+        e.vx = kSwimV[r][0];
+        e.vy = kSwimV[r][1];
+        ++e.step_s;
+      }
+      if (!animate(e, kMer2Swim)) face_player(e, c);
+      move(e);
+      if (!(col(c, px(e), py(e) - 24).effects & fx_bits::WATER)) e.vy = FX(0.5);
+      if (py(e) - 24 > c.water_bottom) set_py(e, c.water_bottom - 24);
+      if (e.timer++ > 32) {
+        e.timer = 0;
+        e.step_s = 0;
+        if (dist_x(e, c) >= 48 && !(c.rnd() & 1)) set_step(e, JUMP);
+      }
+      break;
+    }
+    case JUMP:
+      switch (e.step_s) {
+        case 0:
+          // TODO: the original draws the leap as a stretched column of water
+          // (a textured quad from texture page 0x12) until it starts to fall.
+          e.vx = 0;
+          e.vy = FX(-8.5);
+          e.frame = 17;
+          ++e.step_s;
+          break;
+        case 1:
+          move(e);
+          if (py(e) - 24 < c.water_top) {
+            c.sfx(sfx::WATER_SPLASH_JUMP);
+            Enemy s = child(e, EnemyKind::WaterSplash);
+            s.y -= fx_from_int(24);
+            s.z = e.z;
+            spawn(c, s);
+            e.underwater = false;
+            e.rotate = 0;
+            ++e.step_s;
+          }
+          break;
+        case 2:
+          if (e.vy > -0xC000) {
+            e.frame = 18;
+            e.rotate -= 0x80;  // ROT(11.25)
+            e.half_h = 8;
+          }
+          if (e.vy < 0) {
+            Enemy b = child(e, EnemyKind::JumpBubble);
+            b.anim_set = OVL | 3;
+            b.palette = 0x28C;
+            b.z = e.z + 1;
+            b.sub = 1;
+            set_px(b, px(e) + (c.rnd() & 3) * 4 - 6);
+            spawn(c, b);
+          }
+          if (e.vy > 0) merman_entering_water(e, c, 0x1B);
+          if (!e.underwater) {
+            if (collision3(e, c, kMer2Floor) & 1) {
+              stop_spin();
+              e.half_h = 21;
+              set_step(e, WALK);
+            }
+          } else {
+            e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+            move(e);
+            e.vy += FX(0.25);
+          }
+          break;
+      }
+      break;
+    case WALK:
+      switch (e.step_s) {
+        case 0:
+          if (!animate(e, kMer2Stand)) { e.pose = e.pose_timer = 0; ++e.step_s; }
+          break;
+        case 1:
+          face_player(e, c);
+          e.timer = kWalkTimes[c.rnd() & 3];
+          ++e.step_s;
+          break;
+        case 2: {
+          animate(e, kMer2Walk);
+          const int r = collision2(e, c, kMer2WalkSensors);
+          if (r == 0xFF) e.flip = !e.flip;
+          e.vx = e.flip ? FX(0.375) : FX(-0.375);
+          if (r & 0x80) e.x += e.vx;
+          if (e.params & 1) e.vx *= 2;
+          if (!(e.params & 1)) {
+            const int sx = px(e) - c.cam_x;
+            if (sx & 0xFF00) break;  // only decides while on screen
+            if (!--e.timer) {
+              if (c.rnd() & 1) set_step(e, SPIT);
+              else --e.step_s;
+            }
+          }
+          if (merman_entering_water(e, c, 0x1B)) e.ignore_col = true;
+          break;
+        }
+      }
+      break;
+    case SPIT:
+      switch (e.step_s) {
+        case 0:
+          face_player(e, c);
+          ++e.step_s;
+          break;
+        case 1:
+          if (!animate(e, kMer2Spit)) {
+            c.sfx_at(sfx::FIREBALL_SHOT_C, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+            Enemy w = child(e, EnemyKind::WaterBlast);
+            set_py(w, py(e) - 12);
+            w.contact_damage = e.bite_damage;
+            w.element = e.cycle;
+            w.half_w = e.sub ? e.sub >> 8 : 6;
+            w.half_h = e.sub ? e.sub & 0xFF : 3;
+            w.hitbox_state = 3;
+            w.max_hp = w.hp = 1;
+            w.flags = eflag::DESTROY_OFF;
+            spawn(c, w);
+            for (int i = 0; i < 3; ++i) {
+              Enemy f = child(e, EnemyKind::FlameSpit);
+              set_px(f, px(e) + (e.flip ? 8 + i * 8 : -(8 + i * 8)));
+              set_py(f, py(e) - 12);
+              f.params = i == 0;
+              spawn(c, f);
+            }
+            e.rotate = 0;
+            e.spin = 1;
+            e.vx = e.flip ? FX(-6) : FX(6);
+            e.vy = FX(-0.0625);
+            set_py(e, py(e) - 1);
+            ++e.step_s;
+          }
+          break;
+        case 2: {
+          if (e.spin < 0x100 && (c.timer % 2)) e.spin *= 2;
+          if (e.vx) { if (e.flip) e.vx += FX(0.1875); else e.vx -= FX(0.1875); }
+          const int x = px(e) + (e.flip ? -20 : 20);
+          if (col(c, x, py(e) + 8).effects & fx_bits::SOLID) e.vx = 0;
+          e.rotate += e.spin;
+          e.vy -= FX(0.125);
+          if (collision3(e, c, kMer2Floor) & 1) {
+            e.vx = e.flip ? FX(-2.5) : FX(2.5);
+            e.spin = 4;
+            set_py(e, py(e) + 10);
+            ++e.step_s;
+          }
+          merman_entering_water(e, c, 0x1B);
+          if (e.underwater) e.ignore_col = true;
+          break;
+        }
+        case 3: {
+          const int x = px(e) + (e.flip ? -20 : 20);
+          if (col(c, x, py(e) + 8).effects & fx_bits::SOLID) e.vx = 0;
+          move(e);
+          e.rotate += 0xC0;  // ROT(16.875)
+          if (e.rotate > 0x1000) {
+            set_py(e, py(e) - 10);
+            stop_spin();
+            set_step(e, WALK);
+          }
+          if (merman_entering_water(e, c, 0x1B)) e.ignore_col = true;
+          break;
+        }
+      }
+      break;
+    case FALLING:
+      if (!e.step_s) { e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF; ++e.step_s; }
+      move(e);
+      e.vy += FX(0.25);
+      if (!merman_entering_water(e, c, 0x1B) && !e.underwater) { e.ignore_col = false; set_step(e, WALK); }
+      break;
+    case DYING:
+      // The original draws the dying merman as a quad cut from its picture
+      // in palettes 0x292-0x29F (one step every 10 frames), shedding a
+      // melting piece each step; here its frame 14 in those palettes.
+      switch (e.step_s) {
+        case 0:
+          e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+          e.frame = 14;
+          e.vx = (side(e, c) & 1) ? FX(2) : FX(-2);
+          e.vy = FX(-1);
+          e.pal2 = 0x292 + (e.params & 1);
+          e.palette = 0x8000 | e.pal2;
+          ++e.step_s;
+          break;
+        case 1:
+          collision3(e, c, kMer2Dying);
+          e.vy -= FX(0.1875);
+          if (!(c.timer % 10)) {
+            e.pal2 += 2;
+            if (e.pal2 > 0x29F) {
+              e.frame = 0;
+              ++e.step_s;
+            } else {
+              Enemy d = child(e, EnemyKind::DeadMerman);
+              d.params = e.pal2;
+              d.z = e.z;
+              spawn(c, d);
+            }
+          }
+          e.palette = 0x8000 | e.pal2;
+          merman_entering_water(e, c, 0x1B);
+          break;
+        case 2:
+          c.sfx_at(sfx::FM_EXPLODE_B, px(e) - c.cam_x, py(e) - c.cam_y);  // PlaySfxPositional
+          create_explosion_puff(c, e);
+          e.gone = true;
+          break;
+      }
+      break;
+  }
+}
+
+void update_water_blast(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.anim_set = OVL | 3;
+    e.palette = 0x28C;
+    e.frame = 0;
+    e.vx = e.flip ? FX(2) : FX(-2);
+    e.step = 1;
+    return;
+  }
+  animate(e, kMer2Blast);
+  move(e);
+  if (e.defeated) {
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+  }
+}
+
+void update_flame_spit(Enemy& e) {
+  // TODO: the first flame's glow (a textured quad with a fading colour).
+  if (e.step == 0) {
+    e.anim_set = OVL | 3;
+    e.palette = 0x28C;
+    e.z += 4;
+    e.frame = 0;
+    e.step = 1;
+  }
+  if (!(++e.timer % 4)) set_py(e, py(e) + 1);
+  if (!animate(e, kMer2Flame)) e.gone = true;
+}
+
+void update_jump_bubble(Enemy& e) {
+  if (e.step == 0) { e.frame = 0; e.step = 1; e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF; }
+  move(e);
+  e.vy += e.sub ? FX(0.15625) : FX(5.0 / 32);
+  if (!animate(e, e.sub ? kMer2Bubble : kMer1Bubble)) e.gone = true;
+}
+
+// EntityMermanWaterSplash: four drops thrown up (here SplashDrop entities)
+// and seven columns of spray.
+const GameTable<std::array<fx, 2>> kSplashDropV("enemy.splash_drop_v", 5);
+const GameTable<int> kSplashDropX("enemy.splash_drop_x", 6);
+constexpr int kHighSplashDelay[] = {1, 3, 6, 8, 11, 13, 16};
+const GameTable<int> kHighSplashX("enemy.high_splash_x", 8);
+const GameTable<fx> kHighSplashVx("enemy.high_splash_vx", 7);
+
+void update_water_splash(Enemy& e, EnemyContext& c) {
+  for (int i = 0; i < 4; ++i) {
+    Enemy d = child(e, EnemyKind::SplashDrop);
+    set_px(d, px(e) + kSplashDropX[i]);
+    set_py(d, py(e) - 12);
+    d.vx = kSplashDropV[i][0];
+    d.vy = kSplashDropV[i][1];
+    d.sub = i % 2;   // drops that veer out once they start falling
+    d.z = e.z + 2;
+    spawn(c, d);
+  }
+  for (int i = 0; i < 7; ++i) {
+    Enemy h = child(e, EnemyKind::HighSplash);
+    h.params = kHighSplashDelay[i];
+    set_px(h, px(e) + kHighSplashX[i]);
+    h.vx = kHighSplashVx[i];
+    h.z = e.z + 1;
+    spawn(c, h);
+  }
+  e.gone = true;
+}
+
+void update_splash_drop(Enemy& e) {
+  // Each drop: 2x2, blue (64, 64, 160), see-through; it falls under 1/8
+  // gravity, veering 1/4 px a frame outward once it starts to fall.
+  e.x += e.vx;
+  e.y += e.vy;
+  e.vy += 0x2000;
+  if (e.vy > 0 && e.sub && !e.backward) {
+    e.vx += px(e) > e.anchor ? 0x4000 : -0x4000;
+    e.backward = true;
+  }
+  if (e.step == 0) { e.anchor = px(e); e.step = 1; }
+  if (++e.timer > 120) e.gone = true;
+}
+
+const GameTable<uint8_t> kHighSplash("enemy.high_splash", 14);
+void update_high_splash(Enemy& e) {
+  switch (e.step) {
+    case 0:
+      e.anim_set = 2;
+      e.vy = FX(-5);
+      e.palette = 0x8000 | 0x18;
+      e.blend = blend_mode::ADD;
+      e.opacity = 0xA0;
+      e.scale_x = 0x100;
+      e.scale_y = 0x1A0;
+      e.timer = e.params;
+      e.timer2 = 0x11;
+      e.step = 1;
+      e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
+      break;
+    case 1:
+      --e.timer2;
+      if (!--e.timer) e.step = 2;
+      break;
+    case 2:
+      animate(e, kHighSplash);
+      move(e);
+      e.vy += FX(0.25);
+      e.scale_x += 6;
+      e.scale_y -= 4;
+      if (!--e.timer2) { e.vy = 0; e.step = 3; }
+      break;
+    case 3:
+      if (!animate(e, kHighSplash)) {
+        move(e);
+        e.vy += FX(0.25);
+        e.scale_x += 6;
+        e.scale_y -= 4;
+      }
+      if (++e.cycle > 120) e.gone = true;
+      break;
+  }
+}
+
+// The merman's bursts: the explosion variants' pictures and lives, in the
+// merman's palette, at the plain explosions' speeds.
+void update_merman_burst(Enemy& e) {
+  const int size = e.params & 3;
+  if (e.step != 0) return drift_and_flip(e, e.vy, kVariantLife[size]);
+  e.step = 1;
+  e.anim_set = 2;
+  e.palette = 0x8000 | 0x2BB;
+  e.frame = kVariantStart[size];
+  e.vy = kExplosionVy[size];
+}
+
+void update_dead_merman(Enemy& e) {
+  if (e.step == 0) {
+    e.anim_set = OVL | 3;
+    e.palette = e.params + 0xE;
+    e.frame = 13;
+    e.timer = 0x20;
+    e.vy = FX(0.0625);
+    e.opacity = 0x80;
+    e.step = 1;
+    return;
+  }
+  move(e);
+  e.vy += FX(0.0625);
+  e.opacity -= 2;
+  if (!--e.timer) e.gone = true;
+}
+
+// ---------------------------------------------------------------------------
+// Dropped prizes and items (decomp: src/st/e_collect.h).
+
+// The prize's animation by item (g_SubweaponAnimPrizeDrop): frames of DRA
+// set 3.
+const uint8_t kPrize0[] = {1, 0x0E, 0, 0};
+const GameTable<uint8_t> kPrize1("enemy.prize1", 44);
+const GameTable<uint8_t> kPrize2("enemy.prize2", 16);
+const uint8_t kPrize3[] = {1, 0x1A, 0, 0};
+const uint8_t kPrize4[] = {1, 0x1B, 0, 0};
+const uint8_t kPrize5[] = {1, 0x1C, 0, 0};
+const uint8_t kPrize6[] = {1, 0x1D, 0, 0};
+const uint8_t kPrize7[] = {1, 0x1E, 0, 0};
+const uint8_t kPrize8[] = {1, 0x1F, 0, 0};
+const uint8_t kPrize9[] = {1, 0x20, 0, 0};
+const uint8_t kPrize10[] = {1, 0x21, 0, 0};
+const GameTable<uint8_t> kPrize11("enemy.prize11", 18);
+const GameTable<uint8_t> kPrize12("enemy.prize12", 14);
+const uint8_t kPrize13[] = {1, 0x13, 0, 0};
+const GameTable<uint8_t> kPrize14("enemy.prize14", 18);
+const GameTable<uint8_t> kPrize15("enemy.prize15", 18);
+const GameTable<uint8_t> kPrize16("enemy.prize16", 18);
+const GameTable<uint8_t> kPrize17("enemy.prize17", 18);
+const GameTable<uint8_t> kPrize18("enemy.prize18", 18);
+const GameTable<uint8_t> kPrize19("enemy.prize19", 18);
+const GameTable<uint8_t> kPrize20("enemy.prize20", 18);
+const GameTable<uint8_t> kPrize21("enemy.prize21", 18);
+const GameTable<uint8_t> kPrize22("enemy.prize22", 18);
+const uint8_t kPrize23[] = {1, 0x8F, 0, 0};
+const uint8_t* const kPrizeAnims[24] = {kPrize0,  kPrize1,  kPrize2,  kPrize3,  kPrize4,  kPrize5,
+                                        kPrize6,  kPrize7,  kPrize8,  kPrize9,  kPrize10, kPrize11,
+                                        kPrize12, kPrize13, kPrize14, kPrize15, kPrize16, kPrize17,
+                                        kPrize18, kPrize19, kPrize20, kPrize21, kPrize22, kPrize23};
+const int16_t kPrizeSensors[] = {-6, 4, 0, -8};
+
+// PrizeDropFall: the small heart's swaying descent.
+void prize_fall(Enemy& e) {
+  if (e.vy >= 0) {
+    e.ax += e.ay;  // fallSpeed += gravity
+    e.vx = e.ax;
+    if (e.vx == FX(1) || e.vx == FX(-1)) e.ay = -e.ay;
+  }
+  if (e.vy < FX(0.25)) e.vy += FX(0.125);
+}
+void prize_fall2(Enemy& e, EnemyContext& c, bool heavy) {
+  if (e.vx < 0 && (col(c, px(e), py(e) - 7).effects & NOTHROUGH)) e.vy = 0;
+  const Collider k = col(c, px(e), py(e) + 7);
+  if (heavy) {
+    if (!(k.effects & NOTHROUGH)) { move(e); fall(e); return; }
+    e.vx = e.vy = 0;
+    if (k.effects & fx_bits::SINK) { e.y += FX(0.125); return; }
+    set_py(e, py(e) + k.top);
+    return;
+  }
+  if (!(k.effects & NOTHROUGH)) { move(e); prize_fall(e); }
+}
+
+void update_prize_drop(Enemy& e, EnemyContext& c) {
+  int item = e.item & 0x7FFF;
+  if (e.held) {  // floating in its cloche: bobbing, out of reach
+    if (e.step == 0) {
+      e.anim_set = 3;
+      e.z = e.z ? e.z : ZCENTER - 0x14;
+      e.half_w = 8;
+      e.half_h = 12;
+      e.flags = eflag::KEEP_ALIVE;
+      e.step = 1;
+    }
+    e.hitbox_state = 0;
+    animate(e, kPrizeAnims[item < 24 ? item : 0]);
+    e.vy = isin(e.rotate) * 2;
+    e.rotate = (e.rotate + 0x20) & 0xFFF;
+    move(e);
+    return;
+  }
+  if (e.step) animate(e, kPrizeAnims[item < 24 ? item : 0]);
+  e.palette = 0;
+  if (e.immune_for[2] >= 0x18 && !(c.timer & 2) && e.item != 1) e.palette = 0x8000 | 0x15F;  // PAL_FILL_WHITE
+  switch (e.step) {
+    case 0:
+      e.anim_set = 3;
+      e.z = ZCENTER - 0x14;
+      if (item > 23) item = e.item = 0;
+      e.half_w = (!item || item == 2) ? 4 : 8;
+      e.half_h = 12;
+      e.hitbox_state = 1;
+      e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
+      e.step = 1;
+      break;
+    case 1:
+      if (col(c, px(e), py(e)).effects & (fx_bits::BLOCK | fx_bits::SINK)) { e.gone = true; break; }
+      ++e.step;
+      if (!item) { e.ax = FX(-1); e.ay = 0x800; }
+      break;
+    case 2: {
+      if (e.vy < 0 && (col(c, px(e), py(e) - 7).effects & NOTHROUGH)) e.vy = 0;
+      move(e);
+      const Collider k = col(c, px(e), py(e) + 7);
+      if (item) {
+        if ((k.effects & NOTHROUGH) && e.vy > 0) {
+          e.vx = e.vy = 0;
+          set_py(e, py(e) + k.top);
+          e.life = 0xF0;
+          ++e.step;
+        } else {
+          fall(e);
+        }
+        field_collision(e, c, kPrizeSensors, 2);
+      } else if (k.effects & NOTHROUGH) {
+        set_py(e, py(e) + k.top);
+        e.life = 0x60;
+        ++e.step;
+      } else {
+        prize_fall(e);
+      }
+      break;
+    }
+    case 3:
+      prize_fall2(e, c, item != 0);
+      if (!(e.item & 0x8000) && !--e.life) {
+        e.life = item ? 80 : 64;
+        ++e.step;
+      }
+      break;
+    case 4:
+      prize_fall2(e, c, item != 0);
+      if (--e.life) { if (e.life & 2) e.frame = 0; }
+      else e.gone = true;
+      break;
+  }
+}
+
+void update_equip_drop(Enemy& e, EnemyContext& c) {
+  switch (e.step) {
+    case 0:
+      e.half_w = 8;
+      e.half_h = 12;
+      e.hitbox_state = 1;
+      e.z = ZCENTER - 0x14;
+      e.timer = 0;
+      e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
+      if (e.item & 0x8000) e.flags = eflag::KEEP_ALIVE;
+      e.step = 1;
+      break;
+    case 1:
+      if (col(c, px(e), py(e)).effects & (fx_bits::BLOCK | fx_bits::SINK)) { e.gone = true; break; }
+      e.timer = 128;  // blinks bright for its first 128 frames
+      ++e.step;
+      break;
+    case 2: {
+      if (e.vy < 0 && (col(c, px(e), py(e) - 7).effects & NOTHROUGH)) e.vy = 0;
+      move(e);
+      const Collider k = col(c, px(e), py(e) + 7);
+      if ((k.effects & NOTHROUGH) && e.vy > 0) {
+        e.vx = e.vy = 0;
+        set_py(e, py(e) + k.top);
+        e.life = 240;
+        ++e.step;
+      } else {
+        fall(e);
+      }
+      field_collision(e, c, kPrizeSensors, 2);
+      break;
+    }
+    case 3:
+      prize_fall2(e, c, true);
+      if (!(e.item & 0x8000) && !--e.life) { e.life = 80; ++e.step; }
+      break;
+    case 4:
+      prize_fall2(e, c, true);
+      if (!--e.life) e.gone = true;
+      break;
+  }
+  if (e.timer) --e.timer;
+}
+
+// The test walker.
+bool solid_floor(const Room& room, int x, int y) {
+  const uint32_t f = classify(room, x, y).effects;
+  return (f & fx_bits::SOLID) || (f & fx_bits::FROM_ABOVE) || (f & fx_bits::FLOOR_SLOPE);
+}
+bool wall_at(const Room& room, int x, int y) { return classify(room, x, y).effects & fx_bits::SIDE; }
+
+void update_test_enemy(Enemy& e, const Room& room) {
+  if (e.stagger > 0) {
+    --e.stagger;
+    if (e.vx < 0) { e.vx += enemy_tuning::KNOCK_DECEL; if (e.vx > 0) e.vx = 0; }
+    else { e.vx -= enemy_tuning::KNOCK_DECEL; if (e.vx < 0) e.vx = 0; }
+  } else if (e.kind == EnemyKind::Walker && e.on_ground) {
+    e.vx = e.flip ? enemy_tuning::WALK_SPEED : -enemy_tuning::WALK_SPEED;
+    const int ahead = fx_floor(e.x) + (e.flip ? e.half_w : -e.half_w - 1);
+    const int feet = fx_floor(e.y) + e.half_h;
+    if (wall_at(room, ahead, feet - 4) || !solid_floor(room, ahead, feet + 1)) {
+      e.flip = !e.flip;
+      e.vx = -e.vx;
+    }
+  } else {
+    e.vx = 0;
+  }
+  if (e.vx != 0) {
+    const fx nx = e.x + e.vx;
+    const int edge = fx_floor(nx) + (e.vx < 0 ? -e.half_w : e.half_w - 1);
+    const int top = fx_floor(e.y) - e.half_h + 2, feet = fx_floor(e.y) + e.half_h - 3;
+    if (wall_at(room, edge, top) || wall_at(room, edge, feet) || wall_at(room, edge, fx_floor(e.y))) e.vx = 0;
+    else e.x = nx;
+  }
+  e.vy += enemy_tuning::GRAVITY;
+  if (e.vy > enemy_tuning::MAX_FALL) e.vy = enemy_tuning::MAX_FALL;
+  const fx ny = e.y + e.vy;
+  const int feet = fx_floor(ny) + e.half_h;
+  e.on_ground = false;
+  if (e.vy >= 0 && solid_floor(room, fx_floor(e.x), feet)) {
+    int top = feet;
+    for (int i = 0; i < 16 && solid_floor(room, fx_floor(e.x), top - 1); ++i) --top;
+    e.y = fx_from_int(top - e.half_h);
+    e.vy = 0;
+    e.on_ground = true;
+  } else {
+    e.y = ny;
+  }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+
+const GameTable<int> kGold("enemy.gold", 10);
+int prize::gold(int item) {
+  return item >= GOLD_1 && item <= GOLD_10 ? kGold[item - GOLD_1] : 0;
+}
+
+Rect Enemy::bite_box() const {
+  if (kind != EnemyKind::Warg || defeated || !frame) return Rect{};
+  const int i = warg_box_index(frame);
+  if (i < 0 || kWargBoxes[i][6] <= 0 || kWargBoxes[i][7] <= 0) return Rect{};
+  const int cx = fx_floor(x) + (flip ? -kWargBoxes[i][4] : kWargBoxes[i][4]);
+  const int cy = fx_floor(y) + kWargBoxes[i][5];
+  return Rect{cx - kWargBoxes[i][6], cy - kWargBoxes[i][7], kWargBoxes[i][6] * 2, kWargBoxes[i][7] * 2};
+}
+
+void Enemy::take_hit(bool from_right, int damage) {
+  ++hits;
+  if (max_hp > 0) {
+    hp -= damage;
+    if (hp <= 0) { hp = 0; defeated = true; }
+  }
+  if (kind == EnemyKind::Walker && !defeated) {
+    stagger = enemy_tuning::STAGGER_FRAMES;
+    vx = from_right ? -enemy_tuning::KNOCKBACK : enemy_tuning::KNOCKBACK;
+  }
+}
+
+void Enemy::update(EnemyContext& c) {
+  ++age;
+  switch (kind) {
+    case EnemyKind::Dummy:
+    case EnemyKind::Walker:
+      if (c.room) update_test_enemy(*this, *c.room);
+      if (defeated) gone = true;
+      break;
+    case EnemyKind::Zombie: update_zombie(*this, c); break;
+    case EnemyKind::Bat: update_bat(*this, c); break;
+    case EnemyKind::Warg: update_warg(*this, c); break;
+    case EnemyKind::BoneScimitar: update_bone_scimitar(*this, c); break;
+    case EnemyKind::Merman: update_merman(*this, c); break;
+    case EnemyKind::Merman2: update_merman2(*this, c); break;
+    case EnemyKind::Fireball: update_fireball(*this, c); break;
+    case EnemyKind::WaterBlast: update_water_blast(*this, c); break;
+    case EnemyKind::FlameSpit: update_flame_spit(*this); break;
+    case EnemyKind::Explosion: update_explosion(*this); break;
+    case EnemyKind::ExplosionVariant: update_explosion_variant(*this); break;
+    case EnemyKind::GreyPuff: update_grey_puff(*this); break;
+    case EnemyKind::IntenseExplosion: update_intense_explosion(*this); break;
+    case EnemyKind::PuffOpaque: update_puff_opaque(*this, c); break;
+    case EnemyKind::PuffTrans: update_puff_trans(*this); break;
+    case EnemyKind::BonePart: update_bone_part(*this, c); break;
+    case EnemyKind::Skeleton: update_skeleton(*this, c); break;
+    case EnemyKind::BloodSkeleton: update_blood_skeleton(*this, c); break;
+    case EnemyKind::BloodyZombie: update_bloody_zombie(*this, c); break;
+    case EnemyKind::AxeKnight: update_axe_knight(*this, c); break;
+    case EnemyKind::KnightAxe: update_knight_axe(*this, c); break;
+    case EnemyKind::KnightPiece: update_knight_piece(*this, c); break;
+    case EnemyKind::Spittlebone: update_spittlebone(*this, c); break;
+    case EnemyKind::GlobeTable: update_globe_table(*this, c); break;
+    case EnemyKind::Container: update_container(*this, c); break;
+    case EnemyKind::Cloche: update_cloche(*this, c); break;
+    case EnemyKind::ClocheGlass: case EnemyKind::ClocheBubble: case EnemyKind::BurningDrop:
+      update_cloche_piece(*this, c); break;
+    case EnemyKind::JarShine: update_jar_shine(*this, c); break;
+    case EnemyKind::Ornament: update_ornament(*this, c); break;
+    case EnemyKind::Spit: update_spit(*this, c); break;
+    case EnemyKind::SpittlePiece: update_spittle_piece(*this, c); break;
+    case EnemyKind::WallDebris: update_wall_debris(*this, c); break;
+    case EnemyKind::AcidDrop: update_acid_drop(*this, c); break;
+    case EnemyKind::BloodDrip: case EnemyKind::BloodSplatter: update_blood(*this, c); break;
+    case EnemyKind::SkeletonBone: update_skeleton_bone(*this, c); break;
+    case EnemyKind::SkeletonPiece: update_skeleton_piece(*this, c); break;
+    case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
+    case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
+    case EnemyKind::HighSplash: update_high_splash(*this); break;
+    case EnemyKind::SplashDrop: update_splash_drop(*this); break;
+    case EnemyKind::MermanBurst: update_merman_burst(*this); break;
+    case EnemyKind::DeadMerman: update_dead_merman(*this); break;
+    case EnemyKind::PrizeDrop: update_prize_drop(*this, c); break;
+    case EnemyKind::EquipDrop: update_equip_drop(*this, c); break;
+    case EnemyKind::TwinGround: case EnemyKind::TwinFlyer: case EnemyKind::TwinWeapon:
+    case EnemyKind::TwinGroundShot: case EnemyKind::TwinFlyerShot: case EnemyKind::TwinFlyerBigShot:
+    case EnemyKind::TwinTrail:
+      update_twin_entity(*this, c); break;
+  }
+  hit_flags = 0;
+}
+
+void Enemy::update(const Room& room, int player_x, int player_y, uint32_t random) {
+  EnemyContext c;
+  c.room = &room;
+  c.player_x = player_x;
+  c.player_y = player_y;
+  uint32_t r = random;
+  c.random = [&r]() { r = r * 0x01010101u + 1; return int(r >> 24); };
+  update(c);
+}
+
+Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
+  Enemy e;
+  e.kind = def.behavior;
+  e.def_name = def.name;
+  e.half_w = def.half_w;
+  e.half_h = def.half_h;
+  e.hp = e.max_hp = def.hp;
+  e.contact_damage = def.attack;
+  e.element = def.element;
+  e.hitbox_state = def.hitbox_state;
+  e.flags = def.flags;
+  e.x = fx_from_int(feet_x);
+  e.y = fx_from_int(feet_y);
+  switch (def.behavior) {
+    case EnemyKind::Dummy:
+    case EnemyKind::Walker:
+      e.y = fx_from_int(feet_y - e.half_h);  // the test enemies stand on the point
+      e.hitbox_state = 3;
+      break;
+    case EnemyKind::Warg:
+      e.alpha = def.bite_attack;    // the lunge's attack
+      e.bite_damage = def.attack;   // the jaws otherwise hit like the body
+      break;
+    case EnemyKind::Merman:
+    case EnemyKind::Merman2:
+    case EnemyKind::Skeleton:
+    case EnemyKind::AxeKnight:
+    case EnemyKind::Spittlebone:
+      e.bite_damage = def.shot_attack;
+      e.cycle = def.shot_element;
+      e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::TwinGround:
+      e.bite_damage = def.bite_attack;                // the weapon
+      e.alpha = def.shot_attack;                      // the weapon's shot
+      e.spin = def.shot_element;
+      e.cycle = (def.shot_w << 8) | def.shot_h;
+      e.z = 0x94 - 4;
+      break;
+    case EnemyKind::TwinFlyer:
+      e.bite_damage = def.shot_attack;                // the small shot
+      e.spin = def.shot_element;
+      e.sub = (def.shot_w << 8) | def.shot_h;
+      e.attack_timer = def.big_shot_attack;           // the big one
+      e.pal2 = def.big_shot_element;
+      e.timer2 = (def.big_shot_w << 8) | def.big_shot_h;
+      e.z = 0x94 - 2;
+      break;
+    default:
+      break;
+  }
+  return e;
+}
+
+Enemy make_enemy(EnemyKind kind, int feet_x, int feet_y) {
+  const EnemyDefs defs = builtin_enemy_defs();
+  for (const auto& [name, d] : defs)
+    if (d.behavior == kind) return make_enemy(d, feet_x, feet_y);
+  Enemy e;
+  e.kind = kind;
+  e.x = fx_from_int(feet_x);
+  e.y = fx_from_int(feet_y);
+  return e;
+}
+
+Enemy make_drop(int item, int x, int y, bool persistent, bool pop) {
+  Enemy d;
+  d.kind = item >= 0x80 ? EnemyKind::EquipDrop : EnemyKind::PrizeDrop;
+  d.item = (item >= 0x80 ? item - 0x80 : item) | (persistent ? 0x8000 : 0);
+  d.x = fx_from_int(x);
+  d.y = fx_from_int(y);
+  d.vy = pop ? FX(-3.5) : 0;
+  d.hitbox_state = 1;
+  d.max_hp = 0;
+  d.half_w = d.half_h = 0;
+  d.immune_for[2] = 0x10;  // the player can't touch it for 16 frames (unk6D)
+  return d;
+}
+
+Enemy make_water_splash(int x, int surface_y, int z) {
+  Enemy e = make_explosion(x, surface_y, 0, z);
+  e.kind = EnemyKind::WaterSplash;
+  return e;
+}
+
+Enemy make_intense_explosion(int x, int y, int params, int z) {
+  Enemy e = make_explosion(x, y, params, z);
+  e.kind = EnemyKind::IntenseExplosion;
+  return e;
+}
+
+Enemy make_explosion(int x, int y, int params, int z) {
+  Enemy e;
+  e.kind = EnemyKind::Explosion;
+  e.x = fx_from_int(x);
+  e.y = fx_from_int(y);
+  e.params = params;
+  e.z = z;
+  e.hitbox_state = 0;
+  e.half_w = e.half_h = 0;
+  e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
+  return e;
+}
+
+}  // namespace rq

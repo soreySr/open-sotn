@@ -1,0 +1,77 @@
+#pragma once
+// Save files and the front end's settings. The original kept 15 blocks on
+// each of two memory cards; Requiem keeps the same 30 places ("slots",
+// card * 15 + block) as files in a folder the platform chooses
+// (slot_00.sav .. slot_29.sav), plus settings.txt.
+//
+// A save holds what the game needs to carry on: the name and icon picked at
+// the start, Alucard's status (level, stats, equipment, inventory, play
+// time), the relics, what the castle's mechanisms have opened, the castle
+// map's explored squares, whether Death has taken the gear, and where the
+// game was saved (empty for a file made from the menu and not yet saved in
+// a save room: it starts a new game). Text, one "key value" a line.
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "requiem/castle_map.h"
+#include "requiem/castle_mechanisms.h"
+#include "requiem/player.h"
+#include "requiem/status.h"
+
+namespace rq {
+
+constexpr int kSaveSlots = 30, kSlotsPerCard = 15, kNameLength = 8;
+
+struct SaveData {
+  int version = 1;
+  std::string name;      // up to 8 letters, as typed
+  int icon = 0;          // the memory card icon (0-15)
+  Status status;
+  Relics relics;
+  CastleFlags castle;    // the trapdoor flag isn't kept (the original forgets it with the stage)
+  CastleMap map;
+  bool robbed = false;
+  bool castle_turned_on = false;
+  bool opening_done = false;
+  // Where it was saved: a room id ("no3_05") and Alucard's position there.
+  std::string room;
+  int x = 0, y = 0;
+  bool facing_left = false;
+};
+
+std::string save_to_text(const SaveData& s);
+bool save_from_text(const std::string& text, SaveData& out, std::string& error);
+
+// The settings the front end's options change.
+struct FrontSettings {
+  int music = 10, sound = 10;  // 0-10
+  bool widescreen = true;      // 16:9, otherwise 4:3
+};
+
+class SaveStore {
+ public:
+  SaveStore() = default;
+  explicit SaveStore(std::string dir) : dir_(std::move(dir)) {}
+  const std::string& dir() const { return dir_; }
+  bool usable() const { return !dir_.empty(); }
+  // Rereads the folder: which slots hold a save.
+  void scan();
+  bool has(int slot) const { return slot >= 0 && slot < kSaveSlots && slots_[size_t(slot)].has_value(); }
+  bool any() const;
+  const SaveData* get(int slot) const { return has(slot) ? &*slots_[size_t(slot)] : nullptr; }
+  bool write(int slot, const SaveData& s, std::string& error);
+  FrontSettings load_settings() const;
+  bool save_settings(const FrontSettings& s) const;
+  // For tests: a slot's save without touching the disk.
+  void put(int slot, const SaveData& s) { if (slot >= 0 && slot < kSaveSlots) slots_[size_t(slot)] = s; }
+
+ private:
+  std::string path(int slot) const;
+  std::string dir_;
+  std::array<std::optional<SaveData>, kSaveSlots> slots_{};
+};
+
+}  // namespace rq

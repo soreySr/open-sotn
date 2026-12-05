@@ -1,0 +1,260 @@
+// Headless runner: plays the game with scripted input, no window needed.
+//
+//   requiem_headless --room test_hall.txt --script tests/scripts/tour.txt \
+//                    --dump-every 20 --out out/ --sheet out/sheet.png
+//
+// Prints the final state and a state hash. --check-determinism runs the
+// script twice and fails if any frame's state hash differs.
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "input_script.h"
+#include "png_writer.h"
+#include "requiem/game_tables.h"
+#include "requiem/font.h"
+#include "requiem/game.h"
+
+using namespace rq;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct Options {
+  std::string content_dir = REQUIEM_CONTENT_DIR;
+  std::string room = "test_hall.txt";
+  std::string script;
+  int frames = -1;        // default: length of script, or 120
+  int dump_every = 0;     // 0 = no frame dumps
+  int scale = 2;          // PNG upscale for individual frames
+  std::string out_dir = "out";
+  std::string sheet;      // optional contact sheet path
+  int sheet_cols = 4;
+  bool check_determinism = false;
+  bool trace = false;
+  std::string csv;        // optional per-frame trace in raw 16.16 units
+  std::string world;      // optional folder of joined .room files
+  std::vector<std::string> packs;  // optional folders of content packs
+  std::string disc_cache;          // optional: the importer's output (docs/ASSET_IDS.md)
+  std::string mods;                // optional: a folder of mod packs
+  bool layers = false;
+  bool standins = false;
+  std::string tables;              // optional: a tables.json to load first           // load no pictures: everything draws as its stand-in             // load the usual layers (stand-ins, disc cache, examples, mods)
+  bool room_set = false;
+  Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
+  std::string front_end;  // --front-end DIR: start at the title screen, saves in DIR
+  std::string menu;       // --menu FILE: the front end's pictures (menu.rqmn)
+};
+
+void usage() {
+  std::puts(
+      "requiem_headless [options]\n"
+      "  --content DIR         content directory (default: source tree content/)\n"
+      "  --room FILE           room file inside content/rooms (default test_hall.txt)\n"
+      "  --script FILE         input script\n"
+      "  --frames N            frames to simulate (default: script length or 120)\n"
+      "  --dump-every N        save every Nth frame as PNG\n"
+      "  --scale N             PNG upscale factor (default 2)\n"
+      "  --out DIR             output directory for PNGs (default out)\n"
+      "  --sheet FILE          also save a contact sheet of dumped frames\n"
+      "  --sheet-cols N        contact sheet columns (default 4)\n"
+      "  --trace               print the status line every frame\n"
+      "  --world DIR           load every .room file in DIR as joined rooms; --room then\n"
+      "                        names the starting room by file name (e.g. no3_00)\n"
+      "  --packs DIR           load the content packs in DIR (repeatable); --room, if\n"
+      "                        given, names the starting room by id\n"
+      "  --disc-cache DIR      the importer's output from your disc; loads the usual pack\n"
+      "                        layers (stand-ins, disc cache, example packs, mods)\n"
+      "  --mods DIR            a folder of mod packs, loaded last (implies the layers)\n"
+      "  --layers              load the usual layers even without a disc cache\n"
+      "  --standins            load no pictures (tables, timing and hitboxes only)\n"
+      "  --tables FILE         load the game's number tables from FILE (tools/convert_tables.py)\n"
+      "  --csv FILE            write a per-frame trace (raw 16.16 values) for comparison\n"
+      "  --aspect W:H          picture shape (default 16:9); 'original' for 256 x 240\n"
+      "  --check-determinism   run twice, compare state hashes every frame\n"
+      "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
+      "  --menu FILE           the front end's pictures (menu.rqmn from tools/convert_menu.py)");
+}
+
+bool parse_args(int argc, char** argv, Options& o) {
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    auto next = [&]() -> const char* {
+      if (i + 1 >= argc) { std::fprintf(stderr, "missing value for %s\n", a.c_str()); std::exit(2); }
+      return argv[++i];
+    };
+    if (a == "--content") o.content_dir = next();
+    else if (a == "--room") { o.room = next(); o.room_set = true; }
+    else if (a == "--script") o.script = next();
+    else if (a == "--frames") o.frames = std::atoi(next());
+    else if (a == "--dump-every") o.dump_every = std::atoi(next());
+    else if (a == "--scale") o.scale = std::atoi(next());
+    else if (a == "--out") o.out_dir = next();
+    else if (a == "--sheet") o.sheet = next();
+    else if (a == "--sheet-cols") o.sheet_cols = std::atoi(next());
+    else if (a == "--trace") o.trace = true;
+    else if (a == "--aspect") {
+      const std::string v = next();
+      const size_t c = v.find(':');
+      if (v == "original") o.aspect = Aspect{0, 0};
+      else if (c != std::string::npos) o.aspect = Aspect{std::atoi(v.substr(0, c).c_str()), std::atoi(v.substr(c + 1).c_str())};
+      else { std::fprintf(stderr, "--aspect wants W:H or original\n"); return false; }
+    }
+    else if (a == "--csv") o.csv = next();
+    else if (a == "--world") o.world = next();
+    else if (a == "--packs") o.packs.push_back(next());
+    else if (a == "--disc-cache") { o.disc_cache = next(); o.layers = true; }
+    else if (a == "--mods") { o.mods = next(); o.layers = true; }
+    else if (a == "--layers") o.layers = true;
+    else if (a == "--standins") o.standins = true;
+    else if (a == "--tables") o.tables = next();
+    else if (a == "--check-determinism") o.check_determinism = true;
+    else if (a == "--front-end") o.front_end = next();
+    else if (a == "--menu") o.menu = next();
+    else if (a == "-h" || a == "--help") { usage(); std::exit(0); }
+    else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); usage(); return false; }
+  }
+  return true;
+}
+
+InputFrame input_at(const std::vector<InputFrame>& script, int f) {
+  return f < int(script.size()) ? script[size_t(f)] : InputFrame{};
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  Options o;
+  if (!parse_args(argc, argv, o)) return 2;
+
+  std::vector<InputFrame> script;
+  std::string err;
+  if (!o.script.empty() && !load_input_script(o.script, script, err)) {
+    std::fprintf(stderr, "error: %s\n", err.c_str());
+    return 1;
+  }
+  const int frames = o.frames >= 0 ? o.frames : (script.empty() ? 120 : int(script.size()));
+  const std::string room_path = (fs::path(o.content_dir) / "rooms" / o.room).string();
+  if (o.layers && o.packs.empty())
+    o.packs = existing_layer_dirs(make_asset_layers(o.content_dir, o.disc_cache, o.mods));
+
+  // Loads the run's content into a fresh game (used twice by the determinism
+  // check: once for each run, so a run that changes rooms starts over in the
+  // same room).
+  if (!o.tables.empty() && !load_game_tables(o.tables, err)) {
+    std::fprintf(stderr, "error: %s\n", err.c_str());
+    return 1;
+  }
+  auto setup = [&](Game& game) -> bool {
+    game.set_aspect(o.aspect);
+    game.set_standins(o.standins);
+    if (!o.packs.empty()) {
+      if (game.load_packs(o.packs, err) <= 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return false; }
+      if (o.room_set) {
+        int start = -1;
+        for (int i = 0; i < game.room_count(); ++i)
+          if (game.world_room(i).id == fs::path(o.room).stem().string()) start = i;
+        if (start < 0) { std::fprintf(stderr, "error: no room '%s' in the packs\n", o.room.c_str()); return false; }
+        game.enter_room(start);
+      }
+    } else if (!o.world.empty()) {
+      if (game.load_world_dir(o.world, err) <= 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return false; }
+      int start = -1;
+      for (int i = 0; i < game.room_count(); ++i)
+        if (game.world_room(i).id == fs::path(o.room).stem().string()) start = i;
+      if (start < 0) { std::fprintf(stderr, "error: no room '%s' in %s\n", o.room.c_str(), o.world.c_str()); return false; }
+      game.enter_room(start);
+    } else if (!game.load_room(room_path, err)) {
+      std::fprintf(stderr, "error: %s\n", err.c_str());
+      return false;
+    }
+    if (!o.front_end.empty()) {
+      const std::string menu = !o.menu.empty() ? o.menu : game.pack_media().menu;
+      if (!menu.empty() && !game.load_menu_graphics(menu, err)) {
+        std::fprintf(stderr, "error: %s\n", err.c_str());
+        return false;
+      }
+      game.open_front_end(o.front_end, 12345);
+    }
+    return true;
+  };
+  Game game;
+  if (!setup(game)) return 1;
+
+  if (o.check_determinism) {
+    std::vector<uint64_t> hashes;
+    hashes.reserve(size_t(frames));
+    for (int f = 0; f < frames; ++f) { game.step(input_at(script, f)); hashes.push_back(game.state_hash()); }
+    Game again;
+    if (!setup(again)) return 1;
+    for (int f = 0; f < frames; ++f) {
+      again.step(input_at(script, f));
+      if (again.state_hash() != hashes[size_t(f)]) {
+        std::fprintf(stderr, "DETERMINISM FAILURE at frame %d\n", f + 1);
+        return 1;
+      }
+    }
+    std::printf("determinism OK over %d frames, final hash %016llx\n", frames,
+                (unsigned long long)hashes.back());
+    return 0;
+  }
+
+  Framebuffer fb(game.view_width(), SCREEN_H);
+  std::vector<std::pair<int, Framebuffer>> dumped;
+  if (o.dump_every > 0) fs::create_directories(o.out_dir);
+
+  auto dump = [&](int f) {
+    game.render(fb);  // the menu comes centred (or squeezed) in the same picture
+    char name[64];
+    std::snprintf(name, sizeof name, "frame_%05d.png", f);
+    write_png((fs::path(o.out_dir) / name).string(), fb, o.scale);
+    if (!o.sheet.empty()) dumped.emplace_back(f, fb);
+  };
+
+  FILE* csv = nullptr;
+  if (!o.csv.empty()) {
+    if (auto parent = fs::path(o.csv).parent_path(); !parent.empty()) fs::create_directories(parent);
+    csv = std::fopen(o.csv.c_str(), "w");
+    if (!csv) { std::fprintf(stderr, "cannot write %s\n", o.csv.c_str()); return 1; }
+    std::fprintf(csv, "frame,buttons,x,y,vx,vy,facing_left,state,sub,ground,ceiling,wall_r,wall_l,room\n");
+  }
+
+  if (o.dump_every > 0) dump(0);
+  for (int f = 1; f <= frames; ++f) {
+    const InputFrame in = input_at(script, f - 1);
+    game.step(in);
+    if (o.trace) std::printf("%s\n", game.status_line().c_str());
+    if (csv) {
+      const Player& p = game.player();
+      std::fprintf(csv, "%d,%u,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%d,%s\n", f, unsigned(in.held), p.x, p.y, p.vx, p.vy,
+                   int(p.facing_left), player_state_name(p.state), p.sub, int(p.contact.ground), int(p.contact.ceiling),
+                   int(p.contact.wall_right), int(p.contact.wall_left),
+                   game.room().id.empty() ? game.room().name.c_str() : game.room().id.c_str());
+    }
+    if (o.dump_every > 0 && (f % o.dump_every == 0 || f == frames)) dump(f);
+  }
+
+  if (csv) std::fclose(csv);
+
+  if (!o.sheet.empty() && !dumped.empty()) {
+    const int gap = 4, label_h = 9, cols = o.sheet_cols > 0 ? o.sheet_cols : 4;
+    const int rows = (int(dumped.size()) + cols - 1) / cols;
+    const int fw = fb.width();
+    Framebuffer sheet(cols * (fw + gap) + gap, rows * (SCREEN_H + label_h + gap) + gap);
+    sheet.clear(rgb(16, 16, 20));
+    for (size_t i = 0; i < dumped.size(); ++i) {
+      const int cx = gap + int(i % size_t(cols)) * (fw + gap);
+      const int cy = gap + int(i / size_t(cols)) * (SCREEN_H + label_h + gap);
+      draw_text(sheet, cx, cy + 1, "FRAME " + std::to_string(dumped[i].first), rgb(200, 200, 210));
+      sheet.blit(dumped[i].second, cx, cy + label_h);
+    }
+    if (auto parent = fs::path(o.sheet).parent_path(); !parent.empty()) fs::create_directories(parent);
+    write_png(o.sheet, sheet, 1);
+    std::printf("contact sheet: %s (%zu frames)\n", o.sheet.c_str(), dumped.size());
+  }
+
+  std::printf("%s\nhash %016llx\n", game.status_line().c_str(), (unsigned long long)game.state_hash());
+  return 0;
+}

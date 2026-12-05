@@ -1,0 +1,221 @@
+// Loading content packs from folders (the file-system half of
+// content_pack.cpp; see docs/CONTENT_PACKS.md).
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+#include "requiem/content_pack.h"
+#include "requiem/game_tables.h"
+#include "requiem/game.h"
+
+namespace rq {
+namespace {
+namespace fs = std::filesystem;
+
+bool read_json_file(const fs::path& path, Json& out, std::string& error) {
+  std::ifstream f(path, std::ios::binary);
+  if (!f) { error = "cannot open " + path.string(); return false; }
+  std::stringstream ss;
+  ss << f.rdbuf();
+  if (!parse_json(ss.str(), out, error)) { error = path.string() + ": " + error; return false; }
+  return true;
+}
+
+// A file named in a pack: a relative path that stays inside the pack.
+bool pack_path(const PackInfo& p, const Json& v, const char* what, std::string& out, std::string& error) {
+  if (!v.is_string() || v.s.empty()) { error = p.id + ": \"" + what + "\" must be a file name"; return false; }
+  const fs::path rel = fs::path(v.s).lexically_normal();
+  if (rel.is_absolute() || rel.has_root_name() || (!rel.empty() && *rel.begin() == ".."))
+    { error = p.id + ": \"" + what + "\" must be a path inside the pack"; return false; }
+  out = (fs::path(p.dir) / rel).string();
+  return true;
+}
+
+}  // namespace
+
+int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
+  std::vector<PackInfo> packs;
+  for (size_t layer = 0; layer < dirs.size(); ++layer) {
+    const std::string& dir = dirs[layer];
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) continue;
+    std::vector<fs::path> found;
+    for (const auto& e : fs::directory_iterator(dir, ec))
+      if (e.is_directory() && fs::exists(e.path() / "pack.json")) found.push_back(e.path());
+    std::sort(found.begin(), found.end());
+    for (const fs::path& d : found) {
+      Json j;
+      PackInfo p;
+      if (!read_json_file(d / "pack.json", j, error)) return 0;
+      if (!pack_info_from_json(j, p, error)) { error = (d / "pack.json").string() + ": " + error; return 0; }
+      p.dir = d.string();
+      p.layer = int(layer);
+      packs.push_back(std::move(p));
+    }
+  }
+  if (packs.empty()) { error = "no packs (folders with a pack.json) found"; return 0; }
+  if (!order_packs(packs, error)) return 0;
+
+  std::vector<Room> rooms;
+  EnemyDefs defs = builtin_enemy_defs();
+  std::map<std::string, StageFiles> stages;
+  std::string candle_file, anim_file, start, sprite_sets, items_file, map_file;
+  std::string coffin_file;  // the save rooms' coffin (tools/convert_save_coffin.py)
+  PackMedia media;
+  std::vector<std::string> names;
+  auto find = [&](const std::string& id) {
+    for (size_t i = 0; i < rooms.size(); ++i) if (rooms[i].id == id) return int(i);
+    return -1;
+  };
+  for (const PackInfo& p : packs) {
+    const Json& j = p.json;
+    names.push_back(p.id);
+    // Stage files: each one named replaces what earlier packs set.
+    if (j.has("stages")) {
+      if (!j["stages"].is_object()) { error = p.id + ": \"stages\" must be an object"; return 0; }
+      for (const auto& [stage, s] : j["stages"].o) {
+        if (!valid_content_id(stage) || !s.is_object()) { error = p.id + ": bad stage '" + stage + "'"; return 0; }
+        StageFiles& f = stages[stage];
+        if (s.has("tiles") && !pack_path(p, s["tiles"], "tiles", f.tiles, error)) return 0;
+        if (s.has("lit_tiles") && !pack_path(p, s["lit_tiles"], "lit_tiles", f.lit_tiles, error)) return 0;
+        if (s.has("hall_tiles") && !pack_path(p, s["hall_tiles"], "hall_tiles", f.hall_tiles, error)) return 0;
+        if (s.has("pages") && !pack_path(p, s["pages"], "pages", f.pages, error)) return 0;
+        if (s.has("data") && !pack_path(p, s["data"], "data", f.data, error)) return 0;
+        if (s.has("music")) f.music = s["music"].as_int();
+        if (s.has("teleports")) {
+          if (!s["teleports"].is_array()) { error = p.id + ": stage '" + stage + "': \"teleports\" must be a list"; return 0; }
+          f.teleports.clear();
+          for (const Json& t : s["teleports"].a) {
+            StageTeleport tp;
+            if (!t.is_object() || !t.has("squares") || !t["squares"].is_array() || t["squares"].a.size() != 4 ||
+                !t.has("room") || !valid_content_id(t["room"].as_string())) {
+              error = p.id + ": stage '" + stage + "': a teleport needs \"squares\" [l, t, r, b] and a \"room\"";
+              return 0;
+            }
+            tp.left = t["squares"].a[0].as_int();
+            tp.top = t["squares"].a[1].as_int();
+            tp.right = t["squares"].a[2].as_int();
+            tp.bottom = t["squares"].a[3].as_int();
+            tp.room = t["room"].as_string();
+            tp.x = t.has("x") ? t["x"].as_int() : 0;
+            tp.y = t.has("y") ? t["y"].as_int() : 0;
+            f.teleports.push_back(std::move(tp));
+          }
+        }
+        if (s.has("sprites")) {
+          std::string base;
+          if (!pack_path(p, s["sprites"], "sprites", base, error)) return 0;
+          f.sprite_dir = fs::path(base).parent_path().string();
+          f.sprite_prefix = fs::path(base).filename().string();
+        }
+      }
+    }
+    if (j.has("candle_sprites") && !pack_path(p, j["candle_sprites"], "candle_sprites", candle_file, error)) return 0;
+    if (j.has("player_anims") && !pack_path(p, j["player_anims"], "player_anims", anim_file, error)) return 0;
+    if (j.has("sprite_sets") && !pack_path(p, j["sprite_sets"], "sprite_sets", sprite_sets, error)) return 0;
+    if (j.has("items") && !pack_path(p, j["items"], "items", items_file, error)) return 0;
+    if (j.has("castle_map") && !pack_path(p, j["castle_map"], "castle_map", map_file, error)) return 0;
+    if (j.has("save_coffin") && !pack_path(p, j["save_coffin"], "save_coffin", coffin_file, error)) return 0;
+    if (j.has("sounds") && !pack_path(p, j["sounds"], "sounds", media.sounds, error)) return 0;
+    if (j.has("music") && !pack_path(p, j["music"], "music", media.music, error)) return 0;
+    if (j.has("menu") && !pack_path(p, j["menu"], "menu", media.menu, error)) return 0;
+    // The game's number tables (tools/convert_tables.py): each one named
+    // replaces what earlier packs set.
+    if (j.has("tables")) {
+      std::string file;
+      if (!pack_path(p, j["tables"], "tables", file, error) || !load_game_tables(file, error)) return 0;
+    }
+    // Enemy definitions: name -> behaviour and stats; later packs add to them
+    // or change fields of earlier ones.
+    if (j.has("enemy_defs")) {
+      std::string file;
+      Json ej;
+      if (!pack_path(p, j["enemy_defs"], "enemy_defs", file, error) || !read_json_file(file, ej, error)) return 0;
+      if (!add_enemy_defs(ej, defs, error)) { error = file + ": " + error; return 0; }
+    }
+    if (j.has("start")) {
+      start = j["start"].as_string();
+      if (!valid_content_id(start)) { error = p.id + ": \"start\" must be a room id"; return 0; }
+    }
+    // Rooms earlier packs added that this one takes out.
+    if (j.has("remove")) {
+      if (!j["remove"].is_array()) { error = p.id + ": \"remove\" must be a list of room ids"; return 0; }
+      for (const Json& id : j["remove"].a) {
+        const int k = find(id.as_string());
+        if (k >= 0) rooms.erase(rooms.begin() + k);
+      }
+    }
+    // Its own rooms: every *.json in its rooms folder, by file name.
+    Json rooms_name;
+    rooms_name.type = Json::Type::String;
+    rooms_name.s = "rooms";
+    std::string rooms_dir;
+    if (!pack_path(p, j.has("rooms") ? j["rooms"] : rooms_name, "rooms", rooms_dir, error)) return 0;
+    std::error_code ec;
+    std::vector<fs::path> files;
+    if (fs::is_directory(rooms_dir, ec))
+      for (const auto& e : fs::directory_iterator(rooms_dir, ec))
+        if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
+    std::sort(files.begin(), files.end());
+    for (const fs::path& file : files) {
+      Json rj;
+      Room r;
+      if (!read_json_file(file, rj, error)) return 0;
+      if (!room_from_json(rj, r, error)) { error = file.string() + ": " + error; return 0; }
+      const int k = find(r.id);
+      if (k >= 0) rooms[size_t(k)] = std::move(r);  // replaces the earlier pack's room
+      else rooms.push_back(std::move(r));
+    }
+  }
+  if (rooms.empty()) { error = "the packs hold no rooms"; return 0; }
+  int start_index = start.empty() ? 0 : find(start);
+  if (start_index < 0) { error = "start room '" + start + "' is not in any pack"; return 0; }
+  install_stage_files(rooms, stages, rooms[size_t(start_index)].stage, candle_file, anim_file, sprite_sets,
+                      items_file);
+  enemy_defs_ = std::move(defs);
+  loaded_packs_ = std::move(names);
+  pack_media_ = std::move(media);
+  castle_map_data_.reset();
+  if (!map_file.empty()) {
+    std::string map_error;
+    load_castle_map(map_file, map_error);  // optional: without it there is no map screen
+  }
+  coffin_data_.reset();
+  if (!coffin_file.empty()) {
+    std::string coffin_error;
+    load_save_coffin(coffin_file, coffin_error);  // optional: without it a plain stand-in is drawn
+  }
+  const int n = int(rooms.size());
+  set_world(std::move(rooms), start_index);
+  return n;
+}
+
+std::vector<std::string> existing_layer_dirs(const AssetLayers& layers) {
+  std::vector<std::string> out;
+  for (const std::string* d : {&layers.standin, &layers.disc_cache, &layers.examples, &layers.mods}) {
+    std::error_code ec;
+    if (!d->empty() && fs::is_directory(*d, ec)) out.push_back(*d);
+  }
+  return out;
+}
+
+AssetLayers make_asset_layers(const std::string& content_dir, const std::string& disc_cache_dir,
+                              const std::string& mods_dir) {
+  AssetLayers l;
+  std::error_code ec;
+  if (!content_dir.empty()) l.standin = (fs::path(content_dir) / "standin").string();
+  l.disc_cache = disc_cache_packs(disc_cache_dir);
+  const bool base = (!l.standin.empty() && fs::is_directory(l.standin, ec)) ||
+                    (!l.disc_cache.empty() && fs::is_directory(l.disc_cache, ec));
+  if (base && !content_dir.empty()) l.examples = (fs::path(content_dir) / "packs").string();
+  l.mods = mods_dir;
+  return l;
+}
+
+std::string disc_cache_packs(const std::string& cache_dir) {
+  return cache_dir.empty() ? std::string() : (fs::path(cache_dir) / "packs").string();
+}
+
+}  // namespace rq

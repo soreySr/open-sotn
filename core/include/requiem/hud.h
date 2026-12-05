@@ -1,0 +1,90 @@
+#pragma once
+// The status display (HP, MP, hearts, sub-weapon) and the "Level up" style
+// announcements, drawn from your disc's pictures (tools/convert_hud.py).
+//
+// Re-implemented from the decomp (src/dra/5F60C.c DrawHud and
+// DrawHudSubweapon; src/dra/7E4BC.c EntityLevelUpAnimation):
+// - Fourteen pictures at fixed screen spots: the HP orb, the sub-weapon box,
+//   the MP gauge, four HP digits, four heart digits, and the sub-weapon's
+//   icon (added in), its sparkle and a small corner piece.
+// - The HP shown runs toward the real HP: a tenth of the gap a frame while
+//   more than 10 away, else 1 a frame. Leading zeros are hidden; under 100
+//   the digits spread out (7 px apart instead of 6).
+// - The MP gauge is an 8 x 56 strip lying on its side: its first
+//   mp * 50 / mp_max rows show, filling from the left.
+// - The sparkle runs through fourteen pictures at random moments, a few
+//   times in a row.
+// - An announcement is fourteen 8 px strips of its text picture, bent along
+//   a wave that sweeps through them: it opens up (8 a frame) while fading
+//   in, holds solid for 32 frames, then stretches away and fades out.
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "requiem/framebuffer.h"
+#include "requiem/sprites.h"
+
+namespace rq {
+
+struct Status;
+
+struct HudLayout {
+  struct Sprite { int x = 0, y = 0, w = 0, h = 0, palette = 0, mode = 0; };
+  std::array<Sprite, 14> sprites{};
+  std::array<int, 14> sparkle_palettes{};
+  struct Text { int palette = 0, v = 0; };
+  std::array<Text, 4> texts{};
+  std::array<int, 16> angles{};
+  // The mist cloud's tables (mist_cloud.h).
+  std::array<int, 8> mist_order_left{}, mist_order_right{};
+  std::array<int, 32> mist_size{}, mist_follow{};
+  // Its colours: where they start, the mist's, the Gas Cloud's, and turning
+  // back's (the game's palettes 0x10A, 0x10C, 0x10B, 0x100).
+  enum { MIST_PAL_START, MIST_PAL_FORM, MIST_PAL_GAS, MIST_PAL_UNFORM };
+  std::array<std::array<uint16_t, 16>, 4> mist_palettes{};
+  bool mist_loaded = false;
+  bool loaded = false;
+};
+
+// Reads hud.txt (tools/convert_hud.py). False if missing or malformed.
+bool load_hud_layout(const std::string& path, HudLayout& out, std::string& error);
+
+// Frames in hud.isprites.
+namespace hud_frame {
+constexpr int SPRITE = 0, HP_DIGIT = 20, HEART_DIGIT = 30, SPARKLE = 40, ICON = 60, TEXT = 80, MIST = 90;
+}
+
+// What changes on the display from frame to frame. Drawing only: nothing
+// here affects play, so it isn't part of the game's state hash.
+struct HudState {
+  int display_hp = -1;  // -1: not started (shows the real HP at once)
+  int sparkle = 0;      // 0: none; 1-14: the picture shown
+  int sparkle_wait = 0, sparkle_runs = 0;
+  uint32_t rng = 0x31415926u;
+  int rand8();
+  void update(const Status& s, bool has_subweapon);
+};
+
+void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, const HudState& state,
+              const Status& s, int subweapon);
+
+// One announcement (the original's level-up text object).
+struct Announcement {
+  enum Kind { LEVEL_UP = 0, HEART_MAX_UP = 1, LIFE_MAX_UP = 2, GOT_ITEM = 3 };
+  int kind = LEVEL_UP;
+  int x = 0, y = 0;     // room px: the centre, 48 above the player when made
+  int step = 0, timer = 0;
+  int alpha = 0;        // 0-255 (the original's unk7E)
+  int spread_y = 0x100, spread_x = 0x100, sweep = 0x40;
+  bool solid = false;   // drawn opaque while held, added in otherwise
+  std::array<int, 16> angles{};
+  bool done = false;
+  void start(int kind, int room_x, int room_y, const HudLayout& layout);
+  void update();
+};
+
+void draw_announcement(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, const Announcement& a,
+                       int cam_x, int cam_y);
+
+}  // namespace rq

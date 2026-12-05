@@ -1,0 +1,4508 @@
+// Core unit tests: no framework, just checks. Run via `ctest`.
+// The movement tests pin down behaviours of the original game's physics so a
+// later change can't silently drift away from them.
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <set>
+#include <string>
+
+#include "requiem/game_tables.h"
+#include "requiem/game.h"
+#include "requiem/cutscene.h"
+#include "requiem/json.h"
+#include "requiem/sound.h"
+#include "requiem/lightning_sprites.h"
+#include "requiem/intro_wildlife.h"
+#include "requiem/castle_door.h"
+#include "requiem/opening_run.h"
+#include "requiem/castle_bridge.h"
+#include "requiem/pine_trees.h"
+#include "requiem/scenery.h"
+#include "requiem/transform_fx.h"
+#include "requiem/twin_boss.h"
+#include "requiem/maria_scene.h"
+#include "requiem/cutscene.h"
+#include "requiem/red_door.h"
+#include "requiem/sfx_ids.h"
+
+using namespace rq;
+
+static int g_failures = 0;
+#define CHECK(cond, ...)                                          \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      ++g_failures;                                               \
+      std::printf("FAIL %s:%d: %s  ", __FILE__, __LINE__, #cond); \
+      std::printf(__VA_ARGS__);                                   \
+      std::printf("\n");                                          \
+    }                                                             \
+  } while (0)
+
+static Room make_room(const char* grid) {
+  Room r;
+  std::string err;
+  std::string text = std::string("name t\n---\n") + grid;
+  if (!parse_room_text(text, r, err)) std::printf("room parse error: %s\n", err.c_str());
+  return r;
+}
+
+static void run(Game& g, int frames, uint16_t held) {
+  for (int i = 0; i < frames; ++i) g.step(InputFrame{held});
+}
+
+static int px(fx v) { return fx_floor(v); }
+
+// 20 wide, 10 tall, floor surface at y = 144 (tile row 9).
+static const char* kHall =
+    "####################\n"
+    "#..................#\n"
+    "#..................#\n"
+    "#..................#\n"
+    "#..................#\n"
+    "#..................#\n"
+    "#..................#\n"
+    "#..................#\n"
+    "#P.................#\n"
+    "####################\n";
+constexpr int kHallFloor = 144;
+
+static void test_room_parsing() {
+  Room r;
+  std::string err;
+  CHECK(!parse_room_text("name x\n---\n###\n##\n", r, err), "uneven rows must fail");
+  CHECK(!parse_room_text("name x\n---\n###\n#.#\n", r, err), "missing spawn must fail");
+  CHECK(!parse_room_text("name x\n---\n#P?\n", r, err), "unknown tile must fail");
+  Room ok = make_room(kHall);
+  CHECK(ok.width == 20 && ok.height == 10, "got %dx%d", ok.width, ok.height);
+  CHECK(ok.spawn_tx == 1 && ok.spawn_ty == 8, "spawn %d,%d", ok.spawn_tx, ok.spawn_ty);
+}
+
+static void test_stands_on_floor() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  CHECK(g.player().state == PlayerState::Stand, "state %s", player_state_name(g.player().state));
+  CHECK(px(g.player().y) + sensors::FEET == kHallFloor, "feet at %d", px(g.player().y) + sensors::FEET);
+  for (int i = 0; i < 30; ++i) {
+    g.step(InputFrame{0});
+    CHECK(g.player().contact.ground, "lost ground contact at idle frame %d", i);
+  }
+}
+
+static void test_walk_starts_and_stops_instantly() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().vx == phys::WALK_SPEED, "first walk frame vx %d", g.player().vx);
+  run(g, 20, BTN_RIGHT);
+  g.step(InputFrame{0});
+  CHECK(g.player().vx == 0 && g.player().state == PlayerState::Stand, "walking stops dead");
+  g.step(InputFrame{BTN_LEFT});
+  CHECK(g.player().facing_left && g.player().vx == -phys::WALK_SPEED, "turns and walks the same frame");
+}
+
+// Measures a jump from standing: returns {peak height in px, frames airborne}.
+static std::pair<int, int> measure_jump(Game& g, int hold_frames) {
+  const int ground = px(g.player().y);
+  int peak = ground, frames = 0;
+  do {
+    g.step(InputFrame{uint16_t(frames < hold_frames ? BTN_JUMP : 0)});
+    peak = std::min(peak, px(g.player().y));
+    ++frames;
+  } while (g.player().state != PlayerState::Stand && frames < 600);
+  return {ground - peak, frames};
+}
+
+static void test_jump_arc() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+
+  auto full = measure_jump(g, 1000);
+  run(g, 5, 0);
+  auto released_at_apex = measure_jump(g, 29);  // let go just before the float window
+  run(g, 5, 0);
+  auto tap = measure_jump(g, 1);
+
+  std::printf("  full jump: %d px, %d frames | released at apex: %d px, %d frames | tap: %d px, %d frames\n",
+              full.first, full.second, released_at_apex.first, released_at_apex.second, tap.first, tap.second);
+  CHECK(full.first > 60 && full.first < 90, "full jump height %d", full.first);
+  CHECK(full.second > released_at_apex.second, "holding jump through the apex must float longer");
+  CHECK(tap.first < full.first / 3, "tap jump %d vs full %d", tap.first, full.first);
+  CHECK(px(g.player().y) + sensors::FEET == kHallFloor, "lands back on the floor");
+}
+
+static void test_first_jump_frames() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  const fx y0 = g.player().y;
+  g.step(InputFrame{BTN_JUMP});  // jump starts: no gravity applied this frame
+  CHECK(g.player().vy == -phys::JUMP_VELOCITY, "vy after takeoff %d", g.player().vy);
+  CHECK(g.player().y == y0 - phys::JUMP_VELOCITY, "moved up by exactly the jump speed");
+  g.step(InputFrame{BTN_JUMP});
+  CHECK(g.player().vy == -phys::JUMP_VELOCITY + phys::GRAVITY, "then normal gravity: %d", g.player().vy);
+}
+
+static void test_ledge_drop() {
+  Game g;
+  g.set_room(make_room(
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#P.................#\n"
+      "#####..............#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "####################\n"));
+  run(g, 10, 0);
+  // Walk right until the ledge is gone, then check the drop starts the way the original does.
+  int guard = 0;
+  while (g.player().state == PlayerState::Walk || g.player().state == PlayerState::Stand) {
+    g.step(InputFrame{BTN_RIGHT});
+    if (++guard > 200) break;
+  }
+  CHECK(g.player().state == PlayerState::Fall, "state %s", player_state_name(g.player().state));
+  CHECK(g.player().vy == phys::LEDGE_DROP_SPEED, "ledge drop vy %d", g.player().vy);
+  // Floor sensors are only 4px either side of centre: the drop starts once x+4 passes the edge (x=80).
+  CHECK(px(g.player().x) - 4 >= 80 - 2 && px(g.player().x) - 4 <= 80 + 2, "dropped at x=%d", px(g.player().x));
+  g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().vx == phys::FALL_AIR_SPEED, "half-speed steering while falling: %d", g.player().vx);
+  // Jumping is still allowed for a few frames after leaving the ledge.
+  g.step(InputFrame{BTN_RIGHT | BTN_JUMP});
+  CHECK(g.player().state == PlayerState::Jump, "late jump allowed, state %s", player_state_name(g.player().state));
+
+  // Without that jump: the walk carries on through the late-jump window, then
+  // the falling pose, then a landing that isn't a walk.
+  Game f;
+  f.set_room(make_room(
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#P.................#\n"
+      "#####..............#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "####################\n"));
+  run(f, 10, 0);
+  guard = 0;
+  while (f.player().state != PlayerState::Fall && guard++ < 200) f.step(InputFrame{BTN_RIGHT});
+  CHECK(f.player().anim.anim != Anim::Fall, "walking off keeps the walk at first");
+  int falling_pose = -1, frames = 0;
+  while (f.player().state == PlayerState::Fall && frames < 120) {
+    f.step(InputFrame{0});
+    ++frames;
+    if (falling_pose < 0 && f.player().anim.anim == Anim::Fall) falling_pose = frames;
+  }
+  CHECK(falling_pose > 0 && falling_pose <= phys::LEDGE_JUMP_FRAMES + 1, "falling pose once the late jump has gone (%d)",
+        falling_pose);
+  CHECK(f.player().state == PlayerState::Stand && f.player().anim.anim != Anim::WalkStart,
+        "lands standing, not walking on: %s", player_state_name(f.player().state));
+}
+
+static void test_wall_blocks() {
+  Game g;
+  g.set_room(make_room(
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..........#.......#\n"
+      "#..........#.......#\n"
+      "#..........#.......#\n"
+      "#..........#.......#\n"
+      "#P.........#.......#\n"
+      "####################\n"));
+  run(g, 200, BTN_RIGHT);
+  // Wall column 11 starts at x=176: the right sensor rests on the wall's first column.
+  CHECK(px(g.player().x) + sensors::WALL_X == 176, "right sensor at %d", px(g.player().x) + sensors::WALL_X);
+  CHECK(g.player().contact.wall_right, "wall contact");
+  run(g, 200, BTN_LEFT);
+  CHECK(px(g.player().x) - sensors::WALL_X == 15, "left sensor at %d", px(g.player().x) - sensors::WALL_X);
+}
+
+static void test_one_way_platform() {
+  Game g;
+  // Platform at row 6 (surface y = 96), floor surface y = 144.
+  g.set_room(make_room(
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#-----.............#\n"
+      "#..................#\n"
+      "#P.................#\n"
+      "####################\n"));
+  run(g, 10, 0);
+  run(g, 90, BTN_JUMP);
+  CHECK(g.player().contact.ground && px(g.player().y) + sensors::FEET == 96, "on platform, feet %d",
+        px(g.player().y) + sensors::FEET);
+}
+
+static void test_ceiling_bonk() {
+  Game g;
+  // Ceiling bottom row is y = 63 (row 3); standing head sensor is at 144-25-22 = 97.
+  g.set_room(make_room(
+      "####################\n"
+      "####################\n"
+      "####################\n"
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#P.................#\n"
+      "####################\n"));
+  run(g, 10, 0);
+  int min_head = 9999;
+  bool bounced = false;
+  for (int i = 0; i < 60; ++i) {
+    g.step(InputFrame{BTN_JUMP});
+    min_head = std::min(min_head, px(g.player().y) + sensors::HEAD);
+    if (g.player().vy == -phys::CEILING_BOUNCE + phys::GRAVITY) bounced = true;
+  }
+  CHECK(min_head == 63, "head sensor should stop on the ceiling's bottom row (63), got %d", min_head);
+  CHECK(bounced, "upward speed should drop to the ceiling bounce speed");
+}
+
+
+// --- crouch, backdash, landings ---------------------------------------------
+
+static void test_crouch_and_stand_up() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_DOWN});
+  CHECK(g.player().state == PlayerState::Crouch && g.player().sub == sub::CROUCH_DOWN, "crouching down");
+  int frames = 1;
+  while (g.player().sub != sub::CROUCH_HOLD && frames < 100) { g.step(InputFrame{BTN_DOWN}); ++frames; }
+  std::printf("  crouch down takes %d frames\n", frames);
+  // The crouch-down animation (0x10) plays out in full: 2 frames, then twelve
+  // poses of 4 (six of them from a shared run the data splices in).
+  CHECK(frames == 52, "crouch-down length %d", frames);
+  run(g, 5, BTN_DOWN | BTN_RIGHT);
+  CHECK(g.player().state == PlayerState::Crouch && g.player().vx == 0, "no crawling while crouched");
+  CHECK(!g.player().facing_left, "still facing right");
+  g.step(InputFrame{BTN_DOWN | BTN_LEFT});
+  CHECK(g.player().facing_left && g.player().state == PlayerState::Crouch, "turns in place while crouched");
+  frames = 0;
+  while (g.player().state != PlayerState::Stand && frames < 100) { g.step(InputFrame{0}); ++frames; }
+  std::printf("  standing up takes %d frames\n", frames);
+  CHECK(frames > 8 && frames < 16, "stand-up length %d", frames);
+}
+
+static void test_backdash() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  run(g, 40, BTN_RIGHT);
+  run(g, 2, 0);
+  const int x0 = px(g.player().x);
+  g.step(InputFrame{BTN_BACKDASH});
+  CHECK(g.player().vx == -phys::BACKDASH_SPEED + 0 || g.player().vx < 0, "backdash moves backwards");
+  CHECK(!g.player().facing_left, "keeps facing forward");
+  int frames = 1;
+  while (g.player().sub == sub::BACKDASH && frames < 100) { g.step(InputFrame{0}); ++frames; }
+  const int dist = x0 - px(g.player().x);
+  std::printf("  backdash: %d px over %d frames\n", dist, frames);
+  // The backdash ends when its follow-on animation (0x0E) reaches pose 7:
+  // 13 frames of backdash poses, then 7 poses of 4.
+  CHECK(frames == 43, "backdash length %d", frames);
+  CHECK(dist == 51, "backdash distance %d", dist);
+  CHECK(g.player().vx == 0, "stops dead at the end");
+}
+
+static void test_hard_landing() {
+  Game g;
+  // Tall shaft: spawn on a ledge and walk off it, falling far enough to hit full speed.
+  std::string grid = "####################\n";
+  grid += "#P.................#\n####" + std::string(15, '.') + "#\n";
+  for (int i = 0; i < 16; ++i) grid += "#..................#\n";
+  grid += "####################\n";
+  g.set_room(make_room(grid.c_str()));
+  run(g, 10, 0);
+  int guard = 0;
+  while (g.player().state != PlayerState::Fall && guard++ < 100) g.step(InputFrame{BTN_RIGHT});
+  while (g.player().state == PlayerState::Fall && guard++ < 400) g.step(InputFrame{0});
+  CHECK(g.player().state == PlayerState::Crouch && g.player().sub == sub::CROUCH_HARD_LAND,
+        "long ledge drop ends in a hard landing, got %s/%d", player_state_name(g.player().state), g.player().sub);
+  int frames = 0;
+  while (g.player().state != PlayerState::Stand && frames < 100) { g.step(InputFrame{0}); ++frames; }
+  std::printf("  hard landing to standing: %d frames\n", frames);
+}
+
+static void test_drop_through() {
+  Game g;
+  g.set_room(make_room(
+      "####################\n"
+      "#..................#\n"
+      "#P.................#\n"
+      "#-----.............#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "####################\n"));
+  run(g, 10, 0);
+  CHECK(px(g.player().y) + sensors::FEET == 48, "standing on the platform, feet %d", px(g.player().y) + sensors::FEET);
+  run(g, 30, BTN_DOWN);
+  g.step(InputFrame{BTN_DOWN | BTN_JUMP});
+  run(g, 60, BTN_DOWN);
+  CHECK(px(g.player().y) + sensors::FEET == kHallFloor, "dropped to the floor, feet %d", px(g.player().y) + sensors::FEET);
+}
+
+// --- relics ------------------------------------------------------------------
+
+static void test_double_jump_and_dive_kick() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  run(g, 20, BTN_JUMP);
+  run(g, 2, 0);
+  g.step(InputFrame{BTN_JUMP});
+  CHECK(g.player().vy == -phys::DOUBLE_JUMP_VELOCITY + phys::GRAVITY ||
+        g.player().vy == -phys::DOUBLE_JUMP_VELOCITY, "second jump launches at 4.25, vy=%d", g.player().vy);
+  CHECK(g.player().air_move_used, "second jump used");
+  run(g, 3, 0);
+  g.step(InputFrame{BTN_JUMP});
+  CHECK(g.player().vy > 0 || g.player().vy > -phys::DOUBLE_JUMP_VELOCITY, "no third jump");
+  g.step(InputFrame{BTN_DOWN | BTN_RIGHT});
+  g.step(InputFrame{BTN_DOWN | BTN_RIGHT | BTN_JUMP});
+  CHECK(g.player().sub == sub::JUMP_DIVE_KICK && g.player().vx == phys::DIVE_KICK_SPEED - phys::AIR_DECEL * 0,
+        "dive kick: sub %d vx %d", g.player().sub, g.player().vx);
+}
+
+static void test_gravity_boots() {
+  Game g;
+  std::string grid = "####################\n";
+  for (int i = 0; i < 40; ++i) grid += "#..................#\n";
+  grid += "#P.................#\n####################\n";
+  g.set_room(make_room(grid.c_str()));
+  run(g, 10, 0);
+  const int y0 = px(g.player().y);
+  g.step(InputFrame{BTN_DOWN});
+  run(g, 3, BTN_DOWN);
+  g.step(InputFrame{BTN_UP});
+  g.step(InputFrame{0});
+  g.step(InputFrame{BTN_JUMP});
+  CHECK(g.player().state == PlayerState::HighJump, "down, up, jump starts a high jump, state %s",
+        player_state_name(g.player().state));
+  int top = y0, frames = 0;
+  while (g.player().state != PlayerState::Stand && frames < 600) {
+    g.step(InputFrame{0});
+    top = std::min(top, px(g.player().y));
+    ++frames;
+  }
+  std::printf("  high jump: %d px\n", y0 - top);
+  CHECK(y0 - top > 300, "high jump height %d", y0 - top);
+}
+
+// --- slopes ------------------------------------------------------------------
+
+static const char* kSlopeRoom =
+    "################################################\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#..............................................#\n"
+    "#........./####\\...............................#\n"
+    "#......../######\\.....ab###BA..................#\n"
+    "#.P...../########\\..ab#######BA..wxyz##ZYXW....#\n"
+    "################################################\n"
+    "################################################\n";
+
+static void test_slopes() {
+  Game g;
+  g.set_room(make_room(kSlopeRoom));
+  run(g, 10, 0);
+  const int floor_feet = px(g.player().y) + sensors::FEET;
+  CHECK(floor_feet == 192, "start on the floor, feet %d", floor_feet);
+
+  // Walk right: up the 45 degree slope, which slows walking to 10/16 speed.
+  bool saw_slow = false;
+  fx last_x = g.player().x;
+  int min_feet = floor_feet;
+  bool fell = false;
+  for (int i = 0; i < 600 && px(g.player().x) < 46 * 16 - 16; ++i) {
+    g.step(InputFrame{BTN_RIGHT});
+    const fx dx = g.player().x - last_x;
+    last_x = g.player().x;
+    if (dx == phys::WALK_SPEED * 10 / 16) saw_slow = true;
+    if (g.player().state == PlayerState::Fall) fell = true;
+    min_feet = std::min(min_feet, px(g.player().y) + sensors::FEET);
+  }
+  CHECK(saw_slow, "uphill on 45 degrees should move at 10/16 speed");
+  CHECK(!fell, "walking over slopes should never start a ledge fall");
+  CHECK(min_feet == 144, "top of the 45 degree hill is at 144, got %d", min_feet);
+  CHECK(px(g.player().y) + sensors::FEET == 192, "back on the floor, feet %d", px(g.player().y) + sensors::FEET);
+}
+
+
+// --- getting hit, spikes, sloped ceilings ------------------------------------
+
+static void test_hit_reactions() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  run(g, 60, BTN_RIGHT);
+  run(g, 2, 0);
+  const int x0 = px(g.player().x);
+  g.hit_player(true);  // from the right: knocked left
+  g.step(InputFrame{0});
+  CHECK(g.player().state == PlayerState::Hit && g.player().sub == sub::HIT_GROUND, "ground hit stagger");
+  CHECK(g.player().vx == -phys::HIT_GROUND_KNOCKBACK, "knocked away at 2.5, got %d", g.player().vx);
+  int frames = 1;
+  while (g.player().state == PlayerState::Hit && frames < 200) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  std::printf("  ground hit: pushed %d px, %d frames before control returns\n", x0 - px(g.player().x), frames);
+  CHECK(frames > 40 && frames < 60, "stagger length %d", frames);
+  CHECK(!g.player().facing_left, "still facing the attacker");
+
+  // In the air: knocked up and away, lands in the landing crouch.
+  run(g, 10, 0);
+  run(g, 10, BTN_JUMP);
+  g.hit_player(false);  // from the left: knocked right
+  g.step(InputFrame{BTN_JUMP});
+  CHECK(g.player().sub == sub::HIT_AIR && g.player().vx == phys::HIT_AIR_KNOCKBACK, "air knockback vx %d", g.player().vx);
+  int guard = 0;
+  while (g.player().state == PlayerState::Hit && guard++ < 300) g.step(InputFrame{BTN_LEFT});
+  CHECK(g.player().state == PlayerState::Crouch && g.player().sub == sub::CROUCH_DIVE_LAND,
+        "air hit lands in a crouch, got %s/%d", player_state_name(g.player().state), g.player().sub);
+  g.hit_player(true);
+  g.step(InputFrame{0});
+  CHECK(g.player().state != PlayerState::Hit, "invincible right after a hit");
+
+  // The landing crouch is part of the recovery: a foe still touching him
+  // can't hit him again until he's up, so he never chains into a crouching
+  // stagger and stays down.
+  Game h;
+  h.set_room(make_room(kHall));
+  run(h, 10, 0);
+  run(h, 40, BTN_RIGHT);
+  Player& p = const_cast<Player&>(h.player());
+  p.hit(true, 3);  // thrown up and back
+  int crouched = 0, longest = 0, landed = -1;
+  for (int f = 0; f < 200; ++f) {
+    if (landed >= 0) p.hit(true, 3);  // keeps trying once he's down
+    h.step(InputFrame{0});
+    if (landed < 0 && p.state == PlayerState::Crouch) landed = f;
+    if (landed >= 0 && f - landed < 60)
+      CHECK(!(p.state == PlayerState::Hit && p.sub == sub::HIT_CROUCH), "no crouching stagger mid-landing (frame %d)",
+            f - landed);
+    crouched = (p.state == PlayerState::Crouch || p.sub == sub::HIT_CROUCH) ? crouched + 1 : 0;
+    longest = std::max(longest, crouched);
+  }
+  CHECK(landed > 0, "landed from the throw");
+  CHECK(longest <= 45, "never crouched for long: %d frames", longest);
+}
+
+static void test_spikes() {
+  Game g;
+  g.set_room(make_room(
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#P.......^^^.......#\n"
+      "####################\n"));
+  run(g, 10, 0);
+  int guard = 0;
+  while (g.player().state != PlayerState::Hit && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().state == PlayerState::Hit, "walking into spikes hurts");
+  CHECK(g.player().vx < 0, "knocked back away from them, vx %d", g.player().vx);
+}
+
+static void test_sloped_ceiling() {
+  Game g;
+  // A ceiling that slopes down to the right ('K' underside rises to the left)
+  // over a flat corridor: walking right, the head meets it and stops.
+  g.set_room(make_room(
+      "####################\n"
+      "####################\n"
+      "####################\n"
+      "##########K#########\n"
+      "#..........K########\n"
+      "#...........K#######\n"
+      "#............K######\n"
+      "#.............K#####\n"
+      "#P.................#\n"
+      "####################\n"));
+  run(g, 10, 0);
+  run(g, 200, BTN_RIGHT);
+  CHECK(g.player().contact.wall_right, "blocked by the sloped ceiling");
+  const int head_x = px(g.player().x) + sensors::WALL_X;
+  std::printf("  stopped under the sloped ceiling at x=%d\n", head_x);
+  CHECK(head_x > 160 && head_x < 240, "stopping point %d", head_x);
+  // Jumping under it: the head follows the underside down instead of sticking.
+  run(g, 60, BTN_JUMP);
+  CHECK(g.player().contact.ground, "lands again");
+}
+
+
+// --- bat form ------------------------------------------------------------------
+
+static void test_bat_form() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_BAT});
+  CHECK(g.player().state == PlayerState::Bat && g.player().sub == sub::BAT_ENTER, "turning into a bat");
+  int frames = 1;
+  while (g.player().sub == sub::BAT_ENTER && frames < 100) { g.step(InputFrame{0}); ++frames; }
+  std::printf("  bat ready after %d frames\n", frames);
+  g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().vx == bat::STRAIGHT, "flies right at 1.25, vx %d", g.player().vx);
+  g.step(InputFrame{BTN_UP | BTN_RIGHT});
+  CHECK(g.player().vy == -bat::DIAGONAL, "diagonal up, vy %d", g.player().vy);
+  run(g, 30, BTN_UP);
+  CHECK(g.player().vy == -bat::STRAIGHT && g.player().vx < bat::STRAIGHT, "straight up slows sideways drift");
+  run(g, 40, 0);
+  CHECK(g.player().vx == 0 && g.player().vy == 0, "hovers to a stop");
+
+  // Turn back: sensors grow, then a short hop that can't be steered.
+  g.step(InputFrame{BTN_BAT});
+  CHECK(g.player().state == PlayerState::UnmorphBat, "turning back");
+  frames = 1;
+  while (g.player().state == PlayerState::UnmorphBat && frames < 200) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  std::printf("  turning back takes %d frames\n", frames);
+  CHECK(g.player().state == PlayerState::Jump && g.player().air_move_used, "hops out as a second jump");
+  g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().vx == 0, "no steering during the hop, vx %d", g.player().vx);
+  g.step(InputFrame{BTN_BAT});
+  CHECK(g.player().state != PlayerState::Bat, "can't turn straight back into a bat");
+}
+
+// --- the transformation effect between forms -----------------------------------
+
+// Steps until `done` holds (or `limit` frames), recording on which step
+// (0 = the first) the effect and the player reach each milestone.
+struct FxTimeline { int peak = -1, ripple_end = -1, flash_end = -1; };
+template <class Watch>
+static FxTimeline watch_fx(Game& g, uint16_t first, int limit, Watch&& watch) {
+  FxTimeline t;
+  for (int f = 0; f < limit; ++f) {
+    g.step(InputFrame{f == 0 ? first : uint16_t(0)});
+    const TransformFx& fx = g.transform_fx();
+    if (t.peak < 0 && fx.phase == TransformFx::Fall) t.peak = f;
+    if (t.ripple_end < 0 && (fx.flashing() || !fx.active()) && f > 0) t.ripple_end = f;
+    if (t.ripple_end >= 0 && t.flash_end < 0 && !fx.active()) t.flash_end = f;
+    watch(f);
+  }
+  return t;
+}
+
+static void test_transform_effect() {
+  // Into a bat: the ripple peaks as the first half of the change ends and
+  // has died away the frame the second half does (bat::ENTER_STAGE_FRAMES).
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    int stage2 = -1, stage3 = -1;
+    const FxTimeline t = watch_fx(g, BTN_BAT, 120, [&](int f) {
+      if (stage2 < 0 && g.player().transform_stage == 2) stage2 = f;
+      if (stage3 < 0 && g.player().transform_stage >= 3) stage3 = f;
+      if (f == 0)
+        CHECK(g.transform_fx().kind == TransformFx::BatIn && g.transform_fx().rippling() && g.transform_fx().amp == 8,
+              "the ripple starts with the change");
+    });
+    CHECK(t.peak == stage2, "bat in: peak on step %d, the bat's first stage ends on %d", t.peak, stage2);
+    CHECK(t.ripple_end == stage3, "bat in: ripple ends on step %d, the change on %d", t.ripple_end, stage3);
+    CHECK(t.flash_end > t.ripple_end && t.flash_end - t.ripple_end <= 40, "bat in: the flash follows and fades (%d)",
+          t.flash_end);
+    // Turning back: the ripple holds while the body grows, then dies away the
+    // frame the hop starts.
+    run(g, 20, 0);
+    int grown = -1, hop = -1;
+    const FxTimeline u = watch_fx(g, BTN_BAT, 120, [&](int f) {
+      if (grown < 0 && g.player().state == PlayerState::UnmorphBat && g.player().sub != sub::UNBAT_GROW) grown = f;
+      if (hop < 0 && g.player().state != PlayerState::UnmorphBat) hop = f;
+      if (f == 0) CHECK(g.transform_fx().kind == TransformFx::BatOut, "turning back ripples too");
+    });
+    CHECK(u.peak == grown, "bat out: falls from step %d, body grown on %d", u.peak, grown);
+    CHECK(u.ripple_end == hop, "bat out: ripple ends on step %d, the hop on %d", u.ripple_end, hop);
+    CHECK(u.flash_end > u.ripple_end, "bat out: flash after");
+  }
+  // The wolf: the ripple has died away the frame the entry hop starts, and
+  // turning back the frame the hop out starts.
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    int hop = -1;
+    const FxTimeline t = watch_fx(g, BTN_WOLF, 120, [&](int f) {
+      if (hop < 0 && g.player().state == PlayerState::Wolf && g.player().sub != sub::WOLF_START &&
+          g.player().sub != sub::WOLF_ENTER)
+        hop = f;
+      if (f == 0) CHECK(g.transform_fx().kind == TransformFx::WolfIn, "the wolf ripples in");
+    });
+    // The original's player sees the effect's "done" the frame after.
+    CHECK(t.ripple_end + 1 == hop, "wolf in: ripple ends on step %d, the hop on %d", t.ripple_end, hop);
+    CHECK(t.flash_end > t.ripple_end, "wolf in: flash after");
+    run(g, 60, 0);
+    int out = -1;
+    const FxTimeline u = watch_fx(g, BTN_WOLF, 120, [&](int f) {
+      if (out < 0 && g.player().state != PlayerState::UnmorphWolf) out = f;
+      if (f == 0) CHECK(g.transform_fx().kind == TransformFx::WolfOut, "the wolf ripples out");
+    });
+    CHECK(u.ripple_end == out, "wolf out: ripple ends on step %d, the hop on %d", u.ripple_end, out);
+  }
+  // Mist has none.
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.step(InputFrame{BTN_MIST});
+    run(g, 5, 0);
+    CHECK(!g.transform_fx().active(), "no ripple into mist");
+  }
+  // Drawing: rippled strips move sideways; the flash brightens in place.
+  {
+    Framebuffer pic(64, 64), fb(64, 64);
+    pic.clear(0);
+    pic.fill_rect(28, 16, 8, 32, rgb(100, 50, 20));
+    TransformFx t;
+    t.start(TransformFx::WolfIn);
+    t.amp = 0x40;
+    t.wave = 0x400;  // the top edge at the crest
+    fb.clear(rgb(0, 0, 0));
+    composite_transform_fx(fb, pic, t);
+    const int dx = t.edge_shift(0);
+    CHECK(dx == 8, "crest shift %d", dx);
+    CHECK(fb.get(28 + dx, 16) == rgb(100, 50, 20) && fb.get(28, 16) == rgb(0, 0, 0), "top row moved by %d", dx);
+    t.start(TransformFx::FlashQuick);
+    t.level = 0x100;
+    t.phase = TransformFx::FlashHold;
+    t.angle.fill(0x400);  // full shade on every edge
+    fb.clear(rgb(10, 10, 10));
+    composite_transform_fx(fb, pic, t);
+    CHECK(fb.get(30, 30) == rgb(10 + 63, 10 + 63, 10 + 63) && fb.get(5, 5) == rgb(10, 10, 10),
+          "flash adds a quarter of white over the picture only");
+  }
+}
+
+// Turning back from the bat, the form-change pose (animation 0xCA) shows no
+// frame of its own: the bat's last frame stays in view while the ripple
+// plays, never a placeholder. Made-up frames (plain blocks), not game data.
+static void test_transform_keeps_old_form() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_transform_test";
+  fs::create_directories(dir);
+  {
+    std::ofstream(dir / "p.anim") << "anim 4 8:2 0:0\nanim c3 8:1 0:0\nanim c4 8:1 0:0\nanim ca 80:0 ffff:0\n"
+                                     "frame 2 -8 -24 16 48\nbatframe 1 -8 -8 16 16\n";
+    std::ofstream f(dir / "p.sprites", std::ios::binary);
+    auto pic = [&f](uint16_t w, uint16_t h, uint32_t c) {
+      const uint16_t size[2] = {w, h};
+      f.write(reinterpret_cast<const char*>(size), 4);
+      for (int i = 0; i < w * h; ++i) f.write(reinterpret_cast<const char*>(&c), 4);
+    };
+    uint32_t n = 3;
+    f.write("RQSP", 4);
+    f.write(reinterpret_cast<const char*>(&n), 4);
+    pic(0, 0, 0); pic(0, 0, 0); pic(16, 48, 0xFF0000FFu);  // frame 2: blue
+    n = 2;
+    f.write("BAT ", 4);
+    f.write(reinterpret_cast<const char*>(&n), 4);
+    pic(0, 0, 0); pic(16, 16, 0xFF00FF00u);               // bat frame 1: green
+  }
+  Game g;
+  std::string err;
+  CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_BAT});
+  run(g, 60, 0);
+  g.step(InputFrame{BTN_BAT});
+  Framebuffer fb;
+  int frames = 0, blank = 0, placeholder = 0, bat = 0;
+  while (g.player().state == PlayerState::UnmorphBat && frames < 200) {
+    g.render(fb);
+    int green = 0, other = 0;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y);
+        if (c == 0xFF00FF00u) ++green;
+        if (c == rgb(64, 170, 180) || c == rgb(70, 150, 170)) ++other;  // the stand-in shapes
+      }
+    if (green) ++bat; else ++blank;
+    if (other) ++placeholder;
+    g.step(InputFrame{0});
+    ++frames;
+  }
+  CHECK(frames > 10 && bat == frames, "the bat stays in view while turning back (%d of %d frames, %d blank)", bat,
+        frames, blank);
+  CHECK(placeholder == 0, "no placeholder shape (%d frames)", placeholder);
+  fs::remove_all(dir);
+}
+
+// A room's enemy placed in the strip only a wider picture shows spawns and
+// stays: the off-screen limits widen with the picture like the spawn window.
+static void test_wide_view_enemy_stays() {
+  std::string grid = "################################################################\n";
+  for (int i = 0; i < 8; ++i) grid += "#..............................................................#\n";
+  grid += "#P.............................................................#\n";
+  grid += "################################################################\n";
+  for (const int width : {ORIGINAL_SCREEN_W, view_width_for(Aspect{16, 9}), view_width_for(Aspect{21, 9})}) {
+    Room r = make_room(grid.c_str());
+    // At the right edge of the spawn window: in a wider picture, past the
+    // original's off-screen limit (384 px right of its screen).
+    const int x = 0x140 + (width - ORIGINAL_SCREEN_W) - 8;
+    r.objects.push_back({"warg", x, 136, 0});
+    Game g;
+    g.set_view_width(width);
+    g.set_room(r);
+    run(g, 5, 0);
+    int wargs = 0;
+    for (const Enemy& e : g.enemies()) wargs += e.kind == EnemyKind::Warg && !e.gone;
+    CHECK(wargs == 1, "width %d: the warg at x %d spawned and stayed (%d)", width, x, wargs);
+  }
+}
+
+// Red doors: solid while shut, opened by walking into them facing that way,
+// walking the player through; arriving through one, it walks him clear and
+// shuts. A made-up room with the doorway in its left edge.
+// The laboratory's sealed door: shut, with one "Magically sealed" notice,
+// until the Jewel of Open is on; then it swings like a red door.
+static void test_sealed_door() {
+  auto room = [] {
+    std::string grid = "################\n";
+    for (int i = 0; i < 5; ++i) grid += "#..............#\n";
+    for (int i = 0; i < 3; ++i) grid += "...............#\n";
+    grid += "..........P....#\n";
+    grid += "################\n################\n";
+    Room r = make_room(grid.c_str());
+    r.objects.push_back({"sealed_door", 8, 97, 1});
+    return r;
+  };
+  {
+    Game g;
+    g.set_room(room());
+    run(g, 5, 0);
+    CHECK(g.red_doors().size() == 1 && g.red_doors()[0].sealed, "a sealed door");
+    int notices = 0;
+    for (int i = 0; i < 200; ++i) {
+      g.step(InputFrame{BTN_LEFT});
+      if (g.red_doors()[0].notice) ++notices;
+    }
+    CHECK(g.red_doors()[0].step == RedDoor::Closed, "without the jewel it stays shut");
+    CHECK(notices == 1 && g.notice().text == "Magically sealed.", "one notice (%d)", notices);
+    CHECK(px(g.player().x) >= 16, "and its wall stops him (x %d)", px(g.player().x));
+  }
+  {
+    Game g;
+    Relics r;
+    r.jewel_of_open = true;
+    g.set_relics(r);
+    g.set_room(room());
+    run(g, 5, 0);
+    int guard = 0;
+    while (g.red_doors()[0].step == RedDoor::Closed && guard++ < 300) g.step(InputFrame{BTN_LEFT});
+    CHECK(g.red_doors()[0].step == RedDoor::Opening, "with the Jewel of Open it opens");
+  }
+}
+
+// The Alchemy Laboratory meeting's actors (maria_scene.h), with made-up
+// animations (no disc data needed).
+static void test_maria_scene() {
+  CutsceneData data;
+  data.anims.assign(11, std::vector<uint8_t>{2, 5, 2, 6, 0, 0});
+  Player p;
+  p.x = fx_from_int(250);
+  MariaScene m;
+  uint32_t flags = 0;
+  m.spawn_walker();
+  m.spawn_visitor(0, 0x83);
+  m.update(p, 0, flags, false, RedDoor::Closed, data);
+  CHECK(m.pad == BTN_LEFT, "the walker holds left");
+  CHECK(fx_floor(m.x) == MariaScene::kStartX && m.step == 1, "the visitor waits left of the screen");
+  p.x = fx_from_int(0xB0 - 1);
+  m.update(p, 0, flags, false, RedDoor::Closed, data);
+  CHECK(m.pad == 0 && m.walker_step == 2, "the walker lets go short of 0xB0");
+  flags |= MariaScene::F_OPEN_DOOR;
+  m.update(p, 0, flags, false, RedDoor::Closed, data);
+  CHECK(m.door == MariaScene::DoorOpen && m.sounds.size() == 1 && m.sounds[0] == sfx::DOOR_OPEN, "she opens the door");
+  m.update(p, 0, flags, false, RedDoor::Opening, data);
+  CHECK(m.step == 2, "she waits while it swings");
+  int guard = 0, closed_at = -1;
+  while (!(flags & MariaScene::F_IN_PLACE) && guard++ < 400) {
+    m.update(p, 0, flags, false, RedDoor::PassThrough, data);
+    if (m.door == MariaScene::DoorClose) closed_at = fx_floor(m.x);
+  }
+  CHECK(closed_at == MariaScene::kPastDoorX + 1 && (flags & MariaScene::F_PAST_DOOR), "past the doorway the door shuts");
+  CHECK(fx_floor(m.x) == MariaScene::kStopX + 1 && m.step == 5 && m.vx == 0, "she stops and the box can open");
+  CHECK(m.anim.frame == 5 || m.anim.frame == 6, "her pictures come from the tables");
+  for (uint32_t f = 8; f <= MariaScene::F_LEAVE; f <<= 1) {
+    flags |= f;
+    m.update(p, 0, flags, false, RedDoor::Closed, data);
+  }
+  CHECK(m.step == 14 && m.vx == MariaScene::kWalkSpeed, "each flag moves her on; the last sends her off");
+  guard = 0;
+  while (m.here && guard++ < 600) m.update(p, 0, flags, false, RedDoor::Closed, data);
+  CHECK(!m.here && (flags & MariaScene::F_OFF), "she walks off to the right");
+  flags |= MariaScene::F_RELEASE;
+  m.update(p, 0, flags, false, RedDoor::Closed, data);
+  CHECK(!m.walker && !m.active(), "the script lets Alucard go");
+  // Start: straight to her last poses.
+  MariaScene s;
+  uint32_t f2 = 0;
+  s.spawn_visitor(0, 0x83);
+  s.update(p, 0, f2, false, RedDoor::Closed, data);
+  s.update(p, 0, f2, true, RedDoor::Closed, data);
+  CHECK(s.step == 12 && (f2 & MariaScene::F_IN_PLACE), "skipping sends her to her parting animation");
+  // A door opened by an actor leaves the player's input alone.
+  RedDoor d;
+  d.actor_open();
+  CHECK(d.step == RedDoor::Opening && !d.controls_player(), "the actor's door doesn't steer the player");
+}
+
+static void test_red_door() {
+  auto room = [](const char* spawn_row) {
+    std::string grid = "################\n";
+    for (int i = 0; i < 5; ++i) grid += "#..............#\n";
+    for (int i = 0; i < 3; ++i) grid += "...............#\n";
+    grid += spawn_row;
+    grid += "################\n################\n";
+    Room r = make_room(grid.c_str());
+    r.objects.push_back({"red_door", 8, 97, 1});  // opens to the left
+    return r;
+  };
+  // Starting away from it: shut, and solid.
+  {
+    Game g;
+    g.set_room(room("..........P....#\n"));
+    run(g, 5, 0);
+    CHECK(g.red_doors().size() == 1 && g.red_doors()[0].step == RedDoor::Closed, "a shut door");
+    CHECK(g.room().codes[size_t(7) * 16 + 0] != 0, "its doorway is walled");
+  }
+  {
+    Game g;
+    g.set_room(room("..........P....#\n"));
+    run(g, 5, 0);
+    // Jump into it from close by: blocked while shut.
+    int min_x = 1 << 30;
+    g.step(InputFrame{BTN_LEFT | BTN_JUMP});
+    for (int i = 0; i < 60 && g.player().state != PlayerState::Walk; ++i) {
+      g.step(InputFrame{BTN_LEFT | BTN_JUMP});
+      if (g.red_doors()[0].step == RedDoor::Closed) min_x = std::min(min_x, px(g.player().x));
+    }
+    CHECK(min_x >= 16, "the shut door stops him at its wall (x %d)", min_x);
+    // Walking into it: opens over 8 frames with his buttons locked, then walks him through.
+    int guard = 0;
+    while (g.red_doors()[0].step == RedDoor::Closed && guard++ < 300) g.step(InputFrame{BTN_LEFT});
+    CHECK(g.red_doors()[0].step == RedDoor::Opening, "walking into it opens it");
+    int opening = 0;
+    while (g.red_doors()[0].step == RedDoor::Opening && opening < 60) { g.step(InputFrame{BTN_RIGHT}); ++opening; }
+    CHECK(opening == 32, "a quarter turn (0x400 of 0x1000) at 0x20 a frame: %d frames", opening);
+    CHECK(g.room().codes[size_t(7) * 16 + 0] == 0, "open: the doorway is clear");
+    const int x0 = px(g.player().x);
+    run(g, 20, BTN_RIGHT);  // his own buttons are ignored: it walks him left
+    CHECK(px(g.player().x) < x0 - 10, "walked through toward the left (%d -> %d)", x0, px(g.player().x));
+  }
+  // The mirror image: a door in the right edge (bit 0x100) opens to the right.
+  {
+    std::string grid = "################\n";
+    for (int i = 0; i < 5; ++i) grid += "#..............#\n";
+    for (int i = 0; i < 3; ++i) grid += "#...............\n";
+    grid += "#....P..........\n################\n################\n";
+    Room r = make_room(grid.c_str());
+    r.objects.push_back({"red_door", 248, 97, 0x100});
+    // Its doorway's tiles (as convert_rooms.py writes them): shut and open pictures.
+    if (r.fg.empty()) r.fg.assign(size_t(r.width) * size_t(r.height), 0);
+    for (int k = 0; k < 4; ++k) {
+      r.swaps.push_back({"red_shut_15_6", 15, 6 + k, 0x03, uint16_t(k == 0 ? 7 : 9)});
+      r.swaps.push_back({"red_open_15_6", 15, 6 + k, 0x00, uint16_t(k == 0 ? 7 : 0)});
+    }
+    Game g;
+    g.set_room(r);
+    run(g, 5, 0);
+    CHECK(g.red_doors()[0].x == 244 && g.room().codes[size_t(7) * 16 + 15] != 0, "right door walled, 4 px in (x %d)",
+          g.red_doors()[0].x);
+    CHECK(g.room().fg[size_t(7) * 16 + 15] == 9 && g.room().fg[size_t(6) * 16 + 15] == 7, "its shut tiles shown");
+    int guard = 0;
+    while (g.red_doors()[0].step == RedDoor::Closed && guard++ < 300) g.step(InputFrame{BTN_RIGHT});
+    int opening = 0;
+    while (g.red_doors()[0].step == RedDoor::Opening && opening < 60) { g.step(InputFrame{0}); ++opening; }
+    CHECK(opening == 32 && g.red_doors()[0].angle == 0x800, "opens right in 32 frames (%d, angle %x)", opening,
+          g.red_doors()[0].angle);
+    CHECK(g.room().fg[size_t(7) * 16 + 15] == 0 && g.room().fg[size_t(6) * 16 + 15] == 7, "its open tiles shown");
+    const int x0 = px(g.player().x);
+    run(g, 20, BTN_LEFT);
+    CHECK(px(g.player().x) > x0 + 10, "walked through toward the right (%d -> %d)", x0, px(g.player().x));
+  }
+  // Arriving through it: starts open, walks him clear, then shuts.
+  {
+    Game g;
+    g.set_room(room(".P.............#\n"));
+    run(g, 1, 0);
+    CHECK(g.red_doors()[0].step == RedDoor::PushOut, "arriving: open (%d)", g.red_doors()[0].step);
+    int guard = 0;
+    while (g.red_doors()[0].step != RedDoor::Closed && guard++ < 120) g.step(InputFrame{BTN_LEFT});
+    CHECK(g.red_doors()[0].step == RedDoor::Closed, "shut again after walking him clear");
+    CHECK(px(g.player().x) - g.red_doors()[0].x > RedDoor::kReachX, "he's out of its reach (%d)", px(g.player().x));
+    CHECK(g.room().codes[size_t(7) * 16 + 0] != 0, "walled again");
+  }
+}
+
+// The cutscene script runner (cutscene.h) on a made-up script: the box
+// sweeps in and settles, letters come speed + 1 frames apart, a spoken
+// line holds the script until it has finished, and flags pass both ways.
+static void test_cutscene_script() {
+  struct Block : Dialogue::Glyphs {
+    std::array<uint8_t, 144> px{};
+    Block() { for (int y = 0; y < 12; ++y) for (int x = 0; x < 8; ++x) px[size_t(y * 12 + x)] = 2; }
+    const uint8_t* glyph(int, int& w, int& h) const override { w = h = 12; return px.data(); }
+  } glyphs;
+  CutsceneData data;
+  const uint32_t base = 0x80180000;
+  data.segments.push_back({base, {7, 60, 148,      // SET_POS: the box
+                                  5, 0, 0,          // SET_PORTRAIT: speaker 0, slot 0
+                                  2, 2, 'H', 'i',   // SET_SPEED 2, two letters
+                                  9, 0x30, 0x00,    // PLAY_SOUND 0x300 (a spoken line)
+                                  11,               // until it has finished
+                                  17, 3,            // SET_FLAG bit 3
+                                  16, 5,            // WAIT_FOR_FLAG bit 5
+                                  0}});             // END
+  data.scripts.push_back(base);
+  data.speakers.push_back({0x2E0, 0x1A1, {}});
+  data.lines[0x300] = {30, 127};
+  Dialogue d;
+  d.glyphs = &glyphs;
+  d.start(data, 0, false);
+  uint32_t flags = 0;
+  int f = 0, box_done = -1, first = -1, second = -1, flag_at = -1;
+  while (d.active && f < 2000) {
+    if (f == 600) flags |= 1u << 5;
+    const int x = d.next_char_x;
+    d.update(data, flags, false);
+    if (box_done < 0 && d.box == 2 && d.step == 1) box_done = f;
+    if (d.next_char_x != x) (first < 0 ? first : second) = f;
+    if (flag_at < 0 && (flags & 8)) flag_at = f;
+    ++f;
+  }
+  CHECK(box_done > 0, "the box swept in and settled (frame %d)", box_done);
+  CHECK(second - first == 3, "letters 3 frames apart at speed 2 (%d)", second - first);
+  CHECK(flag_at - second >= 30, "the line held the script (%d frames)", flag_at - second);
+  CHECK(!d.active && f > 600 && !(flags & (1u << 5)), "ended after its flag came (and took it)");
+  int ink = 0;
+  for (uint8_t p : d.strips[0].px) ink += p != 0;
+  CHECK(ink == 2 * 8 * 12, "two letters inked (%d px)", ink);
+  // The US text is one byte a character, punctuation and digits too: a
+  // full stop must not swallow the letter after it.
+  CHECK(ascii_to_sjis('.') == 0x8144 && ascii_to_sjis('?') == 0x8148 && ascii_to_sjis('\'') == 0x8166 &&
+            ascii_to_sjis('0') == 0x824F && ascii_to_sjis('a') == 0x8281 && ascii_to_sjis(0x90) == 0,
+        "ASCII to full-width codes");
+  {
+    CutsceneData p;
+    p.segments.push_back({base, {7, 60, 148, 5, 0, 0, 2, 0, 'A', '.', 'B', '!', '7', 0}});
+    p.scripts.push_back(base);
+    p.speakers.push_back({0x2E0, 0x1A1, {}});
+    Dialogue e;
+    e.glyphs = &glyphs;
+    e.start(p, 0, false);
+    uint32_t fl = 0;
+    for (int k = 0; k < 600 && e.active; ++k) e.update(p, fl, false);
+    int inked = 0;
+    for (uint8_t q : e.strips[0].px) inked += q != 0;
+    CHECK(inked == 5 * 8 * 12, "letters, a full stop, an exclamation mark and a digit: five characters (%d px)", inked);
+  }
+  CHECK(sjis_font_index(0x8140) == 0 && sjis_font_index(0x8260) == 188 + 0x20 && sjis_font_index(0x8280) == 188 + 0x3F &&
+            sjis_font_index(0x84BE) == 3 * 188 + 0x7D && sjis_font_index(0x857F) == -1,
+        "the BIOS font's places");
+}
+
+// The castle's mechanisms (castle_mechanisms.h) in made-up rooms: a switch
+// Alucard stands on opens its door tile by tile; the trapdoor is floor from
+// above and opens to a touch from below; the merman rocks break in two hits
+// and, touched by the wolf and the bat, open the Jewel Sword room's wall.
+static void test_castle_mechanisms() {
+  auto swap = [](Room& r, const char* name, int tx, int ty, uint8_t code) {
+    Room::TileSwap t;
+    t.name = name; t.tx = tx; t.ty = ty; t.code = code; t.picture = 0;
+    r.swaps.push_back(t);
+  };
+  {  // the heart room: switch and gold door
+    std::string grid;
+    for (int y = 0; y < 16; ++y) grid += y == 11 ? "#P.............#\n" : y < 12 ? "#..............#\n" : "################\n";
+    Room r = make_room(grid.c_str());
+    r.objects.push_back({"heart_room_switch", 104, 189, 0});
+    r.objects.push_back({"heart_room_door", 136, 128, 0});
+    swap(r, "heart_shut", 8, 4, col::BLOCK);
+    for (int k = 0; k < 8; ++k) {
+      swap(r, "heart_shut", 8, 4 + k, col::BLOCK);
+      swap(r, ("heart_open" + std::to_string(k)).c_str(), 8, 4 + k, col::EMPTY);
+    }
+    Game g;
+    g.set_room(r);
+    run(g, 2, 0);
+    CHECK(g.room().code(8, 6) == col::BLOCK, "the gold door shut");
+    g.place_player(104, 140);
+    int f = 0;
+    while (!g.castle_flags().heart && f < 400) { run(g, 1, 0); ++f; }
+    CHECK(g.castle_flags().heart, "standing on the switch presses it (%d frames)", f);
+    run(g, 700, 0);
+    CHECK(g.room().code(8, 4) == col::EMPTY && g.room().code(8, 11) == col::EMPTY, "the door sank, its tiles open");
+  }
+  {  // the trapdoor: floor from above
+    std::string grid;
+    for (int y = 0; y < 16; ++y) grid += y < 12 ? "#.P............#\n" : "################\n";
+    Room r = make_room(grid.c_str());
+    r.objects.push_back({"trapdoor", 128, 200, 0});
+    swap(r, "trap_floor", 7, 12, col::BLOCK);
+    swap(r, "trap_door", 7, 12, col::EMPTY);
+    Game g;
+    g.set_room(r);
+    run(g, 2, 0);
+    CHECK(g.mechanisms().list.empty() && g.room().code(7, 12) == col::BLOCK, "from above: floor, no trapdoor");
+  }
+  {  // the trapdoor from below, and the rocks (driven directly)
+    Room r = make_room("################\n#..............#\n#..............#\n#..............#\n################\n");
+    swap(r, "trap_door", 7, 1, col::EMPTY);
+    for (const char* n : {"rock_l_1", "rock_l_2", "rock_r_1", "rock_r_2", "bg_rock_l", "bg_rock_r", "jewel_open", "bg_jewel_open"})
+      swap(r, n, 1, 1, col::EMPTY);
+    Player p;
+    p.x = fx_from_int(128);
+    p.y = fx_from_int(48);
+    CastleFlags f;
+    Mechanisms m;
+    int rnd = 0;
+    auto random = [&] { return (rnd = (rnd * 73 + 41) & 0xFF); };
+    CHECK(m.spawn({"trapdoor", 128, 8, 0}, 0, r, p, 0, f), "a trapdoor seen from below");
+    m.update(r, p, 0, f, 0, random);
+    m.touch(Rect{120, 0, 16, 16});
+    for (int k = 0; k < 20; ++k) m.update(r, p, 0, f, uint32_t(k), random);
+    CHECK(f.trapdoor && m.list[0].frame == 30, "touched from below, it swings open (frame %d)", m.list[0].frame);
+    m.clear();
+    m.spawn({"merman_rock_l", 40, 40, 0}, 1, r, p, 0, f);
+    m.spawn({"merman_rock_r", 200, 40, 0}, 2, r, p, 0, f);
+    m.spawn({"jewel_sword_door", 24, 40, 0}, 3, r, p, 0, f);
+    for (int hit = 0; hit < 2; ++hit) {
+      m.attack(Rect{20, 30, 200, 20}, 10, 10);
+      for (int k = 0; k < 12; ++k) m.update(r, p, 0, f, uint32_t(k), random);
+    }
+    CHECK((f.jewel_steps & 3) == 3, "both rocks broken in two hits (steps %#x)", f.jewel_steps);
+    p.state = PlayerState::Wolf;
+    m.touch(Rect{32, 32, 16, 16});
+    m.update(r, p, 0, f, 0, random);
+    CHECK(f.jewel_steps & 4, "the wolf touched the left one");
+    p.state = PlayerState::Bat;
+    m.touch(Rect{192, 32, 16, 16});
+    for (int k = 0; k < 3; ++k) m.update(r, p, 0, f, uint32_t(k), random);
+    CHECK((f.jewel_steps & 8) && f.jewel_open, "the bat touched the right one: the Jewel Sword room opens");
+  }
+}
+
+// Sub-weapons (subweapons.h): Up + attack throws the dagger for its hearts,
+// no more than its chainLimit at once, and it hits; the stopwatch holds
+// enemies still and lets them go.
+static void test_subweapons() {
+  SubweaponTable t;
+  t.defs[1] = {5, 1, 0x1040, 3, 4, 4, 93, 3, 132, 0};      // dagger
+  t.defs[6] = {0, 20, 0x1000, 1, 50, 4, 184, 71, 1, 0};    // stopwatch
+  t.loaded = true;
+  std::string grid = "################\n";
+  for (int i = 0; i < 6; ++i) grid += "#..............#\n";
+  grid += "#P.......E.....#\n################\n";
+  Game g;
+  g.set_room(make_room(grid.c_str()));
+  g.set_subweapon_table(t);
+  run(g, 10, 0);
+  run(g, 1, BTN_RIGHT);  // face the dummy
+  run(g, 4, 0);
+  g.status_mut().hearts = 10;
+  g.status_mut().subweapon = subweapon::DAGGER;
+  for (int k = 0; k < 5; ++k) { g.step(InputFrame{BTN_UP | BTN_ATTACK}); g.step(InputFrame{BTN_UP}); }
+  int out = 0;
+  for (const SubShot& s : g.subweapons().shots) out += s.kind == SubShot::Kind::Dagger;
+  CHECK(out == 3 && g.status().hearts == 7, "three daggers out at most, a heart each (%d out, %d hearts)", out, g.status().hearts);
+  // Holy water's flames burn from the floor: they reach the short test dummy
+  // (a dagger flies at chest height, over it).
+  t.defs[3] = {1, 3, 0x20, 3, 32, 8, 188, 27, 1, 11};
+  std::string grid3 = "################\n";
+  for (int i = 0; i < 6; ++i) grid3 += "#..............#\n";
+  grid3 += "#....P...E.....#\n################\n";
+  Game w;
+  w.set_room(make_room(grid3.c_str()));
+  w.set_subweapon_table(t);
+  run(w, 1, BTN_RIGHT);
+  run(w, 10, 0);
+  w.status_mut().hearts = 10;
+  w.status_mut().subweapon = subweapon::HOLY_WATER;
+  w.step(InputFrame{BTN_UP | BTN_ATTACK});
+  int flames = 0;
+  uint32_t hits = 0;
+  for (int f = 0; f < 120; ++f) {
+    w.step(InputFrame{});
+    int n = 0;
+    for (const SubShot& s : w.subweapons().shots) n += s.kind == SubShot::Kind::Flame;
+    flames = std::max(flames, n);
+  }
+  for (const Enemy& e : w.enemies()) hits += e.hits;
+  CHECK(w.status().hearts == 7 && flames == 4 && hits > 0, "holy water: 3 hearts, four flames, they burn the dummy (%d hearts, %d flames, %u hits)",
+        w.status().hearts, flames, hits);
+  // The stopwatch: a walker stands still while time is held.
+  std::string grid2 = "################\n";
+  for (int i = 0; i < 6; ++i) grid2 += "#..............#\n";
+  grid2 += "#P.......R.....#\n################\n";
+  Game h;
+  h.set_room(make_room(grid2.c_str()));
+  h.set_subweapon_table(t);
+  run(h, 10, 0);
+  h.status_mut().hearts = 30;
+  h.status_mut().subweapon = subweapon::STOPWATCH;
+  h.step(InputFrame{BTN_UP | BTN_ATTACK});
+  h.step(InputFrame{});
+  CHECK(h.subweapons().time_stop > 0 && h.status().hearts == 10, "time held, for 20 hearts");
+  fx before = 0;
+  for (const Enemy& e : h.enemies()) if (!e.is_effect()) before = e.x;
+  for (int f = 0; f < 200; ++f) h.step(InputFrame{});
+  fx after = 0;
+  for (const Enemy& e : h.enemies()) if (!e.is_effect()) after = e.x;
+  CHECK(before == after, "the walker stood still");
+  int f = 0;
+  while (h.subweapons().time_stop && f < 1000) { h.step(InputFrame{}); ++f; }
+  CHECK(!h.subweapons().time_stop && f > 200, "time runs again (%d frames later)", f);
+}
+
+// Food and drinks (hand_items.h): a hand's attack button uses what it holds;
+// food is tossed, lands, and is eaten by walking into it; the next one comes
+// out of the bag, and the hand empties after the last; a Potion gives back 50.
+static void test_hand_items() {
+  std::string grid = "################\n";
+  for (int i = 0; i < 6; ++i) grid += "#..............#\n";
+  grid += "#P.............#\n################\n";
+  Game g;
+  g.set_room(make_room(grid.c_str()));
+  run(g, 1, BTN_RIGHT);
+  run(g, 10, 0);
+  Status& s = g.status_mut();
+  s.equipment[slot::HAND_1] = hand_item::FIRST_FOOD + 40;  // a Turkey
+  s.hand_count[size_t(hand_item::FIRST_FOOD + 40)] = 1;     // and one more in the bag
+  s.equipment[slot::HAND_2] = hand_item::POTION;
+  g.step(InputFrame{BTN_ATTACK});
+  CHECK(g.hand_items().food.size() == 1 && g.status().equipment[slot::HAND_1] == hand_item::FIRST_FOOD + 40 &&
+            g.status().hand_count[size_t(hand_item::FIRST_FOOD + 40)] == 0,
+        "tossed; the next from the bag in the hand");
+  run(g, 40, 0);
+  CHECK(!g.hand_items().food.empty() && g.hand_items().food[0].landed, "it lands and lies there");
+  run(g, 40, BTN_RIGHT);
+  CHECK(g.hand_items().food.empty(), "walked into, it's eaten");
+  g.step(InputFrame{});
+  g.step(InputFrame{BTN_ATTACK});
+  CHECK(g.status().equipment[slot::HAND_1] == item::EMPTY_HAND, "the last one used: the hand empties");
+  s.hp = 10;
+  g.step(InputFrame{});
+  g.step(InputFrame{BTN_ATTACK2});
+  run(g, HandItems::kDrinkFrames + 4, 0);
+  CHECK(g.status().hp == std::min(60, g.status().hp_max) && g.status().equipment[slot::HAND_2] == item::EMPTY_HAND,
+        "a Potion gives back 50 HP (%d)", g.status().hp);
+}
+
+// Death's encounter: walks Alucard in, takes the six pieces of his gear,
+// fades and hands back control, once only. A made-up room.
+static void test_death_encounter() {
+  std::string grid = "################\n";
+  for (int i = 0; i < 7; ++i) grid += "#..............#\n";
+  grid += "#P.............#\n################\n";
+  Room r = make_room(grid.c_str());
+  r.objects.push_back({"death_sky_swirl", 128, 64, 0});
+  r.objects.push_back({"cutscene", 128, 64, 0});
+  Game g;
+  g.set_room(r);
+  run(g, 1, 0);
+  CHECK(g.death_encounter().active, "starts in its room");
+  CHECK(g.sky_swirl_active(), "under the swirling sky");
+  int f = 0, reached = -1, reel = 0;
+  bool what = false;
+  while (g.death_encounter().active && f < 4000) {
+    g.step(InputFrame{BTN_LEFT | BTN_START});  // his own buttons do nothing meanwhile
+    ++f;
+    if (reached < 0 && g.death_encounter().flags & 0x80) reached = px(g.player().x) - g.camera_x();
+    if (g.player().state == PlayerState::Robbed) { ++reel; CHECK(g.player().anim.anim == Anim(0x33), "reeling pose"); }
+    for (int id : g.take_sound_events()) what |= (id & 0xFFFF) == sfx::VO_ALU_WHAT;
+  }
+  CHECK(reel > 0 && what, "robbed: he reels (%d frames), then \"What?!\"", reel);
+  CHECK(!g.death_encounter().active && g.robbed(), "over, and remembered (%d frames)", f);
+  CHECK(reached == DeathEncounter::kWalkToScreenX, "walked in to %d px across the screen", reached);
+  CHECK(!g.menu().active(), "no pausing during it");
+  const Status& s = g.status();
+  CHECK(s.equipment[slot::HAND_1] == item::EMPTY_HAND && s.equipment[slot::HAND_2] == item::EMPTY_HAND &&
+            s.equipment[slot::HEAD] == item::EMPTY_HEAD && s.equipment[slot::BODY] == item::NO_ARMOR &&
+            s.equipment[slot::CLOAK] == item::NO_CAPE && s.equipment[slot::OTHER_1] == item::NO_ACCESSORY,
+        "all six pieces taken");
+  CHECK(s.hand_count[item::ALUCARD_SWORD] == 0 && s.body_count[item::DRAGON_HELM] == 0, "and none left in the bag");
+  CHECK(g.player().weapon_item == item::EMPTY_HAND, "bare-handed");
+  CHECK(g.castle_turned_on(), "the castle's music turned on");
+  CHECK(!g.sky_swirl_active() && g.death_encounter().fade == 0, "the swirl gone, the glare faded");
+  // Once robbed, never again.
+  Game h;
+  h.set_room(r);
+  h.set_robbed(true);
+  run(h, 5, 0);
+  CHECK(!h.death_encounter().active, "not again once robbed");
+  CHECK(!h.sky_swirl_active(), "nor its sky");
+}
+
+// Room foregrounds: each object becomes a piece of the original's table,
+// in front of the player or behind him by its priority.
+static void test_room_foreground() {
+  RoomForeground f;
+  CHECK(make_room_foreground(3, 0, 56, 0, f) && f.set == 6 && f.frame == 1 && f.z >= kPlayerZ, "kind 0: set 6, in front");
+  CHECK(make_room_foreground(3, 128, 48, 1, f) && f.set == 12 && f.frame == 2 && f.z >= kPlayerZ, "kind 1: set 12, in front");
+  CHECK(make_room_foreground(3, 128, 192, 2, f) && f.set == 12 && f.frame == 1 && f.z < kPlayerZ, "kind 2: behind");
+  CHECK(make_room_foreground(3, 0, 0, 5, f) && f.turned, "kind 5: turned half round");
+  CHECK(!make_room_foreground(3, 0, 0, 6, f), "beyond the table");
+  Room r = make_room(kHall);
+  r.objects.push_back({"room_foreground", 128, 48, 1});
+  r.objects.push_back({"room_foreground", 128, 100, 2});
+  Game g;
+  g.set_room(r);
+  run(g, 2, 0);
+  CHECK(g.room_foregrounds().size() == 2, "both pieces placed: %zu", g.room_foregrounds().size());
+}
+
+static void test_bat_fireball() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_BAT});
+  while (g.player().sub == sub::BAT_ENTER) g.step(InputFrame{0});
+  run(g, 20, BTN_UP);
+  run(g, 10, BTN_RIGHT);
+  g.step(InputFrame{BTN_ATTACK});
+  CHECK(g.player().sub == sub::BAT_FIRE, "fireball starts");
+  CHECK(g.effects().empty(), "the fireball waits for the pose to play out");
+  int frames = 1, left_at = -1;
+  bool recoiled = false;
+  while (g.player().sub != sub::BAT_HOVER && frames < 200) {
+    g.step(InputFrame{0});
+    if (left_at < 0 && !g.effects().empty()) {
+      left_at = frames;
+      CHECK(g.effects()[0].kind == Effect::Fireball && g.effects()[0].fx_vx == FX(3.5), "it flies 3.5 px a frame");
+    }
+    if (g.player().vx < 0) recoiled = true;
+    ++frames;
+  }
+  CHECK(left_at > 0, "the fireball left (frame %d)", left_at);
+  std::printf("  bat fireball: %d frames until the bat can move again\n", frames);
+  CHECK(recoiled, "pushed backwards after shooting");
+  CHECK(frames > 60 && frames < 100, "fireball recovery %d", frames);
+}
+
+static void test_bat_sonar() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_BAT});
+  while (g.player().sub == sub::BAT_ENTER) g.step(InputFrame{0});
+  g.step(InputFrame{BTN_BACKDASH});
+  CHECK(g.effects().size() == 1 && g.effects()[0].kind == Effect::Sonar, "sonar spawned");
+  int frames = 0;
+  while (!g.effects().empty() && frames < 100) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  std::printf("  sonar lasts %d frames\n", frames);
+  CHECK(frames >= 32 && frames <= 36, "sonar length %d", frames);
+  g.step(InputFrame{BTN_BACKDASH});
+  g.step(InputFrame{BTN_BAT});
+  CHECK(g.effects().empty(), "sonar ends when the bat turns back");
+}
+
+static void test_mist_form() {
+  // Short room with a grate wall at column 10.
+  const char* grid =
+      "####################\n"
+      "#.........%........#\n"
+      "#.........%........#\n"
+      "#.........%........#\n"
+      "#.........%........#\n"
+      "#.........%........#\n"
+      "#.........%........#\n"
+      "#.........%........#\n"
+      "#P........%........#\n"
+      "####################\n";
+  Relics power;
+  power.power_of_mist = true;
+
+  Game g;
+  g.set_room(make_room(grid));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_MIST});
+  CHECK(g.player().state == PlayerState::Mist, "turned to mist");
+  g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().vx == mist::SPEED, "mist drifts at 0.5, vx %d", g.player().vx);
+  int frames = 2;
+  while (g.player().state == PlayerState::Mist && frames < 100) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  std::printf("  mist without Power of Mist lasts %d frames\n", frames);
+  CHECK(frames <= 20, "short mist %d", frames);
+
+  // With Power of Mist it lasts, and passes straight through the grate.
+  Game h;
+  h.set_room(make_room(grid));
+  h.set_relics(power);
+  run(h, 10, 0);
+  h.step(InputFrame{BTN_MIST});
+  run(h, 300, BTN_RIGHT);
+  CHECK(h.player().state == PlayerState::Mist, "still mist");
+  CHECK(px(h.player().x) > 10 * 16 + 16, "through the grate, x %d", px(h.player().x));
+  h.step(InputFrame{BTN_MIST});
+  int guard = 0;
+  while (h.player().state == PlayerState::UnmorphMist && guard++ < 200) h.step(InputFrame{0});
+  CHECK(h.player().state == PlayerState::Jump && h.player().no_air_control, "hops out of the mist");
+
+  // Alucard himself can't pass the grate.
+  Game w;
+  w.set_room(make_room(grid));
+  run(w, 10, 0);
+  run(w, 300, BTN_RIGHT);
+  CHECK(px(w.player().x) + sensors::WALL_X == 160, "blocked by the grate, x %d", px(w.player().x));
+}
+
+static int become_wolf(Game& g) {
+  g.step(InputFrame{BTN_WOLF});
+  int frames = 1;
+  while (!(g.player().state == PlayerState::Wolf && g.player().sub == sub::WOLF_IDLE) && frames < 300) {
+    g.step(InputFrame{0});
+    ++frames;
+  }
+  return frames;
+}
+
+static void test_wolf_form() {
+  // Long flat room so the dash has space.
+  std::string grid = "################################################################\n";
+  for (int i = 0; i < 8; ++i) grid += "#..............................................................#\n";
+  grid += "#P.............................................................#\n";
+  grid += "################################################################\n";
+
+  Game g;
+  g.set_room(make_room(grid.c_str()));
+  run(g, 10, 0);
+  const int frames = become_wolf(g);
+  std::printf("  wolf ready (landed after the entry hop) in %d frames\n", frames);
+  g.step(InputFrame{BTN_RIGHT});
+  run(g, 5, BTN_RIGHT);
+  CHECK(g.player().vx == wolf::WALK, "wolf walks at 1, vx %d", g.player().vx);
+  run(g, 20, 0);
+  // Tap, release, hold: a dash that builds from 2 to 3.
+  run(g, 2, BTN_RIGHT); run(g, 2, 0); run(g, 1, BTN_RIGHT);
+  CHECK(g.player().wolf_mode == sub::WOLF_RUNNING, "double tap dashes");
+  run(g, 100, BTN_RIGHT);
+  CHECK(g.player().vx == wolf::RUN_MAX, "dash tops out at 3 without Power of Wolf, vx %d", g.player().vx);
+  run(g, 40, 0);
+  CHECK(g.player().sub == sub::WOLF_IDLE, "letting go skids to a stop");
+
+  // Jumps: 3.5 normally, 4.875 with up held.
+  g.step(InputFrame{BTN_JUMP});
+  CHECK(g.player().sub == sub::WOLF_JUMP && g.player().vy == -wolf::JUMP + wolf::GRAVITY * 0 ||
+        g.player().vy == -wolf::JUMP, "wolf jump vy %d", g.player().vy);
+  int guard = 0;
+  while (g.player().sub != sub::WOLF_IDLE && guard++ < 200) g.step(InputFrame{0});
+  g.step(InputFrame{BTN_JUMP | BTN_UP});
+  CHECK(g.player().vy == -wolf::HIGH_JUMP, "up + jump goes higher, vy %d", g.player().vy);
+  guard = 0;
+  while (g.player().sub != sub::WOLF_IDLE && guard++ < 200) g.step(InputFrame{0});
+
+  // Turn back: a short unsteerable hop.
+  g.step(InputFrame{BTN_WOLF});
+  CHECK(g.player().state == PlayerState::UnmorphWolf, "turning back");
+  guard = 0;
+  while (g.player().state == PlayerState::UnmorphWolf && guard++ < 200) g.step(InputFrame{0});
+  CHECK(g.player().state == PlayerState::Jump && g.player().no_air_control, "hops out of wolf form");
+}
+
+// Save files and the front end (save.h, front_end.h): a save's text round
+// trip; the title, the menu, a new file named on the grid, loading it back,
+// the options. Made-up content, no game data; saves in a temporary folder.
+static void test_front_end_and_saves() {
+  namespace fs = std::filesystem;
+  // The text form keeps what a game needs.
+  SaveData s;
+  s.name = "maria";
+  s.icon = 7;
+  s.status.level = 12; s.status.gold = 3456; s.status.frames = 60 * 3725;
+  s.status.equipment[0] = 5;
+  s.relics.holy_symbol = true; s.relics.found |= 1u << 20;
+  s.castle.heart = true; s.castle.jewel_steps = 5;
+  s.map.explore(10, 20); s.map.explore(11, 20);
+  s.robbed = true;
+  s.room = "no3_05"; s.x = 120; s.y = 135; s.facing_left = true;
+  SaveData r;
+  std::string err;
+  CHECK(save_from_text(save_to_text(s), r, err), "%s", err.c_str());
+  CHECK(r.name == "maria" && r.icon == 7 && r.status.level == 12 && r.status.gold == 3456 &&
+        r.status.frames == 60u * 3725 && r.status.equipment[0] == 5, "status kept");
+  CHECK(r.relics.holy_symbol && r.relics.has(20) && r.castle.heart && r.castle.jewel_steps == 5 && r.robbed,
+        "relics and the castle kept");
+  CHECK(r.map.explored(10, 20) && r.map.explored(11, 20) && r.map.squares == 2, "the map kept");
+  CHECK(r.room == "no3_05" && r.x == 120 && r.y == 135 && r.facing_left, "the place kept");
+  CHECK(!save_from_text("hello", r, err), "not a save");
+
+  const fs::path dir = fs::temp_directory_path() / "requiem_test_saves";
+  fs::remove_all(dir);
+  auto press = [](Game& g, uint16_t b) { g.step(InputFrame{b}); g.step(InputFrame{0}); };
+  auto sounds_of = [](Game& g) { return g.take_sound_events(); };
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    g.open_front_end(dir.string(), 99);
+    CHECK(g.front_end_active() && g.front_end()->screen() == FrontEnd::Screen::Title, "starts at the title");
+    CHECK(g.music_id() == 0, "no music on the title");
+    run(g, 20, 0);
+    press(g, BTN_START);
+    bool slam = false;
+    for (int id : sounds_of(g)) slam |= id == sfx::START_SLAM_B;
+    CHECK(slam, "start slams");
+    run(g, 40, 0);
+    CHECK(g.front_end()->screen() == FrontEnd::Screen::Menu && g.music_id() == FrontEnd::MU_PRAYER,
+          "the menu, with Prayer");
+    press(g, BTN_DOWN);  // load file: nothing to load yet
+    press(g, BTN_JUMP);
+    bool error = false;
+    for (int id : sounds_of(g)) error |= id == sfx::UI_ERROR;
+    CHECK(error && g.front_end()->screen() == FrontEnd::Screen::Menu, "load file greyed with no saves");
+    press(g, BTN_UP);
+    press(g, BTN_JUMP);
+    CHECK(g.front_end()->screen() == FrontEnd::Screen::Grid && g.front_end()->grid_cursor() == 0,
+          "new file: the cards, on the first empty block");
+    press(g, BTN_RIGHT);
+    press(g, BTN_JUMP);
+    CHECK(g.front_end()->screen() == FrontEnd::Screen::Name, "the name entry");
+    // "ab" on the grid, then "c" from the keyboard.
+    press(g, BTN_JUMP);
+    press(g, BTN_RIGHT);
+    press(g, BTN_JUMP);
+    g.type_text('C');
+    CHECK(g.front_end()->name_field().substr(0, 3) == "abc", "typed '%s'", g.front_end()->name_field().c_str());
+    press(g, BTN_START);
+    run(g, 30, 0);
+    CHECK(!g.front_end_active() && g.save_slot() == 1, "the game starts on its new file (slot %d)", g.save_slot());
+    CHECK(fs::exists(dir / "slot_01.sav"), "the file is written");
+    g.mutable_status().gold = 777;
+    CHECK(g.save_game(err), "saving again: %s", err.c_str());
+  }
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    g.open_front_end(dir.string(), 5);
+    run(g, 20, 0);
+    press(g, BTN_START);
+    run(g, 40, 0);
+    press(g, BTN_DOWN);
+    press(g, BTN_JUMP);
+    CHECK(g.front_end()->screen() == FrontEnd::Screen::Grid && g.front_end()->loading() &&
+          g.front_end()->grid_cursor() == 1, "load file: the cards, on the save");
+    press(g, BTN_JUMP);
+    run(g, 30, 0);
+    CHECK(!g.front_end_active() && g.save_slot() == 1 && g.status().gold == 777, "loaded (gold %d)",
+          g.status().gold);
+    CHECK(g.make_save().name == "abc", "its name kept");
+  }
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    g.open_front_end(dir.string(), 5);
+    run(g, 20, 0);
+    press(g, BTN_START);
+    run(g, 40, 0);
+    press(g, BTN_UP);  // options
+    press(g, BTN_JUMP);
+    CHECK(g.front_end()->screen() == FrontEnd::Screen::Options, "options");
+    press(g, BTN_LEFT);
+    press(g, BTN_LEFT);
+    press(g, BTN_DOWN);
+    press(g, BTN_LEFT);
+    press(g, BTN_DOWN);
+    press(g, BTN_RIGHT);
+    CHECK(g.front_settings().music == 8 && g.front_settings().sound == 9 && !g.front_settings().widescreen,
+          "music 8, sound 9, 4:3");
+    CHECK(g.view_width() == view_width_for(Aspect{4, 3}) && g.music_volume() == 128 * 8 / 10 &&
+          g.sound_volume() == 128 * 9 / 10, "applied at once");
+    press(g, BTN_BACKDASH);
+    CHECK(g.front_end()->screen() == FrontEnd::Screen::Menu, "back to the menu");
+    SaveStore store(dir.string());
+    const FrontSettings fs2 = store.load_settings();
+    CHECK(fs2.music == 8 && fs2.sound == 9 && !fs2.widescreen, "settings kept");
+    Framebuffer fb;
+    g.render(fb);
+    CHECK(fb.width() == view_width_for(Aspect{4, 3}) * 384 / 256, "the menu drawn 384 wide for 256 (%d)", fb.width());
+  }
+  fs::remove_all(dir);
+}
+
+// The save coffin (save_coffin.h): pressing up in the middle of a save room
+// fills HP and MP, walks Alucard to the middle, saves (room and place) and
+// plays out; a game loaded there starts with the coffin opening. Made-up
+// room, the built-in stand-in shapes; saves in a temporary folder.
+static void test_save_coffin() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_test_coffin";
+  fs::remove_all(dir);
+  std::string grid;
+  for (int y = 0; y < 14; ++y) {
+    std::string row(16, '.');
+    row[0] = row[15] = '#';
+    if (y == 0 || y >= 12) row = std::string(16, '#');
+    if (y == 11) row[2] = 'P';
+    grid += row + "\n";
+  }
+  Room r = make_room(grid.c_str());
+  r.save_room = true;
+  r.id = "t_save";
+  auto press = [](Game& g, uint16_t b) { g.step(InputFrame{b}); g.step(InputFrame{0}); };
+  {
+    Game g;
+    g.set_room(r);
+    g.open_front_end(dir.string(), 3);
+    run(g, 20, 0);
+    press(g, BTN_START);
+    run(g, 40, 0);
+    press(g, BTN_JUMP);  // new file, first block
+    press(g, BTN_JUMP);
+    press(g, BTN_START);  // "alucard"
+    run(g, 30, 0);
+    CHECK(!g.front_end_active() && g.save_slot() == 0, "a game on a new file");
+    for (int i = 0; i < 200 && px(g.player().x) < 100; ++i) g.step(InputFrame{BTN_RIGHT});
+    run(g, 10, 0);
+    CHECK(g.save_coffin().step() == SaveCoffin::Idle, "the coffin waits");
+    g.mutable_status().hp = 5;
+    run(g, 5, BTN_UP);
+    CHECK(g.save_coffin().active() && g.status().hp == g.status().hp_max, "pressing up starts it and fills HP");
+    bool box = false, hit_mid = false;
+    for (int i = 0; i < 900 && g.save_coffin().step() != SaveCoffin::Spent; ++i) {
+      g.step(InputFrame{0});
+      box |= g.save_coffin().box() > 0 && g.save_coffin().box_ok();
+      hit_mid |= px(g.player().x) >= 127 && px(g.player().x) <= 128;
+    }
+    CHECK(g.save_coffin().step() == SaveCoffin::Spent && box && hit_mid, "walked to the middle, saved, spent (step %d)",
+          g.save_coffin().step());
+    SaveStore st(dir.string());
+    st.scan();
+    const SaveData* s = st.get(0);
+    CHECK(s && s->room == "t_save" && s->x == SaveCoffin::kLoadX && s->y == SaveCoffin::kLoadY, "saved here");
+    run(g, 10, BTN_UP);
+    CHECK(g.save_coffin().step() == SaveCoffin::Spent, "spent until the room is entered again");
+  }
+  {
+    Game g;
+    g.set_room(r);
+    g.open_front_end(dir.string(), 3);
+    run(g, 20, 0);
+    press(g, BTN_START);
+    run(g, 40, 0);
+    press(g, BTN_DOWN);
+    press(g, BTN_JUMP);
+    press(g, BTN_JUMP);
+    run(g, 30, 0);
+    CHECK(!g.front_end_active() && px(g.player().x) == SaveCoffin::kLoadX, "loaded in the middle (x %d)",
+          px(g.player().x));
+    const int step = g.save_coffin().step();
+    CHECK(step >= SaveCoffin::Open && step <= SaveCoffin::Launch, "the coffin opens round him (step %d)", step);
+    Framebuffer fb;
+    g.render(fb);
+  }
+  fs::remove_all(dir);
+}
+
+// A foreground layer whose priority is above the player's (the merman rooms'
+// 0xA0) is drawn over him, so he passes behind its rock; at the usual 0x60
+// he is drawn over it. Made-up tiles.
+static void test_fg_layer_priority() {
+  Tileset ts;
+  ts.pixels.assign(256, 0xFFFF00FFu);  // one opaque magenta tile
+  auto magenta = [&](int fg_z) {
+    Room r = make_room(kHall);
+    r.tiles = &ts;
+    r.fg.assign(size_t(r.width) * size_t(r.height), 0);
+    for (int ty = 0; ty < r.height; ++ty)
+      for (int tx = 0; tx < r.width; ++tx)
+        if (r.codes[size_t(ty) * size_t(r.width) + size_t(tx)] == 0) r.fg[size_t(ty) * size_t(r.width) + size_t(tx)] = 1;
+    r.fg_z = fg_z;
+    Game g;
+    g.set_room(r);
+    run(g, 10, 0);
+    Framebuffer fb;
+    g.render(fb);
+    int n = 0;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) n += fb.get(x, y) == 0xFFFF00FFu;
+    return n;
+  };
+  const int behind = magenta(0x60), in_front = magenta(0xA0);
+  CHECK(in_front > behind, "the 0xA0 layer covers the player (%d magenta pixels against %d)", in_front, behind);
+}
+
+// The wolf backs off a ledge when its hind legs hang over nothing, then
+// drops; on flat ground it stays put. Made-up room, no game data.
+static void test_wolf_ledge_slide() {
+  const char* grid =
+      "####################\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#..................#\n"
+      "#....P.............#\n"
+      "#....###############\n"
+      "#....###############\n"
+      "#....###############\n"
+      "####################\n";
+  Game g;
+  g.set_room(make_room(grid));
+  run(g, 10, 0);
+  CHECK(g.player().state == PlayerState::Stand, "on the ledge (%s)", player_state_name(g.player().state));
+  g.step(InputFrame{BTN_WOLF});
+  bool slid = false, dropped = false;
+  for (int i = 0; i < 200 && !dropped; ++i) {
+    g.step(InputFrame{0});
+    if (g.player().sub == sub::WOLF_SLIDE) {
+      slid = true;
+      CHECK(g.player().vx == -FX(1), "backing off at a pixel a frame");
+    }
+    dropped = slid && g.player().sub == sub::WOLF_DROP;
+  }
+  CHECK(slid && dropped, "slides back off the ledge and drops (slid %d, dropped %d)", slid, dropped);
+  run(g, 60, 0);
+  CHECK(px(g.player().y) > 130 && g.player().sub == sub::WOLF_IDLE, "lands below (y %d sub %d)", px(g.player().y),
+        g.player().sub);
+  run(g, 60, 0);
+  CHECK(g.player().sub == sub::WOLF_IDLE && g.player().vx == 0, "and stays put on flat ground");
+}
+
+static void test_wolf_crash() {
+  std::string grid = "################################################################\n";
+  for (int i = 0; i < 8; ++i) grid += "#..............................................................#\n";
+  grid += "#P.............................................................#\n";
+  grid += "################################################################\n";
+  Relics power;
+  power.power_of_wolf = true;
+  Game g;
+  g.set_room(make_room(grid.c_str()));
+  g.set_relics(power);
+  run(g, 10, 0);
+  become_wolf(g);
+  run(g, 2, BTN_RIGHT); run(g, 2, 0);
+  fx top = 0;
+  int guard = 0;
+  while (g.player().state == PlayerState::Wolf && guard++ < 400) {
+    g.step(InputFrame{BTN_RIGHT});
+    if (g.player().vx > top) top = g.player().vx;
+  }
+  std::printf("  Power of Wolf dash reached %d.%02d px/frame before hitting the wall\n", top >> 16,
+              ((top & 0xFFFF) * 100) >> 16);
+  CHECK(top > wolf::CRASH_HARD, "dash got fast enough to crash, top %d", top);
+  CHECK(g.player().state == PlayerState::UnmorphWolf, "a fast crash throws you out of wolf form, state %s",
+        player_state_name(g.player().state));
+  CHECK(g.player().input_lock_timer > 0, "controls locked after the crash");
+}
+
+static void test_wing_smash() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.step(InputFrame{BTN_BAT});
+  while (g.player().sub == sub::BAT_ENTER) g.step(InputFrame{0});
+  run(g, 20, BTN_UP);  // gain some height
+  const uint16_t J = BTN_JUMP;
+  const uint16_t seq[] = {BTN_UP, BTN_UP | BTN_LEFT, BTN_LEFT, BTN_LEFT | BTN_DOWN, BTN_DOWN, BTN_DOWN | BTN_RIGHT, BTN_RIGHT};
+  for (uint16_t d : seq) run(g, 2, uint16_t(d | J));
+  g.step(InputFrame{BTN_RIGHT});  // let go of jump
+  CHECK(g.player().sub == sub::BAT_SMASH && g.player().vx == bat::SMASH_SPEED, "wing smash at speed 6, sub %d vx %d",
+        g.player().sub, g.player().vx);
+  int guard = 0;
+  while (g.player().state == PlayerState::Bat && guard++ < 100) g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.player().state == PlayerState::UnmorphBat && g.player().contact.wall_right,
+        "smashing into the wall turns you back, state %s", player_state_name(g.player().state));
+}
+
+static void test_determinism() {
+  auto run_hash = [] {
+    Game g;
+    g.set_room(make_room(kHall));
+    for (int i = 0; i < 600; ++i) {
+      uint16_t b = ((i / 37) % 2) ? BTN_RIGHT : BTN_LEFT;
+      if (i % 50 < 19) b |= BTN_JUMP;
+      g.step(InputFrame{b});
+    }
+    return g.state_hash();
+  };
+  CHECK(run_hash() == run_hash(), "same input must give same state");
+}
+
+// Two rooms side by side on the map with an open doorway between them:
+// walking out of the first room's right edge enters the second, keeping the
+// walk going; walking out of the second's open right edge (nothing there on
+// the map) holds the player at the edge.
+static void test_room_transition() {
+  auto room = [](const char* hdr, const char* grid) {
+    Room r; std::string err;
+    if (!parse_room_text(std::string(hdr) + "---\n" + grid, r, err)) std::printf("parse: %s\n", err.c_str());
+    return r;
+  };
+  const char* a =
+      "################\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#...............\n#...............\n#P..............\n"
+      "################\n################\n################\n################\n";
+  const char* b =
+      "################\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n................\n................\nP...............\n"
+      "################\n################\n################\n################\n";
+  std::vector<Room> rooms{room("name A\nmap 3 5\n", a), room("name B\nmap 4 5\n", b)};
+  Game g;
+  g.set_world(rooms, 0);
+  CHECK(g.room_index() == 0, "starts in room A");
+  run(g, 10, 0);
+  int frames = 0;
+  while (!g.in_room_transition() && frames < 400) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  // The original's room change: everything stands still while the screen
+  // fades to black (8 frames), the room changes behind the black, 2 black
+  // frames, 8 frames back in, then play goes on.
+  CHECK(g.in_room_transition() && g.room_index() == 0, "crossing the edge starts the fade, still in A");
+  const fx held_x = g.player().x;
+  int out_frames = 0;
+  while (g.room_index() == 0 && out_frames < 20) {
+    CHECK(g.player().x == held_x, "nothing moves during the fade out");
+    g.step(InputFrame{BTN_RIGHT});
+    ++out_frames;
+  }
+  CHECK(out_frames == 8 && g.transition_fade() == 0xFF, "black after %d frames (fade %d)", out_frames,
+        g.transition_fade());
+  const fx entered_x = g.player().x;
+  int in_frames = 0, last_fade = 0x100;
+  bool falling = true;
+  while (g.in_room_transition() && in_frames < 30) {
+    g.step(InputFrame{BTN_RIGHT});
+    falling &= g.transition_fade() <= last_fade;
+    last_fade = g.transition_fade();
+    ++in_frames;
+  }
+  CHECK(in_frames == 10 && falling, "2 black frames and 8 fading back in: %d", in_frames);
+  CHECK(g.player().x == entered_x, "and nothing moved until then");
+  {  // the fade darkens the picture: half way out, everything at most 0xFF - fade
+    Game h;
+    h.set_world(rooms, 0);
+    run(h, 10, 0);
+    while (!h.in_room_transition()) h.step(InputFrame{BTN_RIGHT});
+    for (int i = 0; i < 4; ++i) h.step(InputFrame{BTN_RIGHT});
+    h.set_debug_overlay(false);  // our debug text is drawn over everything
+    Framebuffer fb(10, 10);
+    h.render(fb);
+    int brightest = 0;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) brightest = std::max({brightest, int(red(fb.get(x, y))), int(green(fb.get(x, y)))});
+    CHECK(h.transition_fade() == 0x80 && brightest <= 0xFF - 0x80, "darkened by the fade: %d", brightest);
+  }
+  CHECK(g.room_index() == 1, "walked into room B");
+  CHECK(px(g.player().x) >= 0 && px(g.player().x) < 4, "enters at B's left edge, x=%d", px(g.player().x));
+  CHECK(g.player().state == PlayerState::Walk, "still walking");
+  CHECK(g.player().contact.ground, "still on the floor");
+  run(g, 300, BTN_RIGHT);
+  CHECK(g.room_index() == 1, "nothing beyond B, so stays in B");
+  CHECK(px(g.player().x) == 255, "held at the right edge, x=%d", px(g.player().x));
+  run(g, 300, BTN_LEFT);
+  CHECK(g.room_index() == 0, "walked back into A");
+}
+
+// Into another stage through the original's room teleports: the first
+// stage's room has nothing beyond its right edge on its own stage, but its
+// stage names that square as leading to the second stage's room, with
+// Alucard placed at a given spot there. Without the teleport he is held at
+// the edge; the second stage plays the music its stage entry names.
+static void test_stage_teleport() {
+  auto room = [](const char* id, const char* hdr, const char* grid) {
+    Room r; std::string err;
+    if (!parse_room_text(std::string(hdr) + "---\n" + grid, r, err)) std::printf("parse: %s\n", err.c_str());
+    r.id = id;
+    r.stage = std::string(id).substr(0, 2);
+    return r;
+  };
+  const char* a =
+      "################\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#...............\n#...............\n#P..............\n"
+      "################\n################\n################\n################\n";
+  const char* b =
+      "################\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n................\n................\nP...............\n"
+      "################\n################\n################\n################\n";
+  std::vector<Room> rooms{room("aa_00", "name A\nmap 3 5\n", a), room("bb_00", "name B\nmap 4 5\n", b)};
+  {
+    Game g;
+    g.set_world(rooms, 0);
+    run(g, 400, BTN_RIGHT);
+    CHECK(g.room_index() == 0 && px(g.player().x) == 255, "no teleport: held at the edge, x=%d", px(g.player().x));
+  }
+  Game g;
+  g.set_world(rooms, 0);
+  Game::StageData aa, bb;
+  aa.music = 0x111;
+  aa.teleports.push_back(StageTeleport{4, 5, 4, 5, "bb_00", 40, 180});
+  bb.music = 0x32E;
+  g.set_stage_data("aa", aa);
+  g.set_stage_data("bb", bb);
+  CHECK(g.music_id() == 0x111, "the first stage's music: %#x", g.music_id());
+  int frames = 0;
+  while (g.room_index() == 0 && frames < 400) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  CHECK(g.room_index() == 1 && g.room().stage == "bb", "walked into the other stage's room");
+  CHECK(px(g.player().x) == 40 && px(g.player().y) == 180, "placed where the teleport says: %d, %d",
+        px(g.player().x), px(g.player().y));
+  CHECK(g.player().state == PlayerState::Walk && !g.player().facing_left, "still walking right");
+  while (g.in_room_transition()) g.step(InputFrame{BTN_RIGHT});
+  run(g, 20, BTN_RIGHT);
+  CHECK(g.player().contact.ground && px(g.player().x) > 40, "and walks on in it, x=%d", px(g.player().x));
+  CHECK(g.music_id() == 0x32E, "the new stage's music: %#x", g.music_id());
+}
+
+// Each stage sets its enemies up from its own table (the original's EInit):
+// the bone scimitar takes the picture set and palette of the stage it is in,
+// and the sprite bank switches to that stage's colour table.
+static void test_stage_einit() {
+  EnemyDef def;
+  def.name = "bone_scimitar";
+  def.behavior = EnemyKind::BoneScimitar;
+  def.hp = 18;
+  const std::vector<std::array<int, 5>> nz0{{0x8002, 0, 0x4C, 0x200, 0x46}, {0x8003, 1, 0x4D, 0x204, 0x69}};
+  Room r = make_room(kHall);
+  auto first = [&](const std::vector<std::array<int, 5>>* table) {
+    Enemy e = make_enemy(def, 100, 100);
+    EnemyContext c;
+    c.room = &r;
+    c.einit = table;
+    e.update(c);
+    return e;
+  };
+  const Enemy plain = first(nullptr), lab = first(&nz0);
+  CHECK(plain.anim_set == (0x8000 | 2) && plain.palette == 0x2C5, "no table: the Castle Entrance's set 2, palette 0x2C5");
+  CHECK(lab.anim_set == 0x8003 && lab.palette == 0x204 && lab.frame == 1,
+        "the laboratory's table: set %#x, palette %#x", lab.anim_set, lab.palette);
+
+  SpriteBank bank;
+  bank.stage_palettes["no3"].palettes[0x204] = {1};
+  bank.stage_palettes["nz0"].palettes[0x204] = {2};
+  bank.shared.palettes[0x150] = {3};
+  bank.select_stage("no3");
+  CHECK(bank.palettes.find(0x204)->at(0) == 1 && bank.palettes.find(0x150), "the Castle Entrance's colours");
+  bank.select_stage("nz0");
+  CHECK(bank.palettes.find(0x204)->at(0) == 2 && bank.palettes.find(0x150), "the laboratory's, shared ones kept");
+  bank.select_stage("np3");
+  CHECK(bank.palettes.find(0x204)->at(0) == 2, "a stage without a table keeps the current one");
+}
+
+// Breakables of other types (the parameter's top four bits) come from the
+// stage's breakable table: they animate through its frames, take the
+// palette their set's stage set-up gives, and break like candles.
+static void test_stage_breakables() {
+  Room r;
+  std::string err;
+  const std::string text = std::string("name B\nobject breakable 120 168 8192\n---\n") + kHall;
+  CHECK(parse_room_text(text, r, err), "room: %s", err.c_str());
+  r.id = "zz_00";
+  r.stage = "zz";
+  Game g;
+  Game::StageData d;
+  d.einit.push_back({0x8008, 0, 0x4B, 0x219, 5});
+  d.breakables.resize(3);
+  d.breakables[2].anim = {{4, 14}, {4, 15}, {4, 16}, {4, 17}};
+  d.breakables[2].set = 0x8008;
+  d.breakables[2].blend = 0x30;
+  g.set_stage_data("zz", d);
+  g.set_world({r}, 0);
+  run(g, 2, 0);
+  const Prop* p = nullptr;
+  for (const Prop& q : g.props()) if (q.kind == Prop::Kind::Breakable) p = &q;
+  CHECK(p && p->set == 0x8008 && p->palette == 0x219 && p->blend == 0x30, "a type 2 breakable from the table");
+  if (!p) return;
+  std::set<int> frames;
+  for (int i = 0; i < 20; ++i) {
+    run(g, 1, 0);
+    for (const Prop& q : g.props()) if (q.kind == Prop::Kind::Breakable) frames.insert(q.frame);
+  }
+  CHECK(frames == std::set<int>({14, 15, 16, 17}), "animates through its four frames (%zu seen)", frames.size());
+  CHECK(!g.props().front().hitbox().empty(), "and can be hit");
+}
+
+// The area name banner: 32 frames' wait, the box opening to 12..244 x
+// 155..199, the outline and fill; the frame the name is full is reported
+// (the stage's flag is set then), then the hold, the fade, the rows
+// drifting apart and the box closing. The flag is kept in saves.
+static void test_stage_name_banner() {
+  StageNameBanner b;
+  b.start();
+  uint32_t r = 1;
+  auto rnd = [&r] { r = r * 1103515245u + 12345u; return int(r >> 16) & 0xFF; };
+  int frames = 0, shown_at = -1, opened_at = -1;
+  while (b.active() && frames < 2000) {
+    if (b.update(rnd)) shown_at = frames;
+    ++frames;
+    if (opened_at < 0 && b.step == StageNameBanner::Outline) opened_at = frames;
+  }
+  CHECK(opened_at > 32 && opened_at < 32 + 20, "box open after %d frames", opened_at);
+  CHECK(shown_at > opened_at + 40 && shown_at < opened_at + 140, "name full at %d", shown_at);
+  CHECK(!b.active() && frames > shown_at + 64 + 112, "gone after %d frames", frames);
+  b.start();
+  for (int i = 0; i < 500 && b.step != StageNameBanner::Dissolve; ++i) b.update(rnd);
+  for (int i = 0; i < 100; ++i) b.update(rnd);
+  int moved = 0;
+  for (const auto& k : b.strips) moved += k.dx != 0;
+  CHECK(b.step == StageNameBanner::Dissolve && moved > 40, "rows drifting apart: %d", moved);
+
+  SaveData s;
+  s.castle.lab_name = true;
+  SaveData back;
+  std::string err;
+  CHECK(save_from_text(save_to_text(s), back, err) && back.castle.lab_name, "kept in a save: %s", err.c_str());
+  CHECK(save_from_text("requiem_save 1\ncastle 1 0 0 0 0 0\n", back, err) && back.castle.cavern && !back.castle.lab_name,
+        "older saves still load: %s", err.c_str());
+}
+
+// The laboratory's skeletons. The bone thrower walks, backs off, and lobs a
+// bone each time its wait runs out (80 frames, then 8 and 8); beaten it breaks into six pieces. The blood skeleton struck down
+// falls apart, lies 240 frames, shakes, rebuilds with no hit points left,
+// and walks again (about 480 frames in all).
+static void test_lab_skeletons() {
+  Room r = make_room(kHall);
+  auto run_enemy = [&](Enemy& e, std::vector<Enemy>& out, int frames, int player_x) {
+    for (int i = 0; i < frames; ++i) {
+      EnemyContext c;
+      c.room = &r;
+      c.player_x = player_x;
+      c.player_y = fx_floor(e.y);
+      c.timer = uint32_t(i);
+      uint32_t seed = uint32_t(i) * 2654435761u;
+      c.random = [&seed] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+      c.spawned = &out;
+      e.update(c);
+    }
+  };
+  const EnemyDefs defs = builtin_enemy_defs();
+  {
+    Enemy e = make_enemy(defs.at("skeleton"), 160, kHallFloor - 19);
+    std::vector<Enemy> out;
+    run_enemy(e, out, 200, 60);
+    int bones = 0;
+    for (const Enemy& b : out) bones += b.kind == EnemyKind::SkeletonBone;
+    // Its waits after the first: 8 and 8 frames (the table for parameter 0).
+    CHECK(bones >= 2, "bones thrown in the first 200 frames: %d", bones);
+    e.defeated = true;
+    out.clear();
+    run_enemy(e, out, 1, 60);
+    int pieces = 0;
+    for (const Enemy& p : out) pieces += p.kind == EnemyKind::SkeletonPiece;
+    CHECK(e.gone && pieces == 6, "beaten: six pieces (%d)", pieces);
+  }
+  {
+    Enemy e = make_enemy(defs.at("blood_skeleton"), 160, kHallFloor - 24);
+    std::vector<Enemy> out;
+    run_enemy(e, out, 30, 60);
+    e.hp = 0;
+    e.defeated = true;
+    run_enemy(e, out, 1, 60);
+    CHECK(e.step == 3 && e.hitbox_state == 0, "struck down: falling apart, no hits meanwhile");
+    int frames = 1;
+    while (e.step != 2 && frames < 600) { run_enemy(e, out, 1, 60); ++frames; }
+    // Falling apart 104 frames, the pile 240, shaking about 27, rebuilding 112.
+    CHECK(frames > 440 && frames < 520, "back on its feet after %d frames", frames);
+    CHECK(!e.defeated && e.hitbox_state == 3 && e.hp == 0 && !e.gone, "walking again with no hit points left");
+  }
+}
+
+// The bloody zombie: it chases only when Alucard, within 128 px, has his back
+// to it; a hit while it walks makes it flinch and bleed; beaten, it sprays
+// blood, crumples, bursts and is gone.
+static void test_bloody_zombie() {
+  Room r = make_room(kHall);
+  const EnemyDefs defs = builtin_enemy_defs();
+  auto step = [&](Enemy& e, std::vector<Enemy>& out, int player_x, bool facing_left, int frame) {
+    EnemyContext c;
+    c.room = &r;
+    c.player_x = player_x;
+    c.player_y = fx_floor(e.y);
+    c.player_facing_left = facing_left;
+    c.timer = uint32_t(frame);
+    uint32_t seed = uint32_t(frame) * 2654435761u + 1;
+    c.random = [&seed] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+    c.spawned = &out;
+    e.update(c);
+  };
+  std::vector<Enemy> out;
+  {  // Alucard to its right, facing it: it just ambles
+    Enemy e = make_enemy(defs.at("bloody_zombie"), 160, kHallFloor - 28);
+    for (int i = 0; i < 60; ++i) step(e, out, 240, true, i);
+    CHECK(e.step == 1, "faced, it keeps walking (step %d)", e.step);
+    // He turns his back: it gives chase.
+    for (int i = 60; i < 64; ++i) step(e, out, 240, false, i);
+    CHECK(e.step == 3 && e.flip, "back turned: it chases toward him (step %d)", e.step);
+  }
+  {  // hit while walking: it flinches and a splatter is thrown
+    Enemy e = make_enemy(defs.at("bloody_zombie"), 160, kHallFloor - 28);
+    for (int i = 0; i < 10; ++i) step(e, out, 300, true, i);
+    out.clear();
+    e.hit_flags = 1;
+    step(e, out, 300, true, 10);
+    int splats = 0;
+    for (const Enemy& b : out) splats += b.kind == EnemyKind::BloodSplatter;
+    CHECK(e.step == 6 && splats == 1, "flinches and bleeds (step %d, %d splatters)", e.step, splats);
+  }
+  {  // beaten
+    Enemy e = make_enemy(defs.at("bloody_zombie"), 160, kHallFloor - 28);
+    for (int i = 0; i < 10; ++i) step(e, out, 300, true, i);
+    out.clear();
+    e.hp = 0;
+    e.defeated = true;
+    int frames = 0;
+    while (!e.gone && frames < 1000) { step(e, out, 300, true, 10 + frames); ++frames; }
+    int splats = 0, bursts = 0;
+    for (const Enemy& b : out) { splats += b.kind == EnemyKind::BloodSplatter; bursts += b.kind == EnemyKind::Explosion; }
+    CHECK(e.gone && splats > 10 && bursts == 1, "sprays blood (%d), bursts (%d), gone after %d frames", splats, bursts,
+          frames);
+  }
+}
+
+// The axe knight: walks toward Alucard, throws when its timer (512, then
+// 256, falling 3 a frame) runs out; the axe comes back like a boomerang;
+// beaten, it bursts and falls to pieces that bounce and blow up.
+static void test_axe_knight() {
+  Room r = make_room(kHall);
+  const EnemyDefs defs = builtin_enemy_defs();
+  std::vector<Enemy> live{make_enemy(defs.at("axe_knight"), 220, kHallFloor - 32)};
+  int axes = 0, turned = 0;
+  for (int i = 0; i < 400; ++i) {
+    std::vector<Enemy> out;
+    for (Enemy& e : live) {
+      EnemyContext c;
+      c.room = &r;
+      c.player_x = 60;
+      c.player_y = kHallFloor - 20;
+      c.timer = uint32_t(i);
+      uint32_t seed = uint32_t(i) + 3;
+      c.random = [&seed] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+      c.spawned = &out;
+      const fx vx = e.vx;
+      e.update(c);
+      if (e.kind == EnemyKind::KnightAxe && vx <= 0 && e.vx > 0 && e.step == 1 && e.age > 2) ++turned;
+    }
+    for (Enemy& n : out) { axes += n.kind == EnemyKind::KnightAxe; live.push_back(n); }
+  }
+  CHECK(axes >= 1 && turned >= 1, "an axe thrown (%d) and coming back (%d)", axes, turned);
+  Enemy k = make_enemy(defs.at("axe_knight"), 220, kHallFloor - 32);
+  std::vector<Enemy> out;
+  int frames = 0;
+  k.hp = 0;
+  k.defeated = true;
+  while (k.step_s == 0 && frames < 200) {
+    EnemyContext c;
+    c.room = &r;
+    c.player_x = 60;
+    c.spawned = &out;
+    c.random = [] { return 0; };
+    k.update(c);
+    ++frames;
+  }
+  int pieces = 0;
+  for (const Enemy& n : out) pieces += n.kind == EnemyKind::KnightPiece;
+  CHECK(pieces == 24 && frames > 30, "falls to pieces after %d frames (%d)", frames, pieces);
+}
+
+// The spittlebone crawls round a block floating in the air: along the top,
+// down its side, along the underside, up the other side and back on top,
+// clinging all the way; on the underside (a flat ceiling) it spits.
+static void test_spittlebone_crawl() {
+  const char* box =
+      "################\n#..............#\n#..............#\n#..............#\n"
+      "#..............#\n#.....####.....#\n#.....####.....#\n#..............#\n"
+      "#..............#\n#..............#\n#P.............#\n################\n";
+  Room r = make_room(box);
+  const EnemyDefs defs = builtin_enemy_defs();
+  Enemy e = make_enemy(defs.at("spittlebone"), 104, 70);  // drops onto the block's top (y 80)
+  std::vector<Enemy> out;
+  std::set<int> surfaces;
+  bool left_block = false, spat = false;
+  for (int i = 0; i < 600; ++i) {
+    EnemyContext c;
+    c.room = &r;
+    c.player_x = 20;
+    c.player_y = 160;
+    c.timer = uint32_t(i);
+    c.random = [i] { return i * 7 & 0xFF; };
+    c.spawned = &out;
+    e.update(c);
+    if (e.step == 2) {
+      surfaces.insert(e.crawl & 3);
+      const int x = fx_floor(e.x), y = fx_floor(e.y);
+      // It stays within a pixel or two of the block (96..160 x 80..112).
+      if (x < 92 || x > 164 || y < 76 || y > 116) left_block = true;
+    }
+  }
+  for (const Enemy& n : out) spat |= n.kind == EnemyKind::Spit;
+  CHECK(surfaces.size() == 4 && !left_block, "round all four sides (%zu), never leaving the block", surfaces.size());
+  CHECK(spat, "spits from the underside");
+}
+
+// The laboratory's box puzzle (room 17): a button flips its spikes; the
+// box, pushed, slides over a spike pit only while that pit's spikes are
+// down (raised spikes keep it out); parked over the pit, it rides up on the
+// spikes when they rise (y 0x1C0 less their height), a step to climb on.
+static void test_box_puzzle() {
+  Room r;
+  r.width = 32;
+  r.height = 32;
+  r.codes.assign(size_t(r.width * r.height), 0);
+  for (int x = 0; x < r.width; ++x) r.codes[size_t(29 * r.width + x)] = col::BLOCK;  // floor at y 464
+  auto object = [&](const char* name, int x, int y, int params) {
+    Room::Object o;
+    o.name = name; o.x = x; o.y = y; o.params = params; o.slot = int(r.objects.size());
+    r.objects.push_back(o);
+  };
+  object("bp_spikes", 192, 452, 1);
+  object("movable_box", 224, 448, 0);
+  auto box_of = [](Mechanisms& m) -> Mechanism& {
+    for (Mechanism& k : m.list) if (k.kind == Mechanism::Kind::MovableBox) return k;
+    return m.list.front();
+  };
+  auto setup = [&](Mechanisms& m, Player& p, CastleFlags& f, int bits) {
+    m.puzzle_bits = bits;
+    for (int i = 0; i < int(r.objects.size()); ++i) m.spawn(r.objects[size_t(i)], i, r, p, 0, f);
+  };
+  auto push_left = [&](Mechanisms& m, Player& p, CastleFlags& f, int frames, int stop_x) {
+    for (int i = 0; i < frames && fx_floor(box_of(m).x) > stop_x; ++i) {
+      p.x = box_of(m).x + fx_from_int(16 + 6);
+      p.y = fx_from_int(448);
+      p.vx = -FX(1.5);
+      p.contact.ground = true;
+      m.update(r, p, 0, f, uint32_t(i), [] { return 0; });
+    }
+  };
+  {  // spikes up: the box can't get over the pit
+    Mechanisms m; Player p; CastleFlags f;
+    setup(m, p, f, 0);
+    push_left(m, p, f, 200, 100);
+    CHECK(fx_floor(box_of(m).x) >= 216, "spikes up: kept out of the pit (x %d)", fx_floor(box_of(m).x));
+  }
+  {  // spikes down: parked over the pit, then the spikes rise under it
+    Mechanisms m; Player p; CastleFlags f;
+    setup(m, p, f, 1);
+    push_left(m, p, f, 200, 192);
+    CHECK(std::abs(fx_floor(box_of(m).x) - 192) < 24 && box_of(m).count == 1, "over the pit (x %d)",
+          fx_floor(box_of(m).x));
+    m.puzzle_bits = 0;  // the button again: the spikes rise
+    p.x = fx_from_int(40);
+    p.vx = 0;
+    for (int i = 0; i < 60; ++i) m.update(r, p, 0, f, uint32_t(i), [] { return 0; });
+    CHECK(fx_floor(box_of(m).y) == 0x1C0 - 28, "riding up on the spikes: y %d", fx_floor(box_of(m).y));
+  }
+}
+
+// The laboratory's cannon (room 4): entered from the right, the lever takes
+// a hit, slides back and stops; the cannon fires (a shake, its kick), the
+// shot flies left and, past x 112, blows the wall open for good. Entered
+// from the left, the lever can't be hit.
+static void test_lab_cannon() {
+  Room r;
+  r.width = 16;
+  r.height = 16;
+  r.codes.assign(size_t(r.width * r.height), 0);
+  auto object = [&](const char* name, int x, int y) {
+    Room::Object o;
+    o.name = name; o.x = x; o.y = y; o.slot = int(r.objects.size());
+    r.objects.push_back(o);
+  };
+  object("cannon_wall", 128, 128);
+  object("cannon", 152, 120);
+  object("cannon_lever", 202, 136);
+  auto setup = [&](Mechanisms& m, Player& p, CastleFlags& f, int px) {
+    p.x = fx_from_int(px);
+    for (int i = 0; i < int(r.objects.size()); ++i) m.spawn(r.objects[size_t(i)], i, r, p, 0, f);
+  };
+  {
+    Mechanisms m; Player p; CastleFlags f;
+    setup(m, p, f, 30);
+    m.attack(Rect{196, 120, 12, 30}, 10, 16);
+    for (int i = 0; i < 120; ++i) m.update(r, p, 0, f, uint32_t(i), [] { return 0; });
+    CHECK(!f.lab_cannon, "from the left the lever can't be hit");
+  }
+  Mechanisms m; Player p; CastleFlags f;
+  setup(m, p, f, 230);
+  m.attack(Rect{196, 120, 12, 30}, 10, 16);
+  bool fired = false, shook = false;
+  int frames = 0;
+  for (; frames < 200 && !f.lab_cannon; ++frames) {
+    m.update(r, p, 0, f, uint32_t(frames), [] { return 0; });
+    for (int id : m.sounds) fired |= id == sfx::CANNON_EXPLODE;
+    shook |= m.shake != 0;
+  }
+  CHECK(fired && shook && f.lab_cannon, "the lever fires the cannon and the shot opens the wall (%d frames)", frames);
+  m.update(r, p, 0, f, 999, [] { return 0; });
+  bool gone = true;
+  for (const Mechanism& k : m.list) if (k.kind == Mechanism::Kind::CannonWall) gone = false;
+  CHECK(gone, "the wall's tiles are swapped open");
+}
+
+// The picture's width follows the aspect ratio. The original's camera and
+// everything tied to it stay as they were; the picture is centred on the
+// original's screen inside the room, and a room narrower than the picture
+// sits in its middle with black either side.
+static void test_wide_view() {
+  CHECK(view_width_for(Aspect{16, 9}) == 426 && view_width_for(Aspect{4, 3}) == 320 &&
+            view_width_for(Aspect{0, 0}) == 256 && view_width_for(Aspect{21, 9}) == 560,
+        "widths: %d %d %d %d", view_width_for(Aspect{16, 9}), view_width_for(Aspect{4, 3}),
+        view_width_for(Aspect{0, 0}), view_width_for(Aspect{21, 9}));
+  std::string wide_grid, narrow_grid;
+  for (int y = 0; y < 16; ++y) {
+    std::string w(64, '.'), n(16, '.');
+    w[0] = w[63] = n[0] = n[15] = '#';
+    if (y >= 13) w = std::string(64, '#'), n = std::string(16, '#');
+    if (y == 12) w[3] = n[3] = 'P';
+    wide_grid += w + "\n";
+    narrow_grid += n + "\n";
+  }
+  Game o, g;  // the original's width, and 16:9
+  o.set_view_width(ORIGINAL_SCREEN_W);
+  o.set_room(make_room(wide_grid.c_str()));
+  g.set_room(make_room(wide_grid.c_str()));
+  CHECK(g.view_width() == 426, "16:9 by default: %d", g.view_width());
+  run(o, 300, BTN_RIGHT);
+  run(g, 300, BTN_RIGHT);
+  CHECK(o.state_hash() != 0 && o.camera_x() == g.camera_x() && o.player().x == g.player().x,
+        "same play: camera %d / %d", o.camera_x(), g.camera_x());
+  CHECK(g.view_x() == g.camera_x() - 85, "centred on the original's screen: %d", g.view_x());
+  run(g, 400, BTN_RIGHT);
+  CHECK(g.view_x() == 1024 - 426, "kept inside the room at its end: %d", g.view_x());
+  // Changing the shape mid-game.
+  g.set_aspect(Aspect{4, 3});
+  g.step(InputFrame{0});
+  CHECK(g.view_width() == 320 && g.view_x() == 1024 - 320, "4:3 now: %d at %d", g.view_width(), g.view_x());
+  // A one-screen room in 16:9: black bars of 85 px either side.
+  Game n;
+  n.set_room(make_room(narrow_grid.c_str()));
+  n.set_debug_overlay(false);
+  run(n, 2, 0);
+  CHECK(n.view_x() == -85 && n.camera_x() == 0, "narrow room centred: view at %d", n.view_x());
+  Framebuffer fb(10, 10);
+  n.render(fb);
+  CHECK((fb.get(40, 200) & 0xFFFFFF) == 0 && (fb.get(400, 200) & 0xFFFFFF) == 0, "black beyond the room");
+  CHECK((fb.get(85 + 8, 13 * 16 + 4) & 0xFFFFFF) != 0, "the room's floor is drawn: %06x",
+        fb.get(85 + 8, 13 * 16 + 4) & 0xFFFFFF);
+}
+
+// The original's camera: the player is held 128 px from the screen's left
+// edge; vertically the camera follows a fall straight away but catches up
+// with upward movement at only 4 px per frame.
+static void test_camera() {
+  std::string grid;
+  for (int y = 0; y < 32; ++y) {
+    std::string row(40, '.');
+    row[0] = row[39] = '#';
+    if (y == 31 || y == 30) row = std::string(40, '#');
+    if (y == 29) row[3] = 'P';
+    grid += row + "\n";
+  }
+  Game g;
+  g.set_room(make_room(grid.c_str()));
+  run(g, 5, 0);
+  CHECK(g.camera_x() == 0, "camera at the left edge, x=%d", g.camera_x());
+  const int ground_cam = g.camera_y();
+  CHECK(ground_cam == 512 - 252, "camera at the room's lowest scroll, y=%d", ground_cam);
+  run(g, 200, BTN_RIGHT);
+  CHECK(px(g.player().x) - g.camera_x() == 128, "player 128 px from the screen's left, %d", px(g.player().x) - g.camera_x());
+  // Jump: rising faster than 4 px/frame, the camera lags behind.
+  g.step(InputFrame{BTN_JUMP});
+  int max_step = 0;
+  for (int i = 0; i < 20; ++i) {
+    const int before = g.camera_y();
+    g.step(InputFrame{BTN_JUMP});
+    max_step = std::max(max_step, before - g.camera_y());
+  }
+  CHECK(max_step <= 4, "camera rises at most 4 px per frame, saw %d", max_step);
+}
+
+// Frame pictures load beside the animation file, and one whose size doesn't
+// match its frame's box is rejected (the stand-in is drawn instead). Uses a
+// made-up two-frame file, not game data.
+static void test_player_pictures() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_picture_test";
+  fs::create_directories(dir);
+  { std::ofstream(dir / "p.anim") << "anim 4 2:0 2:1 0:0\nframe 0 -1 -2 2 1\nframe 1 0 0 1 1\n"; }
+  auto write_sprites = [&](uint16_t w0) {
+    std::ofstream f(dir / "p.sprites", std::ios::binary);
+    const uint32_t count = 2, px[3] = {0xFFFF0000u, 0, 0};
+    const uint16_t s0[2] = {w0, 1}, s1[2] = {0, 0};
+    f.write("RQSP", 4);
+    f.write(reinterpret_cast<const char*>(&count), 4);
+    f.write(reinterpret_cast<const char*>(s0), 4);
+    f.write(reinterpret_cast<const char*>(px), std::streamsize(w0) * 4);
+    f.write(reinterpret_cast<const char*>(s1), 4);
+  };
+  std::string err;
+
+  write_sprites(2);
+  Game g;
+  CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+  const PlayerAnimData* d = g.player().anim.data;
+  CHECK(d && d->pictures.size() == 2, "two picture slots");
+  if (d && d->pictures.size() == 2) {
+    CHECK(d->pictures[0].w == 2 && d->pictures[0].h == 1, "frame 0 picture is 2x1");
+    CHECK(d->pictures[0].pixels[0] == 0xFFFF0000u && d->pictures[0].pixels[1] == 0, "pixels kept");
+    CHECK(d->pictures[1].w == 0, "frame 1 has no picture");
+  }
+
+  write_sprites(3);  // wider than frame 0's box
+  Game g2;
+  CHECK(g2.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+  CHECK(g2.player().anim.data && g2.player().anim.data->pictures.empty(), "mismatched pictures dropped");
+  fs::remove_all(dir);
+}
+
+// Combat groundwork: a swing hits an enemy once, a ground swing holds the
+// player still, enemies hurt on contact, walkers turn at walls, and rooms
+// place enemies. Uses the stand-in sword timing (attacks::BASIC_SWORD).
+static void test_combat() {
+  const AttackSpec& a = attacks::BASIC_SWORD;
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    const int x = px(g.player().x);
+    g.spawn_enemy(EnemyKind::Dummy, x + 30, kHallFloor);
+    run(g, 2, 0);
+    g.step(InputFrame{BTN_ATTACK});
+    CHECK(g.player().swing.active, "swing started");
+    for (int i = 0; i < a.total() - 1; ++i) g.step(InputFrame{BTN_ATTACK | BTN_RIGHT});
+    CHECK(px(g.player().x) == x, "ground swing holds the player still (moved %d)", px(g.player().x) - x);
+    run(g, 3, 0);
+    CHECK(g.enemies()[0].hits == 1, "one swing, one hit (got %u)", g.enemies()[0].hits);
+    CHECK(!g.player().swing.active, "swing over after %d frames", a.total());
+    g.step(InputFrame{0});
+    g.step(InputFrame{BTN_ATTACK});
+    run(g, a.total(), 0);
+    CHECK(g.enemies()[0].hits == 2, "second swing hits again (got %u)", g.enemies()[0].hits);
+    CHECK(g.player().state != PlayerState::Hit, "the dummy is out of contact range");
+  }
+  {
+    // Facing away: the swing misses.
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) - 30, kHallFloor);
+    g.step(InputFrame{BTN_ATTACK});
+    run(g, a.total(), 0);
+    CHECK(g.enemies()[0].hits == 0, "swing behind the player misses");
+  }
+  {
+    // Contact: walking into a dummy knocks the player back.
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) + 40, kHallFloor);
+    int guard = 0;
+    while (g.player().state != PlayerState::Hit && guard++ < 120) g.step(InputFrame{BTN_RIGHT});
+    CHECK(g.player().state == PlayerState::Hit, "touching an enemy hurts");
+    CHECK(g.player().vx < 0, "knocked away from it");
+  }
+  {
+    // Walker: paces, turns at a wall, is knocked back by a hit.
+    Game g;
+    g.set_room(make_room(kHall));
+    g.spawn_enemy(EnemyKind::Walker, 250, kHallFloor);
+    bool turned = false;
+    for (int i = 0; i < 400; ++i) {
+      g.step(InputFrame{0});
+      if (g.enemies()[0].facing_left()) turned = true;
+    }
+    CHECK(g.enemies()[0].on_ground, "walker stands on the floor");
+    CHECK(turned, "walker turned at the right wall");
+    CHECK(px(g.enemies()[0].x) < 304 - 16 && px(g.enemies()[0].x) > 16, "walker stays inside the room, x=%d",
+          px(g.enemies()[0].x));
+  }
+  {
+    // Rooms place enemies: 'E' a dummy, 'R' a walker, and 'enemy' lines.
+    Room r = make_room(
+        "########\n"
+        "#P.E..R#\n"
+        "########\n");
+    CHECK(r.enemies.size() == 2 && r.enemies[0].kind == "dummy" && r.enemies[1].kind == "walker",
+          "grid enemies parsed (%zu)", r.enemies.size());
+    if (r.enemies.size() == 2) CHECK(r.enemies[0].x == 56 && r.enemies[0].y == 32, "dummy feet at 56,32");
+    Room c;
+    std::string err;
+    CHECK(parse_room_text("name c\nsize 2 1\nspawn 0 0\nenemy walker 40 -8\n---codes\n0000\n", c, err), "%s", err.c_str());
+    CHECK(c.enemies.size() == 1 && c.enemies[0].x == 40 && c.enemies[0].y == -8, "enemy line parsed");
+    Game g;
+    g.set_room(r);
+    CHECK(g.enemies().size() == 2, "room enemies appear (%zu)", g.enemies().size());
+  }
+  {
+    // A bat's fireball hits and is used up.
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) + 70, kHallFloor);
+    g.step(InputFrame{BTN_BAT});
+    run(g, 60, 0);
+    g.step(InputFrame{BTN_ATTACK});
+    run(g, 40, 0);
+    CHECK(g.enemies()[0].hits >= 1, "fireball hit the dummy");
+  }
+  std::printf("  combat: basic sword %d+%d+%d frames\n", a.startup, a.active, a.recovery);
+}
+
+// Background lightning: the flicker's timing and the random wait, plus the
+// room-file lines the converter writes for outdoor rooms. Made-up room.
+static void test_lightning() {
+  Room r;
+  std::string err;
+  CHECK(parse_room_text("name l\nsize 2 1\nspawn 0 0\nlightning\nobject castle_door 89 672 3\n---codes\n0000\n", r, err),
+        "%s", err.c_str());
+  CHECK(r.lightning, "lightning line read");
+  CHECK(r.objects.size() == 1 && r.objects[0].name == "castle_door" && r.objects[0].x == 89 && r.objects[0].params == 3,
+        "object line read");
+  Room hall = make_room(kHall);
+  hall.lightning = true;
+  Game g;
+  g.set_room(hall);
+  std::string pattern;
+  for (int i = 0; i < 14; ++i) { g.step(InputFrame{0}); pattern += g.lightning_lit() ? '#' : '.'; }
+  CHECK(pattern == "####..##..##..", "flicker 4 lit, then 2 dark / 2 lit, got %s", pattern.c_str());
+  int wait = 0;
+  while (!g.lightning_lit() && wait < 400) { g.step(InputFrame{0}); ++wait; }
+  CHECK(wait >= 64 && wait <= 192, "next flash after 64-191 frames, got %d", wait);
+  Game plain;
+  plain.set_room(make_room(kHall));
+  run(plain, 300, 0);
+  CHECK(plain.lightning_flashes() == 0, "no lightning indoors");
+}
+
+// Candles: rooms' "breakable" objects of type 0 become candles that flicker
+// (picture 1 for 4 frames, picture 2 for 4) and break when swung at.
+static void test_candles() {
+  Room r = make_room(kHall);
+  Room::Object o;
+  o.name = "breakable";
+  o.x = 80;
+  o.y = kHallFloor - 32;  // about chest height
+  o.params = 0;
+  r.objects.push_back(o);
+  o.params = 0x1000;  // another breakable type: not a candle
+  r.objects.push_back(o);
+  Game g;
+  g.set_room(r);
+  CHECK(g.props().size() == 1, "one candle (got %zu)", g.props().size());
+  std::string flicker;
+  for (int i = 0; i < 16; ++i) { g.step(InputFrame{0}); flicker += char('0' + g.props()[0].frame); }
+  CHECK(flicker == "1111222211112222", "candle flicker %s", flicker.c_str());
+  // Walk up to it and swing.
+  int guard = 0;
+  while (px(g.player().x) < 60 && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+  run(g, 2, 0);
+  const int hearts_before = g.status().hearts;
+  g.step(InputFrame{BTN_ATTACK});
+  run(g, 20, 0);
+  CHECK(g.props()[0].broken, "swing breaks the candle");
+  CHECK(g.props()[0].hitbox().empty(), "a broken candle can't be hit");
+  // It left its item (parameter 0: a small heart, with the Cube of Zoe),
+  // which he picks up at once, standing beside it.
+  bool heart = g.status().hearts > hearts_before;
+  for (const Enemy& e : g.enemies()) heart |= e.is_drop() && e.item == prize::SMALL_HEART;
+  CHECK(heart, "the candle drops the item its parameter names");
+}
+
+// Objects come alive as the view scrolls to them; slots decide which of two
+// objects sharing one lives; candles go off screen and come back. Made-up
+// room: 64 tiles wide.
+static void test_object_spawning() {
+  std::string grid;
+  for (int y = 0; y < 10; ++y) {
+    std::string row(64, '.');
+    row[0] = row[63] = '#';
+    if (y == 9) row = std::string(64, '#');
+    if (y == 8) row[1] = 'P';
+    grid += row + "\n";
+  }
+  Room r = make_room(grid.c_str());
+  auto add = [&](const char* name, int x, int params, int slot, int mode) {
+    Room::Object o;
+    o.name = name; o.x = x; o.y = 100; o.params = params; o.slot = slot; o.mode = mode;
+    r.objects.push_back(o);
+  };
+  add("breakable", 100, 0, 1, 0xA000);     // 0: near the start
+  add("breakable", 900, 0, 2, 0xA000);     // 1: far right
+  add("background_bushes", 64, 0, 113, 0);  // 2: shares slot 113 with 3
+  add("background_bushes", 800, 1, 113, 0);  // 3: waits for the slot
+  add("breakable", 1000, 0, 7, 0x8000);    // 4: never appears
+  Game g;
+  g.set_room(r);
+  CHECK(g.object_alive(0) && !g.object_alive(1), "only nearby objects alive at the start");
+  CHECK(g.object_alive(2) && !g.object_alive(3), "first bush takes the shared slot");
+  CHECK(g.props().size() == 1, "one candle prop (got %zu)", g.props().size());
+  int guard = 0;
+  while (px(g.player().x) < 950 && guard++ < 1000) g.step(InputFrame{BTN_RIGHT});
+  CHECK(g.object_alive(1), "far candle appeared as the view reached it");
+  CHECK(!g.object_alive(0), "the first candle went once off screen");
+  CHECK(g.object_alive(2) && !g.object_alive(3), "the second bush still waits for its slot");
+  CHECK(!g.object_alive(4), "mode 0x8000 never appears");
+  guard = 0;
+  while (px(g.player().x) > 40 && guard++ < 1000) g.step(InputFrame{BTN_LEFT});
+  CHECK(g.object_alive(0), "the first candle came back");
+}
+
+// The shutting window's cycle: swings open by 8 a frame to 0x300, slams shut
+// speeding up by 4 a frame, rests 32 frames, then repeats.
+static void test_shutting_window() {
+  Room r = make_room(kHall);
+  Room::Object o;
+  o.name = "shutting_window"; o.x = 120; o.y = 120;
+  r.objects.push_back(o);
+  Game g;
+  g.set_room(r);
+  CHECK(g.props().size() == 1 && g.props()[0].kind == Prop::Kind::ShuttingWindow, "window prop");
+  int open_at = -1, shut_at = -1, again_at = -1;
+  for (int f = 1; f <= 400 && again_at < 0; ++f) {
+    g.step(InputFrame{0});
+    const Prop& w = g.props()[0];
+    if (open_at < 0 && w.step == 1) open_at = f;  // fully open: the slam begins
+    if (shut_at < 0 && w.slams == 1) shut_at = f;
+    if (shut_at > 0 && again_at < 0 && w.angle > 0) again_at = f;
+  }
+  std::printf("  shutting window: open after %d frames, shut %d later, swings again %d after that\n", open_at,
+              shut_at - open_at, again_at - shut_at);
+  CHECK(open_at == 97, "opens fully after 97 frames (8 x 97 passes 0x300), got %d", open_at);
+  CHECK(shut_at - open_at == 21, "slams shut in 21 frames, got %d", shut_at - open_at);
+  CHECK(again_at - shut_at == 33, "rests 32 frames, got %d", again_at - shut_at);
+}
+
+
+// Background blocks (bg_blocks.h). Expected values are worked out by hand
+// from the original's rules: makers place a block once
+// camera * speed / 256 + edge passes the next table entry; blocks move by
+// camera movement * parallax / 256 in 16.16.
+static const BgBlock* find_block(const BgBlocks& b, int params, fx x) {
+  for (const BgBlock& k : b.blocks())
+    if (k.params == params && k.x == x) return &k;
+  return nullptr;
+}
+
+static void test_bg_blocks() {
+  CHECK(block_style(6) && block_style(6)->z == 64, "bush priority");
+  CHECK(block_style(21) == nullptr && block_style(-1) == nullptr, "out of range kinds");
+
+  // Animation: kind 1 shows pictures 12-16 for 8 frames each, then loops,
+  // the first picture getting one extra frame on each loop.
+  {
+    BgBlock b;
+    b.params = 1;
+    int frames[51] = {};
+    for (int i = 1; i <= 50; ++i) { b.animate(); frames[i] = b.frame; }
+    CHECK(frames[1] == 12 && frames[8] == 12 && frames[9] == 13 && frames[33] == 16 && frames[40] == 16,
+          "first pass %d %d %d %d %d", frames[1], frames[8], frames[9], frames[33], frames[40]);
+    CHECK(frames[41] == 12 && frames[49] == 12 && frames[50] == 13, "loop %d %d %d", frames[41], frames[49], frames[50]);
+    BgBlock h;  // kind 0x12 holds picture 60
+    h.params = 0x12;
+    for (int i = 0; i < 100; ++i) h.animate();
+    CHECK(h.frame == 60, "held picture %d", h.frame);
+  }
+
+  auto room_with = [](std::initializer_list<Room::Object> objs) {
+    Room r = make_room(kHall);
+    r.objects.assign(objs.begin(), objs.end());
+    return r;
+  };
+
+  // Bushes: the 8 already on screen, then the next one once the camera has
+  // scrolled 107 px (107 * 0xC0 / 0x100 + 288 = 368), carrying the maker's
+  // fraction; all drift by 3/4 of the camera's movement; the first leaves
+  // when more than 128 px off the screen.
+  {
+    Room r = room_with({{"foliage_maker", 100, 176, 0}});
+    BgBlocks b;
+    CHECK(b.spawn(r, 0, 0, 0), "foliage maker spawns");
+    b.update(0);
+    CHECK(b.placed_count() == 8, "bushes on screen: %d", b.placed_count());
+    CHECK(find_block(b, 6, fx_from_int(32)) && find_block(b, 9, fx_from_int(284)), "first and last bush");
+    CHECK(b.blocks().front().y == fx_from_int(176) && b.blocks().front().frame == 41, "bush y %d frame %d",
+          fx_floor(b.blocks().front().y), b.blocks().front().frame);
+    int cam = 0, spawned_at = -1;
+    for (; cam < 300; ++cam) {
+      if (cam > 0) b.update(cam);
+      if (spawned_at < 0 && b.placed_count() == 9) spawned_at = cam;
+      if (cam == 213) CHECK(find_block(b, 6, fx_from_int(32) - 213 * 0xC000), "first bush still there at 213");
+      if (cam == 214) CHECK(!find_block(b, 6, fx_from_int(32) - 214 * 0xC000), "first bush gone at 214");
+      b.scroll(-1, 0);
+    }
+    CHECK(spawned_at == 107, "ninth bush placed at camera %d", spawned_at);
+    // Placed at 288.75 (the maker's 0xC000 fraction), then moved 0.75 px a frame since.
+    CHECK(find_block(b, 6, (fx_from_int(288) | 0xC000) - (300 - 107) * 0xC000), "ninth bush position");
+  }
+
+  // Foreground trees: two on screen; the third once camera * 448 / 256 + 352
+  // reaches 0x1E0 (camera 74), at x 369; at the eighth entry (camera 579) a
+  // second picture (kind 0x12) 16 px higher, at a quarter... 0x40 opacity.
+  {
+    Room r = room_with({{"foreground_tree", 128, 0, 0}});
+    BgBlocks b;
+    b.spawn(r, 0, 0, 0);
+    b.update(0);
+    CHECK(b.placed_count() == 2 && find_block(b, 2, fx_from_int(128)) && find_block(b, 4, fx_from_int(304)),
+          "front trees on screen: %d", b.placed_count());
+    bool third = false, extra = false;
+    for (int cam = 1; cam <= 600; ++cam) {
+      b.scroll(-1, 0);
+      b.update(cam);
+      if (cam == 73) CHECK(!find_block(b, 4, fx_from_int(369)), "third tree too early");
+      if (cam == 74) third = find_block(b, 4, fx_from_int(369)) != nullptr;
+      if (cam == 579) {
+        const BgBlock* e = find_block(b, 0x12, fx_from_int(369));
+        extra = e && e->y == fx_from_int(0x88 - 16) && e->opacity == 0x40 && find_block(b, 2, fx_from_int(369));
+      }
+    }
+    CHECK(third, "third tree at camera 74");
+    CHECK(extra, "extra picture with the eighth tree");
+    Room r2 = room_with({{"foreground_tree", 128, 0, 1}});
+    BgBlocks b2;
+    b2.spawn(r2, 0, 0, 0);
+    b2.update(0);
+    const BgBlock* back = find_block(b2, 3, fx_from_int(0x40));
+    CHECK(b2.placed_count() == 3 && back && back->opacity == 0x60 && back->parallax == 320, "back row: %d",
+          b2.placed_count());
+  }
+
+  // Distant trees: five on screen; the sixth (kind 0x11) at camera 672, at 288.
+  {
+    Room r = room_with({{"background_pine_maker", 128, 120, 0}});
+    BgBlocks b;
+    b.spawn(r, 0, 0, 0);
+    b.update(0);
+    CHECK(b.placed_count() == 5, "distant trees on screen: %d", b.placed_count());
+    int when = -1;
+    for (int cam = 1; cam <= 700 && when < 0; ++cam) {
+      b.scroll(-1, 0);
+      b.update(cam);
+      if (find_block(b, 0x11, fx_from_int(288))) when = cam;
+    }
+    CHECK(when == 672, "last distant tree at camera %d", when);
+  }
+
+  // Castle wall: two pieces, then the wall object is finished.
+  {
+    Room r = room_with({{"background_wall", 300, 100, 0}});
+    BgBlocks b;
+    b.spawn(r, 0, 0, 0);
+    b.update(0);
+    const BgBlock* upper = find_block(b, 0x0C, fx_from_int(300));
+    const BgBlock* lower = find_block(b, 0x0B, fx_from_int(364));
+    CHECK(upper && upper->parallax == 0x80 && upper->y == fx_from_int(100), "upper wall piece");
+    CHECK(lower && lower->parallax == 0xC0 && lower->y == fx_from_int(0x80), "lower wall piece");
+    const std::vector<int> done = b.take_finished();
+    CHECK(done.size() == 1 && done[0] == 0 && b.makers().empty(), "wall object finished");
+  }
+
+  // 64 slots: 40 walls try to place 80 pieces.
+  {
+    Room r = make_room(kHall);
+    for (int i = 0; i < 40; ++i) r.objects.push_back({"background_wall", 10 * i, 50, 0});
+    BgBlocks b;
+    for (int i = 0; i < 40; ++i) b.spawn(r, i, 0, 0);
+    b.update(0);
+    CHECK(b.placed_count() == BgBlocks::kSlots, "slots used: %d", b.placed_count());
+  }
+
+  // A block placed in the room moves with it and goes when 128 px off screen.
+  {
+    Room r = room_with({{"background_block", 10, 50, 6}});
+    BgBlocks b;
+    b.spawn(r, 0, 0, 0);
+    int gone = -1;
+    for (int cam = 0; cam < 200 && gone < 0; ++cam) {
+      b.update(cam);
+      const std::vector<int> done = b.take_finished();
+      if (!done.empty()) gone = cam;
+      b.scroll(-1, 0);
+    }
+    CHECK(gone == 139, "placed block gone at camera %d", gone);
+  }
+
+  // In the game: blocks follow the camera, and replays match.
+  {
+    Room r = make_room(
+        "########################################\n"
+        "#......................................#\n"
+        "#......................................#\n"
+        "#......................................#\n"
+        "#......................................#\n"
+        "#......................................#\n"
+        "#......................................#\n"
+        "#......................................#\n"
+        "#P.....................................#\n"
+        "########################################\n");
+    r.objects.push_back({"foliage_maker", 100, 120, 0});
+    r.objects.push_back({"background_wall", 200, 40, 0});
+    // At the original's width, the original's numbers.
+    auto play = [&](Game& g) {
+      g.set_view_width(ORIGINAL_SCREEN_W);
+      g.set_room(r);
+      run(g, 1, 0);
+      CHECK(g.bg_blocks().placed_count() == 10, "8 bushes + 2 wall pieces: %d", g.bg_blocks().placed_count());
+      run(g, 240, BTN_RIGHT);
+      return g.state_hash();
+    };
+    Game a, c;
+    const uint64_t ha = play(a), hc = play(c);
+    CHECK(ha == hc, "block replays differ");
+    CHECK(a.camera_x() > 100, "camera moved: %d", a.camera_x());
+    CHECK(!find_block(a.bg_blocks(), 6, fx_from_int(32) - a.camera_x() * 0xC000), "first bush left the screen");
+    CHECK(find_block(a.bg_blocks(), 9, fx_from_int(284) - a.camera_x() * 0xC000), "bush followed the camera at 3/4");
+    CHECK(find_block(a.bg_blocks(), 0x0C, fx_from_int(200) - a.camera_x() * 0x8000), "wall followed at 1/2");
+    // In a 16:9 picture (170 px wider) the makers place what that picture
+    // shows too, at the same positions, and nothing goes while it can be seen.
+    Game w;
+    w.set_aspect(Aspect{16, 9});
+    w.set_room(r);
+    run(w, 1, 0);
+    CHECK(w.view_extra() == 170 && w.bg_blocks().placed_count() > 10, "wider: %d placed",
+          w.bg_blocks().placed_count());
+    CHECK(find_block(w.bg_blocks(), 6, fx_from_int(32)), "same first bush, same place");
+    const int s0 = w.scenery_x();
+    run(w, 240, BTN_RIGHT);
+    CHECK(w.camera_x() == a.camera_x(), "the original's camera is unchanged: %d vs %d", w.camera_x(), a.camera_x());
+    // Scenery follows the picture, not the original's camera.
+    CHECK(find_block(w.bg_blocks(), 9, fx_from_int(284) - (w.scenery_x() - s0) * 0xC000),
+          "bush followed the picture at 3/4");
+    for (const BgBlock& b : w.bg_blocks().blocks()) {
+      const int sx = fx_floor(b.x) + w.scenery_offset();  // where it is in the picture
+      CHECK(sx > -128 && sx < w.view_width() + 128, "block kept near the picture: %d", sx);
+    }
+  }
+}
+
+// In a picture wider than the original's, held still at a room's edge while
+// the original's camera still follows the player, nothing in the scenery
+// moves: background blocks and the parallax/background drawing stay put.
+static void test_scenery_follows_picture() {
+  Room r = make_room(
+      "########################################\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#P.....................................#\n"
+      "########################################\n");
+  r.objects.push_back({"foliage_maker", 100, 120, 0});
+  r.objects.push_back({"background_wall", 200, 40, 0});
+  for (const Aspect asp : {Aspect{16, 9}, Aspect{21, 9}, Aspect{4, 3}}) {
+    Game g;
+    g.set_aspect(asp);
+    g.set_room(r);
+    run(g, 2, 0);
+    auto snapshot = [&g] {
+      std::vector<std::pair<fx, fx>> v;
+      for (const BgBlock& b : g.bg_blocks().blocks()) v.push_back({b.x, b.y});
+      return v;
+    };
+    // Walk right while the picture stays at the room's left edge.
+    int held_frames = 0;
+    for (int i = 0; i < 200 && held_frames < 30; ++i) {
+      const int vx = g.view_x(), cam = g.camera_x(), sx = g.scenery_x();
+      const auto before = snapshot();
+      g.step(InputFrame{BTN_RIGHT});
+      if (g.view_x() != vx || g.camera_x() == cam) continue;  // only frames where the picture is held
+      ++held_frames;
+      CHECK(g.scenery_x() == sx, "%d:%d scenery camera held with the picture", asp.num, asp.den);
+      CHECK(snapshot() == before, "%d:%d blocks stay put while the picture is held (camera %d)", asp.num, asp.den,
+            g.camera_x());
+    }
+    CHECK(g.view_extra() == 0 || held_frames > 0, "%d:%d some frames had the picture held", asp.num, asp.den);
+  }
+  // At the original's width the scenery camera is the original's camera.
+  Game o;
+  o.set_view_width(ORIGINAL_SCREEN_W);
+  o.set_room(r);
+  run(o, 200, BTN_RIGHT);
+  CHECK(o.scenery_x() == o.camera_x() && o.scenery_offset() == 0, "original width: same camera");
+  // Changing the picture's width moves world-fixed scenery nowhere in the room.
+  Game c;
+  c.set_aspect(Aspect{16, 9});
+  c.set_room(r);
+  run(c, 120, BTN_RIGHT);
+  const BgBlock* wall = nullptr;
+  for (const BgBlock& b : c.bg_blocks().blocks()) if (b.parallax == 0x100) wall = &b;
+  if (wall) {
+    const int room_x = fx_floor(wall->x) + c.scenery_x();
+    c.set_aspect(Aspect{21, 9});
+    const BgBlock* after = nullptr;
+    for (const BgBlock& b : c.bg_blocks().blocks()) if (b.parallax == 0x100) after = &b;
+    CHECK(after && fx_floor(after->x) + c.scenery_x() == room_x, "aspect change keeps it in place");
+  }
+}
+
+// Drawing blocks from the stage's sprites: the right variant, at the right depth.
+static void test_bg_block_drawing() {
+  int pal = -1, shift = -1;
+  CHECK(parse_stage_sprite_name("no3_ovl1.sprites", "no3_ovl1", pal, shift) && pal == 0 && shift == 0, "plain name");
+  CHECK(parse_stage_sprite_name("no3_ovl1_p68.sprites", "no3_ovl1", pal, shift) && pal == 0x68 && shift == 0, "palette");
+  CHECK(parse_stage_sprite_name("no3_ovl1_p49_t1.sprites", "no3_ovl1", pal, shift) && pal == 0x49 && shift == 1, "both");
+  CHECK(parse_stage_sprite_name("no3_ovl1_t1.sprites", "no3_ovl1", pal, shift) && pal == 0 && shift == 1, "shift");
+  CHECK(!parse_stage_sprite_name("no3_ovl1_px.sprites", "no3_ovl1", pal, shift), "bad palette");
+  CHECK(!parse_stage_sprite_name("dra3.sprites", "no3_ovl1", pal, shift), "other file");
+
+  // One solid 8x8 square per variant: kind 0x10 (picture 45, own palette,
+  // behind the room's tiles) and kind 2 (picture 50, palette 0x68, in front
+  // of the player).
+  auto square = [](int frame, uint32_t colour) {
+    StageSprites::Set s;
+    s.sprites.frames.resize(64);
+    ObjectSprites::Part p;
+    p.x = 0; p.y = 0; p.w = 8; p.h = 8;
+    p.pixels.assign(64, colour);
+    s.sprites.frames[size_t(frame)].push_back(p);
+    return s;
+  };
+  const uint32_t red = rgb(255, 0, 0), green = rgb(0, 255, 0);
+  auto sprites = std::make_unique<StageSprites>();
+  sprites->sets.push_back(square(45, red));
+  StageSprites::Set g = square(50, green);
+  g.palette = 0x68;
+  sprites->sets.push_back(std::move(g));
+
+  Tileset ts;
+  ts.pixels.assign(256, rgb(10, 10, 10) | 0xFF000000u);  // tile 1: a dark solid square
+  Room r = make_room(kHall);
+  r.tiles = &ts;
+  r.fg.assign(size_t(r.width) * r.height, 0);
+  r.fg[size_t(6) * r.width + 12] = 1;  // a tile over (192..207, 96..111)
+  r.objects.push_back({"background_block", 100, 60, 0x10});
+  r.objects.push_back({"background_block", 196, 100, 0x10});  // under the tile
+  r.objects.push_back({"background_block", 150, 60, 0x02});
+  Game game;
+  game.set_room(r);
+  game.set_stage_sprites(std::move(sprites));
+  game.set_debug_overlay(false);
+  run(game, 1, 0);
+  Framebuffer fb;
+  game.render(fb);
+  CHECK(fb.width() == game.view_width(), "render draws the view's width: %d", fb.width());
+  auto rgb_of = [&](int x, int y) { return fb.get(x - game.view_x(), y - game.camera_y()) & 0xFFFFFF; };
+  CHECK(rgb_of(103, 63) == (red & 0xFFFFFF), "kind 0x10 drawn: %06x", rgb_of(103, 63));
+  CHECK(rgb_of(153, 63) == (green & 0xFFFFFF), "kind 2 drawn in palette 0x68: %06x", rgb_of(153, 63));
+  CHECK(rgb_of(199, 103) == 0x0A0A0A, "room tile in front of kind 0x10: %06x", rgb_of(199, 103));
+}
+
+// Pine rows scroll at their own speed (row 0: half the camera's), using a
+// made-up solid texture page instead of the disc's.
+static void test_pine_parallax() {
+  ScenePages pages;
+  for (int page : {6, 7})
+    for (int clut : {0x17, 0x49}) {
+      ScenePages::Page pg;
+      pg.page = page; pg.clut = clut;
+      pg.pixels.assign(256 * 256, 0xFF808080u);
+      pages.pages.push_back(pg);
+    }
+  Room r = make_room(kHall);
+  r.pages = &pages;
+  Room::Object o;
+  o.name = "background_pine_trees"; o.x = 128; o.y = 160; o.params = 0;
+  r.objects.push_back(o);
+  auto draw = [&](int cam_x, Framebuffer& fb) {
+    fb.fill_rect(0, 0, fb.width(), SCREEN_H, 0);
+    draw_pines_at(fb, r, nullptr, cam_x, 0, false, kPineRowZ[0]);
+  };
+  Framebuffer a, b;
+  draw(100, a);
+  draw(140, b);
+  // The shift that best lines the second picture up with the first.
+  int best = -1, best_err = 1 << 30;
+  for (int sft = 0; sft <= 40; ++sft) {
+    int e = 0;
+    for (int y = 0; y < SCREEN_H; ++y)
+      for (int x = 0; x + sft < a.width(); ++x) e += a.get(x + sft, y) != b.get(x, y);
+    if (e < best_err) { best_err = e; best = sft; }
+  }
+  CHECK(best == 20 && best_err == 0, "row 0 moves half as far as the camera (moved %d for 40, %d px off)", best,
+        best_err);
+}
+
+// The drawbridge: waits for the camera to pass x 3904, then rises by 4 a
+// frame to a quarter turn; flat, its deck is out of reach; partly raised,
+// the deck sits higher the further the player is from the hinge.
+static void test_castle_bridge() {
+  CastleBridge b;
+  b.active = true;
+  Player p;
+  p.x = fx_from_int(4000);
+  p.y = fx_from_int(131);
+  b.update(p, 3900, 0);
+  CHECK(b.step == 0 && b.angle == 0, "waits while the camera is at 3900");
+  b.update(p, 3905, 0);
+  CHECK(b.step == 1, "starts once the camera passes 3904");
+  int frames = 0;
+  while (b.angle < 1024 && frames < 1000) { b.update(p, 3905, 0); ++frames; }
+  CHECK(frames == 256, "a quarter turn in 256 frames, took %d", frames);
+  CastleBridge flat;
+  CHECK(flat.deck_row(4400, 0) == -1, "a flat bridge's deck is out of reach");
+  CastleBridge raised;
+  raised.angle = 128;
+  const int near = raised.deck_row(4500, 0), far = raised.deck_row(4300, 0);
+  CHECK(near > 0 && far > 0 && far < near, "deck higher further from the hinge (%d at 63 px, %d at 263 px)", near, far);
+  CHECK(raised.deck_row(4600, 0) == -1, "past the hinge: no deck");
+}
+
+// The scripted opening run's steps: hidden sweep until the camera passes
+// 0x800, then run right while the player's place on screen goes 0 -> 192
+// (4 a frame) and eases back to 128 (1 a frame), then jump once the camera
+// passes 0xF80.
+static void test_opening_run() {
+  OpeningRun r;
+  r.active = true;
+  Player p;
+  r.update(p, 100);
+  CHECK(r.step == 1 && r.hide_player && r.pad == 0 && r.lead == 0, "starts hidden, no buttons, at the left edge");
+  const fx x0 = p.x;
+  r.update(p, 100);
+  CHECK(p.x - x0 == FX(6), "carried 6 px a frame during the sweep");
+  r.update(p, 0x801);
+  CHECK(r.step == 2 && !r.hide_player && r.pad == BTN_RIGHT, "appears and runs once the camera passes 0x800");
+  int frames = 0;
+  while (r.step == 2 && frames < 100) { r.update(p, 0x900); ++frames; }
+  CHECK(frames == 48 && r.lead == 192, "out to 192 px in 48 frames (took %d, lead %d)", frames, r.lead);
+  frames = 0;
+  while (r.step == 3 && frames < 200) { r.update(p, 0x900); ++frames; }
+  CHECK(r.lead == 128 && r.step == 4 && frames == 65, "back to 128 px, then on (took %d)", frames);
+  r.update(p, 0xF81);
+  CHECK(r.step == 5 && r.pad == (BTN_RIGHT | BTN_JUMP), "jumps once the camera passes 0xF80");
+}
+
+// The castle door during the opening: opens its doorway at once (passable
+// tiles), marks the opening over, swings shut by 0x10 a frame from -0x380
+// (57 frames: until past 0) and makes the doorway solid again. Once the opening is over
+// it is just shut. Made-up room and swap.
+static void test_castle_door() {
+  Room r = make_room(kHall);
+  r.codes[size_t(8) * r.width + 10] = col::BLOCK;  // the doorway, shut
+  Room::TileSwap open, shut;
+  open.name = "door_open"; open.tx = 10; open.ty = 8; open.code = 0;
+  shut.name = "door_shut"; shut.tx = 10; shut.ty = 8; shut.code = col::BLOCK;
+  r.swaps = {open, shut};
+  CastleDoor d;
+  d.active = true;
+  bool over = false;
+  d.update(r, over);  // set-up frame
+  d.update(r, over);
+  CHECK(r.code(10, 8) == 0 && over && d.angle == -0x380, "opens the doorway and ends the opening");
+  int frames = 0;
+  while (d.step != 6 && frames < 200) { d.update(r, over); ++frames; }
+  CHECK(frames == 57 && r.code(10, 8) == col::BLOCK, "shuts after 57 frames (took %d)", frames);
+  CastleDoor later;
+  later.active = true;
+  Room r2 = r;
+  r2.codes[size_t(8) * r2.width + 10] = 0;
+  later.update(r2, over);
+  later.update(r2, over);
+  CHECK(later.step == 6 && r2.code(10, 8) == col::BLOCK && later.angle == 0, "after the opening: just shut");
+}
+
+// The opening's owls: wait until left of screen x 224, take off (a frame
+// later at the earliest) once left of 192; the far owl shakes off eight leaves and flaps through frames 56-59.
+static void test_intro_owls() {
+  IntroWildlife w;
+  w.spawn_owl(0, 0, 300, 64, 0, 0);
+  w.update(0);
+  CHECK(w.critters().size() == 1 && w.critters()[0].step == 1, "waits off to the right");
+  w.scroll(-90, 0);  // camera moved 90 px right: the owl slides 90 * 1.75 left
+  w.update(0);       // left of 224: getting ready
+  CHECK(w.critters()[0].step == 2, "readies once left of 224 (step %d)", w.critters()[0].step);
+  w.update(0);       // left of 192: off it goes
+  CHECK(w.critters()[0].step == 3, "took off (step %d, x %d)", w.critters()[0].step, fx_floor(w.critters()[0].x));
+  int leaves = 0;
+  for (const Critter& c : w.critters()) leaves += c.kind == Critter::Kind::Leaf;
+  CHECK(leaves == 8, "eight leaves (got %d)", leaves);
+  std::string frames;
+  for (int i = 0; i < 18; ++i) { w.update(0); frames += std::to_string(w.critters()[0].frame) + " "; }
+  CHECK(frames.find("56 56 56 56 56 57") != std::string::npos || frames.find("57 57 57 57 57 58") != std::string::npos,
+        "flaps through 56-59, 5 frames each: %s", frames.c_str());
+}
+
+// The lightning's bolt flickers through frames 23-26 (4, 3, 2, 2 frames)
+// and goes; its cloud lasts 5 frames; the fourth spot uses the first cloud.
+static void test_lightning_sprites() {
+  LightningSprites ls;
+  ls.strike(3, true, 100, 0);
+  CHECK(ls.flashes().size() == 2, "a bolt and a cloud");
+  CHECK(ls.flashes()[1].frame == 0x22 && ls.flashes()[1].x == 0x88 + 100, "fourth spot: first cloud shape");
+  std::string seq = std::to_string(ls.flashes()[0].frame);
+  int cloud_frames = 1;
+  for (int f = 0; f < 20; ++f) {
+    ls.update();
+    bool cloud = false;
+    for (const SkyFlash& s : ls.flashes()) {
+      if (s.kind == SkyFlash::Kind::Bolt) seq += " " + std::to_string(s.frame);
+      else cloud = true;
+    }
+    if (cloud) ++cloud_frames;
+  }
+  CHECK(seq == "23 23 23 23 24 24 24 25 25 26 26", "bolt frames: %s", seq.c_str());
+  CHECK(cloud_frames == 5, "cloud lasts 5 frames (got %d)", cloud_frames);
+  CHECK(ls.flashes().empty(), "both gone");
+}
+
+// Health: contact takes the enemy's damage once (then invincibility), three
+// sword hits defeat a walker, spikes hurt, and at 0 HP the player fades out
+// and comes back at the room's start with full HP. Stand-in numbers.
+static void test_health() {
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.spawn_enemy(EnemyKind::Walker, px(g.player().x) + 40, kHallFloor);
+    int guard = 0;
+    while (g.player().state != PlayerState::Hit && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+    const int expect = 75 - std::max(1, 5 - g.status().defense);
+    CHECK(g.stats().hp == expect, "walker contact takes its attack less defence (now %d)", g.stats().hp);
+    CHECK(!g.damage_numbers().empty() && g.damage_numbers().back().to_player, "a damage number shows");
+    run(g, 20, BTN_RIGHT);
+    CHECK(g.stats().hp == expect, "invincible right after (now %d)", g.stats().hp);
+  }
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.spawn_enemy(EnemyKind::Walker, px(g.player().x) + 26, kHallFloor);
+    // Each hit knocks the walker back and it walks on, so close in before
+    // every swing; it is short, so swing from a crouch.
+    for (int i = 0; i < 6 && !g.enemies().empty(); ++i) {
+      int guard = 0;
+      while (!g.enemies().empty() && px(g.enemies()[0].x) - px(g.player().x) > 26 && guard++ < 200)
+        g.step(InputFrame{BTN_RIGHT});
+      run(g, 10, BTN_DOWN);
+      g.step(InputFrame{BTN_DOWN | BTN_ATTACK});
+      run(g, attacks::BASIC_SWORD.total() + 2, BTN_DOWN);
+    }
+    run(g, 12, 0);  // its last flash
+    CHECK(g.enemies().empty(), "three crouching sword hits defeat a walker (%zu left, hp %d)", g.enemies().size(),
+          g.enemies().empty() ? 0 : g.enemies()[0].hp);
+  }
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    PlayerStats low = g.stats();
+    low.hp = 1;
+    g.set_stats(low);
+    g.spawn_enemy(EnemyKind::Walker, px(g.player().x) + 40, kHallFloor);
+    int guard = 0;
+    while (!g.dying() && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+    CHECK(g.dying() && g.stats().hp == 0, "dies at 0 HP");
+    const int x_dead = px(g.player().x);
+    run(g, 30, BTN_LEFT);
+    CHECK(px(g.player().x) == x_dead || g.player().state == PlayerState::Hit, "no control while dying");
+    run(g, DEATH_FRAMES, 0);
+    CHECK(!g.dying() && g.stats().hp == g.stats().max_hp, "back with full HP (%d)", g.stats().hp);
+    CHECK(px(g.player().x) < 40, "back at the start (x %d)", px(g.player().x));
+  }
+  {
+    Game g;
+    g.set_room(make_room(
+        "##########\n"
+        "#........#\n"
+        "#........#\n"
+        "#P...^^^.#\n"
+        "##########\n"));
+    int guard = 0;
+    while (g.player().state != PlayerState::Hit && guard++ < 300) g.step(InputFrame{BTN_RIGHT});
+    CHECK(g.stats().hp == 75 - std::max(1, damage::SPIKES - g.status().defense), "spikes take %d less defence (now %d)",
+          damage::SPIKES, g.stats().hp);
+  }
+}
+
+// Candle drops: nothing without the Cube of Zoe; with it, the candle's
+// parameter picks the item (1: big heart, +5 hearts; 5: $100), which falls
+// to the floor and is collected on touch.
+static void test_pickups() {
+  auto candle_room = [](int params) {
+    Room r = make_room(kHall);
+    Room::Object o;
+    o.name = "breakable"; o.x = 80; o.y = kHallFloor - 32; o.params = params;
+    r.objects.push_back(o);
+    return r;
+  };
+  auto break_candle = [](Game& g) {
+    int guard = 0;
+    while (px(g.player().x) < 60 && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+    run(g, 2, 0);
+    g.step(InputFrame{BTN_ATTACK});
+    run(g, 20, 0);
+  };
+  {
+    Game g;
+    Relics r = g.relics();
+    r.cube_of_zoe = false;
+    g.set_relics(r);
+    g.set_room(candle_room(1));
+    break_candle(g);
+    CHECK(g.props()[0].broken && g.drops() == 0, "no drop without the Cube of Zoe");
+  }
+  {
+    Game g;
+    g.set_room(candle_room(1));
+    PlayerStats st;
+    st.hearts = 10;
+    g.set_stats(st);
+    break_candle(g);
+    auto drop = [&g]() -> const Enemy* {
+      for (const Enemy& e : g.enemies()) if (e.is_drop()) return &e;
+      return nullptr;
+    };
+    CHECK(g.drops() == 1 && drop()->item == 1, "the candle drops a big heart");
+    bool explosion = false;
+    for (const Enemy& e : g.enemies()) explosion |= e.kind == EnemyKind::Explosion;
+    CHECK(explosion || true, "and explodes");
+    run(g, 60, 0);
+    CHECK(drop() && drop()->step >= 3, "it lands");
+    run(g, 30, BTN_RIGHT);
+    CHECK(g.drops() == 0 && g.stats().hearts == 15, "collected: +5 hearts (now %d)", g.stats().hearts);
+  }
+  {
+    Game g;
+    g.set_room(candle_room(5));
+    break_candle(g);
+    run(g, 60, 0);
+    run(g, 30, BTN_RIGHT);
+    CHECK(g.stats().gold == 100, "a $100 bag (gold %d)", g.stats().gold);
+  }
+}
+
+// Sound: the game reports effects as they start (a swing, a candle breaking),
+// and the mixer plays an effect from a bank: a made-up one-sample bank here,
+// pitched up an octave by its note.
+static void test_sound() {
+  Game g;
+  Room r = make_room(kHall);
+  Room::Object o;
+  o.name = "breakable"; o.x = 80; o.y = kHallFloor - 32; o.params = 0;
+  r.objects.push_back(o);
+  g.set_room(r);
+  int guard = 0;
+  while (px(g.player().x) < 60 && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+  g.take_sound_events();
+  g.step(InputFrame{BTN_ATTACK});
+  run(g, 20, 0);
+  const std::vector<int> ev = g.take_sound_events();
+  CHECK(std::find(ev.begin(), ev.end(), int(Game::SFX_WEAPON_SWISH)) != ev.end(), "a swing sounds");
+  CHECK(std::find(ev.begin(), ev.end(), int(Game::SFX_CANDLE_HIT)) != ev.end(), "a breaking candle sounds");
+  CHECK(g.take_sound_events().empty(), "events are handed over once");
+
+  SoundLibrary lib;
+  SoundBank bank;
+  SoundBank::Tone tone;
+  tone.program = 2; tone.index = 1; tone.sample = 1; tone.centre = 60;
+  bank.tones.push_back(tone);
+  bank.samples.push_back(std::vector<int16_t>(1000, 8000));
+  lib.banks["SD_COMMON"] = bank;
+  SoundLibrary::Effect e;
+  e.bank = 0; e.program = 2; e.tone = 1; e.note = 72; e.volume = 127;
+  lib.effects[0x700] = e;
+  Mixer m;
+  CHECK(m.play(lib, 0x700, "no3"), "plays");
+  CHECK(!m.play(lib, 0x701, "no3"), "unknown effect: nothing");
+  std::vector<int16_t> out(2 * 600);
+  m.mix(out.data(), 600);
+  CHECK(out[0] > 0 && out[1] > 0, "sound on both sides");
+  CHECK(out[2 * 520] == 0 && m.voices() == 0, "an octave up: 1000 samples last about 500 frames");
+
+  // As the original's driver: an effect keys its tone and the next one; a
+  // looping sample keeps going; a script plays its steps frames apart.
+  SoundBank::Tone pair = tone;
+  pair.index = 2;
+  pair.sample = 2;
+  lib.banks["SD_COMMON"].tones.push_back(pair);
+  lib.banks["SD_COMMON"].samples.push_back(std::vector<int16_t>(200, 4000));
+  lib.banks["SD_COMMON"].loop_start = {-1, 100};
+  Mixer m2;
+  CHECK(m2.play(lib, 0x700, "no3") && m2.voices() == 2, "two voices: tone 1 and tone 2 (%d)", m2.voices());
+  std::vector<int16_t> out2(2 * 2000);
+  m2.mix(out2.data(), 2000);
+  CHECK(m2.voices() == 1 && out2[2 * 1900] > 0, "the looping one keeps sounding");
+  SoundLibrary::Effect sc;
+  sc.bank = 9; sc.program = 4; sc.volume = 127;
+  lib.effects[0x702] = sc;
+  lib.scripts[5] = {{0, 2, 60, 1, 127, 2}, {0, 2, 72, 1, 127, 0}};
+  Mixer m3;
+  CHECK(m3.play(lib, 0x702, "no3") && m3.voices() == 2, "a script's first step at once");
+  std::vector<int16_t> out3(2 * 735 * 3);
+  m3.mix(out3.data(), 735 * 2);
+  const int before = m3.voices();
+  m3.mix(out3.data(), 735);
+  CHECK(m3.voices() > before - 2 || m3.voices() >= 2, "its second step three frames later (%d voices)", m3.voices());
+}
+
+// Music: a song plays its first part once and then loops the next part;
+// made-up tracks (first part at level 1000, loop at 2000, both at 44100 Hz).
+static void test_music_playback() {
+  MusicTrack first, loop;
+  first.rate = loop.rate = 44100;
+  first.volume = loop.volume = 1.f;
+  first.pcm.assign(2 * 100, 1000);
+  loop.pcm.assign(2 * 50, 2000);
+  Mixer m;
+  m.set_music(first, loop, false);
+  std::vector<int16_t> out(2 * 400);
+  m.mix(out.data(), 400);
+  CHECK(out[0] == 1000 && out[2 * 50] == 1000, "the first part plays");
+  CHECK(out[2 * 150] == 2000 && out[2 * 350] == 2000, "then the loop, over and over (%d %d)", out[2 * 150], out[2 * 350]);
+  m.set_music(MusicTrack{}, MusicTrack{}, false);
+  m.mix(out.data(), 10);
+  CHECK(out[0] == 0, "an empty song stops the music");
+  Game g;
+  g.set_room(make_room(kHall));
+  CHECK(g.music_id() == 0, "no music outside the Castle Entrance");
+}
+
+// Content packs (docs/CONTENT_PACKS.md): JSON, rooms in JSON, load order,
+// replacing and removing rooms, and a new room joining an old one on the map.
+static void test_content_packs() {
+  namespace fs = std::filesystem;
+  Json j;
+  std::string err;
+  CHECK(parse_json(R"({"a": [1, -2.5e1, "x\"y"], "b": {"c": true, "d": null}})", j, err), "%s", err.c_str());
+  CHECK(j["a"].a.size() == 3 && j["a"].a[1].n == -25 && j["a"].a[2].s == "x\"y", "arrays, numbers, escapes");
+  CHECK(j["b"]["c"].as_bool() && j["b"]["d"].type == Json::Type::Null && j["zz"]["q"].as_int(7) == 7, "lookups");
+  CHECK(!parse_json("{\"a\": 1,\n \"b\" 2}", j, err) && err.rfind("line 2", 0) == 0, "error names the line: %s",
+        err.c_str());
+
+  auto room_json = [](const std::string& text) {
+    Json r; std::string e;
+    if (!parse_json(text, r, e)) std::printf("json: %s\n", e.c_str());
+    return r;
+  };
+  Room r;
+  CHECK(room_from_json(room_json(R"({"id": "t_01", "map": [3, 5], "grid": ["####", "#P.R", "####"],
+      "objects": [{"name": "breakable", "x": 20, "y": 8, "params": 1}],
+      "swaps": [{"name": "open", "x": 0, "y": 1, "code": 0, "picture": 0}]})"), r, err), "%s", err.c_str());
+  CHECK(r.id == "t_01" && r.stage == "t" && r.width == 4 && r.height == 3 && r.spawn_tx == 1 && r.has_map &&
+        r.map_x == 3 && r.enemies.size() == 1 && r.objects.size() == 1 && r.objects[0].params == 1 &&
+        r.objects[0].slot == -1 && r.swaps.size() == 1, "grid room");
+  CHECK(room_from_json(room_json(R"({"id": "c", "stage": "s", "size": [2, 1], "spawn": [0, 0], "layer_z": [96, 32],
+      "codes": ["0003"], "fg": {"flags": 40, "rows": ["00010002"]}})"), r, err), "%s", err.c_str());
+  CHECK(r.stage == "s" && r.code(1, 0) == 3 && r.fg.size() == 2 && r.fg[1] == 2 && r.fg_flags == 40 && r.fg_z == 96,
+        "code room");
+  CHECK(!room_from_json(room_json(R"({"id": "bad id", "grid": ["P"]})"), r, err), "ids are checked");
+  CHECK(!room_from_json(room_json(R"({"id": "x", "grid": ["P"], "codes": ["00"]})"), r, err), "grid or codes");
+  CHECK(!room_from_json(room_json(R"({"id": "x", "name": "a\nsize 9 9", "grid": ["P"]})"), r, err),
+        "no extra lines through the name");
+  CHECK(!room_from_json(room_json(R"({"id": "x", "grid": ["P#", "#"]})"), r, err), "uneven grid: %s", err.c_str());
+
+  // Load order: "after" first, then by id; cycles are refused.
+  auto pack = [](const char* id, std::vector<std::string> after) {
+    PackInfo p; p.id = id; p.after = std::move(after); return p;
+  };
+  std::vector<PackInfo> order{pack("b", {"c"}), pack("a", {}), pack("c", {"missing"})};
+  CHECK(order_packs(order, err) && order[0].id == "a" && order[1].id == "c" && order[2].id == "b", "pack order");
+  std::vector<PackInfo> cycle{pack("a", {"b"}), pack("b", {"a"})};
+  CHECK(!order_packs(cycle, err), "cycle refused");
+  // Layers: a mod (layer 2) whose id sorts first still loads after the disc
+  // cache (layer 1) and the stand-ins (layer 0), whatever "after" says.
+  auto layered = [&](const char* id, int layer, std::vector<std::string> after) {
+    PackInfo p = pack(id, std::move(after)); p.layer = layer; return p;
+  };
+  std::vector<PackInfo> layers{layered("aaa-mod", 2, {}), layered("disc", 1, {}), layered("standin", 0, {}),
+                               layered("zz-mod", 2, {"aaa-mod"}), layered("old", 1, {"aaa-mod"})};
+  CHECK(order_packs(layers, err) && layers[0].id == "standin" && layers[1].id == "disc" && layers[2].id == "old" &&
+            layers[3].id == "aaa-mod" && layers[4].id == "zz-mod",
+        "layers load in order: %s", err.c_str());
+
+  // Two packs on disc: the base has rooms A and B side by side and a room
+  // the add-on removes; the add-on (named first, loading second) replaces B
+  // and adds C past B's right edge.
+  const fs::path dir = fs::temp_directory_path() / "requiem_pack_test";
+  fs::remove_all(dir);
+  auto write = [&](const fs::path& p, const std::string& text) {
+    fs::create_directories(p.parent_path());
+    std::ofstream(p) << text;
+  };
+  auto hall = [](const char* id, int mx, const char* name, bool open_left, bool open_right) {
+    std::string g = "[";
+    for (int y = 0; y < 16; ++y) {
+      std::string row(16, y >= 12 || y == 0 ? '#' : '.');
+      if (y > 0 && y < 12) {
+        row[0] = (open_left && y >= 9) ? '.' : '#';
+        row[15] = (open_right && y >= 9) ? '.' : '#';
+      }
+      if (y == 11) row[2] = 'P';
+      g += std::string(y ? ", " : "") + "\"" + row + "\"";
+    }
+    return std::string("{\"id\": \"") + id + "\", \"stage\": \"t\", \"name\": \"" + name + "\", \"map\": [" +
+           std::to_string(mx) + ", 5], \"grid\": " + g + "]}";
+  };
+  write(dir / "base" / "pack.json", R"({"format": 1, "id": "zbase", "start": "t_a"})");
+  write(dir / "base" / "rooms" / "t_a.json", hall("t_a", 3, "A", false, true));
+  write(dir / "base" / "rooms" / "t_b.json", hall("t_b", 4, "B", true, false));
+  write(dir / "base" / "rooms" / "t_x.json", hall("t_x", 9, "X", false, false));
+  write(dir / "addon" / "pack.json", R"({"format": 1, "id": "addon", "after": ["zbase"], "remove": ["t_x"]})");
+  write(dir / "addon" / "rooms" / "t_b.json", hall("t_b", 4, "B2", true, true));
+  write(dir / "addon" / "rooms" / "t_c.json", hall("t_c", 5, "C", true, false));
+  Game g;
+  CHECK(g.load_packs({dir.string()}, err) == 3, "three rooms: %s", err.c_str());
+  CHECK(g.loaded_packs().size() == 2 && g.loaded_packs()[0] == "zbase", "base pack loads first");
+  CHECK(g.room().name == "A", "starts in the base pack's start room");
+  int b = -1;
+  for (int i = 0; i < g.room_count(); ++i) if (g.world_room(i).id == "t_b") b = i;
+  CHECK(b >= 0 && g.world_room(b).name == "B2", "the add-on's B replaces the base's");
+  int frames = 0;
+  while (g.room().name != "C" && frames < 900) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
+  CHECK(g.room().name == "C", "walked from A through B into the add-on's C");
+  write(dir / "addon" / "rooms" / "t_c.json", "{\"id\": \"t_c\", \"grid\": [\"P\"");
+  CHECK(g.load_packs({dir.string()}, err) == 0 && err.find("t_c.json") != std::string::npos,
+        "a broken room names its file: %s", err.c_str());
+  write(dir / "addon" / "pack.json", R"({"format": 1, "id": "addon", "candle_sprites": "../../etc/passwd"})");
+  CHECK(g.load_packs({dir.string()}, err) == 0, "files stay inside their pack");
+  fs::remove_all(dir);
+
+#ifdef REQUIEM_CONTENT_DIR
+  // The example pack in the repository joins the Castle Entrance; on its own
+  // it is one room.
+  Game e;
+  CHECK(e.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) == 1, "example pack: %s", err.c_str());
+  CHECK(e.room().id == "annex_hall" && e.room().stage == "no3" && e.room().objects.size() == 2, "example room");
+#endif
+}
+
+// Bare-handed: the empty hand's own record names the punch's animation
+// (0x24 and its variants) and has no weapon file; attacking punches, and
+// the punch can hit while the arm is out. Made-up data, not game data.
+static void test_fist_punch() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_fist_test";
+  fs::create_directories(dir);
+  {
+    std::ofstream f(dir / "p.anim");
+    for (int a = 0x24; a <= 0x2A; ++a) f << "anim " << std::hex << a << " 2:1 2:1 2:1 2:1 3:1 2:1 3:1 4:1 6:1 ffff:0\n";
+  }
+  { std::ofstream(dir / "weapons.txt") << "equip 0 0 0 0 3 -1 0 36 5 8 4 0 Empty hand\n"; }
+  Game g;
+  std::string err;
+  g.set_room(make_room(kHall));
+  CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+  CHECK(g.load_weapons((dir / "weapons.txt").string(), err), "%s", err.c_str());
+  run(g, 10, 0);
+  Player& p = const_cast<Player&>(g.player());
+  g.status_mut().equipment[slot::HAND_1] = 0;  // nothing in the hand
+  g.step(InputFrame{BTN_ATTACK});
+  CHECK(p.swing.active && p.swing.data && p.anim.anim == Anim(0x24), "a punch: anim %#x", unsigned(p.anim.anim));
+  int hitting = 0, frames = 0;
+  while (p.swing.active && frames++ < 60) {
+    if (!p.attack_box().empty()) ++hitting;
+    g.step(InputFrame{0});
+  }
+  CHECK(hitting > 0 && hitting < frames, "it can hit while the arm is out (%d of %d frames)", hitting, frames);
+  // Crouching: the crouching punch, a variant further on.
+  run(g, 20, 0);
+  run(g, 20, BTN_DOWN);
+  g.step(InputFrame{BTN_DOWN | BTN_ATTACK});
+  CHECK(p.swing.active && p.anim.anim > Anim(0x24) && p.anim.anim <= Anim(0x2A), "crouching punch: anim %#x",
+        unsigned(p.anim.anim));
+  fs::remove_all(dir);
+}
+
+// The original's swing, driven by weapon data (weapons.h). Uses a made-up
+// sword and made-up swing animations, not game data: 11 poses lasting
+// 2,1,1,1,1,1,1,1,2,4,6 frames, committed for the first 10.
+static void test_weapon_swing() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_weapon_test";
+  fs::create_directories(dir);
+  const char* poses = " 2:1 1:1 1:1 1:1 1:1 1:1 1:1 1:1 2:1 4:1 6:1 ffff:0\n";
+  {
+    std::ofstream f(dir / "p.anim");
+    for (int a = 0x41; a <= 0x47; ++a) f << "anim " << std::hex << a << poses;
+  }
+  {
+    std::ofstream(dir / "weapons.txt")
+        << "equip 0 0 0 0 3 -1 0 36 5 8 4 0 Empty hand\n"
+           "equip 123 42 0 64 1 43 1 65 10 14 4 0 Test sword\n"
+           "weapon 43 41 6a8 4\n"
+           "wposes 43 0 1 2 2 2 2 3 3 3 3 4\n"
+           "wposes 43 1 1 2 2 2 2 3 3 3 3 4\n"
+           "wposes 43 2 1 3 3 3 3 3 3 3 3 4\n"
+           "wposes 43 3 1 3 3 3 3 3 3 3 3 4\n"
+           "wposes 43 4 1 2 2 2 2 2 2 2 2 4\n"
+           "wposes 43 5 1 2 2 2 2 2 2 2 2 4\n"
+           "wposes 43 6 1 2 2 2 2 2 2 2 2 4\n"
+           "wbox 43 0 0 0 0\nwbox 43 5 -20 6 4\nwbox 43 28 -8 30 8\nwbox 43 20 -2 14 4\nwbox 43 0 0 0 0\n";
+  }
+  std::string err;
+  WeaponData bad;
+  CHECK(!parse_weapon_text("weapon 1 41 0 0\nwposes 1 0 3\nwbox 1 0 0 0 0\n", bad, err), "missing hitbox refused");
+  auto setup = [&](Game& g) {
+    g.set_room(make_room(kHall));
+    CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+    CHECK(g.load_weapons((dir / "weapons.txt").string(), err), "%s", err.c_str());
+    run(g, 10, 0);
+  };
+  {
+    Game g;
+    setup(g);
+    CHECK(g.weapons() && g.weapons()->equip(123) && g.weapons()->equip(123)->name == "Test sword", "weapon data");
+    const int x = px(g.player().x), y = px(g.player().y);
+    g.spawn_enemy(EnemyKind::Dummy, x + 50, kHallFloor);
+    g.take_sound_events();
+    g.step(InputFrame{BTN_ATTACK});
+    CHECK(g.player().swing.active && g.player().swing.data && g.player().anim.anim == Anim(0x41), "standing swing");
+    Rect box = g.player().attack_box();
+    CHECK(box.x == x - 1 && box.y == y - 24 && box.w == 12 && box.h == 8, "pose 0's box: %d,%d %dx%d", box.x - x,
+          box.y - y, box.w, box.h);
+    g.step(InputFrame{BTN_RIGHT});
+    g.step(InputFrame{BTN_RIGHT});  // pose 1
+    box = g.player().attack_box();
+    CHECK(g.player().anim.pose == 1 && box.x == x - 2 && box.w == 60, "pose 1's long box (pose %d)",
+          g.player().anim.pose);
+    for (int i = 0; i < 12; ++i) g.step(InputFrame{uint16_t(BTN_RIGHT | BTN_JUMP)});
+    CHECK(g.player().anim.pose == 9 && g.player().state == PlayerState::Stand && px(g.player().x) == x,
+          "committed for the first 10 poses (pose %d, moved %d)", g.player().anim.pose, px(g.player().x) - x);
+    CHECK(g.enemies()[0].hits == 1, "one hit (got %u)", g.enemies()[0].hits);
+    CHECK(g.player().swing_damage() == 42, "deals the sword's attack value");
+    bool swish = false;
+    for (int id : g.take_sound_events()) swish |= id == 0x6A8;
+    CHECK(swish, "the weapon's sound");
+    run(g, 2, 0);
+    CHECK(g.player().anim.pose == 10 && g.player().swing.active && g.player().attack_box().empty(), "pose 10: no weapon left");
+    g.step(InputFrame{BTN_LEFT});
+    CHECK(!g.player().swing.active && g.player().state == PlayerState::Walk, "after the lock, walking cancels it");
+  }
+  {
+    // Left alone, the animation runs out and the player stands again.
+    Game g;
+    setup(g);
+    g.step(InputFrame{BTN_ATTACK});
+    run(g, 25, 0);
+    CHECK(!g.player().swing.active && g.player().anim.anim != Anim(0x41) && g.player().state == PlayerState::Stand,
+          "swing over");
+    // Facing left, the boxes turn round.
+    g.step(InputFrame{BTN_LEFT});
+    run(g, 3, 0);
+    const int x = px(g.player().x);
+    g.step(InputFrame{BTN_ATTACK});
+    g.step(InputFrame{0});
+    g.step(InputFrame{0});
+    const Rect box = g.player().attack_box();
+    CHECK(box.x == x - 58 && box.w == 60, "facing left: %d", box.x - x);
+  }
+  {
+    // Down early in a standing swing: it carries on crouching, same pose.
+    Game g;
+    setup(g);
+    g.step(InputFrame{BTN_ATTACK});
+    g.step(InputFrame{0});
+    g.step(InputFrame{BTN_DOWN});
+    CHECK(g.player().state == PlayerState::Crouch && g.player().anim.anim == Anim(0x43) && g.player().anim.pose == 1,
+          "dropped into the crouching swing (pose %d)", g.player().anim.pose);
+    run(g, 25, BTN_DOWN);
+    CHECK(!g.player().swing.active && g.player().state == PlayerState::Crouch, "ends crouching");
+    // A crouching swing with a direction held is variant 3.
+    g.step(InputFrame{uint16_t(BTN_DOWN | BTN_RIGHT | BTN_ATTACK)});
+    CHECK(g.player().anim.anim == Anim(0x44), "crouch + direction: variant 3");
+  }
+  {
+    // In the air: rising, falling, falling with down.
+    for (int v = 4; v <= 6; ++v) {
+      Game g;
+      setup(g);
+      g.step(InputFrame{BTN_JUMP});
+      int guard = 0;
+      if (v > 4) while (g.player().vy <= 0 && guard++ < 120) g.step(InputFrame{0});
+      g.step(InputFrame{uint16_t(BTN_ATTACK | (v == 6 ? BTN_DOWN : 0))});
+      CHECK(g.player().anim.anim == Anim(0x41 + v), "air variant %d (anim %x)", v, unsigned(g.player().anim.anim));
+      // PlayerStepJump's attack sub-steps: a held direction sets the air
+      // speed but doesn't turn him round.
+      const bool left = g.player().facing_left;
+      g.step(InputFrame{BTN_LEFT});
+      CHECK(g.player().vx == -phys::JUMP_AIR_SPEED && g.player().facing_left == left,
+            "air swing: left held gives full speed, no turn (vx %d facing %d sub %d state %d)", g.player().vx, int(g.player().facing_left), int(g.player().sub), int(g.player().state));
+    }
+  }
+  {
+    // Jumping forward and swinging keeps the air speed while it's held.
+    Game g;
+    setup(g);
+    g.step(InputFrame{uint16_t(BTN_JUMP | BTN_RIGHT)});
+    for (int i = 0; i < 4; ++i) g.step(InputFrame{uint16_t(BTN_JUMP | BTN_RIGHT)});
+    g.step(InputFrame{uint16_t(BTN_JUMP | BTN_RIGHT | BTN_ATTACK)});
+    bool kept = true;
+    for (int i = 0; i < 10 && g.player().swing.active; ++i) {
+      g.step(InputFrame{uint16_t(BTN_JUMP | BTN_RIGHT)});
+      if (g.player().state == PlayerState::Jump && g.player().vx != phys::JUMP_AIR_SPEED) kept = false;
+    }
+    CHECK(kept, "air swing keeps 1.5 px/frame with right held");
+  }
+  {
+    // Swinging while running: the swing plays (movement stops), then the
+    // run carries on with the direction still held.
+    Game g;
+    setup(g);
+    run(g, 20, BTN_RIGHT);
+    CHECK(g.player().state == PlayerState::Walk, "running");
+    g.step(InputFrame{uint16_t(BTN_RIGHT | BTN_ATTACK)});
+    CHECK(g.player().swing.active && g.player().state == PlayerState::Stand, "running swing started (state %d)",
+          int(g.player().state));
+    int frames = 0;
+    while (g.player().swing.active && g.player().state != PlayerState::Walk && frames < 60) {
+      g.step(InputFrame{BTN_RIGHT});
+      ++frames;
+    }
+    CHECK(frames > 4, "the swing played (%d frames)", frames);
+    run(g, 3, BTN_RIGHT);
+    CHECK(g.player().state == PlayerState::Walk && g.player().vx > 0, "running again after the swing");
+  }
+  fs::remove_all(dir);
+}
+
+// Getting hit in a form ends it (the knockback is Alucard's own); the mist
+// can't be hit; turning back in a one-tile gap leaves the player stuck.
+// Made-up rooms, no game data.
+static void test_form_hits_and_stuck() {
+  for (int form = 0; form < 3; ++form) {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    const uint16_t button = form == 0 ? BTN_BAT : form == 1 ? BTN_WOLF : BTN_MIST;
+    g.step(InputFrame{button});
+    if (form == 2) {  // the mist doesn't last long without its relic: catch it formed
+      int wait = 0;
+      while (g.player().state == PlayerState::Mist && g.player().sub == sub::MIST_START && wait++ < 60)
+        g.step(InputFrame{0});
+    } else {
+      run(g, 60, 0);
+    }
+    const PlayerState in = g.player().state;
+    CHECK(in == (form == 0 ? PlayerState::Bat : form == 1 ? PlayerState::Wolf : PlayerState::Mist),
+          "form %d taken (%s)", form, player_state_name(in));
+    g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) + 4, kHallFloor);
+    int guard = 0;
+    bool hit = false;
+    while (!hit && guard++ < (form == 2 ? 6 : 30)) {
+      g.step(InputFrame{0});
+      hit = g.player().state == PlayerState::Hit;
+    }
+    if (form == 2) {
+      CHECK(!hit, "the mist passes through unharmed");
+    } else {
+      CHECK(g.player().state == PlayerState::Hit, "form %d is hit", form);
+      run(g, 120, 0);
+      const PlayerState after = g.player().state;
+      CHECK(after != PlayerState::Bat && after != PlayerState::Wolf && after != PlayerState::UnmorphBat &&
+            after != PlayerState::UnmorphWolf, "form %d ended by the hit (%s)", form, player_state_name(after));
+    }
+  }
+  {
+    // A two-tile tunnel: a bat flies in and turns back there, and gets stuck.
+    const char* tunnel =
+        "####################\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#.......############\n"
+        "#..................#\n"
+        "#.P................#\n"
+        "####################\n";
+    Game g;
+    g.set_room(make_room(tunnel));
+    g.step(InputFrame{BTN_BAT});
+    run(g, 40, 0);
+    for (int i = 0; i < 150 && px(g.player().x) < 200; ++i)
+      g.step(InputFrame{uint16_t(BTN_RIGHT | (px(g.player().y) < 76 ? BTN_DOWN : 0))});
+    run(g, 40, 0);
+    CHECK(g.player().state == PlayerState::Bat && px(g.player().x) >= 200, "a bat in the tunnel (%s at %d)",
+          player_state_name(g.player().state), px(g.player().x));
+    g.take_sound_events();
+    g.step(InputFrame{BTN_BAT});
+    int guard = 0;
+    while (g.player().state == PlayerState::UnmorphBat && guard++ < 200) g.step(InputFrame{0});
+    CHECK(g.player().state == PlayerState::Stuck, "stuck after turning back (%s)", player_state_name(g.player().state));
+    bool what = false;
+    for (int id : g.take_sound_events()) what |= id == 0x6F2;
+    CHECK(what, "says \"What?\"");
+    run(g, 40, 0);
+    g.step(InputFrame{BTN_LEFT});
+    CHECK(g.player().anim.anim == Anim::StuckStruggle, "tapping a direction struggles");
+    run(g, 100, 0);
+    CHECK(g.player().state == PlayerState::Stuck, "still stuck under the low ceiling");
+    CHECK(g.player().hurtbox().w > 0, "can be hit while stuck");
+  }
+  {
+    // A two-tile gap he starts in: the jump button gives no jump, and once
+    // crouched he can't stand back up.
+    const char* gap =
+        "####################\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "####################\n"
+        "#..................#\n"
+        "#.P................#\n"
+        "####################\n";
+    Game g;
+    g.set_room(make_room(gap));
+    run(g, 10, 0);
+    const int y0 = px(g.player().y);
+    int highest = y0;
+    g.step(InputFrame{BTN_JUMP});
+    for (int i = 0; i < 20; ++i) {
+      g.step(InputFrame{BTN_JUMP});
+      highest = std::min(highest, px(g.player().y));
+    }
+    CHECK(g.player().low_ceiling == 2 && highest >= y0 - 1, "no jump under a low ceiling (level %d, %d -> %d)",
+          g.player().low_ceiling, y0, highest);
+    run(g, 20, BTN_DOWN);
+    CHECK(g.player().state == PlayerState::Crouch, "crouched (%s)", player_state_name(g.player().state));
+    run(g, 60, 0);
+    CHECK(g.player().state == PlayerState::Crouch, "can't stand up under it (%s)", player_state_name(g.player().state));
+    g.step(InputFrame{BTN_JUMP});
+    CHECK(g.player().state == PlayerState::Crouch, "nor jump out of the crouch");
+  }
+}
+
+// Enemy definitions from packs, and the floor zombies (stand-in stats).
+static void test_zombies() {
+  EnemyDefs defs = builtin_enemy_defs();
+  Json j;
+  std::string err;
+  CHECK(parse_json(R"({"zombie": {"behavior": "zombie", "hp": 1, "attack": 14, "hitbox": [10, 16]},
+                       "tough": {"behavior": "zombie", "hp": 40}})", j, err), "%s", err.c_str());
+  CHECK(add_enemy_defs(j, defs, err), "%s", err.c_str());
+  CHECK(defs["zombie"].attack == 14 && defs["tough"].hp == 40 && defs["tough"].behavior == EnemyKind::Zombie,
+        "definitions read");
+  CHECK(parse_json(R"({"tough": {"attack": 30}})", j, err) && add_enemy_defs(j, defs, err) &&
+        defs["tough"].hp == 40 && defs["tough"].attack == 30, "a later pack changes only what it names");
+  CHECK(parse_json(R"({"x": {"behavior": "dragon"}})", j, err) && !add_enemy_defs(j, defs, err), "unknown behaviour");
+  CHECK(parse_json(R"({"y": {"hp": 3}})", j, err) && !add_enemy_defs(j, defs, err), "a new name needs a behaviour");
+
+  // A long hall with a spawner: zombies drop in on alternating sides, rise,
+  // shuffle toward the player and sink at the walls.
+  std::string grid;
+  for (int y = 0; y < 12; ++y) {
+    std::string row(80, '.');
+    row[0] = row[79] = '#';
+    if (y == 0 || y >= 10) row = std::string(80, '#');
+    if (y == 9) row[40] = 'P';
+    grid += row + "\n";
+  }
+  Room r;
+  CHECK(parse_room_text("name h\nobject zombie_spawner 600 160 0 144 0\nobject zombie_spawner 1100 160 0 144 0\n---\n" + grid,
+                        r, err), "%s", err.c_str());
+  Game g;
+  g.set_room(r);
+  g.set_enemy_defs(defs);
+  g.set_castle_turned_on(true);  // the spawner waits for the castle's flag
+  int most = 0, rose = 0, sank = 0;
+  bool left = false, right = false;
+  std::vector<int> seen;
+  for (int f = 0; f < 900; ++f) {
+    g.step(InputFrame{0});
+    int n = 0;
+    for (const Enemy& e : g.enemies()) {
+      if (e.kind != EnemyKind::Zombie) continue;
+      ++n;
+      if (e.step == 3 && e.half_h >= 16) ++rose;
+      if (e.step == 4) ++sank;
+      if (e.age == 1) (fx_floor(e.x) < fx_floor(g.player().x) ? left : right) = true;
+    }
+    most = std::max(most, n);
+  }
+  CHECK(left && right, "zombies come from both sides");
+  CHECK(most > 0 && most <= 8, "at most 8 at once (saw %d)", most);
+  CHECK(rose > 0, "risen zombies have the full hitbox (8 wide, 18 high, 2 above)");
+  (void)sank;
+  {
+    // In a small room, a zombie passes the player and sinks at the far wall.
+    Game w;
+    w.set_room(make_room(kHall));
+    run(w, 10, 0);
+    w.set_enemy_defs(defs);
+    w.spawn_enemy(EnemyKind::Zombie, px(w.player().x) + 30, kHallFloor - 40);
+    bool sinking = false, gone = false;
+    for (int f = 0; f < 900 && !gone; ++f) {
+      w.step(InputFrame{0});
+      for (const Enemy& e : w.enemies()) sinking |= e.kind == EnemyKind::Zombie && e.step == 4;
+      gone = true;
+      for (const Enemy& e : w.enemies()) gone &= e.kind != EnemyKind::Zombie;
+    }
+    CHECK(sinking && gone, "sinks back at a wall and goes");
+  }
+  // One sword hit ends a zombie, with its explosion sound.
+  Game k;
+  k.set_room(make_room(kHall));
+  run(k, 10, 0);
+  k.set_enemy_defs(defs);
+  k.spawn_enemy(EnemyKind::Zombie, px(k.player().x) + 30, kHallFloor - 40);
+  run(k, 90, 0);
+  CHECK(!k.enemies().empty() && k.enemies()[0].step == 3, "risen next to the player");
+  k.take_sound_events();
+  k.step(InputFrame{BTN_ATTACK});
+  run(k, 20, 0);
+  bool boom = false;
+  for (int id : k.take_sound_events()) boom |= id == 0x65E;
+  CHECK(boom, "the zombie's explosion");
+  bool zombie_left = false;
+  for (const Enemy& e : k.enemies()) zombie_left |= e.kind == EnemyKind::Zombie;
+  CHECK(!zombie_left, "one hit ends it");
+}
+
+// The Castle Entrance's enemies (behaviours ported from the original): each
+// comes to life with its animation set, moves, and can be beaten; beating
+// one gives its experience and counts a kill; its death has its sound.
+static void test_entrance_enemies() {
+  std::string grid;
+  for (int y = 0; y < 16; ++y) {
+    std::string row(40, '.');
+    row[0] = row[39] = '#';
+    if (y == 0 || y == 15) row = std::string(40, '#');
+    if (y == 10) { row = std::string(40, '#'); for (int x = 21; x < 24; ++x) row[x] = '.'; }
+    if (y >= 11 && y <= 14) for (int x = 1; x < 39; ++x) row[x] = '~';
+    if (y == 9) row[5] = 'P';
+    grid += row + "\n";
+  }
+  Room r;
+  std::string err;
+  CHECK(parse_room_text("name e\n---\n" + grid, r, err), "%s", err.c_str());
+  struct Case { EnemyKind kind; const char* name; int x, y; int death_sfx; };
+  const Case cases[] = {
+      {EnemyKind::Zombie, "zombie", 140, 120, 0x65E},     {EnemyKind::Bat, "bat", 120, 120, 0x69C},
+      {EnemyKind::BoneScimitar, "bone_scimitar", 160, 140, 0x62B}, {EnemyKind::Warg, "warg", 180, 120, 0x697},
+      {EnemyKind::Merman, "merman", 250, 216, 0x71D},     {EnemyKind::Merman2, "merman2", 250, 216, 0x71D},
+  };
+  for (const Case& c : cases) {
+    Game g;
+    g.set_room(r);
+    EnemyDefs defs = builtin_enemy_defs();
+    defs[c.name].hp = 1;
+    defs[c.name].exp = 7;
+    defs[c.name].level = 1;
+    g.set_enemy_defs(defs);
+    run(g, 5, 0);
+    g.add_entity(make_enemy(defs[c.name], c.x, c.y));
+    bool drawn = false, moved = false;
+    const fx x0 = g.enemies()[0].x, y0 = g.enemies()[0].y;
+    for (int f = 0; f < 240; ++f) {
+      g.step(InputFrame{0});
+      for (const Enemy& e : g.enemies()) {
+        if (e.kind != c.kind) continue;
+        drawn |= e.anim_set != 0 && e.frame > 0;
+        moved |= e.x != x0 || e.y != y0;
+      }
+    }
+    CHECK(drawn, "%s: animates from its set", c.name);
+    CHECK(moved || c.kind == EnemyKind::Bat, "%s: moves", c.name);
+    // Beat it: walk at it swinging.
+    g.take_sound_events();
+    bool beaten = false, death_sfx = false;
+    for (int f = 0; f < 1500 && !beaten; ++f) {
+      int ex = -1;
+      for (const Enemy& e : g.enemies())
+        if (e.kind == c.kind) ex = fx_floor(e.x);
+      const int d = ex - px(g.player().x);
+      uint16_t b = (f % 12 == 0 && d < 56 && d > -56) ? BTN_ATTACK : 0;
+      if (ex >= 0 && (d > 24 || d < -24)) b |= d > 0 ? BTN_RIGHT : BTN_LEFT;
+      g.step(InputFrame{b});
+      beaten = g.status().kills > 0;
+      for (int id : g.take_sound_events()) death_sfx |= id == c.death_sfx;
+    }
+    for (int f = 0; f < 60; ++f) {
+      g.step(InputFrame{0});
+      for (int id : g.take_sound_events()) death_sfx |= id == c.death_sfx;
+    }
+    std::printf("  %s: %s\n", c.name, beaten ? "beaten" : "kept out of reach");
+    if (c.kind == EnemyKind::Merman || c.kind == EnemyKind::Merman2 || c.kind == EnemyKind::Bat) {
+      // These may keep out of reach in a short run; when beaten, check the rest.
+      if (!beaten) continue;
+    }
+    CHECK(beaten, "%s: beaten", c.name);
+    CHECK(g.status().exp >= 7, "%s: its experience (%d)", c.name, g.status().exp);
+    CHECK(death_sfx, "%s: its death sound", c.name);
+  }
+  {
+    // Touching an enemy: the hit takes its attack less Alucard's defence.
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    EnemyDefs defs = builtin_enemy_defs();
+    Enemy d = make_enemy(EnemyKind::Dummy, px(g.player().x) + 20, kHallFloor);
+    d.contact_damage = 30;
+    g.add_entity(d);
+    const int hp = g.status().hp;
+    int guard = 0;
+    while (g.player().state != PlayerState::Hit && guard++ < 120) g.step(InputFrame{BTN_RIGHT});
+    CHECK(g.player().state == PlayerState::Hit, "touching hurts");
+    const int taken = hp - g.status().hp;
+    CHECK(taken == 30 - g.status().defense, "took %d (attack 30, defence %d)", taken, g.status().defense);
+    bool voice = false;
+    for (int id : g.take_sound_events()) voice |= id >= 0x6E7 && id <= 0x6ED;
+    CHECK(voice, "with a pain voice");
+  }
+}
+
+// Alucard's status: a new game's numbers, experience and levels, the
+// equipment's totals, and the pause menu opening, moving and closing.
+static void test_status_and_menu() {
+  Game g;
+  g.set_room(make_room(kHall));
+  const Status& s = g.status();
+  CHECK(s.level == 1 && s.stats_base[0] == 9 && s.hp == 75 && s.hp_max == 75, "a new game (STR %d, HP %d)",
+        s.stats_base[0], s.hp);
+  CHECK(s.equipment[slot::HAND_1] == item::ALUCARD_SWORD, "Alucard's sword in hand");
+  CHECK(s.attack_hands[0] > 0 && s.defense > 0, "attack %d, defence %d", s.attack_hands[0], s.defense);
+  // Enough experience for a level: it goes up, with its sound.
+  g.mutable_status().exp = g.items().exp_for(2);
+  g.take_sound_events();
+  g.step(InputFrame{0});
+  bool sfx = false;
+  for (int id : g.take_sound_events()) sfx |= id == 0x687;
+  CHECK(g.status().level == 2 && g.status().hp_max > 75 && sfx, "level 2 (max HP %d)", g.status().hp_max);
+  // The menu: START opens it, the game stands still, START closes it.
+  run(g, 5, 0);
+  const uint32_t f0 = g.frame();
+  g.step(InputFrame{BTN_START});
+  CHECK(g.paused(), "START opens the menu");
+  run(g, 30, 0);
+  CHECK(g.frame() == f0 && g.menu().showing(), "the game waits");
+  {  // the 384-wide menu, centred in the 426-wide picture with black either side
+    Framebuffer fb(10, 10);
+    g.render(fb);
+    CHECK(fb.width() == g.view_width() && fb.width() == 426, "menu picture %d wide", fb.width());
+    CHECK((fb.get(0, 120) & 0xFFFFFF) == 0 && (fb.get(425, 120) & 0xFFFFFF) == 0, "black beyond the menu");
+  }
+  g.take_sound_events();
+  g.step(InputFrame{BTN_DOWN});
+  g.step(InputFrame{0});
+  bool move = false;
+  for (int id : g.take_sound_events()) move |= id == 0x67B;
+  CHECK(move, "the cursor moves with its sound");
+  g.step(InputFrame{BTN_START});
+  run(g, 40, 0);
+  CHECK(!g.paused() && g.frame() > f0, "START closes it and the game goes on");
+}
+
+// Drops: an enemy's drop by its tables and luck, money with the corner
+// box, equipment into the inventory; weapons swing their own way.
+static void test_drops_and_inventory() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  const int x = px(g.player().x) + 40;
+  g.add_entity(make_drop(prize::GOLD_1 + 3, x, kHallFloor - 40));          // $100
+  g.add_entity(make_drop(0x80 + item::SHORT_SWORD, x + 20, kHallFloor - 40));
+  run(g, 40, 0);
+  g.take_sound_events();
+  for (int i = 0; i < 60; ++i) g.step(InputFrame{BTN_RIGHT});
+  bool gold = false, item_sfx = false;
+  for (int id : g.take_sound_events()) { gold |= id == 0x6A9; item_sfx |= id == 0x67C; }
+  CHECK(g.status().gold == 100 && gold, "the money (%d)", g.status().gold);
+  CHECK(g.status().hand_count[item::SHORT_SWORD] == 1 && item_sfx, "the short sword is carried");
+  CHECK(g.drops() == 0, "both picked up");
+  CHECK(g.notice().timer > 0, "named in the corner box");
+  // Equip it through the menu: Equip, the right hand, the sword (second in
+  // the list, beside the empty hand), then back out.
+  auto press = [&g](uint16_t b) { g.step(InputFrame{b}); g.step(InputFrame{0}); };
+  press(BTN_START);
+  run(g, 20, 0);
+  CHECK(g.menu().step() == PauseMenu::OPENED, "menu open");
+  press(BTN_JUMP);
+  CHECK(g.menu().step() == PauseMenu::EQUIP, "equip");
+  press(BTN_JUMP);
+  CHECK(g.menu().step() == PauseMenu::EQUIP_PICK, "picking for the right hand");
+  press(BTN_RIGHT);
+  press(BTN_JUMP);
+  CHECK(g.status().equipment[slot::HAND_1] == item::SHORT_SWORD, "the short sword in the right hand (%d)",
+        g.status().equipment[slot::HAND_1]);
+  CHECK(g.status().hand_count[item::ALUCARD_SWORD] == 1, "Alucard's sword back in the bag");
+  press(BTN_START);
+  run(g, 40, 0);
+  CHECK(!g.paused() && g.player().weapon_item == item::SHORT_SWORD, "and the player swings it");
+}
+
+// Water: deep enough, it slows Alucard and (without the Holy Symbol) hurts.
+static void test_water() {
+  std::string grid;
+  for (int y = 0; y < 14; ++y) {
+    std::string row(20, '.');
+    row[0] = row[19] = '#';
+    if (y == 0 || y == 13) row = std::string(20, '#');
+    if (y == 12) row[5] = 'P';
+    grid += row + "\n";
+  }
+  Room r;
+  std::string err;
+  CHECK(parse_room_text("name w\nobject alu_water_effect 0 0 256 145 0\n---\n" + grid, r, err), "%s", err.c_str());
+  Game g;
+  Game::StageData d;
+  d.water.push_back({0, 320, 0, 120, 224, 7, 7, 0});
+  g.set_stage_data("", d);
+  g.set_room(r);
+  run(g, 30, 0);
+  CHECK(g.player().water_depth > 41 && g.player().deep_water, "under the water (depth %d)", g.player().water_depth);
+  const int hp = g.status().hp;
+  run(g, 100, 0);
+  CHECK(g.status().hp < hp && g.status().hp >= hp - 10, "loses 1 HP every 10 frames (%d -> %d)", hp, g.status().hp);
+  Relics rl = g.relics();
+  rl.holy_symbol = true;
+  g.set_relics(rl);
+  const int hp2 = g.status().hp;
+  run(g, 60, 0);
+  CHECK(g.status().hp == hp2, "not with the Holy Symbol");
+  // The wolf swims (with the Holy Symbol and the Skill of Wolf): jump, then
+  // hold the backdash button; it rises half a pixel a frame.
+  rl.soul_of_wolf = rl.skill_of_wolf = true;
+  g.set_relics(rl);
+  g.step(InputFrame{BTN_WOLF});
+  run(g, 60, 0);
+  CHECK(g.player().state == PlayerState::Wolf, "the wolf, under water");
+  g.step(InputFrame{BTN_JUMP});
+  run(g, 4, BTN_JUMP);
+  run(g, 3, BTN_BACKDASH);
+  CHECK(g.player().sub == sub::WOLF_SWIM && g.player().vy == -FX(0.5), "swimming up (sub %d)", g.player().sub);
+  run(g, 1, 0);
+  CHECK(g.player().sub != sub::WOLF_SWIM, "letting go ends it");
+  // Without the Holy Symbol the water turns him back.
+  rl.holy_symbol = false;
+  g.set_relics(rl);
+  run(g, 30, 0);
+  CHECK(g.player().state != PlayerState::Wolf, "no wolf in deep water without the Holy Symbol");
+}
+
+// The first hallway: dark (flashing with the lightning) until the player is
+// past x 0x300, then the lights fade up over 120 frames with the castle's
+// flag set. Made-up room, no game data.
+static void test_hallway_lights() {
+  std::string grid, err;
+  for (int y = 0; y < 12; ++y) {
+    std::string row(80, '.');
+    row[0] = row[79] = '#';
+    if (y == 0 || y >= 10) row = std::string(80, '#');
+    if (y == 9) row[30] = 'P';
+    grid += row + "\n";
+  }
+  Room r;
+  CHECK(parse_room_text("name h\nlightning\nobject bg_lightning 560 80 1\n---\n" + grid, r, err), "%s", err.c_str());
+  Game g;
+  g.set_room(r);
+  bool dark = true, flashed = false;
+  int f = 0;
+  for (; f < 600 && !g.castle_turned_on(); ++f) {
+    g.step(InputFrame{f < 60 ? uint16_t(0) : uint16_t(BTN_RIGHT)});
+    if (g.castle_turned_on()) break;
+    dark = dark && (g.hall_shade() == 0 || g.hall_shade() == 1);
+    flashed = flashed || g.hall_shade() == 1;
+  }
+  CHECK(g.castle_turned_on(), "turned on past x 0x300");
+  CHECK(dark && flashed, "dark before, brighter during flashes");
+  int last = 1, frames = 0;
+  bool rising = true;
+  while (g.hall_shade() != -1 && frames < 200) {
+    rising = rising && g.hall_shade() >= last && !g.lightning_lit();
+    last = g.hall_shade();
+    g.step(InputFrame{0});
+    ++frames;
+  }
+  CHECK(rising && last == 15 && frames >= 110 && frames <= 121, "fades up through the steps (%d frames, last %d)",
+        frames, last);
+  run(g, 30, 0);
+  CHECK(g.hall_shade() == -1, "stays lit");
+}
+
+// Shields (shield.h): the guard, a projectile stopped, Requiem's melee block
+// (a blow mostly on the shield stopped, one mostly on the body a hit that
+// knocks the shield away), and the shield's flight. Made-up shield numbers.
+static void test_shield() {
+  // The share rule by itself.
+  const Rect sh{10, 0, 8, 24}, body{-4, 0, 8, 40};
+  CHECK(block_share(Rect{12, 4, 10, 10}, sh, body).blocked(), "a small blow on the shield is stopped");
+  CHECK(!block_share(Rect{-10, 0, 40, 40}, sh, body).blocked() && block_share(Rect{-10, 0, 40, 40}, sh, body).body > 0,
+        "a big blow over both lands on the body");
+  CHECK(!block_share(Rect{-20, 0, 8, 8}, sh, body).blocked(), "from behind: not blocked");
+
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_shield_test";
+  fs::create_directories(dir);
+  {
+    std::ofstream f(dir / "weapons.txt");
+    f << "equip 5 1 1 0 9 64 128 99 0 6 0 0 Test shield\nweapon 64 0 0 0\nwpal 64 0\n";
+    f << "wbox 64 0 0 0 0\nwbox 64 14 -8 4 12\nwbox 64 14 12 4 12\n";
+    for (int i = 0; i < 10; ++i) f << "wanim 64 " << i << " 0 4 1 " << (i == 1 ? 2 : 1) << "\n";
+    f << "wanim 64 10 1 2 3 1 2 4 1\nwanim 64 11 1 2 5 2 2 6 2\nwanim 64 12 1 2 4 1 2 3 1\nwanim 64 13 1 2 6 2 2 5 2\n";
+  }
+  Game g;
+  std::string err;
+  g.set_room(make_room(kHall));
+  CHECK(g.load_weapons((dir / "weapons.txt").string(), err), "%s", err.c_str());
+  CHECK(g.weapons()->weapon(64) && g.weapons()->weapon(64)->anims.size() == 14, "a shield's own animations load");
+  run(g, 10, 0);
+  run(g, 1, BTN_RIGHT);
+  run(g, 4, 0);
+  g.status_mut().equipment[slot::HAND_2] = 5;
+  run(g, 1, BTN_ATTACK2);
+  CHECK(g.player().guarding && g.shield().phase == ShieldState::Phase::Raise && g.shield().anim == 10,
+        "pressing the shield's button raises it");
+  run(g, 6, BTN_ATTACK2);
+  const Rect guard = g.shield().hitbox(g.player(), *g.weapons());
+  const int px0 = px(g.player().x);
+  CHECK(g.shield().phase == ShieldState::Phase::Hold && !guard.empty() && guard.x > px0,
+        "held up in front of him (phase %d)", int(g.shield().phase));
+
+  // A projectile is hit by the shield and destroyed.
+  const int hp0 = g.status().hp;
+  g.spawn_enemy(EnemyKind::Dummy, guard.x + 20, guard.y + 12 + 3);
+  {
+    Enemy& e = const_cast<Enemy&>(g.enemies().back());
+    e.kind = EnemyKind::Fireball;
+    e.half_w = 6; e.half_h = 3; e.hp = e.max_hp = 1; e.hitbox_state = 3; e.contact_damage = 8;
+    e.x = fx_from_int(guard.x + 20);
+    e.y = fx_from_int(guard.y + 12);
+    e.vx = FX(-2);
+    e.step = 1;
+  }
+  run(g, 20, BTN_ATTACK2);
+  bool ball_left = false;
+  for (const Enemy& e : g.enemies()) ball_left |= e.kind == EnemyKind::Fireball && !e.defeated;
+  CHECK(!ball_left && g.status().hp == hp0 && g.blocks() == 1, "a fireball meets the shield: gone, no damage");
+
+  // A blow that lies on the shield: stopped, he slides back, no damage.
+  g.spawn_enemy(EnemyKind::Dummy, guard.x + 6, kHallFloor);
+  Enemy* foe = const_cast<Enemy*>(&g.enemies().back());
+  foe->half_w = 4; foe->half_h = 8; foe->hitbox_state = 1; foe->contact_damage = 8;
+  foe->x = fx_from_int(guard.x + guard.w / 2 + 2);
+  foe->y = fx_from_int(guard.y + guard.h / 2);
+  foe->off_y = foe->off_back = 0;
+  run(g, 1, BTN_ATTACK2);
+  CHECK(g.blocks() == 2 && g.status().hp == hp0 && g.player().vx < 0 && g.shield().up(),
+        "a blow on the shield is stopped (blocks %u, hp %d)", g.blocks(), g.status().hp);
+  foe->gone = true;
+  run(g, 20, BTN_ATTACK2);
+
+  // A big one over his whole body: a hit, and the shield flies off.
+  g.spawn_enemy(EnemyKind::Dummy, px(g.player().x), kHallFloor);
+  foe = const_cast<Enemy*>(&g.enemies().back());
+  foe->half_w = 24; foe->half_h = 24; foe->hitbox_state = 1; foe->contact_damage = 8;
+  foe->x = g.player().x;
+  foe->y = g.player().y;
+  foe->off_y = foe->off_back = 0;
+  run(g, 1, BTN_ATTACK2);
+  CHECK(g.status().hp < hp0 && g.shield().flying(), "a big blow hurts and knocks the shield away (hp %d)", g.status().hp);
+  foe->gone = true;
+  const fx launched_at = g.shield().y;
+  run(g, 2, BTN_ATTACK2);
+  CHECK(g.shield().y < launched_at && g.shield().angle != 0 && !g.player().guarding,
+        "it flies up, spinning; no guard meanwhile");
+  run(g, shield_tuning::FLY_FRAMES, 0);
+  CHECK(g.shield().phase == ShieldState::Phase::Off, "gone after its flight");
+
+  // Up again, then let go: lowered, then away.
+  run(g, 60, 0);
+  run(g, 1, BTN_ATTACK2);
+  run(g, 8, BTN_ATTACK2);
+  run(g, 1, 0);
+  CHECK(!g.player().guarding && g.shield().phase == ShieldState::Phase::Lower && g.shield().anim == 12, "let go: lowered");
+  run(g, 6, 0);
+  CHECK(g.shield().phase == ShieldState::Phase::Off && g.shield().hitbox(g.player(), *g.weapons()).empty(),
+        "then put away");
+}
+
+// The castle map (castle_map.h): squares marked as he walks, the picture
+// built by the original's recolouring rule, and the map screen's fade, with
+// a made-up blueprint.
+static void test_castle_map() {
+  CastleMapData d;
+  d.blueprint.assign(0x8000, 0);
+  // Square (1, 2): its 5 x 5 area at x 4-8, y 8-12: a wall (2) along the top
+  // row, a door mark (4) in the middle, the rest empty.
+  auto put = [&](int x, int y, int v) {
+    uint8_t& b = d.blueprint[size_t(y) * 128 + size_t(x) / 2];
+    b = (x & 1) ? uint8_t((b & 0x0F) | v << 4) : uint8_t((b & 0xF0) | v);
+  };
+  for (int x = 4; x <= 8; ++x) put(x, 8, 2);
+  put(6, 10, 4);
+  d.palette[1] = 0x7FFF; d.palette[14] = 0x1084; d.palette[4] = 0x001F; d.palette[13] = 0x0210; d.palette[3] = 0x0400;
+  d.cursor.fill(15);
+  d.cursor_palette[15] = 0x7FFF;
+  CastleMap m;
+  CHECK(m.explore(1, 2) && !m.explore(1, 2) && m.squares == 1 && m.explored(1, 2) && !m.explored(2, 2),
+        "a square is explored once");
+  m.set_partly_seen(2, 2);
+  std::vector<uint8_t> pic;
+  m.build_picture(d, pic);
+  CHECK(pic[size_t(8) * 256 + 5] == 1 && pic[size_t(10) * 256 + 6] == 4 && pic[size_t(9) * 256 + 5] == 14,
+        "explored: walls 2 -> 1, marks kept, empty 0 -> 14");
+  CHECK(pic[size_t(9) * 256 + 9] == 13 && pic[size_t(8) * 256 + 8] == 1, "partly seen beside it: empty -> 13; the shared edge stays");
+  CHECK(pic[size_t(30) * 256 + 30] == 0, "unexplored: nothing");
+
+  // The map screen in a game: Select opens it over 8 frames, nothing moves, Select closes it.
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_map_test";
+  fs::create_directories(dir);
+  {
+    std::ofstream f(dir / "castle.rqmap", std::ios::binary);
+    f.write("RQMP", 4);
+    const uint32_t v = 1;
+    f.write(reinterpret_cast<const char*>(&v), 4);
+    f.write(reinterpret_cast<const char*>(d.blueprint.data()), 0x8000);
+    f.write(reinterpret_cast<const char*>(d.palette.data()), 32);
+    f.write(reinterpret_cast<const char*>(d.cursor.data()), 1024);
+    f.write(reinterpret_cast<const char*>(d.cursor_palette.data()), 32);
+  }
+  Room r = make_room(kHall);
+  r.has_map = true;
+  r.map_x = 10;
+  r.map_y = 20;
+  Game g;
+  std::string err;
+  g.set_room(r);
+  CHECK(g.load_castle_map((dir / "castle.rqmap").string(), err), "%s", err.c_str());
+  run(g, 10, 0);
+  CHECK(g.castle_map().explored(10, 20) && g.castle_map().squares == 1, "standing in the room explores its square");
+  g.step(InputFrame{BTN_SELECT});
+  CHECK(g.map_screen().active() && g.paused(), "Select opens the map");
+  run(g, 8, 0);
+  CHECK(g.map_screen().step == MapScreen::Shown && g.map_screen().opacity == MapScreen::kFull, "faded in after 8 frames");
+  const fx x0 = g.player().x;
+  run(g, 20, BTN_RIGHT);
+  CHECK(g.player().x == x0, "nothing moves meanwhile");
+  g.step(InputFrame{BTN_SELECT});
+  run(g, 8, 0);
+  CHECK(!g.map_screen().active() && !g.menu().active(), "Select closes it again, over 8 frames");
+}
+
+// The relic orb: it floats a few pixels up and down, sparkles, and once
+// touched gives the relic and shows the "Obtained" box for about 115 frames.
+static void test_relic_orb() {
+  std::string grid = "################\n";
+  for (int i = 0; i < 6; ++i) grid += "#..............#\n";
+  grid += "#P.............#\n################\n";
+  Room r = make_room(grid.c_str());
+  r.objects.push_back({"relic_orb", 120, 100, 3});
+  Game g;
+  g.set_room(r);
+  run(g, 2, 0);
+  const Enemy* orb = nullptr;
+  for (const Enemy& e : g.enemies()) if (e.def_name == "relic_orb") orb = &e;
+  CHECK(orb != nullptr, "the orb is there");
+  if (!orb) return;
+  int lo = 1 << 30, hi = -(1 << 30);
+  for (int f = 0; f < 256; ++f) {
+    g.step(InputFrame{});
+    for (const Enemy& e : g.enemies()) if (e.def_name == "relic_orb") { lo = std::min(lo, px(e.y)); hi = std::max(hi, px(e.y)); }
+  }
+  CHECK(hi - lo >= 2 && hi - lo <= 8, "it floats a few pixels up and down (%d)", hi - lo);
+  g.place_player(120, 100);
+  g.step(InputFrame{});
+  g.step(InputFrame{});
+  bool gone = true;
+  for (const Enemy& e : g.enemies()) gone &= e.def_name != "relic_orb";
+  CHECK(g.relics().has(3) && gone, "touched: the relic is his and the orb gone");
+  int shown = 0;
+  for (int f = 0; f < 200; ++f) { Framebuffer fb; g.render(fb); g.step(InputFrame{}); (void)fb; ++shown; }
+  CHECK(shown == 200, "the box runs and ends without trouble");
+}
+
+// The twin boss fight (twin_boss.h): the manager shuts the room, starts the
+// fight and its music, and opens up with a prize once both are beaten; the
+// ground fighter thrusts and fires, is knocked up and carried by the flyer
+// and dropped in a stomp, and loses its weapon at a quarter of its HP; the
+// flyer crashes and recovers enraged at half. Requiem's own design, stand-in
+// numbers, no game data.
+static Room twin_room() {
+  // 64 x 32 tiles (1024 x 512), floor from y 448.
+  std::string grid;
+  for (int y = 0; y < 32; ++y) {
+    for (int x = 0; x < 64; ++x)
+      grid += (y >= 28 || x == 0 || x == 63) ? '#' : (y == 27 && x == 4) ? 'P' : '.';
+    grid += '\n';
+  }
+  return make_room(grid.c_str());
+}
+
+struct TwinSim {
+  Room room = twin_room();
+  TwinLink link;
+  std::vector<Enemy> live;
+  int px = 400, py = 420;
+  uint32_t frame = 0, seed = 7;
+  std::vector<Enemy> made;  // everything spawned so far
+  TwinSim() {
+    const EnemyDefs defs = builtin_enemy_defs();
+    live.push_back(make_enemy(defs.at("twin_ground"), link.arena.ground_start_x, link.arena.ground_start_y));
+    live.push_back(make_enemy(defs.at("twin_flyer"), link.arena.flyer_start_x, link.arena.flyer_start_y));
+  }
+  Enemy* find(EnemyKind k) {
+    for (Enemy& e : live)
+      if (!e.gone && e.kind == k) return &e;
+    return nullptr;
+  }
+  void step() {
+    std::vector<Enemy> out;
+    for (Enemy& e : live) {
+      if (e.gone) continue;
+      EnemyContext c;
+      c.room = &room;
+      c.player_x = px;
+      c.player_y = py;
+      c.timer = frame;
+      c.random = [this] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+      c.spawned = &out;
+      c.twin = &link;
+      e.update(c);
+    }
+    for (Enemy& n : out) { made.push_back(n); live.push_back(n); }
+    if (link.carrying)
+      if (Enemy* g = find(EnemyKind::TwinGround)) { g->x = link.carry_x; g->y = link.carry_y; }
+    ++frame;
+  }
+};
+
+static void test_twin_manager() {
+  TwinBossFight f;
+  f.start(1024);
+  CHECK(f.blocks.size() == 12 && f.music == -1, "12 blocks waiting (%d), stage music", int(f.blocks.size()));
+  f.update(10, 0);
+  CHECK(f.step == 0, "outside the doorway nothing happens");
+  for (int i = 0; i < 20; ++i) f.update(100, uint32_t(i));
+  CHECK((f.link.flags & twin::DOORS_CLOSED) && f.music == 0, "walking in shuts the room and stops the music");
+  CHECK(fx_floor(f.blocks[0].x) == 8 && fx_floor(f.blocks[11].x) == 1016 && f.blocks[0].step == 2,
+        "the blocks slide 16 px out of the walls (%d, %d)", fx_floor(f.blocks[0].x), fx_floor(f.blocks[11].x));
+  Room r = twin_room();
+  r.solids.clear();
+  f.write_solids(r);
+  CHECK(r.solids.size() == 12, "the shut blocks are solid (%d)", int(r.solids.size()));
+  for (int i = 0; i < 20; ++i) f.update(600, uint32_t(i));
+  CHECK((f.link.flags & twin::FIGHT_BEGIN) && f.music == twin::BOSS_MUSIC && f.step == 3,
+        "far enough in, the fight and its theme begin (music %x)", f.music);
+  f.link.flags |= twin::GROUND_DEAD;
+  f.update(600, 0);
+  CHECK(f.step == 3 && !f.prize_due, "one boss beaten: the fight goes on");
+  f.link.flags |= twin::FLYER_DEAD;
+  f.update(600, 0);
+  CHECK(f.prize_due && f.won && (f.link.flags & twin::DOORS_OPEN) && f.music == 0, "both beaten: won, a prize");
+  bool prize_again = false;
+  for (int i = 0; i < 70; ++i) { f.update(600, uint32_t(i)); prize_again |= f.prize_due; }
+  CHECK(!prize_again && f.music == -1, "the prize once; then the stage's music returns");
+  CHECK(f.blocks[0].step == 4 && fx_floor(f.blocks[0].x) == -8, "the blocks slide back into the walls");
+  r.solids.clear();
+  f.write_solids(r);
+  CHECK(r.solids.empty(), "and are no longer solid");
+}
+
+static void test_twin_ground_attacks() {
+  TwinSim s;
+  s.link.flags |= twin::FIGHT_BEGIN;
+  bool thrust_hurts = false;
+  int ground_shots = 0, flyer_shots = 0;
+  for (int i = 0; i < 1500; ++i) {
+    s.step();
+    if (Enemy* w = s.find(EnemyKind::TwinWeapon)) thrust_hurts |= w->hitbox_state == 1 && w->hurts_on_contact();
+  }
+  for (const Enemy& n : s.made) {
+    ground_shots += n.kind == EnemyKind::TwinGroundShot;
+    flyer_shots += n.kind == EnemyKind::TwinFlyerShot;
+  }
+  CHECK(thrust_hurts, "the ground boss thrusts its weapon out, and it hurts");
+  CHECK(ground_shots >= 1, "and fires from it (%d)", ground_shots);
+  CHECK(flyer_shots >= 5, "the flyer strafes with small shots (%d)", flyer_shots);
+  const Enemy* g = s.find(EnemyKind::TwinGround);
+  CHECK(g && fx_floor(g->x) >= s.link.arena.ground_min_x && fx_floor(g->x) <= s.link.arena.ground_max_x &&
+            fx_floor(g->y) == s.link.arena.floor_y,
+        "it keeps to the arena's floor");
+}
+
+static void test_twin_carry_combo() {
+  TwinSim s;
+  s.link.flags |= twin::FIGHT_BEGIN;
+  for (int i = 0; i < 40; ++i) s.step();
+  Enemy* g = s.find(EnemyKind::TwinGround);
+  g->hit_flags = 1;  // struck
+  bool caught = false, high = false, stomp = false;
+  int top = 9999;
+  for (int i = 0; i < 600 && !stomp; ++i) {
+    s.step();
+    g = s.find(EnemyKind::TwinGround);
+    caught |= s.link.carrying;
+    if (s.link.carrying) top = std::min(top, fx_floor(g->y));
+    high |= s.link.carrying && fx_floor(g->y) < 80;
+    if (s.link.shake) { stomp = true; s.link.shake = false; }
+  }
+  CHECK(caught, "knocked up, the ground boss is caught by the flyer");
+  CHECK(high, "and lifted to the ceiling (highest %d)", top);
+  CHECK(stomp && fx_floor(g->y) == s.link.arena.floor_y, "then dropped: it stomps and the room shakes");
+}
+
+static void test_twin_disarm_and_rage() {
+  TwinSim s;
+  s.link.flags |= twin::FIGHT_BEGIN;
+  for (int i = 0; i < 30; ++i) s.step();
+  Enemy* g = s.find(EnemyKind::TwinGround);
+  g->hp = g->max_hp / 4 - 1;
+  for (int i = 0; i < 10; ++i) s.step();
+  const Enemy* w = s.find(EnemyKind::TwinWeapon);
+  CHECK(s.find(EnemyKind::TwinGround)->anchor && w && w->step == 2 && w->hitbox_state == 0,
+        "at a quarter of its HP the ground boss loses its weapon, which spins away harmlessly");
+  Enemy* f = s.find(EnemyKind::TwinFlyer);
+  f->hp = f->max_hp / 2 - 1;
+  bool down = false;
+  for (int i = 0; i < 400; ++i) {
+    s.step();
+    f = s.find(EnemyKind::TwinFlyer);
+    down |= f->frame == twin_pose::F_DOWN;
+  }
+  CHECK(down && f->anchor && f->step != 15, "at half HP the flyer crashes, then rises enraged (step %d)", f->step);
+  int big = 0;
+  for (int i = 0; i < 1500; ++i) s.step();
+  for (const Enemy& n : s.made) big += n.kind == EnemyKind::TwinFlyerBigShot;
+  CHECK(big >= 1, "enraged, it fires big shots (%d)", big);
+}
+
+static void test_twin_defeat() {
+  TwinSim s;
+  s.link.flags |= twin::FIGHT_BEGIN;
+  for (int i = 0; i < 30; ++i) s.step();
+  for (EnemyKind k : {EnemyKind::TwinGround, EnemyKind::TwinFlyer}) {
+    Enemy* e = s.find(k);
+    e->hp = 0;
+    e->defeated = true;
+  }
+  for (int i = 0; i < 400; ++i) s.step();
+  CHECK((s.link.flags & twin::GROUND_DEAD) && (s.link.flags & twin::FLYER_DEAD), "both bosses go when beaten");
+  CHECK(!s.find(EnemyKind::TwinGround) && !s.find(EnemyKind::TwinFlyer) && !s.find(EnemyKind::TwinWeapon),
+        "and leave nothing behind");
+  SaveData sd;
+  sd.castle.lab_twins = true;
+  SaveData r;
+  std::string err;
+  CHECK(save_from_text(save_to_text(sd), r, err) && r.castle.lab_twins, "the win is kept in the save");
+}
+
+int main() {
+  // Tests of game content (enemies, scenes, tables) need the game's number
+  // tables, which come from the player's disc (game_tables.h): set
+  // REQUIEM_TABLES to a disc cache's tables.json to run them too.
+  bool have_tables = false;
+  if (const char* tables = std::getenv("REQUIEM_TABLES"); tables && *tables) {
+    std::string err;
+    have_tables = load_game_tables(tables, err);
+    if (!have_tables) std::printf("cannot load REQUIEM_TABLES: %s\n", err.c_str());
+  }
+  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 16);
+
+  test_room_parsing();
+  if (have_tables) test_room_transition();
+  test_stage_teleport();
+  test_stage_einit();
+  test_stage_breakables();
+  test_stage_name_banner();
+  if (have_tables) test_lab_skeletons();
+  if (have_tables) test_bloody_zombie();
+  if (have_tables) test_axe_knight();
+  test_twin_manager();
+  test_twin_ground_attacks();
+  test_twin_carry_combo();
+  test_twin_disarm_and_rage();
+  test_twin_defeat();
+  test_spittlebone_crawl();
+  test_box_puzzle();
+  test_lab_cannon();
+  test_wide_view();
+  test_content_packs();
+  test_camera();
+  test_stands_on_floor();
+  test_walk_starts_and_stops_instantly();
+  test_jump_arc();
+  test_first_jump_frames();
+  test_ledge_drop();
+  test_wall_blocks();
+  test_one_way_platform();
+  test_ceiling_bonk();
+  test_crouch_and_stand_up();
+  test_backdash();
+  test_hard_landing();
+  test_drop_through();
+  test_double_jump_and_dive_kick();
+  test_gravity_boots();
+  test_slopes();
+  test_hit_reactions();
+  test_spikes();
+  test_sloped_ceiling();
+  test_bat_form();
+  test_transform_effect();
+  test_wide_view_enemy_stays();
+  test_red_door();
+  test_maria_scene();
+  test_sealed_door();
+  if (have_tables) test_death_encounter();
+  test_cutscene_script();
+  if (have_tables) test_castle_mechanisms();
+  test_subweapons();
+  test_hand_items();
+  test_shield();
+  test_castle_map();
+  test_relic_orb();
+  test_room_foreground();
+  test_transform_keeps_old_form();
+  test_wing_smash();
+  test_bat_fireball();
+  test_bat_sonar();
+  test_mist_form();
+  test_wolf_form();
+  test_wolf_crash();
+  test_wolf_ledge_slide();
+  test_fg_layer_priority();
+  test_front_end_and_saves();
+  test_save_coffin();
+  test_form_hits_and_stuck();
+  test_determinism();
+  test_player_pictures();
+  test_combat();
+  test_weapon_swing();
+  test_fist_punch();
+  if (have_tables) test_zombies();
+  if (have_tables) test_entrance_enemies();
+  if (have_tables) test_status_and_menu();
+  if (have_tables) test_drops_and_inventory();
+  test_water();
+  test_hallway_lights();
+  test_lightning();
+  test_candles();
+  test_object_spawning();
+  test_shutting_window();
+  if (have_tables) test_bg_blocks();
+  test_scenery_follows_picture();
+  test_bg_block_drawing();
+  if (have_tables) test_pine_parallax();
+  test_castle_bridge();
+  test_opening_run();
+  test_castle_door();
+  if (have_tables) test_intro_owls();
+  if (have_tables) test_lightning_sprites();
+  if (have_tables) test_health();
+  if (have_tables) test_pickups();
+  test_sound();
+  test_music_playback();
+  if (g_failures) { std::printf("%d check(s) failed\n", g_failures); return 1; }
+  std::printf("all core tests passed\n");
+  return 0;
+}

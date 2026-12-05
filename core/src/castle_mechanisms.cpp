@@ -1,0 +1,883 @@
+// The Castle Entrance's mechanisms; see castle_mechanisms.h.
+#include "requiem/anim_pairs.h"
+#include "requiem/game_tables.h"
+#include "requiem/castle_mechanisms.h"
+
+#include <algorithm>
+#include <string>
+
+#include "requiem/collision.h"
+#include "requiem/player.h"
+#include "requiem/sfx_ids.h"
+#include "requiem/trig.h"
+
+namespace rq {
+
+namespace {
+
+using Kind = Mechanism::Kind;
+
+constexpr int kItemDrop = 0x80;          // make_drop: equipment from 0x80
+constexpr int ITEM_POT_ROAST = 0x43, ITEM_TURKEY = 0x45;
+constexpr int kSpecks = 64;              // each door's prims
+
+// The trapdoor swinging open (trapdoor_anim): frames to hold, picture.
+const GameTable<uint8_t> kTrapdoorOpens("castle_mechanisms.trapdoor_opens", 10);
+// The merman rocks' flying pieces (newRockParams), three per hit.
+constexpr int kRockPieces[2][3] = {{1, 2, 1}, {2, 1, 0}};
+// How far below a flying piece its feet are (rockYOffsets).
+constexpr int kRockFeet[4] = {12, 6, 7, 0};
+
+int animate(Mechanism& m, const uint8_t* f) { return play_pairs(m.pose, m.pose_timer, m.frame, f); }
+
+bool on_box(const Player& p, const Mechanism& m) {
+  if (!m.solid_w || !p.contact.ground) return false;
+  const int feet = fx_floor(p.y) + sensors::FEET, top = fx_floor(m.y) + m.solid_dy - m.solid_h;
+  return feet >= top - 2 && feet <= top + 2 && std::abs(fx_floor(p.x) - fx_floor(m.x)) <= m.solid_w + 4;
+}
+
+// The shared explosion, and the doors' and stairway's intense one.
+Enemy explosion(int x, int y, int params, int z, int scale = 0x100) {
+  Enemy e = make_explosion(x, y, params, z);
+  e.scale_x = e.scale_y = scale;
+  return e;
+}
+Enemy intense_explosion(int x, int y, int params, int z) { return make_intense_explosion(x, y, params, z); }
+
+}  // namespace
+
+bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Player& p, int cam_y,
+                       const CastleFlags& f) {
+  static const struct { const char* name; Kind kind; } kNames[] = {
+      {"cavern_door_lever", Kind::Lever}, {"cavern_door", Kind::CavernDoor},
+      {"heart_room_switch", Kind::HeartSwitch}, {"heart_room_door", Kind::HeartDoor},
+      {"weights_switch", Kind::WeightsSwitch}, {"weight_small", Kind::SmallWeight},
+      {"weight_tall", Kind::TallWeight}, {"trapdoor", Kind::Trapdoor}, {"merman_rock_l", Kind::RockLeft},
+      {"merman_rock_r", Kind::RockRight}, {"jewel_sword_door", Kind::JewelDoor},
+      {"stairway_piece", Kind::Stairway},
+      {"floor_button", Kind::LabButton}, {"floor_spikes", Kind::LabSpikes},
+      {"bp_floor_button", Kind::PuzzleButton}, {"bp_spikes", Kind::PuzzleSpikes}, {"movable_box", Kind::MovableBox},
+      {"left_secret_wall", Kind::SecretWall}, {"bott_secret_floor", Kind::SecretFloor},
+      {"cannon_lever", Kind::CannonLever}, {"cannon", Kind::Cannon}, {"cannon_wall", Kind::CannonWall},
+      {"blood_skel_elev_button", Kind::ElevButton}, {"elevator_2", Kind::Elevator2},
+      {"unk48", Kind::CallButton}, {"unk47", Kind::Elevator},
+  };
+  const Kind* kind = nullptr;
+  for (const auto& n : kNames)
+    if (o.name == n.name) kind = &n.kind;
+  if (!kind) return false;
+  for (const Mechanism& m : list)
+    if (m.object == index) return true;  // already here
+  Mechanism m;
+  m.kind = *kind;
+  m.object = index;
+  m.params = o.params;
+  m.x = fx_from_int(o.x);
+  m.y = fx_from_int(o.y);
+  m.prev_x = m.x;
+  m.step = 1;
+  auto doors_specks = [&](int z) {
+    m.specks_at = int(specks.size());
+    for (int i = 0; i < kSpecks; ++i) specks.push_back(DoorSpeck{false, 0, 0, 0, 0, z + 0x18});
+  };
+  m.slot = o.slot;
+  switch (m.kind) {
+    case Kind::LabButton:      // rests on the tile it writes; sinks 4 px under him
+      room.apply_swap("lab_button");
+      m.rest_y = o.y;
+      m.pic = 1;
+      m.solid_w = m.solid_h = 8;
+      m.z = 0x5F;
+      list.push_back(m);
+      return true;
+    case Kind::LabSpikes:      // 28 px up from its object; lowered to it by the button
+      room.apply_swap("lab_spikes");
+      m.rest_y = o.y;
+      m.y = fx_from_int(o.y - 28);
+      m.pic = 2;
+      m.z = 0x5F;
+      list.push_back(m);
+      return true;
+    case Kind::PuzzleButton:
+      m.pic = 1;
+      m.solid_w = m.solid_h = 8;
+      m.z = 0x5F;
+      list.push_back(m);
+      return true;
+    case Kind::PuzzleSpikes:
+      m.pic = 2;
+      m.z = 0x5F;
+      m.down = (puzzle_bits & o.params) != 0;
+      m.y = fx_from_int(m.down ? 480 : 452);
+      list.push_back(m);
+      return true;
+    case Kind::SecretWall:
+    case Kind::SecretFloor: {
+      // Already broken: its tiles open, nothing more. Otherwise it takes hits.
+      const bool wall = m.kind == Kind::SecretWall;
+      const bool open = wall ? f.lab_wall : f.lab_floor;
+      room.apply_swap(std::string(wall ? "secret_wall_" : "secret_floor_") + (open ? "3" : "0"));
+      if (open) return true;
+      m.hit_state = 2;
+      m.half_w = 16;
+      m.half_h = wall ? 32 : 16;
+      list.push_back(m);
+      return true;
+    }
+    case Kind::CannonLever:
+      // It takes hits only if Alucard came in on its right (the far side
+      // of the wall), and never once the wall is open.
+      m.pic = 6;
+      m.pic_set = true;
+      m.pic_dx = -4;
+      m.pic_dy = -20;
+      m.z = 0x70;
+      m.half_w = 4;
+      m.half_h = 20;
+      m.hit_state = (fx_floor(p.x) < 128 || f.lab_cannon) ? 0 : 2;
+      cannon_fired = false;
+      list.push_back(m);
+      return true;
+    case Kind::Cannon: {
+      m.pic = 4;
+      m.pic_set = true;
+      m.pic_dx = -24;
+      m.pic_dy = -16;
+      m.z = 0x70;
+      m.rest_y = o.x - 8;      // its mount's x: the barrel sits 8 px right of it
+      if (f.lab_cannon) m.step = 3;
+      Mechanism mount;         // drawn behind, at y 120
+      mount.kind = Kind::CannonMount;
+      mount.object = -1;
+      mount.step = 1;
+      mount.pic = 5;
+      mount.pic_set = true;
+      mount.x = fx_from_int(o.x - 8);
+      mount.y = fx_from_int(120);
+      mount.z = 0x78;
+      list.push_back(m);
+      list.push_back(mount);
+      return true;
+    }
+    case Kind::ElevButton:     // room 18: pressed by its skeleton or a touch
+    case Kind::CallButton:     // room 22: calls the elevator to its floor
+      m.pic = 1;
+      m.z = 0x5F;
+      m.rest_y = o.y;
+      m.hit_state = 1;         // touched (hitbox 6 x 8, 22 px up)
+      m.half_w = 6;
+      m.half_h = 8;
+      if (m.kind == Kind::ElevButton) call_elevator = false;
+      list.push_back(m);
+      return true;
+    case Kind::Elevator2:
+    case Kind::Elevator:
+      m.pic = 7;
+      m.pic_set = true;
+      m.pic_dx = -16;
+      m.pic_dy = 0;
+      m.z = 0x72;
+      m.solid_w = 16;
+      m.solid_h = 5;
+      m.solid_dy = 68;
+      m.ropes = m.kind == Kind::Elevator ? 31 : 2;
+      if (m.kind == Kind::Elevator) {
+        // One elevator for the three floors: it is wherever it was sent last.
+        static constexpr int kFloors[] = {0, 0x60, 0x360, 0x660};
+        if (elevator_target) m.y = fx_from_int(kFloors[elevator_target]);
+        else elevator_target = o.params;
+        m.count = elevator_target;
+      }
+      list.push_back(m);
+      return true;
+    case Kind::CannonWall:
+      room.apply_swap(f.lab_cannon ? "cannon_wall_open" : "cannon_wall_shut");
+      if (f.lab_cannon) return true;
+      list.push_back(m);
+      return true;
+    case Kind::MovableBox:
+      m.pic = 3;
+      m.solid_w = m.solid_h = 16;
+      m.solid_block = true;
+      m.z = 112;
+      list.push_back(m);
+      return true;
+    case Kind::Lever: {
+      m.frame = 18;
+      m.rotating = true;
+      m.rotate = f.cavern ? 0 : -0x200;  // ROT(-45)
+      list.push_back(m);
+      Mechanism pl;  // its platform, the next slot
+      pl.kind = Kind::Platform;
+      pl.object = -1;
+      pl.frame = 17;
+      pl.step = 1;
+      pl.solid_w = 6;
+      pl.solid_h = 5;
+      pl.x = m.x + fx(icos(m.rotate) * 0x28 << 4);
+      pl.y = m.y + fx(isin(m.rotate) * 0x28 << 4);
+      pl.prev_x = pl.x;
+      list.push_back(pl);
+      return true;
+    }
+    case Kind::CavernDoor:
+      m.frame = 10;
+      m.z = 0x9F;
+      if (f.cavern) {
+        m.step = 128;
+        m.frame = 0;
+        room.apply_swap("cavern_open0");
+        room.apply_swap("cavern_open1");
+        room.apply_swap("cavern_open2");
+      } else {
+        room.apply_swap("cavern_shut");
+        doors_specks(m.z);
+      }
+      break;
+    case Kind::HeartSwitch:
+    case Kind::WeightsSwitch:
+      m.frame = 9;
+      m.z = 0x5E;
+      m.solid_w = 8;
+      m.solid_h = 4;
+      if (m.kind == Kind::HeartSwitch ? f.heart : f.weights) { m.y += fx_from_int(4); m.step = 2; }
+      break;
+    case Kind::HeartDoor:
+      m.frame = 37;
+      m.z = 0x5E;
+      if (f.heart) {
+        m.step = 128;
+        m.frame = 0;
+        for (int k = 0; k < 8; ++k) room.apply_swap("heart_open" + std::to_string(k));
+      } else {
+        room.apply_swap("heart_shut");
+        doors_specks(m.z);
+      }
+      break;
+    case Kind::SmallWeight:
+      m.frame = 8;
+      m.z = 0x5E;
+      m.solid_w = m.solid_h = 16;
+      m.solid_block = true;
+      if (f.weights) { m.y += fx_from_int(111); m.step = 3; }
+      break;
+    case Kind::TallWeight:
+      m.frame = 7;
+      m.z = 0x5E;
+      if (f.weights) { m.y -= fx_from_int(128); m.step = 3; }
+      break;
+    case Kind::Trapdoor:
+      m.frame = 27;
+      m.z = 0x6A;
+      m.hit_state = 1;
+      m.half_w = 16;
+      m.half_h = 4;
+      if (!f.trapdoor) {
+        if (p.y < m.y) {  // from above: plain floor, no trapdoor
+          room.apply_swap("trap_floor");
+          return true;
+        }
+        room.apply_swap("trap_door");
+      } else {
+        m.frame = 30;
+        room.apply_swap("trap_door");
+        m.step = 128;
+      }
+      break;
+    case Kind::RockLeft:
+    case Kind::RockRight: {
+      const bool left = m.kind == Kind::RockLeft;
+      m.hit_state = 2;
+      m.half_w = 16;
+      m.half_h = 24;
+      room.apply_swap(left ? "bg_rock_l" : "bg_rock_r");
+      if (f.jewel_steps & (left ? 1 : 2)) {
+        room.apply_swap(left ? "rock_l_2" : "rock_r_2");
+        m.hit_state = 1;
+        m.step = 2;
+      }
+      break;
+    }
+    case Kind::JewelDoor:
+      if (f.jewel_open) m.step = 2;
+      break;
+    case Kind::Stairway:
+      m.half_w = m.half_h = 8;
+      m.hp = 16;
+      if (f.stairway) {
+        m.hit_state = 0;
+        room.apply_swap("stair_broken");
+        m.step = 32;
+        break;
+      }
+      m.hit_state = 2;
+      room.apply_swap("stair_intact");
+      break;
+    default:
+      break;
+  }
+  (void)cam_y;
+  list.push_back(m);
+  return true;
+}
+
+void Mechanisms::attack(const Rect& box, int damage, int invincible) {
+  for (Mechanism& m : list) {
+    if (m.gone || !(m.hit_state & 2) || m.immune > 0 || m.dead) continue;
+    if (!overlaps(box, m.box())) continue;
+    m.hit = true;
+    m.immune = invincible;
+    if (m.hp > 0) {
+      m.hp -= damage;
+      if (m.hp <= 0) { m.hp = 0; m.dead = true; }
+    }
+  }
+}
+
+void Mechanisms::touch(const Rect& hurtbox) {
+  for (Mechanism& m : list)
+    if (!m.gone && (m.hit_state & 1) && overlaps(hurtbox, m.box())) m.touched = true;
+}
+
+void Mechanisms::write_solids(Room& room) const {
+  room.solids.clear();
+  for (const Mechanism& m : list) {
+    if (m.gone || !m.solid_w) continue;
+    Room::Solid s;
+    s.x0 = fx_floor(m.x) - m.solid_w;
+    s.x1 = fx_floor(m.x) + m.solid_w;
+    s.y0 = fx_floor(m.y) + m.solid_dy - m.solid_h;
+    s.y1 = fx_floor(m.y) + m.solid_dy + m.solid_h;
+    s.effects = m.solid_block ? fx_bits::BLOCK : (fx_bits::FROM_ABOVE | fx_bits::SOLID);
+    room.solids.push_back(s);
+  }
+}
+
+void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32_t frame,
+                        const std::function<int()>& random) {
+  sounds.clear();
+  spawned.clear();
+  hazards.clear();
+  shake = 0;
+  std::vector<Mechanism> made;  // thrown out this frame (they start next frame)
+  for (size_t i = 0; i < list.size(); ++i) {
+    Mechanism& m = list[i];
+    if (m.gone) continue;
+    if (m.immune > 0) --m.immune;
+    const bool hit = m.hit, touched = m.touched;
+    m.hit = m.touched = false;
+    const int sx = fx_floor(m.x);
+    // The doors' specks: one comes free every other frame while they sink.
+    auto throw_speck = [&]() {
+      if (m.specks_at < 0) return;
+      for (size_t k = size_t(m.specks_at); k < size_t(m.specks_at) + kSpecks && k < specks.size(); ++k) {
+        DoorSpeck& s = specks[k];
+        if (s.alive) continue;
+        const int dx = (random() & 0xF) - 8;
+        s.alive = true;
+        s.x = fx_from_int(sx + dx);
+        s.y = fx_from_int(0x9C + cam_y);
+        s.vx = dx > 0 ? random() * 0x40 : -random() * 0x40;
+        s.vy = (random() << 8) - FX(4);
+        return;
+      }
+    };
+    switch (m.kind) {
+      case Kind::Lever: {
+        Mechanism& pl = list[i + 1];  // its platform
+        if (pl.stood_on) {
+          m.rotate += 4;
+          if (m.rotate > 0) {
+            m.rotate = 0;
+            if (!f.cavern) sounds.push_back(sfx::LEVER_METAL_BANG);
+            f.cavern = true;
+          } else if (!(frame & 0xF)) {
+            sounds.push_back(sfx::LEVER_METAL_BANG);
+          }
+        }
+        pl.x = m.x + fx(icos(m.rotate) * 0x28 << 4);
+        pl.y = m.y + fx(isin(m.rotate) * 0x28 << 4);
+        break;
+      }
+      case Kind::Platform:
+        // Standing on it: carried by how far it moved, and pressed 1 px down.
+        m.stood_on = on_box(p, m);
+        if (m.stood_on) {
+          p.x += fx_from_int(fx_floor(m.x) - fx_floor(m.prev_x));
+          p.y += fx_from_int(1);
+        }
+        m.prev_x = m.x;
+        break;
+      case Kind::CavernDoor:
+      case Kind::HeartDoor: {
+        const bool cavern = m.kind == Kind::CavernDoor;
+        if (m.step == 1) {
+          if (cavern ? f.cavern : f.heart) {
+            sounds.push_back(cavern ? sfx::SWITCH_CLICK : sfx::STONE_MOVE_A);
+            m.step = 2;
+          }
+        } else if (m.step == 2) {
+          m.y += FX(0.375);
+          ++m.count;  // the jiggle
+          m.x += fx_from_int((m.count & 1) ? 1 : -1);
+          // How far it has sunk, measured on the screen as the original does.
+          const int sunk = cavern ? (fx_floor(m.y) - cam_y - 136) / 16 : (fx_floor(m.y) - cam_y - 112) / 16;
+          const int rows = cavern ? 3 : 8;
+          int open = sunk;
+          if (open > rows) { open = rows; m.step = 3; }
+          for (int k = 0; k < open; ++k)
+            room.apply_swap((cavern ? "cavern_open" : "heart_open") + std::to_string(k));
+          if (!(frame & 1)) {
+            throw_speck();
+            if (!(frame & 0xF)) {
+              const int ex = sx - 8 + (random() & 15), ey = (cavern ? 156 : 188) + cam_y;
+              spawned.push_back(intense_explosion(ex, ey, 0x10, cavern ? m.z + 2 : 0x88));
+            }
+          }
+        }
+        break;
+      }
+      case Kind::LabButton: {
+        // Pressed: sinks a pixel a frame (and him with it) to 4 below where it
+        // rests, then flips its spikes; let go, it rises again.
+        m.stood_on = on_box(p, m);
+        if (m.step == 1 && m.stood_on) {
+          p.y += fx_from_int(1);
+          m.y += fx_from_int(1);
+          if (fx_floor(m.y) > m.rest_y + 4) {
+            m.y = fx_from_int(m.rest_y + 4);
+            m.step = 2;
+            for (Mechanism& s : list)
+              if (s.kind == Kind::LabSpikes && s.slot == m.slot + 1) { s.down = !s.down; s.count = 1; }
+          }
+        } else if (m.step == 2 && !m.stood_on) {
+          m.y -= fx_from_int(1);
+          if (fx_floor(m.y) < m.rest_y) { m.y = fx_from_int(m.rest_y); m.step = 1; }
+        }
+        break;
+      }
+      case Kind::LabSpikes: {
+        bool sharp = true;
+        if (m.down) {
+          m.y += fx_from_int(1);
+          if (fx_floor(m.y) > m.rest_y) { m.y = fx_from_int(m.rest_y); sharp = false; }
+        } else {
+          m.y -= fx_from_int(1);
+          if (fx_floor(m.y) < m.rest_y - 28) m.y = fx_from_int(m.rest_y - 28);
+        }
+        if (sharp) hazards.push_back({Rect{sx - 12, fx_floor(m.y) - 12, 24, 24}, 7, 1});
+        if (m.count) { sounds.push_back(sfx::MAGIC_SWITCH); m.count = 0; }
+        break;
+      }
+      case Kind::PuzzleButton: {
+        m.stood_on = on_box(p, m);
+        if (m.step == 1 && m.stood_on) {
+          p.y += fx_from_int(1);
+          m.y += fx_from_int(1);
+          if (fx_floor(m.y) > 468) { m.y = fx_from_int(468); puzzle_bits ^= m.params; m.step = 2; }
+        } else if (m.step == 2 && !m.stood_on) {
+          m.step = 3;
+        } else if (m.step == 3) {
+          m.y -= fx_from_int(1);
+          if (fx_floor(m.y) < 464) { m.y = fx_from_int(464); m.step = 1; }
+        }
+        break;
+      }
+      case Kind::PuzzleSpikes: {
+        const bool down = (puzzle_bits & m.params) != 0;
+        if (down) { m.y += fx_from_int(1); if (fx_floor(m.y) > 480) m.y = fx_from_int(480); }
+        else { m.y -= fx_from_int(1); if (fx_floor(m.y) < 452) m.y = fx_from_int(452); }
+        if (down != m.down) { m.down = down; sounds.push_back(sfx::MAGIC_SWITCH); }
+        hazards.push_back({Rect{sx - 12, fx_floor(m.y) - 12, 24, 24}, 7, 1});
+        // How far it stands up above fully lowered (0..28): the box rides on it.
+        const int slot = m.params - 1;
+        if (slot >= 0 && slot < 3) puzzle_raised[slot] = 480 - fx_floor(m.y);
+        break;
+      }
+      case Kind::SecretWall:
+      case Kind::SecretFloor: {
+        // Three hits, 32 frames apart, each opening it a stage further; the
+        // third leaves it open for good (and, for the wall, throws rubble).
+        const bool wall = m.kind == Kind::SecretWall;
+        if (m.step == 1 && hit) {
+          sounds.push_back(sfx::WALL_DEBRIS_B);
+          ++m.count;
+          room.apply_swap(std::string(wall ? "secret_wall_" : "secret_floor_") + std::to_string(m.count));
+          spawned.push_back(explosion(sx, fx_floor(m.y), wall ? 0x13 : 0x11, m.z + 2));
+          m.timer = 32;
+          m.step = 2;
+          if (m.count == 3) {
+            if (wall) {
+              f.lab_wall = true;
+              for (int k = 0; k < 8; ++k) {
+                Enemy d;
+                d.kind = EnemyKind::WallDebris;
+                d.x = fx_from_int(sx + (random() & 0xF));
+                d.y = fx_from_int(fx_floor(m.y) + (random() & 0x3F) - 0x20);
+                d.params = 0;
+                d.z = m.z;
+                d.flags = eflag::DESTROY_OFF;
+                spawned.push_back(d);
+              }
+            } else {
+              f.lab_floor = true;
+            }
+            m.gone = true;
+            m.hit_state = 0;
+          }
+        } else if (m.step == 2 && --m.timer <= 0) {
+          m.step = 1;
+        }
+        break;
+      }
+      case Kind::CannonLever:
+        if (f.lab_cannon) m.hit_state = 0;
+        if (m.step == 1 && hit) { m.vx = -FX(4); m.step = 2; }
+        else if (m.step == 2) {  // knocked back, slowing by a sixteenth a frame
+          m.x += m.vx;
+          m.vx -= m.vx / 16;
+          if (std::abs(m.vx) < FX(0.125)) m.step = 3;
+        } else if (m.step == 3) {
+          cannon_fired = true;
+        }
+        break;
+      case Kind::Cannon:
+        if (m.step == 1 && cannon_fired) {
+          shake = std::max(shake, 1);
+          sounds.push_back(sfx::CANNON_EXPLODE);
+          m.vx = FX(8);
+          spawned.push_back(explosion(sx, fx_floor(m.y), 0x13, m.z + 2));
+          Mechanism shot;
+          shot.kind = Kind::CannonShot;
+          shot.object = -1;
+          shot.step = 1;
+          shot.x = m.x;
+          shot.y = m.y;
+          shot.vx = -FX(8);
+          shot.z = 0x6F;
+          made.push_back(shot);
+          m.step = 2;
+        } else if (m.step == 2) {  // the kick: back from its mount, settling
+          m.x = fx_from_int(m.rest_y + 8) + m.vx;
+          m.vx -= m.vx / 8;
+          if (std::abs(m.vx) < FX(0.125)) { m.x = fx_from_int(m.rest_y + 8); m.step = 3; }
+        }
+        break;
+      case Kind::CannonShot:
+        m.x += m.vx;
+        if (fx_floor(m.x) < 112) {
+          shake = std::max(shake, 1);
+          spawned.push_back(explosion(sx, fx_floor(m.y), 3, m.z));
+          f.lab_cannon = true;
+          m.gone = true;
+        }
+        break;
+      case Kind::ElevButton: {
+        // Down while its blood skeleton stands within 8 px, or he touches it.
+        const bool down = touched || std::abs(sx - rider_x) < 8;
+        if (down) { m.y += fx_from_int(1); if (fx_floor(m.y) > 376) m.y = fx_from_int(376); }
+        else { m.y -= fx_from_int(1); if (fx_floor(m.y) < 372) m.y = fx_from_int(372); }
+        call_elevator = down;
+        break;
+      }
+      case Kind::CallButton:
+        if (m.step == 1 && touched) {
+          m.y += fx_from_int(1);
+          if (fx_floor(m.y) > m.rest_y + 4) {
+            m.y = fx_from_int(m.rest_y + 4);
+            sounds.push_back(sfx::SWITCH_CLICK);
+            elevator_target = m.params;
+            m.step = 2;
+          }
+        } else if (m.step == 2 && !touched) {
+          m.y -= fx_from_int(1);
+          if (fx_floor(m.y) < m.rest_y) { m.y = fx_from_int(m.rest_y); m.step = 1; }
+        }
+        break;
+      case Kind::Elevator2: {
+        // Up to y 96 while called, down to 216 otherwise, a pixel a frame,
+        // carrying him when he stands on it.
+        const bool on = on_box(p, m);
+        const int y = fx_floor(m.y), to = call_elevator ? 96 : 216;
+        if (y != to) {
+          const int d = to < y ? -1 : 1;
+          m.y += fx_from_int(d);
+          if (on) p.y += fx_from_int(d);
+        }
+        break;
+      }
+      case Kind::Elevator: {
+        static constexpr int kFloors[] = {0, 0x60, 0x360, 0x660};
+        // Standing on it (not as a bat or mist): up and down choose the floor.
+        const bool on = on_box(p, m) && p.state != PlayerState::Bat && p.state != PlayerState::Mist;
+        if (m.step == 1) {
+          if (on && (pressed & BTN_UP)) elevator_target = std::max(1, elevator_target - 1);
+          if (on && (pressed & BTN_DOWN)) elevator_target = std::min(3, elevator_target + 1);
+          if (elevator_target != m.count) {
+            m.step = kFloors[elevator_target] < fx_floor(m.y) ? 2 : 3;
+            sounds.push_back(sfx::LOW_SYNTH_BUBBLES);
+          }
+          m.count = elevator_target;
+        } else {
+          const int d = m.step == 2 ? -1 : 1, to = kFloors[m.count];
+          m.y += fx_from_int(d);
+          if ((d < 0 && fx_floor(m.y) < to) || (d > 0 && fx_floor(m.y) > to)) { m.y = fx_from_int(to); m.step = 1; }
+          else if (on) p.y += fx_from_int(d);
+        }
+        break;
+      }
+      case Kind::CannonWall:
+        if (f.lab_cannon) {
+          sounds.push_back(sfx::WALL_DEBRIS_B);
+          room.apply_swap("cannon_wall_open");
+          m.gone = true;
+        }
+        break;
+      case Kind::MovableBox: {
+        // Pushed: half a pixel a frame while he walks into its side.
+        const int dx = fx_floor(p.x) - sx;
+        const bool level = std::abs(fx_floor(p.y) - fx_floor(m.y)) < 24 && p.contact.ground;
+        const bool beside = std::abs(dx) <= 16 + 8 && std::abs(dx) >= 14;
+        fx vx = 0;
+        if (level && beside && !on_box(p, m)) {
+          if (dx < 0 && p.vx > 0) vx = FX(0.5);
+          if (dx > 0 && p.vx < 0) vx = -FX(0.5);
+          if (vx && !(frame & 7)) sounds.push_back(sfx::STONE_MOVE_B);
+        }
+        m.x += vx;
+        // Walls stop it (a sensor 16 px ahead at its middle; on its left, one
+        // more, outside its own solid, which is in the room's collision too).
+        const int ahead = fx_floor(m.x) + (vx > 0 ? 16 : -17);
+        if (vx && (classify(room, ahead, fx_floor(m.y)).effects & fx_bits::SIDE)) m.x -= vx;
+        if (m.params == 0) {
+          // Over a spike pit (x 192 or 256, within 24 px): it can't slide in
+          // while that spike stands up; once in, it sits on the spike.
+          const int bx = fx_floor(m.x);
+          int pit = std::abs(bx - 192) < 24 ? 1 : std::abs(bx - 256) < 24 ? 2 : 0;
+          if (m.count == 0 && pit && puzzle_raised[pit - 1]) {  // its spike is up: no way in
+            m.x -= vx;
+            pit = 0;
+          }
+          m.count = pit;
+          if (pit) m.y = fx_from_int(0x1C0 - puzzle_raised[pit - 1]);
+        }
+        break;
+      }
+      case Kind::HeartSwitch:
+      case Kind::WeightsSwitch: {
+        const bool heart = m.kind == Kind::HeartSwitch;
+        m.stood_on = on_box(p, m);
+        if (m.step == 1 && m.stood_on) {
+          p.y += fx_from_int(1);
+          m.y += heart ? FX(0.25) : FX(0.75);
+          const int bottom = heart ? 193 : 160;
+          if (fx_floor(m.y) > bottom) {
+            m.y = fx_from_int(bottom);
+            if (heart) { f.heart = true; sounds.push_back(sfx::STONE_MOVE_B); }
+            else { f.weights = true; sounds.push_back(sfx::SWITCH_CLICK); }
+            m.step = 2;
+          }
+        }
+        break;
+      }
+      case Kind::SmallWeight:
+        if (m.step == 1) {
+          if (f.weights) m.step = 2;
+        } else if (m.step == 2) {
+          m.y += FX(0.5);
+          if (fx_floor(m.y) >= 175) { m.y = fx_from_int(175); m.step = 3; }
+        } else if (m.step == 3) {
+          room.apply_swap("small_weight_step");
+          m.solid_w = 0;  // the tiles take over
+          m.step = 4;
+        }
+        if (m.step < 3 && on_box(p, m)) p.y += fx_from_int(1);
+        break;
+      case Kind::TallWeight: {
+        if (m.step == 1) {
+          if (f.weights) m.step = 2;
+        } else if (m.step == 2) {
+          m.y -= FX(0.5);
+          if (fx_floor(m.y) <= -16) { m.y = fx_from_int(-16); m.step = 3; }
+        }
+        // Its column: a tile row clears for every 16 px it has risen.
+        const int cleared = std::clamp((112 - fx_floor(m.y)) / 16, 0, 8);
+        if (cleared != m.count || m.timer == 0) {
+          for (int k = 0; k < 8; ++k) room.apply_swap((k < cleared ? "tall_open" : "tall_shut") + std::to_string(k));
+          m.count = cleared;
+          m.timer = 1;
+        }
+        break;
+      }
+      case Kind::Trapdoor:
+        if (m.step == 1) {
+          if (touched) { f.trapdoor = true; m.step = 2; }
+        } else if (m.step == 2) {
+          animate(m, kTrapdoorOpens);
+        }
+        break;
+      case Kind::RockLeft:
+      case Kind::RockRight: {
+        const bool left = m.kind == Kind::RockLeft;
+        if (m.step == 1) {
+          if (hit && m.count < 2) {
+            room.apply_swap((left ? "rock_l_" : "rock_r_") + std::to_string(m.count + 1));
+            sounds.push_back(sfx::WALL_DEBRIS_B);
+            spawned.push_back(explosion(sx + (left ? m.count * 16 : -m.count * 16), fx_floor(m.y) + 16, 0x13, 0xA9));
+            for (int k = 0; k < 3; ++k) {
+              Mechanism r;
+              r.kind = Kind::FallingRock2;
+              r.params = kRockPieces[m.count][k];
+              r.frame = 31 + r.params;
+              r.rotating = true;
+              r.z = 0x9F;
+              r.x = m.x;
+              r.y = m.y + fx_from_int(-16 + k * 16);
+              r.vx = left ? -(random() << 8) - 0x8000 : (random() << 8) + 0x8000;
+              r.vy = -random() * 0x100;
+              r.facing_left = !left;
+              made.push_back(r);
+            }
+            ++m.count;
+          }
+          if (m.count > 1) {
+            if (left) spawned.push_back(make_drop(kItemDrop + ITEM_POT_ROAST, sx, fx_floor(m.y)));
+            f.jewel_steps |= left ? 1 : 2;
+            m.hit_state = 1;
+            m.step = 2;
+          }
+        } else if (m.step == 2 && touched) {
+          if (left && p.state == PlayerState::Wolf) f.jewel_steps |= 4;
+          if (!left && p.state == PlayerState::Bat) f.jewel_steps |= 8;
+        }
+        break;
+      }
+      case Kind::JewelDoor:
+        if (m.step == 1) {
+          if ((f.jewel_steps & 4) && (f.jewel_steps & 8)) {
+            sounds.push_back(sfx::WALL_DEBRIS_B);
+            m.step = 2;
+          }
+        } else if (m.step == 2) {
+          room.apply_swap("jewel_open");
+          room.apply_swap("bg_jewel_open");
+          f.jewel_open = true;
+          m.step = 3;
+        }
+        break;
+      case Kind::Stairway:
+        if (m.step == 1) {
+          if (hit) sounds.push_back(sfx::STOMP_SOFT_A);
+          if (m.dead) m.step = 2;
+        } else if (m.step == 2) {
+          sounds.push_back(sfx::WALL_DEBRIS_B);
+          room.apply_swap("stair_broken");
+          f.stairway = true;
+          m.hit_state = 0;
+          spawned.push_back(make_drop(kItemDrop + ITEM_TURKEY, sx, fx_floor(m.y)));
+          spawned.push_back(intense_explosion(sx + 8, fx_floor(m.y) + 8, 0x10, m.z + 1));
+          // The piece itself falls, turning (its tile picture on a quad).
+          Mechanism pc;
+          pc.kind = Kind::FallingPiece;
+          pc.x = m.x;
+          pc.y = m.y;
+          pc.vx = -FX(1.0);
+          pc.vy = -FX(1.0);
+          pc.rotating = true;
+          pc.z = m.z;
+          for (const Room::TileSwap& t : room.swaps)
+            if (t.name == "stair_piece_tile") pc.picture = t.picture;
+          made.push_back(pc);
+          m.gone = true;
+        }
+        break;
+      case Kind::FallingPiece: {
+        m.rotate -= 0x20;
+        m.vy += 0x2000;
+        m.x += m.vx;
+        m.y += m.vy;
+        const int cx = fx_floor(m.x), cy = fx_floor(m.y) + 8;
+        if (classify(room, cx, cy).effects & fx_bits::SOLID) {
+          m.y = fx_from_int(cy - 12);
+          sounds.push_back(sfx::WALL_DEBRIS_B);
+          spawned.push_back(explosion(cx, fx_floor(m.y), 0x11, m.z + 1));
+          for (int k = 0; k < 6; ++k) {
+            Mechanism r;
+            r.kind = Kind::FallingRock;
+            r.params = random() & 3;
+            if (r.params == 3) r.params = 0;
+            r.frame = 31 + r.params;
+            r.rotating = true;
+            r.scale = 0x60;
+            r.x = m.x;
+            r.y = m.y;
+            const int speed = (random() & 0x1F) + 16, angle = random() * 6 + 0x900;
+            r.vx = speed * icos(angle);
+            r.vy = speed * isin(angle);
+            r.facing_left = r.vx > 0;
+            r.step = 1;
+            made.push_back(r);
+          }
+          m.gone = true;
+        }
+        break;
+      }
+      case Kind::FallingRock: {
+        m.x += m.vx;
+        m.y += m.vy;
+        m.vy += FX(0.125);
+        m.rotate -= 0x20;
+        if (classify(room, fx_floor(m.x), fx_floor(m.y) + 8).effects & fx_bits::SOLID) {
+          spawned.push_back(explosion(fx_floor(m.x), fx_floor(m.y), m.params == 0 ? 0x13 : 0x10, m.z));
+          m.gone = true;
+        }
+        break;
+      }
+      case Kind::FallingRock2: {
+        m.x += m.vx;
+        m.y += m.vy;
+        m.vy += FX(0.25);
+        m.rotate -= 0x20;
+        const Collider c = classify(room, fx_floor(m.x), fx_floor(m.y) + kRockFeet[m.params & 3]);
+        if (c.effects & fx_bits::SOLID) {
+          if (m.vy > FX(4.0)) {
+            spawned.push_back(explosion(fx_floor(m.x), fx_floor(m.y), m.params == 0 ? 0x13 : 0x11, m.z));
+            m.gone = true;
+            break;
+          }
+          m.y += fx_from_int(c.top);  // onto the surface, and bounce
+          m.vy = -m.vy;
+          m.vy -= m.vy / 8;
+        }
+        break;
+      }
+    }
+  }
+  for (Mechanism& m : made) {
+    m.step = std::max(m.step, 1);
+    list.push_back(std::move(m));
+  }
+  list.erase(std::remove_if(list.begin(), list.end(), [](const Mechanism& m) { return m.gone; }), list.end());
+  // The specks fly on (DoorCascadePhysics), until they fall faster than 6.
+  for (DoorSpeck& s : specks) {
+    if (!s.alive) continue;
+    s.x += s.vx;
+    s.y += s.vy;
+    s.vy += FX(0.25);
+    if (s.vy > FX(6)) s.alive = false;
+  }
+  write_solids(room);
+}
+
+uint32_t Mechanisms::hash() const {
+  uint32_t h = 2166136261u;
+  auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
+  for (const Mechanism& m : list) {
+    mix(uint32_t(m.kind) | uint32_t(m.step) << 8 | uint32_t(m.count) << 16);
+    mix(uint32_t(m.x)); mix(uint32_t(m.y)); mix(uint32_t(m.rotate)); mix(uint32_t(m.frame) | uint32_t(m.hp) << 8);
+  }
+  for (const DoorSpeck& s : specks) if (s.alive) { mix(uint32_t(s.x)); mix(uint32_t(s.y)); }
+  return h;
+}
+
+}  // namespace rq

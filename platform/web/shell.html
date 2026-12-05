@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requiem test build</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet night-time test bench for a game engine, precise and unfussy.
+   IDEA: an arcade cabinet bezel around the live game screen.
+   PICTURE: the running game itself, large, pixel-perfect, at the top.
+   COLOUR and TYPE: deep night violet ground, stone grey panels, one gold accent; Cinzel title, Inter body.
+   LAYOUT: screen first, controls row under it, room editor and replay panels below; stacks on phones. */
+:root{color-scheme:dark;--bg:#120c1c;--panel:#1d1629;--line:#342a45;--ink:#e9e4f2;--dim:#a49cb6;--gold:#d8ad4a;--bad:#ff7a7a;--ok:#8fe3a6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#2a1c40,var(--bg));color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+main{max-width:1100px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px) 48px}
+h1{font:600 clamp(26px,4vw,38px)/1.05 Cinzel,serif;margin:0 0 4px;letter-spacing:.02em}
+.sub{color:var(--dim);margin:0 0 18px;font-size:15px}
+.cab{background:linear-gradient(#2a2238,#18121f);border:1px solid var(--line);border-radius:14px;padding:clamp(8px,1.6vw,16px);box-shadow:0 20px 60px #0008,inset 0 1px 0 #ffffff14}
+.screen{position:relative;aspect-ratio:426/240;width:100%;max-width:min(100%,calc((100vh - 220px) * 16 / 9));margin:0 auto;background:#000;border-radius:6px;overflow:hidden;outline:none}
+.screen:focus-visible{box-shadow:0 0 0 3px var(--gold)}
+canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#000a;font-weight:600;cursor:pointer;text-align:center;padding:20px}
+.overlay[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button{font:600 15px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#5a4a75}button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.on{border-color:var(--gold);color:var(--gold)}
+.pick{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--dim);min-height:44px}
+.pick select{font:14px Inter,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:36px;padding:0 6px}
+.pick input{width:18px;height:18px;accent-color:var(--gold)}
+.stat{margin-left:auto;font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--dim);text-align:right}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font:600 17px Inter,sans-serif;margin:0 0 8px}
+.card p{margin:0 0 10px;color:var(--dim);font-size:14px}
+textarea{width:100%;min-height:250px;resize:vertical;background:#0d0914;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.25 ui-monospace,Menlo,monospace;white-space:pre;overflow:auto}
+.msg{font-size:14px;margin-top:8px;min-height:1.4em}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+table{border-collapse:collapse;font-size:14px;width:100%}td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right;color:var(--dim);white-space:nowrap}
+kbd{font:12px ui-monospace,monospace;background:#0d0914;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.touch{display:none;gap:10px;justify-content:space-between;margin-top:12px;user-select:none;-webkit-user-select:none}
+.touch div{display:flex;gap:10px}.touch button{min-width:64px;min-height:56px;font-size:18px;touch-action:none}
+@media (pointer:coarse){.touch{display:flex}}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.stat{margin-left:0;text-align:left;width:100%}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Requiem test build</h1>
+  <p class="sub">The same C++ core as the native builds, compiled to WebAssembly. Movement follows the original game&rsquo;s rules: walking, jumping, crouching, backdashing, slopes and sloped ceilings, ledge drops, getting hit, the double jump, dive kick, Gravity Boots, and the bat, mist and wolf forms. The box is the collision body; its colour shows the state.</p>
+
+  <section class="cab">
+    <div class="screen" id="screen" tabindex="0" aria-label="Game screen. Click to focus, then use the keyboard.">
+      <canvas id="cv" width="426" height="240"></canvas>
+      <div class="overlay" id="ov">Loading…</div>
+    </div>
+    <div class="touch" aria-hidden="true">
+      <div><button data-b="1">◀</button><button data-b="8">▼</button><button data-b="4">▲</button><button data-b="2">▶</button></div>
+      <div><button data-b="256">Bat</button><button data-b="512">Mist</button><button data-b="1024">Wolf</button><button data-b="32">Fire</button><button data-b="128">Back</button><button data-b="16">Jump</button></div>
+    </div>
+    <div class="bar">
+      <button id="bPause">Pause</button>
+      <button id="bStep" disabled>Step frame</button>
+      <button id="bReset">Reset</button>
+      <button id="bDemo">Play demo run</button>
+      <button id="bHit">Take a hit</button>
+      <button id="bDebug" class="on">Debug text</button>
+      <label class="pick">Room <select id="roomSel"></select></label>
+      <label class="pick"><input type="checkbox" id="relLeap" checked> Leap Stone</label>
+      <label class="pick"><input type="checkbox" id="relBoots" checked> Gravity Boots</label>
+      <label class="pick"><input type="checkbox" id="relBat" checked> Bat relics</label>
+      <label class="pick"><input type="checkbox" id="relEcho"> Force of Echo</label>
+      <label class="pick"><input type="checkbox" id="relMist" checked> Form of Mist</label>
+      <label class="pick"><input type="checkbox" id="relPMist"> Power of Mist</label>
+      <label class="pick"><input type="checkbox" id="relWolf" checked> Soul + Skill of Wolf</label>
+      <label class="pick"><input type="checkbox" id="relPWolf"> Power of Wolf</label>
+      <div class="stat" id="stat">–</div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Room</h2>
+      <p><kbd>#</kbd> solid, <kbd>-</kbd> one-way ledge, <kbd>.</kbd> empty, <kbd>P</kbd> spawn. Slopes: <kbd>/</kbd> <kbd>\</kbd> (45°), <kbd>ab</kbd> <kbd>BA</kbd> (2 tiles), <kbd>wxyz</kbd> <kbd>ZYXW</kbd> (4 tiles), with <kbd>#</kbd> under them. Sloped ceilings: <kbd>k</kbd> <kbd>K</kbd>, <kbd>mn</kbd> <kbd>NM</kbd>, with <kbd>#</kbd> above. <kbd>^</kbd> spikes, <kbd>%</kbd> grate (mist passes). Edit and apply to play it immediately.</p>
+      <textarea id="room" spellcheck="false" aria-label="Room text"></textarea>
+      <div class="bar"><button id="bApply">Apply room</button><button id="bRevert">Restore original</button></div>
+      <div class="msg" id="roomMsg"></div>
+    </section>
+    <section class="card">
+      <h2>Controls</h2>
+      <table>
+        <tr><td>Move</td><td><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></td></tr>
+        <tr><td>Jump (hold for higher)</td><td><kbd>Z</kbd> or <kbd>Space</kbd></td></tr>
+        <tr><td>Crouch / drop through a ledge</td><td><kbd>↓</kbd> / <kbd>↓</kbd>+<kbd>Z</kbd></td></tr>
+        <tr><td>Backdash</td><td><kbd>C</kbd> or <kbd>Shift</kbd></td></tr>
+        <tr><td>Double jump / dive kick</td><td><kbd>Z</kbd> in the air / then <kbd>↓</kbd>+<kbd>Z</kbd></td></tr>
+        <tr><td>Gravity Boots high jump</td><td><kbd>↓</kbd> <kbd>↑</kbd> <kbd>Z</kbd> quickly</td></tr>
+        <tr><td>Bat form on / off</td><td><kbd>V</kbd></td></tr>
+        <tr><td>Mist form on / off</td><td><kbd>B</kbd></td></tr>
+        <tr><td>Wolf form on / off</td><td><kbd>N</kbd></td></tr>
+        <tr><td>Wolf dash / charge</td><td>tap → twice / ↓ ↘ → then <kbd>X</kbd></td></tr>
+        <tr><td>Fireball / sonar (as a bat)</td><td><kbd>X</kbd> / <kbd>C</kbd></td></tr>
+        <tr><td>Wing smash (as a bat)</td><td>hold <kbd>Z</kbd>, roll ↑ ↖ ← ↙ ↓ ↘ → (facing right), let go</td></tr>
+        <tr><td>Pause / step frame</td><td><kbd>P</kbd> / <kbd>.</kbd></td></tr>
+        <tr><td>Reset</td><td><kbd>R</kbd></td></tr>
+        <tr><td>Gamepad</td><td>D-pad or stick; bottom button jumps, top button backdashes, R1 bat, L1 mist, R2 wolf</td></tr>
+      </table>
+      <h2 style="margin-top:16px">Demo run check</h2>
+      <p>Replays the scripted tour from the test suite. The final state hash should match the one the native Linux build printed, which shows the browser and native builds simulate identically.</p>
+      <div class="msg" id="demoMsg"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+const PAYLOAD = /*__REQUIEM_PAYLOAD__*/null;
+const BTN = {LEFT:1, RIGHT:2, UP:4, DOWN:8, JUMP:16, ATTACK:32, START:64, BACKDASH:128, BAT:256, MIST:512, WOLF:1024, ATTACK2:2048};
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), screen = $('screen'), ov = $('ov');
+let ex, mem, paused = false, debug = true, demo = null, demoIdx = 0, stepOnce = false;
+const keys = new Set(), touch = new Set();
+const tapped = new Set();  // keys pressed since the last tick, so very quick taps still register
+
+function parseScript(text) {
+  const out = [];
+  for (let line of text.split('\n')) {
+    line = line.replace(/#.*/, '').trim();
+    if (!line) continue;
+    const [n, b = 'NONE'] = line.split(/\s+/);
+    let held = 0;
+    for (const name of b.split('+')) if (BTN[name]) held |= BTN[name];
+    for (let i = 0; i < +n; i++) out.push(held);
+  }
+  return out;
+}
+
+function cstr(ptr) {
+  const u8 = new Uint8Array(mem.buffer, ptr);
+  let s = '', i = 0;
+  while (u8[i]) s += String.fromCharCode(u8[i++]);
+  return s;
+}
+
+function loadRoom(text) {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > ex.rq_text_capacity()) return 'Room is too large for this test build.';
+  new Uint8Array(mem.buffer, ex.rq_text_buffer(), bytes.length).set(bytes);
+  return ex.rq_load_room(bytes.length) ? '' : cstr(ex.rq_error());
+}
+
+function hashHex() {
+  return (ex.rq_state_hash_hi() >>> 0).toString(16).padStart(8, '0') + (ex.rq_state_hash_lo() >>> 0).toString(16).padStart(8, '0');
+}
+
+function liveButtons() {
+  const has = k => keys.has(k) || tapped.has(k);
+  let b = 0;
+  if (has('ArrowLeft') || has('KeyA')) b |= BTN.LEFT;
+  if (has('ArrowRight') || has('KeyD')) b |= BTN.RIGHT;
+  if (has('ArrowUp') || has('KeyW')) b |= BTN.UP;
+  if (has('ArrowDown') || has('KeyS')) b |= BTN.DOWN;
+  if (has('KeyZ') || has('Space')) b |= BTN.JUMP;
+  if (has('KeyX')) b |= BTN.ATTACK;
+  if (has('KeyC') || has('ShiftLeft') || has('ShiftRight')) b |= BTN.BACKDASH;
+  if (has('KeyV')) b |= BTN.BAT;
+  if (has('KeyB')) b |= BTN.MIST;
+  if (has('KeyN')) b |= BTN.WOLF;
+  if (has('KeyF')) b |= BTN.ATTACK2;
+  if (has('Enter')) b |= BTN.START;
+  for (const t of touch) b |= t;
+  for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+    if (!p) continue;
+    const pr = i => p.buttons[i] && p.buttons[i].pressed, ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+    if (pr(14) || ax < -0.4) b |= BTN.LEFT;
+    if (pr(15) || ax > 0.4) b |= BTN.RIGHT;
+    if (pr(12) || ay < -0.4) b |= BTN.UP;
+    if (pr(13) || ay > 0.4) b |= BTN.DOWN;
+    if (pr(0)) b |= BTN.JUMP;
+    if (pr(2)) b |= BTN.ATTACK;
+    if (pr(1)) b |= BTN.ATTACK2;
+    if (pr(9)) b |= BTN.START;
+    if (pr(3)) b |= BTN.BACKDASH;
+    if (pr(5)) b |= BTN.BAT;
+    if (pr(4)) b |= BTN.MIST;
+    if (pr(7)) b |= BTN.WOLF;
+  }
+  return b;
+}
+
+function tick() {
+  if (demo) {
+    ex.rq_step(demo[demoIdx++]);
+    if (demoIdx >= demo.length) finishDemo();
+  } else ex.rq_step(liveButtons());
+  tapped.clear();
+}
+
+function finishDemo() {
+  demo = null;
+  $('bDemo').classList.remove('on');
+  const h = hashHex(), want = PAYLOAD.expectHash;
+  const m = $('demoMsg');
+  if (want) {
+    m.className = 'msg ' + (h === want ? 'ok' : 'bad');
+    m.textContent = h === want ? `Match: ${h} after ${ex.rq_frame()} frames, same as native.` : `Mismatch: got ${h}, native build printed ${want}.`;
+  } else { m.className = 'msg'; m.textContent = `Final hash ${h} after ${ex.rq_frame()} frames.`; }
+}
+
+function draw() {
+  const ptr = ex.rq_render();
+  const W = ex.rq_screen_w(), H = ex.rq_screen_h();
+  if (cv.width !== W) { cv.width = W; cv.parentElement.style.aspectRatio = W + '/' + H; }
+  const img = new ImageData(new Uint8ClampedArray(mem.buffer, ptr, W * H * 4).slice(), W, H);
+  ctx.putImageData(img, 0, 0);
+  $('stat').textContent = `frame ${ex.rq_frame()} · hash ${hashHex()}${paused ? ' · paused' : ''}${demo ? ' · demo' : ''}`;
+}
+
+const TICK = 1000 / 60;
+let last = performance.now(), acc = 0;
+function loop(now) {
+  acc += now - last; last = now;
+  if (acc > TICK * 5) acc = TICK * 5;
+  if (paused) { acc = 0; if (stepOnce) { tick(); stepOnce = false; } }
+  else while (acc >= TICK) { tick(); acc -= TICK; }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function setPaused(p) {
+  paused = p;
+  $('bPause').textContent = p ? 'Resume' : 'Pause';
+  $('bPause').classList.toggle('on', p);
+  $('bStep').disabled = !p;
+}
+
+function reset() { demo = null; $('bDemo').classList.remove('on'); ex.rq_reset(); }
+
+async function start() {
+  const bin = Uint8Array.from(atob(PAYLOAD.wasm), c => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bin, {});
+  ex = instance.exports; mem = ex.memory;
+  ex.rq_init();
+  ex.rq_set_relics(1, 1, 1, 0, 1, 0, 1, 0);
+  const sel = $('roomSel');
+  sel.innerHTML = PAYLOAD.rooms.map((r, i) => `<option value="${i}">${r.name.replace(/_/g, ' ')}</option>`).join('');
+  $('room').value = PAYLOAD.rooms[0].text;
+  const err = loadRoom(PAYLOAD.rooms[0].text);
+  if (err) $('roomMsg').textContent = err;
+  ov.textContent = 'Click the screen to play';
+  requestAnimationFrame(loop);
+}
+
+screen.addEventListener('click', () => { ov.hidden = true; screen.focus(); });
+ov.addEventListener('click', () => { ov.hidden = true; screen.focus(); });
+screen.addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === 'KeyP') setPaused(!paused);
+  else if (e.code === 'Period') { if (paused) stepOnce = true; }
+  else if (e.code === 'KeyR') reset();
+  keys.add(e.code);
+  tapped.add(e.code);
+});
+screen.addEventListener('keyup', e => keys.delete(e.code));
+screen.addEventListener('blur', () => keys.clear());
+
+for (const tb of document.querySelectorAll('.touch button')) {
+  const b = +tb.dataset.b;
+  tb.addEventListener('pointerdown', e => { e.preventDefault(); touch.add(b); ov.hidden = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) tb.addEventListener(ev, () => touch.delete(b));
+}
+
+$('bPause').onclick = () => setPaused(!paused);
+$('bStep').onclick = () => { stepOnce = true; };
+$('bHit').onclick = () => { ex.rq_hit_player(1); screen.focus(); };  // from in front of a right-facing player
+$('bReset').onclick = () => { reset(); screen.focus(); };
+$('bDebug').onclick = () => { debug = !debug; ex.rq_set_debug(debug ? 1 : 0); $('bDebug').classList.toggle('on', debug); };
+$('bDemo').onclick = () => {
+  ex.rq_reset();
+  if (loadRoom(PAYLOAD.rooms[0].text)) return;
+  $('roomSel').value = '0';
+  $('room').value = PAYLOAD.rooms[0].text;
+  demo = parseScript(PAYLOAD.script); demoIdx = 0;
+  $('bDemo').classList.add('on');
+  $('demoMsg').className = 'msg'; $('demoMsg').textContent = `Playing ${demo.length} scripted frames…`;
+  ov.hidden = true; setPaused(false);
+};
+$('bApply').onclick = () => {
+  const err = loadRoom($('room').value);
+  $('roomMsg').className = 'msg ' + (err ? 'bad' : 'ok');
+  $('roomMsg').textContent = err || 'Room loaded.';
+  if (!err) { demo = null; screen.focus(); }
+};
+$('bRevert').onclick = () => { $('room').value = PAYLOAD.rooms[+$('roomSel').value].text; $('bApply').onclick(); };
+$('roomSel').onchange = () => { $('bRevert').onclick(); };
+const on = id => $(id).checked ? 1 : 0;
+const RELICS = ['relLeap', 'relBoots', 'relBat', 'relEcho', 'relMist', 'relPMist', 'relWolf', 'relPWolf'];
+const relics = () => ex.rq_set_relics(...RELICS.map(on));
+for (const id of RELICS) $(id).onchange = relics;
+
+start().catch(e => { ov.hidden = false; ov.textContent = 'Could not start: ' + e.message; });
+}
+</script>
+</body>
+</html>

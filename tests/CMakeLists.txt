@@ -1,0 +1,27 @@
+add_executable(requiem_core_tests core_tests.cpp)
+target_link_libraries(requiem_core_tests PRIVATE requiem_core)
+add_test(NAME core_tests COMMAND requiem_core_tests)
+
+if(REQUIEM_BUILD_HEADLESS)
+  add_test(NAME determinism_tour
+    COMMAND requiem_headless --content ${REQUIEM_CONTENT_DIR}
+            --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/tour.txt --check-determinism)
+  # With no assets at all (no disc cache, no mods, no pictures): the engine
+  # must still load, play every test room and stay deterministic.
+  foreach(room test_hall combat_test slopes hazards flat_compare)
+    add_test(NAME no_assets_${room}
+      COMMAND requiem_headless --content ${REQUIEM_CONTENT_DIR} --layers --standins
+              --disc-cache ${CMAKE_BINARY_DIR}/no-disc-cache --mods ${CMAKE_BINARY_DIR}/no-mods
+              --room ${room}.txt --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/tour.txt --check-determinism)
+    set_tests_properties(no_assets_${room} PROPERTIES PASS_REGULAR_EXPRESSION "determinism OK")
+  endforeach()
+  # The front end (title screen, file menu) on stand-ins.
+  add_test(NAME no_assets_front_end
+    COMMAND requiem_headless --content ${REQUIEM_CONTENT_DIR} --layers --standins
+            --front-end ${CMAKE_BINARY_DIR}/no-assets-saves
+            --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/tour.txt --check-determinism)
+  set_tests_properties(no_assets_front_end PROPERTIES PASS_REGULAR_EXPRESSION "determinism OK")
+endif()
+
+# The hand-made example pack in content/packs is loaded by the pack tests.
+target_compile_definitions(requiem_core_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")

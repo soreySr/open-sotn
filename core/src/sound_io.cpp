@@ -1,0 +1,151 @@
+// Reading the converted sound files (kept apart from the mixer so the core
+// can be built without a file system, as for rooms).
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "requiem/sound.h"
+
+namespace rq {
+namespace {
+
+bool read_wav(const std::filesystem::path& p, std::vector<int16_t>& out, int* rate = nullptr) {
+  // Read the file in one go: songs run to tens of megabytes, and a byte-by-byte
+  // read stalled the game for a noticeable moment whenever the music changed.
+  std::ifstream f(p, std::ios::binary | std::ios::ate);
+  if (!f) return false;
+  const std::streamsize size = f.tellg();
+  if (size < 44) return false;
+  std::vector<char> d(static_cast<size_t>(size));
+  f.seekg(0);
+  if (!f.read(d.data(), size)) return false;
+  if (std::string(d.data(), 4) != "RIFF") return false;
+  if (rate) *rate = int(uint32_t(uint8_t(d[24])) | uint32_t(uint8_t(d[25])) << 8 | uint32_t(uint8_t(d[26])) << 16);
+  // Find the data chunk (our files: 16-bit PCM after a 16-byte fmt chunk).
+  size_t o = 12;
+  while (o + 8 <= d.size()) {
+    const uint32_t len = uint32_t(uint8_t(d[o + 4])) | uint32_t(uint8_t(d[o + 5])) << 8 |
+                         uint32_t(uint8_t(d[o + 6])) << 16 | uint32_t(uint8_t(d[o + 7])) << 24;
+    if (std::string(d.data() + o, 4) == "data") {
+      const size_t n = std::min<size_t>(len, d.size() - o - 8) / 2;
+      out.resize(n);
+      const auto* b = reinterpret_cast<const uint8_t*>(d.data() + o + 8);
+      for (size_t i = 0; i < n; ++i) out[i] = int16_t(uint16_t(b[2 * i]) | uint16_t(b[2 * i + 1]) << 8);
+      return true;
+    }
+    o += 8 + len + (len & 1);
+  }
+  return false;
+}
+
+}  // namespace
+
+bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::string& error) {
+  namespace fs = std::filesystem;
+  std::ifstream sfx(fs::path(audio_dir) / "sfx.txt");
+  if (!sfx) { error = "no sfx.txt in " + audio_dir; return false; }
+  SoundLibrary lib;
+  std::string line;
+  while (std::getline(sfx, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::istringstream in(line);
+    int id;
+    SoundLibrary::Effect e;
+    if (in >> id >> e.bank >> e.program >> e.note >> e.volume >> e.mode >> e.tone) {
+      if (!(in >> e.priority)) e.priority = 0;
+      lib.effects[id] = e;
+    }
+  }
+  // The scripts the "bank 9" effects play (scripts.txt).
+  std::ifstream scripts(fs::path(audio_dir) / "scripts.txt");
+  while (std::getline(scripts, line)) {
+    std::istringstream in(line);
+    std::string word;
+    int n;
+    if (!(in >> word >> n) || word != "script") continue;
+    std::vector<SoundLibrary::Step> steps;
+    SoundLibrary::Step st;
+    while (in >> st.bank >> st.program >> st.note >> st.tone >> st.volume >> st.frames) steps.push_back(st);
+    lib.scripts[n] = std::move(steps);
+  }
+  std::error_code ec;
+  for (const auto& dir : fs::directory_iterator(audio_dir, ec)) {
+    if (!dir.is_directory()) continue;
+    std::ifstream bt(dir.path() / "bank.txt");
+    if (!bt) continue;
+    SoundBank bank;
+    int max_sample = 0;
+    while (std::getline(bt, line)) {
+      std::istringstream in(line);
+      std::string kind;
+      in >> kind;
+      if (kind == "tone") {
+        SoundBank::Tone t;
+        if (in >> t.program >> t.index >> t.sample >> t.centre >> t.fine >> t.key_min >> t.key_max >> t.volume >> t.pan) {
+          if (!(in >> t.adsr1 >> t.adsr2)) t.adsr1 = t.adsr2 = 0;  // older files: no envelope
+          bank.tones.push_back(t);
+          max_sample = std::max(max_sample, t.sample);
+        }
+      } else if (kind == "program") {
+        int p, v, pan;
+        if (in >> p >> v >> pan) bank.program_volume[p] = v;
+      } else if (kind == "sample") {
+        int n, loop;
+        if (in >> n >> loop && n >= 1 && n < 4096) {
+          if (int(bank.loop_start.size()) < n) bank.loop_start.resize(size_t(n), -1);
+          bank.loop_start[size_t(n - 1)] = loop;
+        }
+      } else if (kind == "bank") {
+        int v, pan;
+        if (in >> v >> pan) bank.volume = v;
+      }
+    }
+    bank.samples.resize(size_t(max_sample));
+    for (int i = 1; i <= max_sample; ++i) {
+      char name[32];
+      std::snprintf(name, sizeof name, "vag_%02d.wav", i);
+      read_wav(dir.path() / name, bank.samples[size_t(i - 1)]);
+    }
+    lib.banks[dir.path().filename().string()] = std::move(bank);
+  }
+  out = std::move(lib);
+  return true;
+}
+
+bool load_music_library(const std::string& music_dir, MusicLibrary& out, std::string& error) {
+  std::ifstream f(std::filesystem::path(music_dir) / "music.txt");
+  if (!f) { error = "no music.txt in " + music_dir; return false; }
+  MusicLibrary lib;
+  lib.dir = music_dir;
+  std::string line;
+  while (std::getline(f, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::istringstream in(line);
+    int entry;
+    MusicLibrary::Entry e;
+    if (in >> entry >> e.file >> e.volume >> e.then) lib.entries[entry] = e;
+  }
+  out = std::move(lib);
+  return true;
+}
+
+bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicTrack& loop) {
+  const int entry = music_id - 0x300;
+  const auto it = lib.entries.find(entry);
+  if (it == lib.entries.end()) return false;
+  auto read = [&](const MusicLibrary::Entry& e, MusicTrack& t) {
+    t = MusicTrack{};
+    t.volume = std::min(127, std::max(0, e.volume)) / 127.f * 0.8f;
+    return read_wav(std::filesystem::path(lib.dir) / e.file, t.pcm, &t.rate);
+  };
+  if (!read(it->second, first)) return false;
+  loop = MusicTrack{};
+  if (it->second.then == 1) {
+    const auto next = lib.entries.find(entry + 1);
+    if (next != lib.entries.end()) read(next->second, loop);
+  }
+  return true;
+}
+
+}  // namespace rq
