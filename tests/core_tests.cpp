@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 
+#include "requiem/disc_image.h"
 #include "requiem/game_tables.h"
 #include "requiem/game.h"
 #include "requiem/cutscene.h"
@@ -69,6 +70,25 @@ static const char* kHall =
     "#P.................#\n"
     "####################\n";
 constexpr int kHallFloor = 144;
+
+static void test_cue_sheet() {
+  // One .bin per track, as most dumps are laid out, with a pregap on track 2.
+  const char* cue =
+      "FILE \"Game (USA) (Track 1).bin\" BINARY\r\n"
+      "  TRACK 01 MODE2/2352\r\n"
+      "    INDEX 01 00:00:00\r\n"
+      "FILE \"Game (USA) (Track 2).bin\" BINARY\r\n"
+      "  TRACK 02 AUDIO\r\n"
+      "    INDEX 00 00:00:00\r\n"
+      "    INDEX 01 00:02:00\r\n";
+  std::vector<DiscImage::Track> t;
+  std::string err;
+  CHECK(parse_cue(cue, "/discs", t, err) && t.size() == 2, "cue parsed: %s", err.c_str());
+  CHECK(t.size() == 2 && !t[0].audio && t[1].audio && t[0].file == "/discs/Game (USA) (Track 1).bin" &&
+            t[1].file_offset == 150 * 2352,
+        "tracks, files and the pregap");
+  CHECK(!parse_cue("FILE \"a.bin\" BINARY\n  TRACK 01 MODE1/2048\n", "", t, err), "cooked tracks refused");
+}
 
 static void test_room_parsing() {
   Room r;
@@ -4410,6 +4430,7 @@ int main() {
   if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 16);
 
   test_room_parsing();
+  test_cue_sheet();
   if (have_tables) test_room_transition();
   test_stage_teleport();
   test_stage_einit();

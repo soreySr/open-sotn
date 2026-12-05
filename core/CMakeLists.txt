@@ -40,6 +40,7 @@ add_library(requiem_core STATIC
   src/hand_items.cpp
   src/standin.cpp
   src/game_tables.cpp
+  src/disc_image.cpp
   src/shield.cpp
   src/castle_map.cpp
   src/front_end.cpp
