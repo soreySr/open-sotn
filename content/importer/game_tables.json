@@ -907,6 +907,144 @@
    "type": "u8",
    "count": 14
   },
+  "enemy.skelerang_bounce": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7900,
+   "type": "u8",
+   "count": 18
+  },
+  "enemy.skelerang_burst": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7844,
+   "type": "s16",
+   "count": 18
+  },
+  "enemy.skelerang_catch": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7988,
+   "type": "u8",
+   "count": 4
+  },
+  "enemy.skelerang_duck": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7992,
+   "type": "u8",
+   "count": 18
+  },
+  "enemy.skelerang_feet": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7828,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.skelerang_rise": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8012,
+   "type": "u8",
+   "count": 18
+  },
+  "enemy.skelerang_shiver": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8032,
+   "type": "u8",
+   "count": 6
+  },
+  "enemy.skelerang_throw": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7936,
+   "type": "u8",
+   "count": 52
+  },
+  "enemy.skelerang_wake": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7880,
+   "type": "u8",
+   "count": 20
+  },
+  "enemy.slinger_back": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8612,
+   "type": "u8",
+   "count": 14
+  },
+  "enemy.slinger_feet": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8788,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.slinger_hop": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8644,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.slinger_land": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8656,
+   "type": "u8",
+   "count": 12
+  },
+  "enemy.slinger_piece_life": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8684,
+   "type": "u8",
+   "count": 7
+  },
+  "enemy.slinger_piece_turn": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8668,
+   "type": "u16",
+   "count": 7
+  },
+  "enemy.slinger_piece_vx": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8692,
+   "type": "s32",
+   "count": 7
+  },
+  "enemy.slinger_piece_vy": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8720,
+   "type": "s32",
+   "count": 7
+  },
+  "enemy.slinger_piece_x": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8748,
+   "type": "s16",
+   "count": 7
+  },
+  "enemy.slinger_piece_y": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8764,
+   "type": "s16",
+   "count": 7
+  },
+  "enemy.slinger_throw": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8628,
+   "type": "u8",
+   "count": 14
+  },
+  "enemy.slinger_waits": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8780,
+   "type": "u8",
+   "count": 8
+  },
+  "enemy.slinger_walk": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8596,
+   "type": "u8",
+   "count": 14
+  },
+  "enemy.slinger_wall": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8796,
+   "type": "s16",
+   "count": 6
+  },
   "enemy.slope_angle": {
    "file": "ST/TE2/TE2.BIN",
    "offset": 6988,
@@ -1135,18 +1273,6 @@
    "type": "u32",
    "count": 19
   },
-  "no0.sky_drift_x": {
-   "file": "ST/NO0/NO0.BIN",
-   "offset": 7188,
-   "type": "s16",
-   "count": 8
-  },
-  "no0.sky_drift_y": {
-   "file": "ST/NO0/NO0.BIN",
-   "offset": 7204,
-   "type": "s16",
-   "count": 8
-  },
   "no0.bg_block_sets": {
    "file": "ST/NO0/NO0.BIN",
    "offset": 3212,
@@ -1164,6 +1290,18 @@
    "offset": 4148,
    "type": "s16",
    "count": 48
+  },
+  "no0.sky_drift_x": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7188,
+   "type": "s16",
+   "count": 8
+  },
+  "no0.sky_drift_y": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7204,
+   "type": "s16",
+   "count": 8
   },
   "pickups.gold": {
    "file": "BOSS/MAR/MAR.BIN",

@@ -84,6 +84,12 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::Blade: return "blade";
     case EnemyKind::GiantPart: return "giant_part";
     case EnemyKind::GiantWeapon: return "giant_weapon";
+    case EnemyKind::Slinger: return "slinger";
+    case EnemyKind::SlingerRib: return "slinger_rib";
+    case EnemyKind::SlingerPiece: return "slinger_piece";
+    case EnemyKind::Skelerang: return "skelerang";
+    case EnemyKind::SkelerangRang: return "skelerang_boomerang";
+    case EnemyKind::SkelerangPiece: return "skelerang_piece";
   }
   return "?";
 }
@@ -97,7 +103,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Container, EnemyKind::Ornament, EnemyKind::Cloche,
                                               EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
                                               EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
-                                              EnemyKind::Blade};
+                                              EnemyKind::Blade, EnemyKind::Slinger,
+                                              EnemyKind::Skelerang};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -131,6 +138,8 @@ EnemyDefs builtin_enemy_defs() {
   add("merman2", EnemyKind::Merman2, 10, 14, 4, 21);
   d["merman2"].shot_attack = 24;
   add("skeleton", EnemyKind::Skeleton, 9, 2, 6, 18);
+  add("slinger", EnemyKind::Slinger, 12, 8, 6, 18);
+  add("skelerang", EnemyKind::Skelerang, 18, 8, 5, 21);
   add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
@@ -172,6 +181,8 @@ EnemyDefs builtin_enemy_defs() {
     d[n].flags = eflag::KEEP_ALIVE | eflag::COUNTS_KILL | eflag::BLOOD;
   }
   d["skeleton"].shot_attack = 8;
+  d["slinger"].shot_attack = 10;
+  d["skelerang"].shot_attack = 10;  // its boomerangs
   return d;
 }
 
@@ -1007,6 +1018,186 @@ void update_skeleton(Enemy& e, EnemyContext& c) {
 }
 
 // ---------------------------------------------------------------------------
+// Slinger (decomp: src/st/no0/e_slinger.c): Marble Gallery's rib thrower, a
+// cousin of the skeleton above with its own rules in a few places:
+//   - it hops only where the floor ends ahead (its ground check finds no
+//     floor) AND a wall rises there; otherwise its timer runs down to a throw;
+//   - its rib flies flat, 1.75 px a frame, turning, with no fall;
+//   - beaten, it breaks into seven pieces (the seventh rises straight up)
+//     and makes the other death rattle, from where it stood.
+// Everything it reads is NO0.BIN's own (enemy.slinger_*). Its look comes
+// from the stage's set-up for enemy 0xB2 (its rib: 0xB3).
+
+const GameTable<uint8_t> kSlingerWalk("enemy.slinger_walk", 14);
+const GameTable<uint8_t> kSlingerBack("enemy.slinger_back", 14);
+const GameTable<uint8_t> kSlingerThrow("enemy.slinger_throw", 14);
+const GameTable<uint8_t> kSlingerHop("enemy.slinger_hop", 10);
+const GameTable<uint8_t> kSlingerLand("enemy.slinger_land", 12);
+const GameTable<uint16_t> kSlingerPieceTurn("enemy.slinger_piece_turn", 7);
+const GameTable<uint8_t> kSlingerPieceLife("enemy.slinger_piece_life", 7);
+const GameTable<int32_t> kSlingerPieceVx("enemy.slinger_piece_vx", 7);
+const GameTable<int32_t> kSlingerPieceVy("enemy.slinger_piece_vy", 7);
+const GameTable<int16_t> kSlingerPieceX("enemy.slinger_piece_x", 7);
+const GameTable<int16_t> kSlingerPieceY("enemy.slinger_piece_y", 7);
+const GameTable<std::array<int, 4>> kSlingerWaits("enemy.slinger_waits", 2);
+// Its feet: the first two pairs find the floor ahead; landing reads on
+// through four pairs, into the wall sensors that follow on the disc.
+const GameTable<int16_t> kSlingerFeet("enemy.slinger_feet", 8);
+const GameTable<int16_t> kSlingerWall("enemy.slinger_wall", 6);
+
+namespace rib_thrower {
+
+enum Step { SETUP, DROP_IN, CLOSE_IN, BACK_OFF, THROW, HOP, BREAK };
+
+void look(Enemy& e, const EnemyContext& c, int enemy_id) {
+  const auto* in = c.init_for(enemy_id);
+  e.anim_set = in ? in->at(0) : OVL | 10;
+  e.palette = in ? in->at(3) : 0;
+  e.frame = in ? in->at(1) : 1;
+}
+
+// One walking frame, closing in or backing off but always facing Alucard;
+// then the hop-or-throw decision.
+void stroll(Enemy& e, EnemyContext& c, bool closing) {
+  face_player(e, c);
+  e.backward = closing == e.flip;  // which way the feet go: right when true
+  animate(e, closing ? kSlingerWalk : kSlingerBack);
+  e.vx = e.backward ? FX(0.5) : FX(-0.5);
+  const int gap = dist_x(e, c);
+  if (closing && gap < 76) e.step = BACK_OFF;
+  else if (!closing && gap > 92) e.step = CLOSE_IN;
+  const bool no_floor = collision2(e, c, kSlingerFeet) == 0x80;
+  const bool wall = (collision_wall(e, c, kSlingerWall, 3) & 2) != 0;
+  if (no_floor && wall) return set_step(e, HOP);
+  e.attack_timer = (e.attack_timer - 1) & 0xFF;
+  if (e.attack_timer == 0) set_step(e, THROW);
+}
+
+void throw_rib(Enemy& e, EnemyContext& c) {
+  const int playing = animate(e, kSlingerThrow);
+  if (!playing) {
+    set_step(e, BACK_OFF);
+    e.cycle = (e.cycle + 1) & 3;
+    e.attack_timer = kSlingerWaits[e.params & 1][e.cycle];
+    return;
+  }
+  if (!(playing & 0x80) || e.frame != 10) return;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (sx < -16 || sx > 272 || sy < 0 || sy > 240) return;  // only while on screen
+  c.sfx_at(sfx::BONE_THROW, sx, sy);
+  Enemy rib = child(e, EnemyKind::SlingerRib);
+  set_px(rib, px(e) + (e.flip ? -8 : 8));  // from behind its facing, as the original does
+  set_py(rib, py(e) - 16);
+  rib.contact_damage = e.bite_damage;
+  rib.element = e.spin;
+  rib.half_w = e.sub ? e.sub >> 8 : 4;
+  rib.half_h = e.sub ? e.sub & 0xFF : 4;
+  rib.hitbox_state = 3;
+  rib.max_hp = rib.hp = 1;
+  rib.flags = eflag::DESTROY_OFF;
+  spawn(c, rib);
+}
+
+void hop(Enemy& e, EnemyContext& c) {
+  switch (e.step_s) {
+    case 0: {
+      if (animate(e, kSlingerHop) & 1) return;
+      const bool right = e.backward != ((c.rnd() & 3) == 0);
+      e.vx = right ? FX(2) : FX(-2);
+      e.vy = FX(-3);
+      e.pose = e.pose_timer = 0;
+      e.step_s = 1;
+      return;
+    }
+    case 1:
+      if (collision3(e, c, kSlingerFeet)) e.step_s = 2;
+      field_collision(e, c, kSlingerWall, 2);
+      return;
+    default:
+      if (animate(e, kSlingerLand) & 1) {
+        e.step_s = 0;
+        set_step(e, BACK_OFF);
+      }
+  }
+}
+
+void shatter(Enemy& e, EnemyContext& c) {
+  c.sfx_at(sfx::SKELETON_DEATH_B, px(e) - c.cam_x, py(e) - c.cam_y);
+  for (int k = 0; k < 7; ++k) {
+    Enemy piece = child(e, EnemyKind::SlingerPiece);
+    piece.params = k;
+    piece.timer = kSlingerPieceLife[k];
+    set_px(piece, px(e) + (e.flip ? -kSlingerPieceX[k] : kSlingerPieceX[k]));
+    set_py(piece, py(e) + kSlingerPieceY[k]);
+    piece.vx = fx(kSlingerPieceVx[k]);
+    piece.vy = fx(kSlingerPieceVy[k]);
+    spawn(c, piece);
+  }
+  e.gone = true;
+}
+
+}  // namespace rib_thrower
+
+void update_slinger(Enemy& e, EnemyContext& c) {
+  using namespace rib_thrower;
+  if (e.defeated) e.step = BREAK;
+  switch (e.step) {
+    case SETUP:
+      look(e, c, 0xB2);
+      e.attack_timer = 80;
+      e.backward = false;
+      e.cycle = 0;
+      e.step = DROP_IN;
+      return;
+    case DROP_IN:
+      if (collision3(e, c, kSlingerFeet)) e.step = CLOSE_IN;
+      return;
+    case CLOSE_IN: return stroll(e, c, true);
+    case BACK_OFF: return stroll(e, c, false);
+    case THROW: return throw_rib(e, c);
+    case HOP: return hop(e, c);
+    case BREAK: return shatter(e, c);
+  }
+}
+
+void update_slinger_rib(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    rib_thrower::look(e, c, 0xB3);
+    e.y -= FX(0.0625);
+    e.vx = e.flip ? FX(1.75) : FX(-1.75);
+    e.vy = 0;
+    e.step = 1;
+    return;
+  }
+  if (e.defeated) {
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+    return;
+  }
+  e.rotate += 0x80;  // 11.25 degrees a frame
+  move(e);
+  if (py(e) - c.cam_y > 240) e.gone = true;
+}
+
+void update_slinger_piece(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    rib_thrower::look(e, c, 0xB2);
+    e.frame = 15 + e.params;
+    if (e.flip) e.vx = -e.vx;
+    e.step = 1;
+    return;
+  }
+  if (--e.timer <= 0) {
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+    return;
+  }
+  e.rotate += kSlingerPieceTurn[size_t(std::clamp(e.params, 0, 6))];
+  fall(e);
+  move(e);
+}
+
+// ---------------------------------------------------------------------------
 // Blood skeleton (decomp: src/st/e_blood_skeleton.h). It wanders, stepping
 // a few pixels at the start of each walking pose, turning toward Alucard
 // now and then when he is level with it, and turning back at walls and
@@ -1187,6 +1378,255 @@ void aim_at(Enemy& e, int tx, int ty, int speed) {
   const int a = iatan2(ty - py(e), tx - px(e));
   e.vx = fx(icos(a) * speed);
   e.vy = fx(isin(a) * speed);
+}
+
+// ---------------------------------------------------------------------------
+// Skelerang (decomp: src/st/e_skelerang.h): Marble Gallery's boomerang
+// skeleton. It sits slumped until Alucard comes within 128 px on the side it
+// faces (its parameter: 1 faces right), wakes, and throws its two boomerangs
+// three times over, catching them each time; then it bounces three times
+// and throws again while Alucard is within 144 px on that side, or slumps.
+// Whenever its step number is odd and Alucard is within 80 px across and
+// 32 up or down, it cowers, low, until he is 80 px across or 48 up or down
+// away, then gets up.
+// Each boomerang starts off one going up and one down, then steers (3/256
+// of a turn a frame) at 3 px a frame toward where Alucard stood when it was
+// thrown; once there, or after 48 frames, it steers back (4/256 a turn) to
+// the skeleton, which catches it within 6 px. It hurts on touch and can't
+// be struck. The skeleton keeps that spot in aux_x/aux_y (the original's
+// extra entity); its boomerangs share its tag.
+// Beaten upright, it flies apart in eight burning pieces; cowering, it just
+// bursts. Its tables are NO0.BIN's (enemy.skelerang_*).
+
+const GameTable<int16_t> kSkelerangFeet("enemy.skelerang_feet", 8);
+const GameTable<std::array<int, 2>> kSkelerangBurst("enemy.skelerang_burst", 9);
+const GameTable<uint8_t> kSkelerangWake("enemy.skelerang_wake", 20);
+const GameTable<uint8_t> kSkelerangBounce("enemy.skelerang_bounce", 18);
+const GameTable<uint8_t> kSkelerangThrow("enemy.skelerang_throw", 52);
+const GameTable<uint8_t> kSkelerangCatch("enemy.skelerang_catch", 4);
+const GameTable<uint8_t> kSkelerangDuck("enemy.skelerang_duck", 18);
+const GameTable<uint8_t> kSkelerangRise("enemy.skelerang_rise", 18);
+const GameTable<uint8_t> kSkelerangShiver("enemy.skelerang_shiver", 6);
+
+namespace boomerang_skeleton {
+
+// Step numbers: their oddness matters (it cowers from the odd ones).
+enum Step {
+  SETUP = 0, SETTLE = 1, SLUMPED = 3, THROWING = 4, WAKING = 5, AWAIT = 6, CATCHING = 7,
+  COWERING = 8, BOUNCING = 9, BURST_LOW = 10, BURST = 12, PIECE = 14,
+};
+// The boomerang's steps.
+enum Rang { RANG_SETUP, RANG_READY, RANG_OUT, RANG_HELD, RANG_BREAK };
+
+constexpr int kFrameLow = 39;  // frames past this are its crouched ones
+
+void look(Enemy& e, const EnemyContext& c, int enemy_id) {
+  const auto* in = c.init_for(enemy_id);
+  e.anim_set = in ? in->at(0) : OVL | 4;
+  e.palette = in ? in->at(3) : 0;
+  e.frame = in ? in->at(1) : 1;
+}
+
+bool facing_player(const Enemy& e, const EnemyContext& c) { return !(side(e, c) & 1) == e.flip; }
+
+void boom_at(EnemyContext& c, const Enemy& e, int kind, int dx, int dy) {
+  Enemy x = child(e, EnemyKind::Explosion);
+  x.params = kind;
+  set_px(x, px(e) + dx);
+  set_py(x, py(e) + dy);
+  spawn(c, x);
+}
+
+void break_apart(Enemy& e, EnemyContext& c) {
+  for (int k = 0; k < 8; ++k) {
+    Enemy p = child(e, EnemyKind::SkelerangPiece);
+    p.anim_set = e.anim_set;
+    p.palette = e.palette;
+    p.frame = 44 + k;
+    p.params = k;
+    p.flags = eflag::DESTROY_OFF;
+    const int across = c.rnd() & 3;
+    p.vx = fx_from_int(!(side(e, c) & 1) ? -across : across);
+    p.vy = fx_from_int(-2 - (c.rnd() & 3));
+    p.timer = 16;
+    spawn(c, p);
+  }
+  boom_at(c, e, 2, 0, 0);
+  e.gone = true;
+}
+
+void set_box(Enemy& e) {
+  const bool low = e.frame > kFrameLow;
+  e.off_back = low ? -1 : 0;
+  e.off_y = low ? 16 : 2;
+  e.half_w = low ? 8 : 5;
+  e.half_h = low ? 8 : 21;
+}
+
+}  // namespace boomerang_skeleton
+
+void update_skelerang(Enemy& e, EnemyContext& c) {
+  using namespace boomerang_skeleton;
+  if ((e.step & 1) && dist_y(e, c) < 32 && dist_x(e, c) < 80) set_step(e, COWERING);
+  if (e.defeated && e.step < BURST_LOW) {
+    e.hitbox_state = 0;
+    c.sfx_at(sfx::SKELETON_DEATH_C, px(e) - c.cam_x, py(e) - c.cam_y);
+    if (c.everyone)
+      for (Enemy& o : *c.everyone)
+        if (o.kind == EnemyKind::SkelerangRang && o.tag == e.tag && !o.gone) o.step = RANG_BREAK;
+    set_step(e, e.frame > kFrameLow ? BURST_LOW : BURST);
+  }
+  switch (e.step) {
+    case SETUP:
+      look(e, c, 0x0B);
+      e.flip = e.params != 0;
+      e.aux_x = e.x;
+      e.aux_y = e.y;
+      e.step = SETTLE;
+      break;
+    case SETTLE:
+      if (collision3(e, c, kSkelerangFeet) & 1) set_step(e, SLUMPED);
+      break;
+    case SLUMPED:
+      e.frame = 1;
+      if (!((py(e) - c.cam_y) & 0x100) && dist_x(e, c) < 128 && facing_player(e, c)) set_step(e, WAKING);
+      break;
+    case WAKING:
+      if (!animate(e, kSkelerangWake)) set_step(e, THROWING);
+      break;
+    case THROWING:
+      if (!animate(e, kSkelerangThrow)) set_step(e, AWAIT);
+      if (e.frame == 30) {  // the throw
+        c.sfx_at(sfx::THROW_WEAPON_SWISHES, px(e) - c.cam_x, py(e) - c.cam_y);
+        e.aux_x = fx_from_int(c.player_x);
+        e.aux_y = fx_from_int(c.player_y);
+        if (c.everyone)
+          for (Enemy& o : *c.everyone)
+            if (o.kind == EnemyKind::SkelerangRang && o.tag == e.tag && !o.gone) {
+              o.x = fx_from_int(px(e));
+              o.y = fx_from_int(py(e));
+              o.frame = 43;
+              ++o.step;
+            }
+      }
+      break;
+    case AWAIT: {
+      int held = 0, rangs = 0;
+      if (c.everyone)
+        for (Enemy& o : *c.everyone)
+          if (o.kind == EnemyKind::SkelerangRang && o.tag == e.tag && !o.gone) {
+            ++rangs;
+            held += o.step == RANG_HELD;
+          }
+      if (rangs == 2 && held == 2) {
+        for (Enemy& o : *c.everyone)
+          if (o.kind == EnemyKind::SkelerangRang && o.tag == e.tag && !o.gone) o.step = RANG_READY;
+        set_step(e, CATCHING);
+      }
+      break;
+    }
+    case CATCHING:
+      if (!animate(e, kSkelerangCatch)) {
+        if (++e.cycle > 2) set_step(e, BOUNCING);
+        else set_step(e, THROWING);
+      }
+      break;
+    case BOUNCING:
+      if (e.step_s == 0) {
+        e.cycle = 0;
+        e.step_s = 1;
+      }
+      if (!animate(e, kSkelerangBounce)) ++e.cycle;
+      if (e.cycle == 3) {
+        e.cycle = 0;
+        const bool again = dist_x(e, c) < 144 && dist_y(e, c) < 144 && facing_player(e, c);
+        set_step(e, again ? THROWING : SLUMPED);
+      }
+      break;
+    case COWERING:
+      if (e.step_s == 0) {
+        if (!animate(e, kSkelerangDuck)) {
+          e.pose = e.pose_timer = 0;
+          e.step_s = 1;
+        }
+      } else if (e.step_s == 1) {
+        animate(e, kSkelerangShiver);
+        if (dist_x(e, c) > 80 || dist_y(e, c) > 48) {
+          e.pose = e.pose_timer = 0;
+          e.step_s = 2;
+        }
+      } else if (!animate(e, kSkelerangRise)) {
+        set_step(e, BOUNCING);
+      }
+      break;
+    case BURST_LOW:
+      boom_at(c, e, 2, 0, 24);
+      e.gone = true;
+      return;
+    case BURST:
+      break_apart(e, c);
+      return;
+  }
+  set_box(e);
+}
+
+void update_skelerang_piece(Enemy& e, EnemyContext& c) {
+  move(e);
+  e.vy += FX(0.1875);
+  if (--e.timer > 0) return;
+  const auto& at = kSkelerangBurst[size_t(std::clamp(e.params, 0, 8))];
+  boomerang_skeleton::boom_at(c, e, 0, e.flip ? -at[0] : at[0], at[1]);
+  e.gone = true;
+}
+
+void update_skelerang_rang(Enemy& e, EnemyContext& c) {
+  using namespace boomerang_skeleton;
+  Enemy* owner = partner(c, e, EnemyKind::Skelerang);
+  if (!owner && e.step != RANG_BREAK) { e.gone = true; return; }
+  switch (e.step) {
+    case RANG_SETUP:
+      look(e, c, 0x0C);
+      e.frame = 0;
+      e.hitbox_state = 0;
+      e.step = RANG_READY;
+      break;
+    case RANG_READY:
+      e.x = fx_from_int(px(*owner));
+      e.y = fx_from_int(py(*owner));
+      e.hitbox_state = 0;
+      e.frame = 0;
+      e.step_s = 0;
+      e.timer = 48;
+      e.turn = e.params ? 0 : 0x80;  // one sets off up, the other down
+      break;
+    case RANG_OUT: {
+      e.hitbox_state = 1;
+      move(e);
+      e.rotate += 0x100;
+      if (e.timer == 0) e.step_s = 1;
+      else --e.timer;
+      const int tx = e.step_s ? px(*owner) : fx_floor(owner->aux_x);
+      const int ty = e.step_s ? py(*owner) : fx_floor(owner->aux_y);
+      const int want = (heading_to(tx - px(e), ty - py(e)) + 0x40) & 0xFF;  // 0 up, as it steers
+      e.turn = steer(e.turn, want, e.step_s + 3);
+      e.vx = fx(isin(e.turn << 4) * 48);
+      e.vy = fx(-icos(e.turn << 4) * 48);
+      if (std::abs(tx - px(e)) < 6 && std::abs(ty - py(e)) < 6) {
+        c.sfx_at(sfx::SKELERANG_CATCH, px(e) - c.cam_x, py(e) - c.cam_y);
+        ++e.step_s;
+      }
+      if (e.step_s == 2) e.step = RANG_HELD;
+      break;
+    }
+    case RANG_HELD:
+      e.hitbox_state = 0;
+      e.rotate = 0x200;
+      break;
+    case RANG_BREAK:
+      boom_at(c, e, 1, 0, 0);
+      e.gone = true;
+      break;
+  }
 }
 
 // Little dust clouds kicked up along the floor: `count` puffs from (dx, dy),
@@ -4042,6 +4482,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::BloodDrip: case EnemyKind::BloodSplatter: update_blood(*this, c); break;
     case EnemyKind::SkeletonBone: update_skeleton_bone(*this, c); break;
     case EnemyKind::SkeletonPiece: update_skeleton_piece(*this, c); break;
+    case EnemyKind::Slinger: update_slinger(*this, c); break;
+    case EnemyKind::SlingerRib: update_slinger_rib(*this, c); break;
+    case EnemyKind::SlingerPiece: update_slinger_piece(*this, c); break;
+    case EnemyKind::Skelerang: update_skelerang(*this, c); break;
+    case EnemyKind::SkelerangRang: update_skelerang_rang(*this, c); break;
+    case EnemyKind::SkelerangPiece: update_skelerang_piece(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -4103,6 +4549,11 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
     case EnemyKind::Spittlebone:
       e.bite_damage = def.shot_attack;
       e.cycle = def.shot_element;
+      e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::Slinger:
+      e.bite_damage = def.shot_attack;                // the rib
+      e.spin = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
       break;
     case EnemyKind::OwlKnight:

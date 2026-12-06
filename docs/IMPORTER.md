@@ -88,9 +88,16 @@ the core tests guard the importer's output. A developer cache:
   - Loading a save sets the castle flags after the room's objects have
     spawned (`Game::apply_save`); harmless while saves are made only in save
     rooms, which have no mechanisms.
-  - Step 3, enemies, simplest first: Skelerang, Slinger, the ghosts, Flea
-    Man; Stone Rose, Marionette, Ouija Table; Plate Lord, Diplocephalus,
-    Ctulhu. Each gets its `enemies.json` entry with its behaviour.
+  - Step 3, enemies, simplest first. Done: Slinger (`update_slinger`: its
+    rib flies flat; it hops only a wall at a ledge; seven pieces) and
+    Skelerang (`update_skelerang`, with its two boomerangs sharing its tag;
+    the spot they fly to is kept in its aux_x/aux_y). Still to do: the
+    ghosts, Flea Man; Stone Rose, Marionette, Ouija Table; Plate Lord,
+    Diplocephalus, Ctulhu. Each gets its `enemies.json` entry with its
+    behaviour. TODO(verify) against the original: the skeleton's thrown
+    bone starts 8 px in front of it, the original's 8 px behind (the
+    slinger follows the original); a skelerang beaten in front of Alucard
+    and its eight pieces.
   - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

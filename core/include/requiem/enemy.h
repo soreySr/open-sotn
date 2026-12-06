@@ -98,6 +98,12 @@ enum class EnemyKind : uint8_t {
   Blade,           // a giant brother: strides, hops, slashes with two swords, kicks
   GiantPart,       // one limb of a giant brother's body: struck, the brother takes the hit
   GiantWeapon,     // a giant brother's weapon, held in a hand (or thrown)
+  Slinger,         // Marble Gallery's rib thrower: keeps its distance, throws ribs flat, hops a ledge's wall
+  SlingerRib,      // the slinger's rib (hurts on contact; a hit destroys it)
+  SlingerPiece,    // the slinger's pieces flying apart
+  Skelerang,       // Marble Gallery's boomerang skeleton: wakes, throws two boomerangs thrice, cowers up close
+  SkelerangRang,   // one of its boomerangs (hurts on touch; can't be struck)
+  SkelerangPiece,  // a burning piece of a beaten skelerang
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

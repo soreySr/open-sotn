@@ -1019,6 +1019,35 @@ void Game::spawn_object(int i) {
   }
   else if (o.name == "gaibon") {}  // comes with "slogra"
   else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::Skelerang) {
+    // The skelerang comes with its two boomerangs, sharing its tag.
+    const EnemyDef& d = def->second;
+    Enemy sk = make_enemy(d, o.x, o.y);
+    sk.object = i;
+    sk.params = o.params;
+    sk.tag = ++tags_;
+    enemies_.push_back(sk);
+    for (int k = 0; k < 2; ++k) {
+      Enemy r;
+      r.kind = EnemyKind::SkelerangRang;
+      r.def_name = d.name;
+      r.x = sk.x;
+      r.y = sk.y;
+      r.params = k;
+      r.flip = o.params != 0;
+      r.tag = sk.tag;
+      r.object = i;
+      r.contact_damage = d.shot_attack;
+      r.element = d.shot_element;
+      r.half_w = d.shot_w;
+      r.half_h = d.shot_h;
+      r.hitbox_state = 0;
+      r.flags = 0;
+      r.z = sk.z;
+      enemies_.push_back(r);
+    }
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
     // The owl comes with its knight and his sword: three that work together.
     const EnemyDefs builtin = builtin_enemy_defs();
@@ -1050,6 +1079,7 @@ void Game::spawn_object(int i) {
            (def->second.behavior == EnemyKind::Bat || def->second.behavior == EnemyKind::Warg ||
             def->second.behavior == EnemyKind::BoneScimitar || def->second.behavior == EnemyKind::Merman ||
             def->second.behavior == EnemyKind::Merman2 || def->second.behavior == EnemyKind::Skeleton ||
+            def->second.behavior == EnemyKind::Slinger ||
             def->second.behavior == EnemyKind::BloodSkeleton || def->second.behavior == EnemyKind::BloodyZombie ||
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
