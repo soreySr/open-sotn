@@ -17,6 +17,7 @@ the core tests guard the importer's output. A developer cache:
 | Disc reading, identification, manifest | done |
 | Game tables (`tables.json`) | done |
 | Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0) |
+| np3's placed objects (147): its object types named (`object_types.json`, by the stage's own entity table), its mechanisms' tile tables (no3's, 0x138 bytes lower in NP3.BIN), its animation sets (`np3_ovl2`-`12`; a set's graphics bank is its room's objGfxId - 1) and its object pictures | done |
 | Sprites and palettes: colour tables, animation sets, pictures cut from texture pages, shared sets (`sprites/`) | done |
 | Sprites and palettes: object pictures in colour (`objects/`: shared sets 3, 6, 12; stage set 1 and its variants) | done |
 | Alucard: animations, frames, pictures, bat and wolf (`player/alucard.anim`, `alucard.sprites`) | done |
@@ -50,15 +51,14 @@ the core tests guard the importer's output. A developer cache:
 
 ## Open items (must not be dropped)
 
-- **np3, the second version of the Castle Entrance: its objects.** The
-  disc places 147 objects in np3's rooms (44 candles, torches, doors and
-  more). The decomp tool's extraction never had them, so np3 has always been
-  played with none. The importer reads them, but leaves them off
-  (`"objects": false` for np3 in `content/importer/rooms.json`) because np3's
-  object type numbers have no engine names yet (`object_types.json` has none
-  for np3), and turning them on changes how np3 plays. To do: name np3's
-  object types (they may be numbered differently from no3's), turn its
-  objects on, and check np3 plays as the original does. The importer prints
-  a reminder while this is open.
+- **np3's own enemies need behaviours.** np3's 147 placed objects are now
+  imported (see the table above); the engine runs everything it shares with
+  no3 (candles, doors, the mechanisms, mermen, bats, zombies) and its Bloody
+  Zombies, but it has no behaviour yet for the five objects only np3 places,
+  so they don't appear: the Owl with its Owl Knight (room 0), Slogra and
+  Gaibon's first meeting, where they retreat when hurt (room 11; the game's
+  SLO_GAI_RETREATED / SLO_GAI_DEFEATED flags), and Gurkha and Blade (room 5;
+  Hammer comes with them). Their pictures are already imported (np3 sets 8,
+  10, 11 and 12) and their stats are in the game's enemy table.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

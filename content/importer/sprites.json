@@ -303,6 +303,93 @@
     "lab": 2,
     "sealed_door": 2
    }
+  },
+  "np3": {
+   "_about": "The second Castle Entrance: the sets it shares with no3 (2-5, 7) use no3's banks and come out identical; its own are set 8 the Owl and its Owl Knight, 9 Bloody Zombie, 10 Slogra, 11 Gaibon, 12 Gurkha, Hammer and Blade. A set's bank is its room's objGfxId - 1 (the game loads graphics bank 0x8000 + objGfxId - 1): Owl Knight room 0 (5), Bloody Zombie room 2 (7), Slogra and Gaibon room 11 (2), Gurkha and Blade room 5 (8).",
+   "sets": {
+    "2": [
+     3,
+     "0x48"
+    ],
+    "3": [
+     2,
+     "0x48"
+    ],
+    "4": [
+     2,
+     "0x4A"
+    ],
+    "5": [
+     2,
+     "0x4C"
+    ],
+    "7": [
+     6,
+     "0x4D"
+    ],
+    "8": [
+     4,
+     "0x49"
+    ],
+    "9": [
+     6,
+     "0x4A"
+    ],
+    "10": [
+     1,
+     "0x48"
+    ],
+    "11": [
+     1,
+     "0x4C"
+    ],
+    "12": [
+     7,
+     "0x4C"
+    ]
+   },
+   "rects": {
+    "water": [
+     [
+      15,
+      161,
+      1,
+      38,
+      62,
+      "0x18"
+     ],
+     [
+      15,
+      201,
+      1,
+      38,
+      62,
+      "0x18"
+     ],
+     [
+      15,
+      161,
+      65,
+      38,
+      62,
+      "0x18"
+     ]
+    ],
+    "chain": [
+     [
+      15,
+      224,
+      84,
+      16,
+      32,
+      "0x22"
+     ]
+    ]
+   },
+   "rect_banks": {
+    "water": 2,
+    "chain": 2
+   }
   }
  },
  "object_sets": {
@@ -340,6 +427,28 @@
     [
      0,
      0
+    ]
+   ],
+   "np3": [
+    [
+     0,
+     0
+    ],
+    [
+     "0x68",
+     0
+    ],
+    [
+     "0x69",
+     0
+    ],
+    [
+     "0x49",
+     0
+    ],
+    [
+     0,
+     1
     ]
    ]
   },
