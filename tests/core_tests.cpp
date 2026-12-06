@@ -1078,6 +1078,75 @@ static void test_cutscene_script() {
 // Alucard stands on opens its door tile by tile; the trapdoor is floor from
 // above and opens to a touch from below; the merman rocks break in two hits
 // and, touched by the wolf and the bat, open the Jewel Sword room's wall.
+// Marble Gallery's mechanisms (castle_mechanisms.h): the Caverns switch and
+// gates, the pendulums and the clock's tick.
+static void test_marble_mechanisms() {
+  auto swap = [](Room& r, const char* name, int tx, int ty, uint8_t code) {
+    Room::TileSwap t;
+    t.name = name; t.tx = tx; t.ty = ty; t.code = code; t.picture = 0;
+    r.swaps.push_back(t);
+  };
+  std::string grid;
+  for (int y = 0; y < 16; ++y) grid += y < 12 ? "#P.............#\n" : "################\n";
+  auto gate_room = [&](bool with_switch) {
+    Room r = make_room(grid.c_str());
+    if (with_switch) r.objects.push_back({"no4_switch", 104, 190, 0});
+    r.objects.push_back({"no4_gate", 200, 180, 0});
+    for (int c = 0; c < 4; ++c)
+      for (int k = 0; k < 3; ++k) {
+        swap(r, "no4_gate_shut", 10 + c, 9 + k, col::BLOCK);
+        swap(r, "no4_gate_open", 10 + c, 9 + k, col::EMPTY);
+      }
+    return r;
+  };
+  Game g;
+  g.set_room(gate_room(true));
+  run(g, 2, 0);
+  CHECK(g.room().code(11, 10) == col::BLOCK && !g.castle_flags().no4_open, "the gate is shut");
+  g.place_player(104, 140);
+  int f = 0;
+  int wobble = 0;
+  while (!g.castle_flags().no4_open && f < 300) { run(g, 1, 0); ++f; }
+  CHECK(g.castle_flags().no4_open, "standing on the switch opens the way (%d frames)", f);
+  const Mechanism* sw = nullptr;
+  for (const Mechanism& m : g.mechanisms().list) if (m.kind == Mechanism::Kind::CavernSwitch) sw = &m;
+  CHECK(sw && fx_floor(sw->y) >= 194, "the switch went down with him (y %d)", sw ? fx_floor(sw->y) : -1);
+  for (int k = 0; k < 80; ++k) { run(g, 1, 0); wobble += g.mechanisms().cam_dy != 0; }
+  // Its count carries on from the 9 frames it took to press: it wobbles
+  // until the count passes 64.
+  CHECK(wobble >= 55 && wobble <= 57, "the camera wobbles for 56 frames (%d)", wobble);
+  CHECK(g.room().code(11, 10) == col::BLOCK, "the gate in the same room stays shut until the room is entered again");
+  {  // a gate spawned once the way is open: its open tiles
+    Room r = gate_room(false);
+    Mechanisms m;
+    Player p;
+    CastleFlags f;
+    f.no4_open = true;
+    m.spawn(r.objects[0], 0, r, p, 0, f);
+    CHECK(r.code(11, 10) == col::EMPTY, "with the way open, a gate spawns open");
+  }
+  SaveData sd;
+  sd.castle.no4_open = true;
+  SaveData r;
+  std::string err;
+  CHECK(save_from_text(save_to_text(sd), r, err) && r.castle.no4_open, "the open way is kept in the save");
+  {  // the pendulums swing over two seconds and the clock ticks at each end
+    Room pr = make_room(grid.c_str());
+    pr.objects.push_back({"clock_pendulum", 100, 100, 0});
+    pr.objects.push_back({"clock_pendulum", 140, 100, 0});
+    Game pg;
+    pg.set_room(pr);
+    int lo = 0, hi = 0, ticks = 0;
+    for (int k = 0; k < 240; ++k) {
+      run(pg, 1, 0);
+      for (const Mechanism& m : pg.mechanisms().list) { lo = std::min(lo, m.rotate); hi = std::max(hi, m.rotate); }
+      for (int id : pg.mechanisms().sounds) ticks += (id & 0xFFFF) == sfx::LOW_CLOCK_TICK;
+    }
+    CHECK(lo < -90 && hi > 90, "they swing both ways (%d..%d)", lo, hi);
+    CHECK(ticks == 4, "one tick at each end of the swing, however many swing (%d in 4 s)", ticks);
+  }
+}
+
 static void test_castle_mechanisms() {
   auto swap = [](Room& r, const char* name, int tx, int ty, uint8_t code) {
     Room::TileSwap t;
@@ -4677,6 +4746,7 @@ int main() {
   if (have_tables) test_death_encounter();
   test_cutscene_script();
   if (have_tables) test_castle_mechanisms();
+  test_marble_mechanisms();
   test_subweapons();
   test_hand_items();
   test_shield();

@@ -955,7 +955,13 @@ int g_mech_cam_y = 0;
 // One frame of the stage's set 1 at (sx, sy): mirrored when it faces left,
 // turned (4096 a turn) and scaled (0x100 as is) about that point.
 void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int sx, int sy, bool mirror, int rotate,
-                     int scale) {
+                     int scale, int shade = 0x80) {
+  // Shaded (the original's opacity, 0x80 as is): each colour scaled.
+  auto lit = [shade](uint32_t c) {
+    if (shade == 0x80) return c | 0xFF000000u;
+    auto f = [shade](int v) { return uint8_t(std::min(255, v * shade / 0x80)); };
+    return rgb(f(red(c)), f(green(c)), f(blue(c)));
+  };
   if (frame <= 0 || frame >= int(set.frames.size())) return;
   const bool plain = (rotate & 0xFFF) == 0 && scale == 0x100;
   const double cs = icos(rotate) / 4096.0, sn = isin(rotate) / 4096.0, k = scale / 256.0;
@@ -965,7 +971,7 @@ void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int s
       for (int y = 0; y < part.h; ++y)
         for (int x = 0; x < part.w; ++x) {
           const uint32_t c = part.pixels[size_t(y) * part.w + (mirror ? part.w - 1 - x : x)];
-          if (c >> 24) fb.put(sx + px0 + x, sy + part.y + y, c | 0xFF000000u);
+          if (c >> 24) fb.put(sx + px0 + x, sy + part.y + y, lit(c));
         }
       continue;
     }
@@ -977,7 +983,38 @@ void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int s
         const int u = int(std::floor(fx_ / k)) - px0, v = int(std::floor(fy_ / k)) - part.y;
         if (u < 0 || v < 0 || u >= part.w || v >= part.h) continue;
         const uint32_t c = part.pixels[size_t(v) * part.w + (mirror ? part.w - 1 - u : u)];
-        if (c >> 24) fb.put(sx + x, sy + y, c | 0xFF000000u);
+        if (c >> 24) fb.put(sx + x, sy + y, lit(c));
+      }
+  }
+}
+
+// Marble Gallery's Caverns gate (castle_mechanisms.h): three stone pieces
+// cut from the stage's texture page (<stage>_no4_gate frames 1-3), each
+// stretched over a quad whose corners the stage's table gives (left x,
+// right x, top y, bottom y from the gate; left beyond right mirrors it),
+// shut or open.
+const GameTable<int16_t> kGateQuads("no0.gate_quads", 48);
+void draw_cavern_gate(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_no4_gate") : nullptr;
+  const int16_t* q = &kGateQuads[size_t(std::clamp((m.params & 1) * 2 + m.count, 0, 3) * 12)];
+  for (int k = 0; k < 3; ++k, q += 4) {
+    const int x0 = sx + q[0], x1 = sx + q[1], y0 = sy + q[2], y1 = sy + q[3];
+    const int left = std::min(x0, x1), w = std::abs(x1 - x0), h = y1 - y0;
+    if (w <= 0 || h <= 0) continue;
+    if (!set || !set->has_frame(k + 1)) {
+      draw_standin(fb, left, y0, w, h, Standin::Platform);
+      continue;
+    }
+    const SpriteSet::Part& part = set->frames[size_t(k + 1)].front();
+    Framebuffer pic(part.w, part.h);
+    pic.clear(0);
+    draw_sprite(pic, g_sprite_bank->palettes, *set, k + 1, -part.x, -part.y, SpriteDraw{});
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
+        int u = x * part.w / w;
+        if (x1 < x0) u = part.w - 1 - u;
+        const uint32_t c = pic.get(u, y * part.h / h);
+        if (c >> 24) fb.put(left + x, y0 + y, c);
       }
   }
 }
@@ -1042,7 +1079,12 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       }
       continue;
     }
-    if (set && m.frame > 0) draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, m.rotating ? m.rotate : 0, m.scale);
+    if (m.kind == Mechanism::Kind::CavernGate) {
+      draw_cavern_gate(fb, m, sx, sy);
+      continue;
+    }
+    if (set && m.frame > 0)
+      draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, m.rotating ? m.rotate : 0, m.scale, m.shade);
     else if (!set && (m.frame > 0 || m.pic > 0)) {  // stand-in: its hit box, or 16 px
       const int hw = m.half_w > 0 ? m.half_w : 8, hh = m.half_h > 0 ? m.half_h : 8;
       draw_standin(fb, sx - hw, sy - hh, hw * 2, hh * 2, Standin::Platform);

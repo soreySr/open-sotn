@@ -656,7 +656,14 @@ class Game {
   PackMedia pack_media_;
   bool standins_ = false;
   bool import_requested_ = false;
-  int tags_ = 0;  // Enemy::tag for the next pair of partners
+  int tags_ = 0;
+  int cam_dy_ = 0;  // the camera nudged by a mechanism this frame (px down)
+  // The camera locks in the room, and the area the camera keeps to (left,
+  // top, right, bottom; the room's unless a lock has set it).
+  struct CameraLock { int object, x, y, params; };
+  std::vector<CameraLock> camera_locks_;
+  std::array<int, 4> cam_bounds_{0, 0, 0, 0};
+  void apply_camera_locks();  // Enemy::tag for the next pair of partners
   std::unique_ptr<SpriteBank> glyph_bank_;  // stand-ins only: the sets, for the letters' widths
   std::unique_ptr<WeaponData> weapons_;
   std::unique_ptr<CastleMapData> castle_map_data_;

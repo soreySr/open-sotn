@@ -36,6 +36,21 @@
 // - Stairway piece (room 9): 16 HP; broken, it leaves a Turkey and falls,
 //   turning, until it lands and shatters into six rocks.
 //
+// Marble Gallery (st/no0/42A34.c):
+// - Clock pendulums: swing to and fro every two seconds (their angle a sine
+//   of the game's clock), drawn at three quarters' brightness; at either end
+//   of the swing the clock ticks.
+// - Clock tick: a tick every second, heard everywhere (parameter 0), or
+//   louder the nearer Alucard is to the clock on the right (1) or left (2).
+// - Caverns switch (room 12): Alucard standing on it pushes it down 0.5 px a
+//   frame; after 9 frames it clanks, opens the way to the Underground
+//   Caverns (NO4_OPEN) and the camera wobbles a pixel up and down until
+//   its count (carrying on from the 9) passes 64: 56 frames. Open, it rests
+//   4 px lower.
+// - Caverns gates (rooms 7 and 18): shut (four by three solid tiles behind
+//   three stone pieces) until the switch is pressed; entering afterwards,
+//   the tiles are the open ones and the pieces stand aside.
+//
 // Positions and speeds as the original's, in room pixels (16.16). Where the
 // original measures from the screen (the doors: how far they have sunk,
 // where their dust and specks start) we do the same with the camera's y.
@@ -77,11 +92,13 @@ struct CastleFlags {
   bool lab_twins = false;     // the laboratory's twin boss fight has been won (twin_boss.h)
   bool met_maria = false;     // MET_MARIA_IN_NZ0: the laboratory's meeting has played (maria_scene.h)
   bool np3_twins = false;     // SLO_GAI_RETREATED: the twins' first meeting in the second Castle Entrance is over (twin_boss.h)
+  bool no4_open = false;      // NO4_OPEN: Marble Gallery's floor switch has opened the way to the Underground Caverns
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
-           uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17;
+           uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
+           uint32_t(no4_open) << 18;
   }
 };
 
@@ -93,6 +110,8 @@ struct Mechanism {
     LabButton, LabSpikes, PuzzleButton, PuzzleSpikes, MovableBox, SecretWall, SecretFloor,
     CannonLever, Cannon, CannonMount, CannonShot, CannonWall,
     ElevButton, Elevator2, CallButton, Elevator,
+    // Marble Gallery (decomp: st/no0/42A34.c).
+    Pendulum, ClockTick, CavernSwitch, CavernGate,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -104,6 +123,7 @@ struct Mechanism {
   int rotate = 0;               // 4096 a turn
   bool rotating = false;
   int scale = 0x100;
+  int shade = 0x80;             // its picture's brightness (the original's opacity; 0x80 as is)
   bool facing_left = false;     // the original's facingLeft (the set is stored facing left)
   int z = 0x80;                 // draw priority
   int params = 0;
@@ -151,6 +171,8 @@ class Mechanisms {
   // D_80180EB4 and the spikes' heights, D_801CB738): which spikes are down
   // (bits by the spikes' parameter) and how far each stands up (0..28).
   int shake = 0;            // frames of camera shake asked for this frame (ShakeCamera)
+  int cam_dy = 0;           // the camera nudged this many px down this frame (g_cameraOffsetY)
+  int cam_x = 0;            // the original screen's left, room px (set by the game before update)
   // The elevators: the shaft's chosen floor (1-3, kept while the stage is;
   // 0: none yet), room 18's call (its button down), where the blood skeleton
   // on that button stands (set by the game each frame), and the buttons

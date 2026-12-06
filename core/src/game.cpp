@@ -886,6 +886,8 @@ void Game::start_room_scenery() {
   stage_name_ = StageNameBanner{};  // the banner goes with its room
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
+  camera_locks_.clear();
+  cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
   water_index_ = -1;
   sky_flashes_.clear();
   wildlife_.clear();
@@ -1064,6 +1066,10 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "merman_spawner") { if (merman_spawner_ < 0) merman_spawner_ = i; }
+  else if (o.name == "lock_camera") {
+    if (std::none_of(camera_locks_.begin(), camera_locks_.end(), [i](const CameraLock& c) { return c.object == i; }))
+      camera_locks_.push_back({i, o.x, o.y, o.params});
+  }
   else if (o.name == "persistent_item_drop") {
     // An item the room places (the stage's PrizeDrops table), until taken.
     const auto sd = stage_data_.find(room_.stage);
@@ -1190,6 +1196,7 @@ void Game::despawn_object(int i) {
   if (room_.objects[size_t(i)].name == "castle_bridge") bridge_ = CastleBridge{};
   if (zombie_spawner_.object == i) zombie_spawner_ = ZombieSpawner{};
   if (merman_spawner_ == i) merman_spawner_ = -1;
+  std::erase_if(camera_locks_, [i](const CameraLock& c) { return c.object == i; });
   std::erase_if(enemies_, [i](const Enemy& e) { return e.object == i && e.def_name == "relic_orb"; });
   if (room_.objects[size_t(i)].name == "push_alucard") run_ = OpeningRun{};
   if (room_.objects[size_t(i)].name == "castle_door_transition") door_ = DoorPush{};
@@ -1931,8 +1938,10 @@ void Game::step(const InputFrame& input) {
   for (const Enemy& e : enemies_)
     if (!e.gone && e.kind == EnemyKind::BloodSkeleton && e.def_name == "blood_skeleton" && e.params == 0x4000)
       mechanisms_.rider_x = fx_floor(e.x);
+  mechanisms_.cam_x = cam_x_;
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
+  cam_dy_ = mechanisms_.cam_dy;
   if (mechanisms_.shake) shake_ = 16;
   else if (shake_ > 0) --shake_;
   // The twin boss fight's manager: the blocks (solids for the next frame),
@@ -2113,6 +2122,7 @@ void Game::step(const InputFrame& input) {
     player_.weapon_item = status_.equipment[slot::HAND_1];
     player_.weapon_item2 = status_.equipment[slot::HAND_2];
   }
+  apply_camera_locks();
   update_camera(snap_camera_);
   snap_camera_ = false;
   // Screen-space scenery follows the picture by its parallax.
@@ -2147,23 +2157,49 @@ int Game::view_x() const {
   return std::clamp(cam_x_ - view_extra() / 2, 0, w - view_w_);
 }
 
+// The camera locks (the original's EntityLockCamera, entity_lock_camera.h):
+// touching one sets the area the camera keeps to, by which side of it
+// Alucard is on, from the stage's table (left, top, right, bottom; eight
+// numbers a lock). Locks 4 and 5 only act while the area starts at the
+// room's left edge.
+const GameTable<uint16_t> kNo0LockBounds("camera_lock.no0_bounds", 48);
+const GameTable<uint8_t> kNo0LockHeights("camera_lock.no0_heights", 8);
+void Game::apply_camera_locks() {
+  if (camera_locks_.empty() || room_.stage != "no0" || !kNo0LockBounds.loaded()) return;
+  const Rect body = player_.hurtbox();
+  const int px = fx_floor(player_.x);
+  for (const CameraLock& c : camera_locks_) {
+    const int p = std::clamp(c.params, 0, 5);
+    const Rect box{c.x - 16, c.y - int(kNo0LockHeights[size_t(p)]), 32, 2 * int(kNo0LockHeights[size_t(p)])};
+    if (!overlaps(body, box)) continue;
+    if ((p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
+    const size_t at = size_t(p * 8 + (c.x > px ? 4 : 0));
+    for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = kNo0LockBounds[at + k];
+  }
+}
+
 void Game::update_camera(bool snap) {
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+  // The area the camera keeps to: the room, or what a camera lock set.
   const int w = room_.pixel_width(), h = room_.pixel_height();
-  const int max_x = w - ORIGINAL_SCREEN_W > 0 ? w - ORIGINAL_SCREEN_W : 0;
-  const int max_y = h - 252 > 4 ? h - 252 : 4;
+  const bool own = cam_bounds_[2] > 0;  // no area set yet: the room
+  const int left = own ? cam_bounds_[0] : 0, top = own ? cam_bounds_[1] : 0;
+  const int right = own ? cam_bounds_[2] : w, bottom = own ? cam_bounds_[3] : h;
+  const int max_x = right - ORIGINAL_SCREEN_W > left ? right - ORIGINAL_SCREEN_W : left;
+  const int max_y = bottom - 252 > top + 4 ? bottom - 252 : top + 4;
 
   const int lead = run_.active ? run_.lead : 128;  // the opening run moves the player's place on screen
-  if (px < lead) cam_x_ = 0;
+  if (px < left + lead) cam_x_ = left;
   else if (px - lead > max_x) cam_x_ = max_x;
   else cam_x_ = px - lead;
 
   const int target = py - 136;
   if (snap) {
-    cam_y_ = py < 140 ? 4 : (target > max_y ? max_y : target);
-  } else if (py < 140) {
-    if (cam_y_ - target >= 4 && cam_y_ > 8) cam_y_ -= 4;
-    else cam_y_ = 4;
+    cam_y_ = py < top + 140 ? top + 4 : (target > max_y ? max_y : target);
+  } else if (py < top + 140) {
+    if (cam_y_ - target >= 4 && cam_y_ > top + 8) cam_y_ -= 4;
+    else if (cam_y_ < top && top != 0) cam_y_ += 4;  // a lock lowered the top: the camera follows down
+    else cam_y_ = top + 4;
   } else if (target > max_y) {
     cam_y_ = max_y;
   } else if (cam_y_ - target >= 4) {
@@ -2250,6 +2286,11 @@ void Game::draw_health(Framebuffer& fb) const {
         auto f = [k](int v) { return uint8_t(v * (255 - k) / 255); };
         fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
       }
+  }
+  if (cam_dy_) {  // a mechanism nudges the camera (Marble Gallery's switch)
+    const Framebuffer copy = fb;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) fb.put(x, y, copy.get(x, std::clamp(y + cam_dy_, 0, fb.height() - 1)));
   }
   if (shake_ > 0) {  // the world jumps 2 px up and down every other frame
     const int dy = (shake_ & 2) ? 2 : -2;

@@ -58,7 +58,7 @@ std::string save_to_text(const SaveData& s) {
   o << "relics_found " << s.relics.found << "\nrelics_on " << relic_bits(s.relics) << "\n";
   const CastleFlags& c = s.castle;
   o << "castle " << c.cavern << " " << c.heart << " " << c.weights << " " << c.jewel_steps << " " << c.jewel_open
-    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << "\n";
+    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << "\n";
   o << "map_squares " << s.map.squares << "\nmap ";
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
@@ -110,7 +110,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       for (int n = 0; ok && n < 32; ++n)
         if (bool* b = s.relics.by_number(n)) *b = (on >> n) & 1;
     } else if (key == "castle") {
-      int a, b, c, d, e, f, g = 0, w = 0, fl = 0, cn = 0, tw = 0, mm = 0, nt = 0;
+      int a, b, c, d, e, f, g = 0, w = 0, fl = 0, cn = 0, tw = 0, mm = 0, nt = 0, n4 = 0;
       ok = bool(v >> a >> b >> c >> d >> e >> f);
       // Older saves stop after the stairway or the laboratory's name.
       if (ok && !(v >> g)) g = 0;
@@ -119,11 +119,13 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       if (ok && !(v >> tw)) tw = 0;
       if (ok && !(v >> mm)) mm = 0;
       if (ok && !(v >> nt)) nt = 0;
+      if (ok && !(v >> n4)) n4 = 0;
       if (ok) {
         s.castle = CastleFlags{a != 0, b != 0, c != 0, d, e != 0, f != 0, false, g != 0, w != 0, fl != 0, cn != 0};
         s.castle.lab_twins = tw != 0;
         s.castle.met_maria = mm != 0;
         s.castle.np3_twins = nt != 0;
+        s.castle.no4_open = n4 != 0;
       }
     } else if (key == "map_squares") ok = bool(v >> s.map.squares);
     else if (key == "map") {

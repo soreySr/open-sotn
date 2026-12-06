@@ -61,6 +61,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"cannon_lever", Kind::CannonLever}, {"cannon", Kind::Cannon}, {"cannon_wall", Kind::CannonWall},
       {"blood_skel_elev_button", Kind::ElevButton}, {"elevator_2", Kind::Elevator2},
       {"unk48", Kind::CallButton}, {"unk47", Kind::Elevator},
+      {"clock_pendulum", Kind::Pendulum}, {"clock_tick", Kind::ClockTick},
+      {"no4_switch", Kind::CavernSwitch}, {"no4_gate", Kind::CavernGate},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -159,6 +161,34 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       list.push_back(mount);
       return true;
     }
+    case Kind::Pendulum:
+      m.frame = 33;
+      m.z = 0x50;
+      m.shade = 0x60;
+      m.rotating = true;
+      list.push_back(m);
+      return true;
+    case Kind::ClockTick:
+      list.push_back(m);
+      return true;
+    case Kind::CavernSwitch:
+      m.frame = 0x2D;
+      m.z = 0x9E;
+      m.solid_w = 16;
+      m.solid_h = 8;
+      if (f.no4_open) {
+        m.y += fx_from_int(4);
+        m.step = 3;
+      }
+      list.push_back(m);
+      return true;
+    case Kind::CavernGate:
+      // Shut: solid tiles; once the switch has been pressed, the open ones.
+      room.apply_swap(f.no4_open ? "no4_gate_open" : "no4_gate_shut");
+      m.z = 0x9F;
+      m.count = f.no4_open ? 1 : 0;
+      list.push_back(m);
+      return true;
     case Kind::ElevButton:     // room 18: pressed by its skeleton or a touch
     case Kind::CallButton:     // room 22: calls the elevator to its floor
       m.pic = 1;
@@ -359,6 +389,12 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   spawned.clear();
   hazards.clear();
   shake = 0;
+  cam_dy = 0;
+  bool ticked = false;  // the pendulums' tick, once a frame however many swing
+  // The clock's tick (LOW_CLOCK_TICK) at a volume (0-127, 0 silent) and pan.
+  auto tick = [&](int volume, int pan) {
+    if (volume > 0) sounds.push_back(sfx::LOW_CLOCK_TICK | std::min(volume, 127) << 16 | (pan + 9) << 24);
+  };
   std::vector<Mechanism> made;  // thrown out this frame (they start next frame)
   for (size_t i = 0; i < list.size(); ++i) {
     Mechanism& m = list[i];
@@ -383,6 +419,50 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       }
     };
     switch (m.kind) {
+      case Kind::Pendulum: {
+        // A sine of the game's clock over two seconds: at its ends the clock
+        // ticks; the pendulum leans by three quarters of it over 64.
+        const int swing = isin(int((((frame % 120) << 12) + 60) / 120));
+        if (swing == 0 && !ticked) {
+          sounds.push_back(sfx::LOW_CLOCK_TICK);
+          ticked = true;
+        }
+        m.rotate = (swing >> 6) + (swing >> 7);
+        break;
+      }
+      case Kind::ClockTick:
+        if (frame % 60) break;
+        if (m.params == 0) {
+          sounds.push_back(sfx::LOW_CLOCK_TICK);
+        } else if (m.params == 1) {  // the clock on the right: louder from x 448 rightwards
+          tick(std::clamp((fx_floor(p.x) - 0x1C0) * 2 / 5, 0, 127), 8);
+        } else if (m.params == 2) {  // the clock on the left: louder towards the screen's left
+          tick(std::clamp((0x140 - (fx_floor(p.x) - cam_x)) * 2 / 5, 0, 127), -8);
+        }
+        break;
+      case Kind::CavernSwitch:
+        m.stood_on = on_box(p, m);
+        if (m.step == 1) {
+          if (m.stood_on) {
+            m.y += FX(0.5);
+            p.y += FX(0.5);
+            if (++m.timer > 8) {
+              sounds.push_back(sfx::LEVER_METAL_BANG);
+              f.no4_open = true;
+              m.step = 2;
+            }
+          }
+        } else if (m.step == 2) {
+          const int t = m.timer++;
+          cam_dy = (t & 1) ? 1 : -1;
+          if (t > 64) {
+            cam_dy = 0;
+            m.step = 3;
+          }
+        }
+        break;
+      case Kind::CavernGate:
+        break;
       case Kind::Lever: {
         Mechanism& pl = list[i + 1];  // its platform
         if (pl.stood_on) {
