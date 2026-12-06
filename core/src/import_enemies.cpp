@@ -61,7 +61,7 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
   JsonOut all = JsonOut::record();
   for (const auto& [name, def] : cfg["enemies"].o) {  // by name
     const uint32_t e = entry(def["id"]);
-    for (const char* k : {"id", "bite", "shot"})
+    for (const char* k : {"id", "bite", "shot", "big_shot"})
       if (def.has(k) && !dra.has(entry(def[k]), size)) { error = "enemy table entry for " + name + " is outside DRA.BIN"; return false; }
     JsonOut d = JsonOut::record();
     d.add("behavior", JsonOut::of(def["behavior"].as_string()))
@@ -84,11 +84,12 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
         .add("hitbox", box(e))
         .add("flags", JsonOut::of(static_cast<long long>(dra.u32(e + 36))));
     if (def.has("bite")) d.add("bite_attack", JsonOut::of(s16(entry(def["bite"]) + 6)));
-    if (def.has("shot")) {
-      const uint32_t s = entry(def["shot"]);
+    for (const char* k : {"shot", "big_shot"}) {
+      if (!def.has(k)) continue;
+      const uint32_t s = entry(def[k]);
       JsonOut shot = JsonOut::record();
       shot.add("attack", JsonOut::of(s16(s + 6))).add("element", JsonOut::of(u16(s + 8))).add("hitbox", box(s));
-      d.add("shot", std::move(shot));
+      d.add(k, std::move(shot));
     }
     all.add(name, std::move(d));
   }

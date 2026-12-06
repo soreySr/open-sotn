@@ -216,7 +216,11 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
 ```
 
 - **`behavior`** is how the enemy acts, one the engine has: `dummy`,
-  `walker`, `zombie`, `bat`, `warg`, `bone_scimitar`, `merman`, `merman2`.
+  `walker`, `zombie`, `bat`, `warg`, `bone_scimitar`, `merman`, `merman2`,
+  `skeleton`, `blood_skeleton`, `bloody_zombie`, `axe_knight`, `spittlebone`,
+  `owl`, `owl_knight`, and the giant brothers `gurkha`, `hammer` and `blade`
+  (their bodies are built from the disc's rig tables; `shot` is the weapon,
+  Blade's `big_shot` his kick).
 - **`hp`** is its hit points (0 means it can't be defeated). **`attack`**
   is the damage it deals on contact, before Alucard's defence; **`element`**
   its attack's element bits.

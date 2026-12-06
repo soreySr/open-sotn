@@ -1,5 +1,5 @@
 {
- "_about": "The enemy table in DRA.BIN: 0x28 bytes an entry (name pointer, hit points, attack, element, defence, hitbox state, weaknesses, strengths, immunities, absorptions, level, experience, rare and uncommon drops and their rates, hitbox half-width and half-height, flags). Only the enemies the engine has a behaviour for are written, by their pack name; ids are the table's entry numbers. bite and shot name another entry whose attack (and for shots, element and hitbox) the enemy also uses. Output: enemies.json at the pack's top.",
+ "_about": "The enemy table in DRA.BIN: 0x28 bytes an entry (name pointer, hit points, attack, element, defence, hitbox state, weaknesses, strengths, immunities, absorptions, level, experience, rare and uncommon drops and their rates, hitbox half-width and half-height, flags). Only the enemies the engine has a behaviour for are written, by their pack name; ids are the table's entry numbers. bite, shot and big_shot name another entry whose attack (and for shots, element and hitbox) the enemy also uses (Blade's big_shot is his kick). Output: enemies.json at the pack's top.",
  "table": "0x800A8900",
  "entry_size": "0x28",
  "enemies": {
@@ -15,6 +15,9 @@
   "axe_knight": {"id": "0x0F6", "behavior": "axe_knight", "shot": "0x18F"},
   "spittlebone": {"id": "0x051", "behavior": "spittlebone", "shot": "0x052"},
   "owl": {"id": "0x016", "behavior": "owl"},
-  "owl_knight": {"id": "0x014", "behavior": "owl_knight", "shot": "0x015"}
+  "owl_knight": {"id": "0x014", "behavior": "owl_knight", "shot": "0x015"},
+  "hammer": {"id": "0x0BA", "behavior": "hammer", "shot": "0x0BB"},
+  "gurkha": {"id": "0x0BC", "behavior": "gurkha", "shot": "0x0BD"},
+  "blade": {"id": "0x0BE", "behavior": "blade", "shot": "0x0BF", "big_shot": "0x0C0"}
  }
 }

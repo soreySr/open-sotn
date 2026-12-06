@@ -157,6 +157,12 @@
    "type": "u8",
    "count": 28
   },
+  "enemy.blade_rig": {
+   "file": "ST/NP3/NP3.BIN",
+   "offset": 13284,
+   "type": "s16",
+   "count": 844
+  },
   "enemy.blood_fall": {
    "file": "ST/CAT/CAT.BIN",
    "offset": 10864,
@@ -336,6 +342,18 @@
    "offset": 4300,
    "type": "u16",
    "count": 8
+  },
+  "enemy.gurkha_rig": {
+   "file": "ST/NP3/NP3.BIN",
+   "offset": 12020,
+   "type": "s16",
+   "count": 632
+  },
+  "enemy.hammer_rig": {
+   "file": "ST/NP3/NP3.BIN",
+   "offset": 10616,
+   "type": "s16",
+   "count": 702
   },
   "enemy.high_splash": {
    "file": "ST/NO3/NO3.BIN",

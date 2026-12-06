@@ -5,6 +5,7 @@
 #include "requiem/anim_pairs.h"
 #include "requiem/collision.h"
 #include "requiem/game_tables.h"
+#include "requiem/giant_brothers.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/json.h"
 #include "requiem/room.h"
@@ -78,6 +79,11 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::Owl: return "owl";
     case EnemyKind::OwlKnight: return "owl_knight";
     case EnemyKind::OwlKnightSword: return "owl_knight_sword";
+    case EnemyKind::Gurkha: return "gurkha";
+    case EnemyKind::Hammer: return "hammer";
+    case EnemyKind::Blade: return "blade";
+    case EnemyKind::GiantPart: return "giant_part";
+    case EnemyKind::GiantWeapon: return "giant_weapon";
   }
   return "?";
 }
@@ -90,7 +96,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::AxeKnight, EnemyKind::Spittlebone, EnemyKind::GlobeTable,
                                               EnemyKind::Container, EnemyKind::Ornament, EnemyKind::Cloche,
                                               EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
-                                              EnemyKind::OwlKnight};
+                                              EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
+                                              EnemyKind::Blade};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -4009,6 +4016,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::TwinGroundShot: case EnemyKind::TwinFlyerShot: case EnemyKind::TwinFlyerBigShot:
     case EnemyKind::TwinTrail:
       update_twin_entity(*this, c); break;
+    case EnemyKind::Gurkha: case EnemyKind::Hammer: case EnemyKind::Blade: case EnemyKind::GiantPart:
+    case EnemyKind::GiantWeapon:
+      update_giant_entity(*this, c); break;
   }
   hit_flags = 0;
 }
@@ -4022,6 +4032,8 @@ void Enemy::update(const Room& room, int player_x, int player_y, uint32_t random
   c.random = [&r]() { r = r * 0x01010101u + 1; return int(r >> 24); };
   update(c);
 }
+
+int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision3(e, c, sensors); }
 
 Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
   Enemy e;
@@ -4058,6 +4070,14 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
     case EnemyKind::OwlKnight:
       e.bite_damage = def.shot_attack;                // his sword
       e.cycle = def.shot_element;
+      break;
+    case EnemyKind::Gurkha:
+    case EnemyKind::Hammer:
+    case EnemyKind::Blade:
+      e.bite_damage = def.shot_attack;                // the weapon
+      e.cycle = def.shot_element;
+      e.alpha = def.big_shot_attack;                  // Blade's kick
+      e.spin = def.big_shot_element;
       break;
     case EnemyKind::TwinGround:
       e.bite_damage = def.bite_attack;                // the weapon

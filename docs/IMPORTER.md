@@ -33,6 +33,7 @@ the core tests guard the importer's output. A developer cache:
 | Sound effects: every sound bank (WAV + bank.txt), sfx.txt, scripts.txt (`import_sounds.cpp`, `sounds.json`) | done |
 | Music and spoken lines: 562 songs kept compressed (`music/xa_NNN.rqxa`, ~376 MB instead of ~1.4 GB of WAV) and decoded when a song starts; music.txt (`import_music.cpp`, `music.json`, `xa_audio.cpp`). Every song decoded to the same samples as the retired converter's WAV | done |
 | Python converters retired: the importer is the only way assets are extracted; the developer cache, regression scenarios and docs use it | done |
+| The giant brothers (Gurkha, Hammer, Blade): each one's floor sensors, body layout, pose lists, poses and pose sequences as one block of NP3.BIN (`enemy.gurkha_rig`, `enemy.hammer_rig`, `enemy.blade_rig`); their stats, weapons and Blade's kick from the enemy table (`enemies.json`, `big_shot` read like `shot`) | done |
 | Import screen and first-run flow in the app (`import_screen.h`, `platform/sdl3/main.cpp`): with no imported disc the app asks for the .cue (file dialog or drop on the window), shows progress, explains failures, and imports into `disc-cache.new` before swapping it in; options → "import disc" opens it again; Tab plays on stand-ins; `--import`, `--import-from CUE` | done |
 
 ## Decisions
@@ -51,12 +52,17 @@ the core tests guard the importer's output. A developer cache:
 
 ## Open items (must not be dropped)
 
-- **np3's own enemies need behaviours.** np3's 147 placed objects are
-  imported; Slogra and Gaibon's first meeting plays (`twin_boss.h`), and so
-  do the Owl Knight and his owl (`enemy.cpp`, their animations and hitboxes
-  read from NP3.BIN as game tables). Still without a behaviour: Gurkha and
-  Blade (room 5; Hammer comes with them), whose pictures (np3 set 12) and
-  stats are imported. The Owl Knight's death fades him out where the
-  original melts him away line by line (TODO(verify) in `enemy.cpp`).
+- **np3's enemies.** np3's 147 placed objects are imported and every enemy
+  among them has its behaviour: Slogra and Gaibon's first meeting
+  (`twin_boss.h`), the Owl Knight and his owl (`enemy.cpp`), and Gurkha and
+  Blade in room 5 (`giant_brothers.h`; Hammer's behaviour is there too, and
+  his data is in NP3.BIN, but np3 places no Hammer: he appears in Olrox's
+  Quarters, no2). The Owl Knight's death fades him out where the original
+  melts him away line by line (TODO(verify) in `enemy.cpp`).
+- **To verify against the original (giant brothers):** at the foot of room
+  5's stairs Blade, finding the slope ahead a wall, steps back, and his back
+  foot falls 2 px short of the floor below the last stair, so he keeps
+  stepping back until struck. That is what the original's rules give here;
+  check it in the original game.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

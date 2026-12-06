@@ -4531,6 +4531,87 @@ static void test_twin_meeting_flyer() {
   }
 }
 
+// The giant brothers (giant_brothers.h) on a flat floor, from the disc's
+// rig tables: each builds his body, keeps it together while he walks to the
+// player, attacks him close up, and comes apart when beaten.
+struct GiantSim {
+  Room room = twin_room();
+  std::vector<Enemy> live;
+  int px = 300, py = 420;
+  uint32_t frame = 0, seed = 11;
+  explicit GiantSim(EnemyKind kind) {
+    EnemyDef d;
+    d.name = enemy_kind_name(kind);
+    d.behavior = kind;
+    d.hp = 300;
+    d.attack = 20;
+    d.shot_attack = 25;
+    d.big_shot_attack = 28;
+    d.hitbox_state = 3;
+    d.flags = 0;
+    Enemy e = make_enemy(d, 600, 400);
+    e.tag = 1;
+    live.reserve(64);
+    live.push_back(e);
+  }
+  Enemy& body() { return live[0]; }
+  int count(EnemyKind k) const {
+    int n = 0;
+    for (const Enemy& e : live) n += !e.gone && e.kind == k;
+    return n;
+  }
+  void step() {
+    std::vector<Enemy> out;
+    EnemyContext c;
+    c.room = &room;
+    c.player_x = px;
+    c.player_y = py;
+    c.timer = frame;
+    c.random = [this] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+    c.spawned = &out;
+    c.everyone = &live;
+    for (size_t i = 0; i < live.size(); ++i)
+      if (!live[i].gone) live[i].update(c);
+    for (Enemy& n : out) live.push_back(n);
+    ++frame;
+  }
+};
+
+static void test_giant_brothers() {
+  for (const EnemyKind kind : {EnemyKind::Gurkha, EnemyKind::Hammer, EnemyKind::Blade}) {
+    const char* name = enemy_kind_name(kind);
+    GiantSim s(kind);
+    for (int i = 0; i < 40; ++i) s.step();
+    const int limbs = kind == EnemyKind::Blade ? 15 : 14, weapons = kind == EnemyKind::Blade ? 2 : 1;
+    CHECK(s.count(EnemyKind::GiantPart) == limbs && s.count(EnemyKind::GiantWeapon) == weapons,
+          "%s lands and builds his body (%d limbs, %d weapons)", name, s.count(EnemyKind::GiantPart),
+          s.count(EnemyKind::GiantWeapon));
+    bool together = true, attacked = false;
+    const int start_x = fx_floor(s.body().x);
+    for (int i = 0; i < 900; ++i) {
+      s.step();
+      for (const Enemy& p : s.live)
+        if (!p.gone && p.kind == EnemyKind::GiantPart)
+          together &= std::abs(fx_floor(p.x) - fx_floor(s.body().x)) < 64 &&
+                      std::abs(fx_floor(p.y) - fx_floor(s.body().y)) < 64;
+    }
+    CHECK(together, "%s's limbs stay together", name);
+    CHECK(fx_floor(s.body().x) < start_x - 100, "%s walks to the player (%d -> %d)", name, start_x,
+          fx_floor(s.body().x));
+    s.px = fx_floor(s.body().x) - 60;
+    for (int i = 0; i < 600 && !attacked; ++i) {
+      s.step();
+      const int st = s.body().step;
+      attacked = kind == EnemyKind::Blade ? (st == 8 || st == 10) : st == 6;
+    }
+    CHECK(attacked, "%s attacks the player close up", name);
+    s.body().defeated = true;
+    for (int i = 0; i < 400; ++i) s.step();
+    CHECK(s.count(EnemyKind::GiantPart) == 0, "%s beaten comes apart (%d limbs left)", name,
+          s.count(EnemyKind::GiantPart));
+  }
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -4541,7 +4622,7 @@ int main() {
     have_tables = load_game_tables(tables, err);
     if (!have_tables) std::printf("cannot load REQUIEM_TABLES: %s\n", err.c_str());
   }
-  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 16);
+  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 17);
 
   test_room_parsing();
   test_cue_sheet();
@@ -4554,6 +4635,7 @@ int main() {
   if (have_tables) test_lab_skeletons();
   if (have_tables) test_bloody_zombie();
   if (have_tables) test_axe_knight();
+  if (have_tables) test_giant_brothers();
   test_twin_manager();
   test_twin_ground_attacks();
   test_twin_carry_combo();

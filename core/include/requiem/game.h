@@ -562,6 +562,7 @@ class Game {
   void hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
                  int hit_effect, bool from_right);
   void defeat_enemy(Enemy& e);
+  void spread_hit(const Enemy& body, const Enemy& struck, int attacker);
   void collect_drop(Enemy& d);
   void update_entities();
   void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);

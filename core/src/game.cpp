@@ -4,6 +4,7 @@
 #include "requiem/game_tables.h"
 #include "requiem/standin.h"
 #include "requiem/game.h"
+#include "requiem/giant_brothers.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -458,8 +459,17 @@ bool Game::shield_picture(WeaponPicture& out) const {
 // A hit from one of the player's attacks, following the original's
 // HitDetection: the damage (DealDamage), its sound, the flash, the stun and
 // how long this attacker can't hit again; at 0 HP the enemy is beaten.
-void Game::hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
+void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int crit, int stun, int invincible,
                      int hit_effect, bool from_right) {
+  // A giant brother's limb passes the hit to him (the original's parent).
+  Enemy* owner = &struck;
+  if (struck.kind == EnemyKind::GiantPart) {
+    owner = nullptr;
+    for (Enemy& o : enemies_)
+      if (!o.gone && o.tag == struck.tag && is_giant(o.kind)) owner = &o;
+    if (!owner || owner->defeated) return;
+  }
+  Enemy& e = *owner;
   ++hits_landed_;
   const auto def_it = enemy_defs_.find(e.def_name);
   EnemyDef fallback;
@@ -499,6 +509,26 @@ void Game::hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, 
   }
   e.flash_kind = flash_kind;
   e.flash = enemy_tuning::FLASH_FRAMES;
+  if (is_giant(e.kind)) spread_hit(e, struck, attacker);
+}
+
+// All of a giant brother takes a hit together: every limb flashes, is
+// stunned, and can't be hit by that attacker again for as long as he can't
+// (limbs checked later this frame wait one frame more, as their count goes
+// down this frame).
+void Game::spread_hit(const Enemy& body, const Enemy& struck, int attacker) {
+  bool after = false;
+  for (Enemy& p : enemies_) {
+    if (&p == &struck) after = true;
+    if (p.gone || p.tag != body.tag || p.kind != EnemyKind::GiantPart) continue;
+    if (!body.defeated) {
+      p.immune_for[size_t(attacker)] = body.immune_for[size_t(attacker)] + (after && &p != &struck ? 1 : 0);
+      p.stun = body.stun;
+    }
+    if (!p.hit_effect && !p.flash) p.hit_effect = p.palette;
+    p.flash_kind = body.flash_kind;
+    p.flash = body.flash;
+  }
 }
 
 // At 0 HP: experience (and a level, perhaps), the kill count, a drop.
@@ -789,6 +819,8 @@ void Game::update_entities() {
   c.relics_found = relics_.found;
   c.twin = twin_.active ? &twin_.link : nullptr;
   c.everyone = &enemies_;
+  bool shake = false;
+  c.shake = &shake;
   if (water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size()) {
     c.water_top = sd->second.water[size_t(water_index_)][3];
     c.water_bottom = sd->second.water[size_t(water_index_)][4];
@@ -822,6 +854,7 @@ void Game::update_entities() {
     e.hit_flags = 0;
   }
   for (Enemy& n : spawned) enemies_.push_back(std::move(n));
+  if (shake) shake_ = 16;  // Hammer's blow
   // A twin boss being carried hangs under the flyer.
   if (twin_.active && twin_.link.carrying)
     for (Enemy& e : enemies_)
@@ -1007,7 +1040,8 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::BloodSkeleton || def->second.behavior == EnemyKind::BloodyZombie ||
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
-            def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche)) {
+            def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche ||
+            is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
     if (def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) {
@@ -1018,6 +1052,14 @@ void Game::spawn_object(int i) {
       if ((e.kind == EnemyKind::GlobeTable || e.kind == EnemyKind::Container) &&
           taken_.count(room_.id + ":" + std::to_string(i)))
         e.item = -1;
+      if (is_giant(e.kind)) {
+        // A giant brother's limbs share his tag; his feet strike as Blade's
+        // body does (the original's limbs all take Blade's attack).
+        e.tag = ++tags_;
+        const auto blade = enemy_defs_.find("blade");
+        e.attack_timer = blade != enemy_defs_.end() ? blade->second.attack : e.contact_damage;
+        e.pal2 = blade != enemy_defs_.end() ? blade->second.element : e.element;
+      }
       enemies_.push_back(e);
     }
   }

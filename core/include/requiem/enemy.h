@@ -93,6 +93,11 @@ enum class EnemyKind : uint8_t {
   Owl,             // the Owl Knight's owl: perches on him, swoops and dives at Alucard
   OwlKnight,       // paces, slashes, lunges and thrusts; works with his owl
   OwlKnightSword,  // the Owl Knight's reach: a hitbox following his picture
+  Gurkha,          // a giant brother (giant_brothers.h): strides, hops, swings or throws his kukri
+  Hammer,          // a giant brother: strides, hops, brings his hammer down two-handed
+  Blade,           // a giant brother: strides, hops, slashes with two swords, kicks
+  GiantPart,       // one limb of a giant brother's body: struck, the brother takes the hit
+  GiantWeapon,     // a giant brother's weapon, held in a hand (or thrown)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -195,6 +200,7 @@ struct EnemyContext {
   const std::vector<int>* prizes = nullptr;  // the stage's room items (PrizeDrops)
   uint32_t relics_found = 0;                 // Relics::found (a relic jar doesn't release one already had)
   TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
+  bool* shake = nullptr;                     // set to shake the camera (the hammer's blow)
   std::vector<Enemy>* everyone = nullptr;    // all the room's enemies (partners find each other by tag)
   // The entry for an enemy id, or nullptr.
   const std::array<int, 5>* init_for(int enemy_id) const {
@@ -276,6 +282,22 @@ struct Enemy {
   int tag = 0;            // enemies that work together share a tag (the owl and its knight)
   uint32_t mail = 0;      // notes left for it by its partner (the original's ext.owl.unk80)
   int life = 0;           // drops: frames before it vanishes
+  // A giant brother's limb (giant_brothers.h): where it hangs from and how
+  // it turns. The brother himself keeps his pose sequence here too.
+  struct Joint {
+    int slot = 0;         // its place in the body (0 the brother himself)
+    int parent = 0;       // slot of the joint it hangs from
+    int length = 0;       // px from that joint's point to its own
+    int angle = 0;        // 0x1000 a full turn; 0 hangs straight down
+    int spin = 0;         // turn a frame, toward `goal`
+    int goal = 0;
+    int ground = 0;       // a lower leg's floor: 0 none, 1 flat, 2 / 4 rising ahead / behind
+    int seq = 0, left = 0;  // the pose sequence's entry and its frames left
+    bool placed = false;  // already put in place this frame
+    bool thrown = false;  // a weapon flying free (the kukri, a sword)
+    bool lit = false;     // a sword's trail shown; a foot kicking
+    std::array<int, 28> trail{};  // a sword's last seven edges (x0, y0, x1, y1), screen px, oldest first
+  } joint;
 
   Rect body() const {
     if (half_w <= 0 || half_h <= 0) return Rect{};
@@ -301,6 +323,11 @@ struct Enemy {
   // Back-compat for tests: update with just the room and the player.
   void update(const Room& room, int player_x = 0, int player_y = 0, uint32_t random = 0);
 };
+
+// The original's UnkCollisionFunc3 (for behaviours outside enemy.cpp):
+// moves and falls, then four chained sensors look for a floor and it snaps
+// to one. 1: landed.
+int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 
 // A new enemy whose feet (or, for the original's enemies, whose position)
 // rest on the given point (room pixels).

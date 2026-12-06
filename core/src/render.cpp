@@ -1346,8 +1346,45 @@ void draw_twin_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
 }
 
+namespace {
+// A triangle of grey added onto the picture, its shade blended between the
+// corners' (the original's Gouraud-shaded translucent primitives).
+void add_grey_triangle(Framebuffer& fb, const int (&x)[3], const int (&y)[3], const int (&v)[3]) {
+  const int x0 = std::min({x[0], x[1], x[2]}), x1 = std::max({x[0], x[1], x[2]});
+  const int y0 = std::min({y[0], y[1], y[2]}), y1 = std::max({y[0], y[1], y[2]});
+  const int area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+  if (area == 0) return;
+  for (int py = y0; py <= y1; ++py)
+    for (int px = x0; px <= x1; ++px) {
+      // Weights of the corners at this pixel (all one sign inside).
+      const int w0 = (x[1] - px) * (y[2] - py) - (x[2] - px) * (y[1] - py);
+      const int w1 = (x[2] - px) * (y[0] - py) - (x[0] - px) * (y[2] - py);
+      const int w2 = area - w0 - w1;
+      if ((area > 0 && (w0 < 0 || w1 < 0 || w2 < 0)) || (area < 0 && (w0 > 0 || w1 > 0 || w2 > 0))) continue;
+      const int k = (w0 * v[0] + w1 * v[1] + w2 * v[2]) / area;
+      if (k <= 0) continue;
+      const uint32_t b = fb.get(px, py);
+      auto add = [k](int c) { return uint8_t(std::min(255, c + k)); };
+      fb.put(px, py, rgb(add(red(b)), add(green(b)), add(blue(b))));
+    }
+}
+// Blade's sword trail (giant_brothers.cpp): quads between the blade's edge
+// in each of its last seven frames, brighter toward the newest.
+void draw_sword_trail(Framebuffer& fb, const Enemy& e) {
+  const auto& t = e.joint.trail;
+  for (int k = 0; k < 6; ++k) {
+    const int* o = &t[size_t(k * 4)];        // the older edge
+    const int* n = &t[size_t(k * 4 + 4)];    // the newer
+    const int older = (k + 1) * 10, newer = k * 10;
+    add_grey_triangle(fb, {n[0], n[2], o[0]}, {n[1], n[3], o[1]}, {newer, newer, older});
+    add_grey_triangle(fb, {n[2], o[2], o[0]}, {n[3], o[3], o[1]}, {newer, older, older});
+  }
+}
+}  // namespace
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.gone) return;
+  if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
       (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {
     // The stage's own pictures once the entity has taken its set (twin
