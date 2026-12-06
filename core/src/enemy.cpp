@@ -1696,18 +1696,56 @@ void update_owl_knight(Enemy& e, EnemyContext& c) {
       animate(e, kKnightKneel);
       if (--e.timer == 0) {
         c.sfx_at(sfx::NOISE_SWEEP_DOWN_A, sx, sy);
-        e.opacity = 0x80;
         set_step(e, FADING);
       }
       break;
     case FADING:
-      // TODO(verify): the original melts his lower half away line by line
-      // (two textured strips from texture page 0x12); he fades out here.
-      e.opacity -= 2;
-      if (e.opacity <= 0) {
-        tell_owl(owl::KNIGHT_GONE);
-        e.gone = true;
-        return;
+      // He melts away (OwlKnightDeathAnim): his kneeling picture, cut at
+      // where he stood, loses a row from its top every 4 frames, while a
+      // band of the 10 rows above the cut, added on and shaded from dim to
+      // bright, rides down with it, its top following every 6 frames. When
+      // the picture is gone the band fades. The renderer draws it from:
+      //   art          the picture (the frame shown as he began to melt)
+      //   death_x, _y  where he was
+      //   timer2       rows melted; anchor: how far the band's top has come
+      //   alpha, pal2  the band's shade at its top and bottom (128 = as is)
+      // TODO(verify): the original cuts its window (40 x 48 from 13 px behind
+      // him and 16 above) straight from the texture page holding his kneeling
+      // picture; here the frame he showed is drawn into that window.
+      switch (e.step_s) {
+        case 0:
+          e.art = e.frame;
+          e.frame = 0;
+          e.death_x = px(e);
+          e.death_y = py(e);
+          e.timer2 = e.anchor = 0;
+          e.alpha = e.pal2 = 0x80;
+          e.step_s = 1;
+          break;
+        case 1:
+          e.alpha = 32;
+          e.pal2 = 160;
+          e.step_s = 2;
+          break;
+        case 2:
+          if (c.timer % 6 == 0) ++e.anchor;
+          if (c.timer % 4 == 0) ++e.timer2;
+          if (e.timer2 > 38) e.step_s = 3;
+          break;
+        default: {
+          // The band dims 6 a frame to a floor of 16; done once both ends are there.
+          bool lit = false;
+          for (int* shade : {&e.alpha, &e.pal2}) {
+            *shade -= 6;
+            if (*shade < 16) *shade = 16; else lit = true;
+          }
+          if (!lit) {
+            tell_owl(owl::KNIGHT_GONE);
+            e.gone = true;
+            return;
+          }
+          break;
+        }
       }
       break;
   }

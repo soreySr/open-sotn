@@ -1382,8 +1382,51 @@ void draw_sword_trail(Framebuffer& fb, const Enemy& e) {
 }
 }  // namespace
 
+// The Owl Knight melting away (enemy.cpp, his FADING step): his kneeling
+// picture in a 40 x 48 window about where he stood, drawn below the melt
+// line, and above it a band of the 10 rows over the line, stretched down to
+// it and added on, shaded from its top to its bottom.
+void draw_knight_melt(Framebuffer& fb, const SpriteSet& set, const Enemy& e, int cam_x, int cam_y) {
+  constexpr int W = 40, H = 48, BAND = 10;
+  if (!set.has_frame(e.art)) return;
+  Framebuffer pic(W, H);
+  pic.clear(0);
+  SpriteDraw d;
+  d.palette = e.palette;
+  d.flip = e.flip;
+  draw_sprite(pic, g_sprite_bank->palettes, set, e.art, e.flip ? 27 : 13, 16, d);
+  const int left = e.death_x - (e.flip ? 27 : 13) - cam_x, top = e.death_y - 16 - cam_y;
+  const int melted = e.timer2;
+  for (int r = BAND + melted; r < H; ++r)
+    for (int x = 0; x < W; ++x)
+      if (const uint32_t c = pic.get(x, r); c >> 24) fb.put(left + x, top + r, c);
+  const int band_top = top + e.anchor, band_bottom = top + BAND + melted;
+  const int h = band_bottom - band_top;
+  for (int j = 0; j < h; ++j) {
+    const int r = melted + j * BAND / h;
+    if (r >= H) break;
+    const int shade = e.alpha + (e.pal2 - e.alpha) * j / h;
+    for (int x = 0; x < W; ++x) {
+      const uint32_t c = pic.get(x, r);
+      if (!(c >> 24)) continue;
+      const uint32_t b = fb.get(left + x, band_top + j);
+      auto add = [shade](int under, int over) { return uint8_t(std::min(255, under + over * shade / 128)); };
+      fb.put(left + x, band_top + j, rgb(add(red(b), red(c)), add(green(b), green(c)), add(blue(b), blue(c))));
+    }
+  }
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.gone) return;
+  if (e.kind == EnemyKind::OwlKnight && e.art > 0 && e.frame == 0) {
+    if (const SpriteSet* set = enemy_set(e)) {
+      draw_knight_melt(fb, *set, e, cam_x, cam_y);
+    } else {  // stand-in: what is left below the melt line
+      const int left = e.death_x - (e.flip ? 27 : 13) - cam_x, top = e.death_y - 16 - cam_y + 10 + e.timer2;
+      fb.fill_rect(left, top, 40, std::max(0, 38 - e.timer2), rgb(140, 150, 170));
+    }
+    return;
+  }
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
       (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {

@@ -57,8 +57,10 @@ the core tests guard the importer's output. A developer cache:
   (`twin_boss.h`), the Owl Knight and his owl (`enemy.cpp`), and Gurkha and
   Blade in room 5 (`giant_brothers.h`; Hammer's behaviour is there too, and
   his data is in NP3.BIN, but np3 places no Hammer: he appears in Olrox's
-  Quarters, no2). The Owl Knight's death fades him out where the original
-  melts him away line by line (TODO(verify) in `enemy.cpp`).
+  Quarters, no2). The Owl Knight melts away as the original does; the
+  picture melted is his kneeling frame as Requiem draws it, where the
+  original cuts a 40 x 48 window straight from its texture page (TODO(verify)
+  in `enemy.cpp`: that the two line up).
 - **To verify against the original (giant brothers):** at the foot of room
   5's stairs Blade, finding the slope ahead a wall, steps back, and his back
   foot falls 2 px short of the floor below the last stair, so he keeps
