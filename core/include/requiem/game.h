@@ -364,6 +364,9 @@ class Game {
   void open_front_end(const std::string& saves_dir, uint32_t seed = 1);
   bool front_end_active() const { return front_ != nullptr; }
   const FrontEnd* front_end() const { return front_.get(); }
+  // True once after the options' "import disc" was chosen: the app then
+  // shows its import screen (import_screen.h).
+  bool take_import_request() { const bool r = import_requested_; import_requested_ = false; return r; }
   // The front end's pictures from your disc (tools/convert_menu.py); without
   // them it draws plain stand-ins.
   bool load_menu_graphics(const std::string& path, std::string& error);
@@ -650,6 +653,7 @@ class Game {
   std::vector<std::string> loaded_packs_;
   PackMedia pack_media_;
   bool standins_ = false;
+  bool import_requested_ = false;
   std::unique_ptr<SpriteBank> glyph_bank_;  // stand-ins only: the sets, for the letters' widths
   std::unique_ptr<WeaponData> weapons_;
   std::unique_ptr<CastleMapData> castle_map_data_;

@@ -20,11 +20,15 @@
 #include <iterator>
 #include <filesystem>
 #include <future>
+#include <memory>
 #include <mutex>
+#include <thread>
 #include <vector>
 #include <string>
 
 #include "requiem/game.h"
+#include "requiem/import_screen.h"
+#include "requiem/importer.h"
 #include "requiem/sound.h"
 
 using namespace rq;
@@ -40,8 +44,12 @@ namespace {
 // earlier ones.
 //
 // The disc cache is --disc-cache DIR, else $REQUIEM_DISC_CACHE, else
-// "disc-cache" in the app's per-user folder, else (developer builds only)
-// the folder CMake's REQUIEM_DEV_DISC_CACHE names. Mods are --mods DIR, else
+// "disc-cache" in the app's per-user folder (once an import has finished
+// there), else (developer builds only) the folder CMake's
+// REQUIEM_DEV_DISC_CACHE names. With none, the first-run screen asks for the
+// player's .cue and imports it into the per-user folder (import_screen.h);
+// --import shows that screen even when a disc is imported; --import-from
+// CUE starts importing that file at once. Mods are --mods DIR, else
 // "mods" in the per-user folder. --rooms DIR loads a plain folder of .room
 // files instead (a developer tool for converter output). --standins loads no
 // pictures at all, so everything draws as its stand-in.
@@ -64,8 +72,9 @@ std::string find_disc_cache(int argc, char** argv) {
   if (std::string d = arg_value(argc, argv, "--disc-cache"); !d.empty()) return d;
   if (const char* env = SDL_getenv("REQUIEM_DISC_CACHE"); env && *env) return env;
   std::error_code ec;
-  if (const std::string u = user_dir(); !u.empty() && fs::is_directory(fs::path(u) / "disc-cache", ec))
+  if (const std::string u = user_dir(); !u.empty() && cache_is_current((fs::path(u) / "disc-cache").string()))
     return (fs::path(u) / "disc-cache").string();
+  (void)ec;
 #ifdef REQUIEM_DEV_DISC_CACHE
   return REQUIEM_DEV_DISC_CACHE;
 #else
@@ -186,6 +195,38 @@ struct Audio {
   std::vector<int16_t> buffer;
 };
 
+// The importer runs on a worker thread; the first-run screen shows its
+// progress.
+struct ImportJob {
+  std::mutex lock;
+  std::string what, error;
+  float done = 0.0f;
+  bool finished = false, ok = false;
+  std::thread thread;
+  ~ImportJob() { if (thread.joinable()) thread.join(); }
+};
+
+void report_import(void* user, const char* what, float done) {
+  ImportJob& j = *static_cast<ImportJob*>(user);
+  std::lock_guard<std::mutex> hold(j.lock);
+  j.what = what;
+  j.done = done;
+}
+
+// The file the open dialog returns (SDL may call back on another thread).
+struct FileChoice {
+  std::mutex lock;
+  bool ready = false;
+  std::string path;  // empty: cancelled
+};
+
+void SDLCALL file_chosen(void* user, const char* const* files, int /*filter*/) {
+  FileChoice& c = *static_cast<FileChoice*>(user);
+  std::lock_guard<std::mutex> hold(c.lock);
+  c.ready = true;
+  c.path = files && files[0] ? files[0] : "";
+}
+
 void SDLCALL feed_audio(void* user, SDL_AudioStream* stream, int additional_amount, int /*total_amount*/) {
   Audio& a = *static_cast<Audio*>(user);
   const int frames = additional_amount / 4;  // 16-bit stereo
@@ -236,87 +277,177 @@ int main(int argc, char** argv) {
   fit_screen(start_w, start_w);
 
   const std::string content = find_content_dir(argc, argv);
-  Game game;
-  game.set_view_width(start_w);
-  game.set_standins(has_flag(argc, argv, "--standins"));  // no pictures: check the game plays on stand-ins
+  const std::string rooms_dir = arg_value(argc, argv, "--rooms");
+  const std::string user = user_dir();
+  const std::string user_cache = user.empty() ? std::string() : (fs::path(user) / "disc-cache").string();
+  std::string disc_cache = find_disc_cache(argc, argv);
+  bool standins = has_flag(argc, argv, "--standins");  // no pictures: check the game plays on stand-ins
   size_t aspect_choice = 0;
   for (size_t i = 0; i < std::size(kAspects); ++i)
     if (view_width_for(kAspects[i]) == start_w) aspect_choice = i;
-  std::string err;
-  bool have_world = false;
-  const std::string rooms_dir = arg_value(argc, argv, "--rooms");
-  if (!rooms_dir.empty()) {  // developer tool: a plain folder of converted rooms
-    const int n = game.load_world_dir(rooms_dir, err);
-    if (n > 0) { have_world = true; SDL_Log("loaded %d rooms from %s", n, rooms_dir.c_str()); }
-    else SDL_Log("could not load rooms (%s)", err.c_str());
-  }
-  if (!have_world) {
-    const std::string disc_cache = find_disc_cache(argc, argv);
-    const std::vector<std::string> layers =
-        existing_layer_dirs(make_asset_layers(content, disc_cache, find_mods_dir(argc, argv)));
-    if (disc_cache.empty()) SDL_Log("no disc cache: running on stand-ins");
-    if (!layers.empty()) {
-      const int n = game.load_packs(layers, err);
-      if (n > 0) {
-        have_world = true;
-        std::string names;
-        for (const std::string& id : game.loaded_packs()) names += (names.empty() ? "" : ", ") + id;
-        SDL_Log("loaded %d rooms from packs: %s", n, names.c_str());
-      } else {
-        SDL_Log("could not load packs (%s)", err.c_str());
-      }
-    }
-  }
-  if (!have_world && !game.load_room((fs::path(content) / "rooms" / "test_hall.txt").string(), err))
-    SDL_Log("could not load room (%s); using built-in empty room", err.c_str());
-  uint32_t shown_changes = ~0u;
 
-  // Sound effects and music from the packs ("sounds" and "music"; your
-  // disc's come from the importer). Without them the game is silent.
-  Audio audio;
+  std::unique_ptr<Game> game;
+  std::unique_ptr<Audio> audio;
   SDL_AudioStream* audio_stream = nullptr;
-  const PackMedia& media = game.pack_media();
-  if (!media.sounds.empty() || !media.music.empty()) {
-    const std::string& audio_dir = media.sounds;
-    std::string sound_err;
-    const std::string& music_dir = media.music;
-    std::string music_err;
-    if (!music_dir.empty() && load_music_library(music_dir, audio.music, music_err))
-      SDL_Log("music: %zu songs and lines from %s", audio.music.entries.size(), music_dir.c_str());
-    else
-      SDL_Log("no music (%s)", music_err.c_str());
-    if ((!audio_dir.empty() && load_sound_library(audio_dir, audio.library, sound_err)) || !audio.music.empty()) {
-      SDL_AudioSpec spec;
-      spec.format = SDL_AUDIO_S16;
-      spec.channels = 2;
-      spec.freq = 44100;
-      audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed_audio, &audio);
-      if (audio_stream) {
-        SDL_ResumeAudioStreamDevice(audio_stream);
-        SDL_Log("sound: %zu effects, %zu banks from %s", audio.library.effects.size(), audio.library.banks.size(),
-                audio_dir.c_str());
-      } else {
-        SDL_Log("no audio device (%s)", SDL_GetError());
-      }
-    } else {
-      SDL_Log("no sound effects (%s)", sound_err.c_str());
-    }
-  }
-
-  // The title screen and file menu (with the pictures a pack names as
-  // "menu"; without them, stand-ins).
-  if (!has_flag(argc, argv, "--skip-menu")) {
-    if (const std::string& menu_file = game.pack_media().menu; !menu_file.empty()) {
-      std::string menu_err;
-      if (!game.load_menu_graphics(menu_file, menu_err)) SDL_Log("no menu pictures (%s)", menu_err.c_str());
-    }
-    const std::string saves = find_saves_dir(argc, argv);
-    SDL_Log("saves: %s", saves.c_str());
-    game.open_front_end(saves, uint32_t(SDL_GetTicksNS()) | 1u);
-  }
+  bool have_world = false;
+  uint32_t shown_changes = ~0u;
   bool text_input = false;
 
-  Framebuffer fb(game.view_width(), SCREEN_H);
+  // Loads the packs (or a rooms folder), the sound and the music, and opens
+  // the title screen: at start, and again after an import.
+  auto stop_game = [&]() {
+    if (audio_stream) { SDL_DestroyAudioStream(audio_stream); audio_stream = nullptr; }
+    audio.reset();  // (waits for a song still loading)
+    game.reset();
+  };
+  auto start_game = [&]() {
+    stop_game();
+    game = std::make_unique<Game>();
+    audio = std::make_unique<Audio>();
+    game->set_view_width(start_w);
+    game->set_standins(standins);
+    std::string err;
+    have_world = false;
+    shown_changes = ~0u;
+    if (!rooms_dir.empty()) {  // developer tool: a plain folder of converted rooms
+      const int n = game->load_world_dir(rooms_dir, err);
+      if (n > 0) { have_world = true; SDL_Log("loaded %d rooms from %s", n, rooms_dir.c_str()); }
+      else SDL_Log("could not load rooms (%s)", err.c_str());
+    }
+    if (!have_world) {
+      const std::vector<std::string> layers =
+          existing_layer_dirs(make_asset_layers(content, disc_cache, find_mods_dir(argc, argv)));
+      if (disc_cache.empty()) SDL_Log("no disc cache: running on stand-ins");
+      if (!layers.empty()) {
+        const int n = game->load_packs(layers, err);
+        if (n > 0) {
+          have_world = true;
+          std::string names;
+          for (const std::string& id : game->loaded_packs()) names += (names.empty() ? "" : ", ") + id;
+          SDL_Log("loaded %d rooms from packs: %s", n, names.c_str());
+        } else {
+          SDL_Log("could not load packs (%s)", err.c_str());
+        }
+      }
+    }
+    if (!have_world && !game->load_room((fs::path(content) / "rooms" / "test_hall.txt").string(), err))
+      SDL_Log("could not load room (%s); using built-in empty room", err.c_str());
+
+    // Sound effects and music from the packs ("sounds" and "music"; your
+    // disc's come from the importer). Without them the game is silent.
+    const PackMedia& media = game->pack_media();
+    if (!media.sounds.empty() || !media.music.empty()) {
+      const std::string& audio_dir = media.sounds;
+      std::string sound_err;
+      const std::string& music_dir = media.music;
+      std::string music_err;
+      if (!music_dir.empty() && load_music_library(music_dir, audio->music, music_err))
+        SDL_Log("music: %zu songs and lines from %s", audio->music.entries.size(), music_dir.c_str());
+      else
+        SDL_Log("no music (%s)", music_err.c_str());
+      if ((!audio_dir.empty() && load_sound_library(audio_dir, audio->library, sound_err)) || !audio->music.empty()) {
+        SDL_AudioSpec spec;
+        spec.format = SDL_AUDIO_S16;
+        spec.channels = 2;
+        spec.freq = 44100;
+        audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed_audio, audio.get());
+        if (audio_stream) {
+          SDL_ResumeAudioStreamDevice(audio_stream);
+          SDL_Log("sound: %zu effects, %zu banks from %s", audio->library.effects.size(), audio->library.banks.size(),
+                  audio_dir.c_str());
+        } else {
+          SDL_Log("no audio device (%s)", SDL_GetError());
+        }
+      } else {
+        SDL_Log("no sound effects (%s)", sound_err.c_str());
+      }
+    }
+
+    // The title screen and file menu (with the pictures a pack names as
+    // "menu"; without them, stand-ins).
+    if (!has_flag(argc, argv, "--skip-menu")) {
+      if (const std::string& menu_file = game->pack_media().menu; !menu_file.empty()) {
+        std::string menu_err;
+        if (!game->load_menu_graphics(menu_file, menu_err)) SDL_Log("no menu pictures (%s)", menu_err.c_str());
+      }
+      const std::string saves = find_saves_dir(argc, argv);
+      SDL_Log("saves: %s", saves.c_str());
+      game->open_front_end(saves, uint32_t(SDL_GetTicksNS()) | 1u);
+    }
+  };
+
+  // The first-run screen: no imported disc (and nothing else to play from),
+  // or --import, or the options' "import disc".
+  std::unique_ptr<ImportScreen> importer;
+  std::unique_ptr<ImportJob> job;
+  FileChoice choice;
+  const bool first_run = disc_cache.empty() && !standins && rooms_dir.empty() && !user_cache.empty();
+  if (has_flag(argc, argv, "--import") || first_run) importer = std::make_unique<ImportScreen>(!first_run);
+  else start_game();
+
+  // Imports into a fresh folder beside the cache, swapped in when done, so
+  // a failed or interrupted import never spoils a working one.
+  auto begin_import = [&](const std::string& cue) {
+    if (!importer || job || user_cache.empty()) return;
+    importer->started(cue);
+    const std::string target = user_cache + ".new";
+    std::error_code ec;
+    fs::remove_all(target, ec);
+    job = std::make_unique<ImportJob>();
+    job->thread = std::thread([j = job.get(), cue, content, target]() {
+      std::string err;
+      const bool ok = import_disc(cue, content, target, report_import, j, err);
+      std::lock_guard<std::mutex> hold(j->lock);
+      j->ok = ok;
+      j->error = err;
+      j->finished = true;
+    });
+  };
+  auto check_import = [&]() {
+    if (!job) return;
+    std::string what, error;
+    float done = 0.0f;
+    bool finished = false, ok = false;
+    {
+      std::lock_guard<std::mutex> hold(job->lock);
+      what = job->what;
+      done = job->done;
+      finished = job->finished;
+      ok = job->ok;
+      error = job->error;
+    }
+    importer->progress(what, done);
+    if (!finished) return;
+    job.reset();  // joins the worker
+    const std::string target = user_cache + ".new";
+    std::error_code ec;
+    if (ok) {
+      stop_game();  // nothing may read the old cache while it is replaced
+      fs::remove_all(user_cache, ec);
+      ec.clear();
+      fs::rename(target, user_cache, ec);
+      if (ec) { ok = false; error = "could not move the imported files into place: " + ec.message(); }
+    }
+    if (!ok) {
+      fs::remove_all(target, ec);
+      SDL_Log("import failed: %s", error.c_str());
+      importer->failed(error);
+      return;
+    }
+    SDL_Log("imported the disc into %s", user_cache.c_str());
+    disc_cache = user_cache;
+    importer.reset();
+    start_game();
+  };
+
+  // --import-from CUE: start importing that file straight away (for
+  // scripts and testing the first-run flow).
+  if (const std::string cue = arg_value(argc, argv, "--import-from"); !cue.empty()) {
+    if (!importer) importer = std::make_unique<ImportScreen>(game != nullptr);
+    begin_import(cue);
+  }
+
+  Framebuffer fb(start_w, SCREEN_H);
   SDL_Gamepad* pad = nullptr;
   bool running = true;
 
@@ -331,30 +462,35 @@ int main(int argc, char** argv) {
     while (SDL_PollEvent(&e)) {
       switch (e.type) {
         case SDL_EVENT_QUIT: running = false; break;
+        case SDL_EVENT_DROP_FILE:  // a .cue dropped on the window
+          if (importer && importer->state() != ImportScreen::State::Importing && e.drop.data) begin_import(e.drop.data);
+          break;
         case SDL_EVENT_TEXT_INPUT:
-          for (const char* c = e.text.text; c && *c; ++c) game.type_text(*c);
+          if (game && !importer)
+            for (const char* c = e.text.text; c && *c; ++c) game->type_text(*c);
           break;
         case SDL_EVENT_KEY_DOWN:
           if (e.key.repeat) break;
           if (e.key.scancode == SDL_SCANCODE_ESCAPE) running = false;
-          if (text_input && e.key.scancode == SDL_SCANCODE_BACKSPACE) game.type_text('\b');
-          if (e.key.scancode == SDL_SCANCODE_F1) game.set_debug_overlay(!game.debug_overlay());
-          if (e.key.scancode == SDL_SCANCODE_F2) game.set_show_collision(!game.show_collision());
-          if (e.key.scancode == SDL_SCANCODE_F5) game.reset();
-          if (e.key.scancode == SDL_SCANCODE_F9) {  // the next aspect ratio
-            aspect_choice = (aspect_choice + 1) % std::size(kAspects);
-            game.set_aspect(kAspects[aspect_choice]);
-          }
-          // Room browser: PageUp/PageDown (or [ and ]) jump to the previous or
-          // next room's spawn point.
-          if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEDOWN || e.key.scancode == SDL_SCANCODE_RIGHTBRACKET))
-            game.enter_room(game.room_index() + 1);
-          if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEUP || e.key.scancode == SDL_SCANCODE_LEFTBRACKET))
-            game.enter_room(game.room_index() - 1);
           if (e.key.scancode == SDL_SCANCODE_F11) {
             const bool fs_on = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window, !fs_on);
           }
+          if (!game || importer) break;
+          if (text_input && e.key.scancode == SDL_SCANCODE_BACKSPACE) game->type_text('\b');
+          if (e.key.scancode == SDL_SCANCODE_F1) game->set_debug_overlay(!game->debug_overlay());
+          if (e.key.scancode == SDL_SCANCODE_F2) game->set_show_collision(!game->show_collision());
+          if (e.key.scancode == SDL_SCANCODE_F5) game->reset();
+          if (e.key.scancode == SDL_SCANCODE_F9) {  // the next aspect ratio
+            aspect_choice = (aspect_choice + 1) % std::size(kAspects);
+            game->set_aspect(kAspects[aspect_choice]);
+          }
+          // Room browser: PageUp/PageDown (or [ and ]) jump to the previous or
+          // next room's spawn point.
+          if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEDOWN || e.key.scancode == SDL_SCANCODE_RIGHTBRACKET))
+            game->enter_room(game->room_index() + 1);
+          if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEUP || e.key.scancode == SDL_SCANCODE_LEFTBRACKET))
+            game->enter_room(game->room_index() - 1);
           break;
         case SDL_EVENT_GAMEPAD_ADDED:
           if (!pad) pad = SDL_OpenGamepad(e.gdevice.which);
@@ -373,37 +509,80 @@ int main(int argc, char** argv) {
 
     bool stepped = false;
     while (accumulator >= tick_ns) {
+      accumulator -= tick_ns;
+      stepped = true;
+      if (importer) {  // the import screen instead of the game
+        if (text_input) { SDL_StopTextInput(window); text_input = false; }
+        {
+          std::lock_guard<std::mutex> hold(choice.lock);
+          if (choice.ready) {
+            choice.ready = false;
+            if (choice.path.empty()) importer->cancelled();
+            else begin_import(choice.path);
+          }
+        }
+        check_import();
+        if (!importer) continue;  // the import finished: the title screen is next
+        switch (importer->step(read_input(pad))) {
+          case ImportScreen::Action::ChooseFile: {
+            importer->choosing();
+            static const SDL_DialogFileFilter kCue[] = {{"Disc image (.cue)", "cue"}};
+            SDL_ShowOpenFileDialog(file_chosen, &choice, window, kCue, 1, nullptr, false);
+            break;
+          }
+          case ImportScreen::Action::Back:
+            importer.reset();
+            if (!game) start_game();
+            break;
+          case ImportScreen::Action::PlayStandins:
+            importer.reset();
+            standins = true;
+            start_game();
+            break;
+          default: break;
+        }
+        continue;
+      }
+      if (!game) continue;
       // Typing a name: the keyboard's letters type (SDL's text input).
-      const bool typing = game.front_end_active() && game.front_end()->screen() == FrontEnd::Screen::Name;
+      const bool typing = game->front_end_active() && game->front_end()->screen() == FrontEnd::Screen::Name;
       if (typing != text_input) {
         if (typing) SDL_StartTextInput(window); else SDL_StopTextInput(window);
         text_input = typing;
       }
-      game.step(InputFrame{read_input(pad, typing)});
-      const std::vector<int> sounds = game.take_sound_events_with_levels();
+      game->step(InputFrame{read_input(pad, typing)});
+      if (game->take_import_request()) {  // the options' "import disc"
+        importer = std::make_unique<ImportScreen>(true);
+        if (audio_stream) {
+          std::lock_guard<std::mutex> hold(audio->lock);
+          audio->mixer.music_paused = true;
+        }
+        continue;
+      }
+      const std::vector<int> sounds = game->take_sound_events_with_levels();
       if (audio_stream && !sounds.empty()) {
-        std::lock_guard<std::mutex> hold(audio.lock);
+        std::lock_guard<std::mutex> hold(audio->lock);
         for (int s : sounds) {
           const int volume = (s >> 16) & 0xFF, pan = ((s >> 24) & 0xFF) ? ((s >> 24) & 0xFF) - 9 : 0;
-          audio.mixer.play(audio.library, s & 0xFFFF, game.room().stage, volume ? volume : 127, pan);
+          audio->mixer.play(audio->library, s & 0xFFFF, game->room().stage, volume ? volume : 127, pan);
         }
       }
       // Music: when the game asks for another song, load it in the background
       // and hand it to the mixer once it's read.
       if (audio_stream) {
-        if (game.music_id() != audio.music_id) audio.music_id = game.music_id();
-        if (audio.loading.valid() &&
-            audio.loading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-          Audio::LoadedSong song = audio.loading.get();
-          if (song.id == audio.music_id) {
-            std::lock_guard<std::mutex> hold(audio.lock);
-            audio.mixer.set_music(song.ok ? std::move(song.first) : rq::MusicTrack{}, std::move(song.loop), song.loops);
+        Audio& a = *audio;
+        if (game->music_id() != a.music_id) a.music_id = game->music_id();
+        if (a.loading.valid() && a.loading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+          Audio::LoadedSong song = a.loading.get();
+          if (song.id == a.music_id) {
+            std::lock_guard<std::mutex> hold(a.lock);
+            a.mixer.set_music(song.ok ? std::move(song.first) : rq::MusicTrack{}, std::move(song.loop), song.loops);
           }
         }
-        if (!audio.loading.valid() && audio.loading_id != audio.music_id) {
-          audio.loading_id = audio.music_id;
-          const rq::MusicLibrary* lib = &audio.music;
-          audio.loading = std::async(std::launch::async, [lib, id = audio.music_id]() {
+        if (!a.loading.valid() && a.loading_id != a.music_id) {
+          a.loading_id = a.music_id;
+          const rq::MusicLibrary* lib = &a.music;
+          a.loading = std::async(std::launch::async, [lib, id = a.music_id]() {
             Audio::LoadedSong song;
             song.id = id;
             song.ok = id && load_music(*lib, id, song.first, song.loop);
@@ -412,26 +591,30 @@ int main(int argc, char** argv) {
             return song;
           });
         }
-      }
-      if (audio_stream) {
         // The pause menu holds the music; its Mono setting mixes both sides.
-        std::lock_guard<std::mutex> hold(audio.lock);
-        audio.mixer.music_paused = game.paused();
-        audio.mixer.music_gain = float(game.music_volume()) / 128.0f;
-        audio.mixer.sfx_gain = float(game.sound_volume()) / 128.0f;
-        audio.mixer.mono = game.menu().settings.mono;
+        std::lock_guard<std::mutex> hold(a.lock);
+        a.mixer.music_paused = game->paused();
+        a.mixer.music_gain = float(game->music_volume()) / 128.0f;
+        a.mixer.sfx_gain = float(game->sound_volume()) / 128.0f;
+        a.mixer.mono = game->menu().settings.mono;
       }
-      accumulator -= tick_ns;
-      stepped = true;
     }
 
-    if (game.room_changes() != shown_changes) {
-      shown_changes = game.room_changes();
-      const std::string title = game.front_end_active() ? std::string("Requiem") : "Requiem - " + game.room().name;
-      SDL_SetWindowTitle(window, title.c_str());
+    if (importer || !game) {
+      const int w = game ? game->view_width() : start_w;
+      if (fb.width() != w) fb.resize(w, SCREEN_H);
+      if (importer) importer->render(fb);
+      else fb.clear(0);
+      fit_screen(fb.width(), fb.width());
+    } else {
+      if (game->room_changes() != shown_changes) {
+        shown_changes = game->room_changes();
+        const std::string title = game->front_end_active() ? std::string("Requiem") : "Requiem - " + game->room().name;
+        SDL_SetWindowTitle(window, title.c_str());
+      }
+      game->render(fb);  // sizes fb to the game's picture
+      fit_screen(fb.width(), game->view_width());
     }
-    game.render(fb);  // sizes fb to the game's picture
-    fit_screen(fb.width(), game.view_width());
     SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
@@ -440,7 +623,8 @@ int main(int argc, char** argv) {
     if (!stepped) SDL_Delay(1);  // if vsync is unavailable, don't spin a core
   }
 
-  if (audio_stream) SDL_DestroyAudioStream(audio_stream);
+  job.reset();  // an import still running finishes first
+  stop_game();
   if (pad) SDL_CloseGamepad(pad);
   SDL_DestroyTexture(screen);
   SDL_DestroyRenderer(renderer);

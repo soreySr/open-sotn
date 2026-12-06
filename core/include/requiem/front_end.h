@@ -37,7 +37,7 @@ struct SpriteBank;
 class FrontEnd {
  public:
   enum class Screen : uint8_t { Title, Menu, Grid, Name, Options };
-  enum class Action : uint8_t { None, NewGame, LoadGame, SettingsChanged };
+  enum class Action : uint8_t { None, NewGame, LoadGame, SettingsChanged, ImportDisc };
   static constexpr int kTitleWidth = 512, kMenuWidth = 384;
   static constexpr int MU_PRAYER = 0x332;
 

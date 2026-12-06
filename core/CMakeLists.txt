@@ -56,6 +56,7 @@ add_library(requiem_core STATIC
   src/import_items.cpp
   src/import_menus.cpp
   src/import_music.cpp
+  src/import_screen.cpp
   src/import_player.cpp
   src/shield.cpp
   src/castle_map.cpp

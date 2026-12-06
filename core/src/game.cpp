@@ -2570,6 +2570,9 @@ void Game::step_front_end(uint16_t held) {
     case FrontEnd::Action::SettingsChanged:
       set_aspect(front_settings_.widescreen ? Aspect{16, 9} : Aspect{4, 3});
       break;
+    case FrontEnd::Action::ImportDisc:
+      import_requested_ = true;
+      break;
     case FrontEnd::Action::NewGame: {
       const int slot = front_->slot();
       save_name_ = front_->name();
