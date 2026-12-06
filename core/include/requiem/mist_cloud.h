@@ -1,6 +1,6 @@
 #pragma once
 // The mist form's cloud, re-implemented from the decomp (src/dra/7E4BC.c
-// EntityMist), drawn from your disc's cloud texture (tools/convert_hud.py).
+// EntityMist), drawn from your disc's cloud texture (import_hud.cpp).
 //
 // - On changing to mist, a ring of 16 points is laid on the outline of the
 //   current frame's box (its corners and the middles of its sides, in the

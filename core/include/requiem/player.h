@@ -252,7 +252,7 @@ inline FrameSet frame_set_of(Anim a) {
 
 // The original's animation data for Alucard (durations, which frame each
 // pose shows, hitboxes and each frame's box). Loaded by the game from
-// content/player/alucard.anim, written by tools/convert_player.py from your
+// content/player/alucard.anim, written by import_player.cpp from your
 // own disc; each frame's picture comes from alucard.sprites beside it, if
 // present.
 struct PlayerAnimData {

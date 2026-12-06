@@ -45,7 +45,7 @@ struct BlockStyle {
                       // SCALE_*: drawn at the block's scale, which no maker sets (0: not drawn)
   bool additive;      // blend-bit pixels are added in (the original's translucent "add")
   int unk5a;          // the original's unk5A (1 on kind 0xC only): ASSUMED to move the texture
-                      // area on by one, so it draws from the converter's _t1 variant
+                      // area on by one, so it draws from the importer's _t1 variant
   const uint8_t* anim;  // (frames, picture) pairs; 0 loops back, 0xFF holds the last
 };
 constexpr int kBlockStyles = 21;

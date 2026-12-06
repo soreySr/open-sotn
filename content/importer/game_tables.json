@@ -1,5 +1,5 @@
 {
- "_about": "Where each of the engine's game tables (core/include/requiem/game_tables.h) is stored on the US disc: file, byte offset, number type and count. Written from tools/find_game_tables.py; read by tools/convert_tables.py.",
+ "_about": "Where each of the engine's game tables (core/include/requiem/game_tables.h) is stored on the US disc: file, byte offset, number type and count. Written from tools/find_game_tables.py; read by importer.cpp.",
  "tables": {
   "bg_blocks.anim1": {
    "file": "BOSS/BO4/BO4.BIN",

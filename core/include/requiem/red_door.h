@@ -6,7 +6,7 @@
 // - Parameter: bit 0x100 clear, the door opens to the left (it stands in a
 //   room's left edge and leads left); set, to the right. The low byte picks
 //   the row of the stage's red door tile table: four tiles for its doorway
-//   shut, four open (written as room swaps by tools/convert_rooms.py).
+//   shut, four open (written as room swaps by import_rooms.cpp).
 // - The door sits 31 px below its object and 4 px in from it (away from the
 //   way it opens).
 //   While closed it fills the four tiles stacked from 24 px above it with
@@ -24,7 +24,7 @@
 //   walking out of the room's edge does that.
 //
 // Pictures: the doorway's tiles as above, and the leaf as the original's
-// shaded quads from texture page 0x1F, palette 0x198 (tools/convert_red_door.py
+// shaded quads from texture page 0x1F, palette 0x198 (import_extras.cpp
 // → red_door.isprites; drawn behind the player, render.cpp draw_red_door):
 // its edge (u 177-183, 6 px wide edge-on) and, as it turns, its face
 // (u 136-168), the face growing to 32 px when open. Without the picture a

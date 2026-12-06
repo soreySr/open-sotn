@@ -25,7 +25,7 @@
 // mist / bat buttons). START closes it from anywhere.
 //
 // Drawn with your disc's menu font (8x8), Alucard's portrait and the item
-// icons (tools/convert_items.py); without them, the engine's own font and
+// icons (import_items.cpp); without them, the engine's own font and
 // plain boxes. Not done: the 12x16 font the original uses for descriptions
 // and relic names (the 8x8 one stands in), the ATT/DEF labels and the relic
 // switches' pictures, and the button settings' remapping.

@@ -6,7 +6,7 @@
 // 5F60C.c InitStatsAndGear).
 //
 // Item data (names, stats, icons), the menu's text and the experience table
-// come from your disc (tools/convert_items.py writes items.json); without
+// come from your disc (import_items.cpp writes items.json); without
 // it a few built-in entries keep the game running.
 #include <algorithm>
 #include <array>

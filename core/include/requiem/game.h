@@ -110,15 +110,15 @@ class Game {
   const PackMedia& pack_media() const { return pack_media_; }
   void enter_room(int index);  // jump straight to a room's spawn point
 
-  // Alucard's animation data from your disc (tools/convert_player.py). Without
+  // Alucard's animation data from your disc (import_player.cpp). Without
   // it, built-in copies of the movement-relevant timing are used.
   bool load_player_anims(const std::string& path, std::string& error);
   bool has_player_anims() const { return player_anims_ != nullptr; }
-  // Hand equipment and weapon data from your disc (tools/convert_weapons.py);
+  // Hand equipment and weapon data from your disc (import_player.cpp);
   // without it the stand-in sword is swung. Loaded from weapons.txt beside
   // the animation data when there is one.
   bool load_weapons(const std::string& path, std::string& error);
-  // The castle map's blueprint and colours (tools/convert_map.py); without
+  // The castle map's blueprint and colours (import_menus.cpp); without
   // it Select does nothing, though squares are still marked explored.
   bool load_castle_map(const std::string& path, std::string& error);
   const CastleMap& castle_map() const { return castle_map_; }
@@ -133,15 +133,15 @@ class Game {
   // as the original's g_Status; the menu shows and changes it.
   const Status& status() const { return status_; }
   Status& mutable_status() { return status_; }
-  // Item data from your disc (tools/convert_items.py: names, stats, icons,
+  // Item data from your disc (import_items.cpp: names, stats, icons,
   // the menu's text, the experience table); built-in basics without it.
   const ItemDb& items() const { return items_; }
   bool load_items(const std::string& path, std::string& error);
-  // Indexed animation sets and palettes (tools/convert_sprite_sets.py,
-  // convert_items.py): every *.isprites and *.palettes in a folder.
+  // Indexed animation sets and palettes (import_sprites.cpp,
+  // import_items.cpp): every *.isprites and *.palettes in a folder.
   bool load_sprite_sets(const std::string& dir, std::string& error);
   const SpriteBank* sprite_bank() const { return sprites_.get(); }
-  // The stage's own tables (tools/convert_stage_data.py): water areas and
+  // The stage's own tables (import_stage_data.cpp): water areas and
   // the items placed in rooms.
   struct StageData {
     std::vector<std::array<int, 8>> water;  // left, width, aspect, top, bottom, palettes x2, current
@@ -367,7 +367,7 @@ class Game {
   // True once after the options' "import disc" was chosen: the app then
   // shows its import screen (import_screen.h).
   bool take_import_request() { const bool r = import_requested_; import_requested_ = false; return r; }
-  // The front end's pictures from your disc (tools/convert_menu.py); without
+  // The front end's pictures from your disc (import_menus.cpp); without
   // them it draws plain stand-ins.
   bool load_menu_graphics(const std::string& path, std::string& error);
   // A key typed on a keyboard (the name entry): see FrontEnd::type_char.
@@ -383,7 +383,7 @@ class Game {
   bool save_game(std::string& error);
   SaveStore& saves() { return saves_; }
   // The save rooms' coffin (save_coffin.h); its shapes and texture from your
-  // disc (tools/convert_save_coffin.py), a plain stand-in without them.
+  // disc (import_extras.cpp), a plain stand-in without them.
   bool load_save_coffin(const std::string& path, std::string& error);
   const SaveCoffin& save_coffin() const { return coffin_; }
 
@@ -514,7 +514,7 @@ class Game {
   void update_relic_orbs();
   void draw_relic_message(Framebuffer& fb) const;
   // The status display and the "Level up" style announcements, from your
-  // disc's pictures when tools/convert_hud.py has been run (hud.txt beside
+  // disc's pictures when the disc has been imported (hud.txt beside
   // the sprite sets); plain shapes otherwise. Drawing only: not hashed.
   HudLayout hud_layout_;
   HudState hud_;

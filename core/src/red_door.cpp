@@ -90,7 +90,7 @@ int RedDoor::tile_y() const { return (y - 24 >= 0 ? y - 24 : y - 39) / 16; }
 // The doorway's four tiles: the shut set while it is closed, the open set
 // from the moment it starts to open until it has shut again (the
 // original's animCurFrame 1 and 0). Pictures and collision codes come from
-// the room's swaps "red_shut_TX_TY" / "red_open_TX_TY" (convert_rooms.py,
+// the room's swaps "red_shut_TX_TY" / "red_open_TX_TY" (import_rooms.cpp,
 // the stage's red door tile table); the wall below then settles collision.
 void RedDoor::write_wall(Room& room) const {
   const bool tiles_open = step != Closed;

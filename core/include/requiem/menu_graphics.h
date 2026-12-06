@@ -1,6 +1,6 @@
 #pragma once
 // The title screen's and the file menus' pictures from your disc
-// (tools/convert_menu.py → menu.rqmn): indexed pictures with their own
+// (import_menus.cpp → menu.rqmn): indexed pictures with their own
 // colours, and a few named colour sets (the glowing palettes). Drawing
 // helpers for the front end (front_end.h).
 #include <array>

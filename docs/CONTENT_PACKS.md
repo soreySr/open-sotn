@@ -27,7 +27,7 @@ always wins over the disc cache, and the disc cache over the stand-ins.
 
 - **Desktop app:** the layers above. `--disc-cache DIR` and `--mods DIR`
   choose those folders. `--rooms DIR` instead loads a plain folder of `.room`
-  files from the converters (a developer tool).
+  files instead (a developer tool).
 - **Headless runner:** `--disc-cache DIR`, `--mods DIR` or `--layers` load
   the layers. `--packs DIR` (repeatable) loads exactly the folders given, each
   as its own layer. `--room ID` picks the start room; without it, the packs'
@@ -73,16 +73,16 @@ Each folder is scanned for subfolders that contain a `pack.json`.
 | `name` | For people. Optional. |
 | `after` | Ids of packs this one loads after. Ids of packs that aren't installed are ignored. |
 | `start` | The room the game starts in. The last pack that sets it wins. Default: the first room loaded. |
-| `stages` | Per stage, the files its rooms draw from. Each field given replaces what earlier packs set for that stage. `tiles` are tile pictures (RQTS); `lit_tiles` are the same pictures during a lightning flash; `pages` are scenery texture pages (RQPG); `data` is the stage's tables (`tools/convert_stage_data.py`: `water`, the water areas that `alu_water_effect` objects name, and `prize_drops`, the items `persistent_item_drop` objects place); `sprites` is a path prefix for the stage's animation sets (`<prefix>.sprites`, `<prefix>_pXX.sprites`, `<prefix>_tN.sprites`). Only the start room's stage uses its animation sets. `music` is the music id the stage plays (the original's stage table; the Castle Entrance keeps its own rules), and `teleports` lists the map squares that lead to another stage: `{"squares": [left, top, right, bottom], "room": "nz0_10", "x": 752, "y": 132}` (leaving a room into those squares enters that room with Alucard at x, y; `tools/convert_rooms.py` writes them from the original's tables). |
+| `stages` | Per stage, the files its rooms draw from. Each field given replaces what earlier packs set for that stage. `tiles` are tile pictures (RQTS); `lit_tiles` are the same pictures during a lightning flash; `pages` are scenery texture pages (RQPG); `data` is the stage's tables (`core/src/import_stage_data.cpp`: `water`, the water areas that `alu_water_effect` objects name, and `prize_drops`, the items `persistent_item_drop` objects place); `sprites` is a path prefix for the stage's animation sets (`<prefix>.sprites`, `<prefix>_pXX.sprites`, `<prefix>_tN.sprites`). Only the start room's stage uses its animation sets. `music` is the music id the stage plays (the original's stage table; the Castle Entrance keeps its own rules), and `teleports` lists the map squares that lead to another stage: `{"squares": [left, top, right, bottom], "room": "nz0_10", "x": 752, "y": 132}` (leaving a room into those squares enters that room with Alucard at x, y; `core/src/import_rooms.cpp` writes them from the original's tables). |
 | `candle_sprites` | The shared candle animation set (RQOB). |
-| `sprite_sets` | A folder of indexed animation sets (`*.isprites`, RQIX) and palettes (`*.palettes`, RQPL), drawn with the original's palettes so that hit flashes and palette changes work: `dra<N>` are DRA.BIN's shared sets (explosions, candles and prizes, puffs), `<stage>_ovl<N>` a stage's own sets (an entity's `anim_set` 0x8000 \| N), `<stage>_water` the translucent water surface, `items` the item icons, `menu` the menu's font and Alucard's portrait, `weapon<NN>` / `weapon<NN>_front` each weapon file's pictures with `weapons.palettes` and `weapon_sprites.txt` (`tools/convert_sprite_sets.py`, `tools/convert_items.py`, `tools/convert_weapon_sprites.py`). Without it, enemies and drops are drawn as plain boxes. |
-| `items` | Item data (`tools/convert_items.py`): names, descriptions and stats of hand items, armour and relics, the menu's words, the experience table. Without it, built-in basics are used. |
-| `player_anims` | Alucard's animation data. The pictures are read from the `.sprites` file of the same name beside it, and the hand equipment and weapon data from `weapons.txt` in the same folder (`tools/convert_weapons.py`). |
+| `sprite_sets` | A folder of indexed animation sets (`*.isprites`, RQIX) and palettes (`*.palettes`, RQPL), drawn with the original's palettes so that hit flashes and palette changes work: `dra<N>` are DRA.BIN's shared sets (explosions, candles and prizes, puffs), `<stage>_ovl<N>` a stage's own sets (an entity's `anim_set` 0x8000 \| N), `<stage>_water` the translucent water surface, `items` the item icons, `menu` the menu's font and Alucard's portrait, `weapon<NN>` / `weapon<NN>_front` each weapon file's pictures with `weapons.palettes` and `weapon_sprites.txt` (`core/src/import_sprites.cpp`, `core/src/import_items.cpp`, `core/src/import_sprites.cpp`). Without it, enemies and drops are drawn as plain boxes. |
+| `items` | Item data (`core/src/import_items.cpp`): names, descriptions and stats of hand items, armour and relics, the menu's words, the experience table. Without it, built-in basics are used. |
+| `player_anims` | Alucard's animation data. The pictures are read from the `.sprites` file of the same name beside it, and the hand equipment and weapon data from `weapons.txt` in the same folder (`core/src/import_player.cpp`). |
 | `enemy_defs` | A JSON file of enemy definitions (see Enemies below). |
-| `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`tools/convert_sounds.py`). Without it, the game is silent. |
-| `music` | Folder of songs and voice lines with `music.txt` (entry, file, volume, then). A song file is a WAV (`tools/convert_music.py`, or your own) or, as the game's importer writes them, `.rqxa`: the disc's compressed streamed audio, decoded when the song starts (`core/include/requiem/xa_audio.h`). |
-| `menu` | The title screen and file menu's pictures (RQMN, `tools/convert_menu.py`). |
-| `tables` | The game's number tables (`tools/convert_tables.py`): `{"id": [numbers...]}`. Each table named replaces what earlier packs set. The ids and lengths are listed in `docs/ASSET_IDS.md`. |
+| `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`core/src/import_sounds.cpp`). Without it, the game is silent. |
+| `music` | Folder of songs and voice lines with `music.txt` (entry, file, volume, then). A song file is a WAV (your own) or, as the game's importer writes them, `.rqxa`: the disc's compressed streamed audio, decoded when the song starts (`core/include/requiem/xa_audio.h`). |
+| `menu` | The title screen and file menu's pictures (RQMN, `core/src/import_menus.cpp`). |
+| `tables` | The game's number tables (`core/src/importer.cpp`): `{"id": [numbers...]}`. Each table named replaces what earlier packs set. The ids and lengths are listed in `docs/ASSET_IDS.md`. |
 | `rooms` | Folder of room files. Default `rooms`. |
 | `remove` | Ids of rooms from earlier packs to take out. |
 
@@ -105,7 +105,7 @@ each other, are an error. For each pack in order:
 
 One room per file. A room is either drawn as a character `grid`, for
 hand-made and generated rooms, or given as collision `codes` with optional
-tile pictures, which is how the converter writes the original rooms.
+tile pictures, which is how the importer writes the original rooms.
 
 ### Grid rooms
 
@@ -242,15 +242,14 @@ A later pack's definition of the same name changes only the fields it gives.
 The test enemies (`dummy`, `walker`) are built in. So is a stand-in
 `zombie`, used if no pack defines one. Rooms name definitions in their
 `enemies` list, and the `zombie_spawner` object spawns `zombie`.
-`tools/convert_enemies.py` writes the original stats from your disc, and
-`tools/make_pack.py` puts them in the pack.
+The importer writes the original stats from your disc into the disc pack's
+`enemies.json`.
 
 ## Tools
 
-- `tools/make_pack.py ROOMS_DIR OUT_DIR`: makes a pack from the converter's
-  `.room` files. It copies the stage files and tables, the candle sprites,
-  Alucard's animation and weapon data, the indexed sets, item data and menu
-  pictures, and the sound effects and music beside them.
+- `requiem_disc import CUE DIR`: the game's importer from the command line;
+  writes a disc cache (`DIR/packs/disc` and `DIR/manifest.json`) as the
+  app's first-run screen does.
 - `requiem_headless --packs DIR --room ID`: loads and runs packs without a
   window. Add `--check-determinism` to run the same inputs twice and compare.
 

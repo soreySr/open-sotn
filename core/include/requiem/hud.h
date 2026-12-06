@@ -1,6 +1,6 @@
 #pragma once
 // The status display (HP, MP, hearts, sub-weapon) and the "Level up" style
-// announcements, drawn from your disc's pictures (tools/convert_hud.py).
+// announcements, drawn from your disc's pictures (import_hud.cpp).
 //
 // Re-implemented from the decomp (src/dra/5F60C.c DrawHud and
 // DrawHudSubweapon; src/dra/7E4BC.c EntityLevelUpAnimation):
@@ -47,7 +47,7 @@ struct HudLayout {
   bool loaded = false;
 };
 
-// Reads hud.txt (tools/convert_hud.py). False if missing or malformed.
+// Reads hud.txt (import_hud.cpp). False if missing or malformed.
 bool load_hud_layout(const std::string& path, HudLayout& out, std::string& error);
 
 // Frames in hud.isprites.

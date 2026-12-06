@@ -4,8 +4,7 @@
 // table, each spoken line's length and the actors' animations, into the
 // disc pack's sprites/<stage>_cutscene.bin (RQCS, version 2) and
 // <stage>_portraits.isprites. No BIOS is needed: the dialogue uses the menu
-// font. Where things are comes from content/importer/cutscene.json. Output
-// matches tools/convert_cutscene.py (without --bios).
+// font. Where things are comes from content/importer/cutscene.json.
 //
 // RQCS (little-endian): "RQCS", u32 version 2; u32 segment count, per
 // segment u32 address, u32 length, bytes; u16 script count, per script u32

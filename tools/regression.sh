@@ -7,7 +7,7 @@
 #   tools/regression.sh HEADLESS_BINARY [DISC_CACHE]
 #
 # DISC_CACHE (default $REQUIEM_DISC_CACHE) is a disc cache folder (holding
-# packs/). Without one, only the no-asset scenarios run. Frames go to a
+# packs/), as the importer makes it (requiem_disc import CUE DIR). Without one, only the no-asset scenarios run. Frames go to a
 # temporary folder outside the project, since they may show game art.
 H=${1:?usage: tools/regression.sh HEADLESS_BINARY [DISC_CACHE]}
 A=${2:-$REQUIEM_DISC_CACHE}
@@ -25,10 +25,9 @@ run packs_repo --packs $R/content/packs
 run no_disc --layers
 if [ -n "$A" ]; then
   mkdir -p $T/saves1 $T/saves2
-  run world --world $A/rooms --room no3_00
   run packs_disc --packs $A/packs
   run packs_disc_r5 --packs $A/packs --room no3_05
-  run front --packs $A/packs --front-end $T/saves1 --menu $A/packs/castle-entrance/menu/menu.rqmn
+  run front --packs $A/packs --front-end $T/saves1 --menu $(ls $A/packs/*/menu/menu.rqmn | head -1)
   run layered --packs $A/packs --packs $R/content/packs --room annex_hall
   run default_layers --disc-cache $A --front-end $T/saves2
 fi

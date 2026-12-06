@@ -318,7 +318,7 @@ bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
     if (!load_subweapon_table(dir + "/subweapons.txt", subweapon_table_, sub_err)) subweapon_table_ = SubweaponTable{};
   }
   glyphs_.menu = sprites_->find("menu");
-  // The stages' cutscene scripts (tools/convert_cutscene.py).
+  // The stages' cutscene scripts (import_cutscene.cpp).
   cutscenes_.clear();
   {
     std::error_code ec;
@@ -335,7 +335,7 @@ bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
     std::string hud_err;
     if (!load_hud_layout(dir + "/hud.txt", hud_layout_, hud_err)) hud_layout_ = HudLayout{};
   }
-  // How each weapon file's pictures are drawn (tools/convert_weapon_sprites.py).
+  // How each weapon file's pictures are drawn (import_sprites.cpp).
   weapon_draw_.clear();
   std::ifstream f(dir + "/weapon_sprites.txt");
   std::string line;
@@ -2700,7 +2700,7 @@ bool Game::save_game(std::string& error) {
 // The area name banner: the box as a vertical gradient half mixed in, the
 // name's outline (palette 0x19D) and fill (0x19F) added in by their
 // brightness, then its rows drifting apart. Its two halves are frames 1
-// and 2 of <stage>_stage_name (tools/convert_sprite_sets.py).
+// and 2 of <stage>_stage_name (import_sprites.cpp).
 // TODO(verify): the blend modes (the original's DRAW_TPAGE2 / DRAW_UNK_40
 // combinations) and the fill rows' tint.
 void Game::draw_stage_name(Framebuffer& fb) const {

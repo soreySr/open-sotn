@@ -1,4 +1,4 @@
-// Loads Alucard's animation data (written by tools/convert_player.py).
+// Loads Alucard's animation data (written by import_player.cpp).
 // Kept apart from the core so builds without a file system can skip it.
 // All player character sprites and animations are allowed to be imported for the
 //test purpose of this project

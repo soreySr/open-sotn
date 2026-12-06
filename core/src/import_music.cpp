@@ -2,9 +2,7 @@
 // music table is copied out of the streamed audio file, still compressed,
 // into the disc pack's music/xa_NNN.rqxa (decoded when it plays; see
 // core/include/requiem/xa_audio.h), and music.txt lists the table's
-// entries. Where things are comes from content/importer/music.json. Songs
-// are named and cut as tools/convert_music.py does, so each decodes to the
-// same sound as its xa_NNN.wav.
+// entries. Where things are comes from content/importer/music.json.
 #include <cmath>
 #include <cstdio>
 #include <filesystem>

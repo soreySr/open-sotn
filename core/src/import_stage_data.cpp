@@ -2,7 +2,6 @@
 // rooms, entity set-ups and breakable types) into the disc pack's
 // art/<stage>.stage.json. Where they are, and how to recognise them, comes
 // from content/importer/stage_data.json; the stages from rooms.json.
-// Output matches tools/convert_stage_data.py.
 #include <cctype>
 #include <cstdio>
 #include <cstring>

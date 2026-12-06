@@ -970,7 +970,7 @@ static void test_red_door() {
     grid += "#....P..........\n################\n################\n";
     Room r = make_room(grid.c_str());
     r.objects.push_back({"red_door", 248, 97, 0x100});
-    // Its doorway's tiles (as convert_rooms.py writes them): shut and open pictures.
+    // Its doorway's tiles (as import_rooms.cpp writes them): shut and open pictures.
     if (r.fg.empty()) r.fg.assign(size_t(r.width) * size_t(r.height), 0);
     for (int k = 0; k < 4; ++k) {
       r.swaps.push_back({"red_shut_15_6", 15, 6 + k, 0x03, uint16_t(k == 0 ? 7 : 9)});
@@ -2511,7 +2511,7 @@ static void test_combat() {
 }
 
 // Background lightning: the flicker's timing and the random wait, plus the
-// room-file lines the converter writes for outdoor rooms. Made-up room.
+// room-file lines the importer writes for outdoor rooms. Made-up room.
 static void test_lightning() {
   Room r;
   std::string err;

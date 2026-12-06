@@ -12,7 +12,7 @@ namespace {
 
 // --- the block table -------------------------------------------------------
 // Values as the decomp lists them (no3/background_block_init.c). NOT YET
-// CHECKED against your disc's NO3.BIN: the converter can confirm them once
+// CHECKED against your disc's NO3.BIN: the importer can confirm them once
 // it can read the disc (see docs/NEXT_STEPS.md).
 constexpr uint8_t kAnim0[] = {16, 11, 0, 0};
 const GameTable<uint8_t> kAnim1("bg_blocks.anim1", 12);

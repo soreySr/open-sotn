@@ -3,7 +3,7 @@
 // their palettes, and the menu font and Alucard's portrait, into the disc
 // pack's sprites/ folder: items.json, items.isprites (RQIX), items.palettes
 // (RQPL) and menu.isprites (RQIX). Where things are comes from
-// content/importer/items.json. Output matches tools/convert_items.py.
+// content/importer/items.json.
 #include <cstdio>
 #include <cstring>
 #include <filesystem>

@@ -52,7 +52,7 @@ bool load_hud_layout(const std::string& path, HudLayout& out, std::string& error
     }
   }
   if (sprites != 14 || sparkles != 14 || texts != 4 || !angles) {
-    error = path + ": incomplete (re-run tools/convert_hud.py)";
+    error = path + ": incomplete (import the disc again)";
     return false;
   }
   l.mist_loaded = mist_tables == 4 && mist_palettes == 4;

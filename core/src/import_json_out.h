@@ -1,7 +1,7 @@
 #pragma once
 // Writing JSON for the importer the way Python's json.dump(..., indent=N)
-// lays it out (fields in the order added, ASCII only), so imported files
-// can be compared byte for byte with the reference converters in tools/.
+// lays it out (fields in the order added, ASCII only), the layout these
+// files have always had.
 #include <cstdio>
 #include <string>
 #include <utility>

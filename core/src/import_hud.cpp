@@ -3,8 +3,7 @@
 // MP gauge, the announcement text strips (Level up and so on), the mist
 // form's cloud, and the layout and tables that go with them, into the disc
 // pack's sprites/ folder: hud.isprites (RQIX), hud.palettes (RQPL) and
-// hud.txt. Where things are comes from content/importer/hud.json. Output
-// matches tools/convert_hud.py.
+// hud.txt. Where things are comes from content/importer/hud.json.
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -193,7 +192,7 @@ bool import_hud(DiscImage& disc, const std::string& content_dir, const std::stri
     if (!f) { error = "cannot write hud.palettes"; return false; }
   }
   std::ofstream t(out / "hud.txt", std::ios::binary | std::ios::trunc);
-  t << "# Written by tools/convert_hud.py from your disc. Do not commit.\n"
+  t << "# Written by import_hud.cpp from your disc. Do not commit.\n"
     << "# sprite <i> <x> <y> <w> <h> <palette> <draw mode>\n";
   for (size_t i = 0; i < size_t(count); ++i)
     t << "sprite " << i << ' ' << x[i] << ' ' << y[i] << ' ' << w[i] << ' ' << h[i] << ' ' << pal[i] << ' ' << blend[i] << '\n';

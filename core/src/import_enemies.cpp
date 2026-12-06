@@ -1,7 +1,7 @@
 // Importing enemy stats from the enemy table into the disc pack's
 // enemies.json (docs/CONTENT_PACKS.md, "Enemies"), for the enemies the
 // engine has a behaviour for. Which ones, and where the table is, come from
-// content/importer/enemies.json. Output matches tools/convert_enemies.py.
+// content/importer/enemies.json.
 #include <cstdio>
 #include <filesystem>
 #include <fstream>

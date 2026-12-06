@@ -1,7 +1,7 @@
 #pragma once
 // Scenery objects the original places in rooms (Room::objects) that the
 // engine brings to life: for now, candles. Their pictures come from your
-// disc (tools/convert_objects.py writes content/objects/dra<N>.sprites);
+// disc (import_sprites.cpp writes content/objects/dra<N>.sprites);
 // without them a candle is drawn as a small stand-in flame.
 #include <cstdint>
 #include <functional>
@@ -22,7 +22,7 @@ struct ObjectSprites {
 bool load_object_sprites(const std::string& path, ObjectSprites& out, std::string& error);
 
 // A stage's own animation set (the original's 0x8001: the Castle Entrance's
-// bushes, trees and castle wall), written by tools/convert_stage_sprites.py
+// bushes, trees and castle wall), written by import_sprites.cpp
 // as <stage>_ovl1.sprites (each part in its own palette) and
 // <stage>_ovl1_pXX.sprites (every part in palette XX, for objects that draw
 // everything in one palette) and ..._t1.sprites (texture areas moved on by
@@ -45,7 +45,7 @@ bool parse_stage_sprite_name(const std::string& name, const std::string& prefix,
 // Whole 256x256 texture pages of a stage, each decoded with one palette (and
 // again as lit by lightning, for palettes lightning swaps). Scenery that the
 // original draws as textured quads (the background bushes and trees) cuts
-// its pictures from these. Written by tools/convert_rooms.py as
+// its pictures from these. Written by import_rooms.cpp as
 // <stage>.pages beside the rooms.
 struct ScenePages {
   struct Page { int page = 0, clut = 0; bool lit = false; std::vector<uint32_t> pixels; };
@@ -78,7 +78,7 @@ bool load_scene_pages(const std::string& path, ScenePages& out, std::string& err
 // for as long as they're alive. Drawn just in front of the bushes.
 struct Prop {
   // Candle: breakable type 0 (DRA's candles). Breakable: another type from
-  // the stage's breakable table (tools/convert_stage_data.py), animated from
+  // the stage's breakable table (import_stage_data.cpp), animated from
   // it and drawn from the stage's animation set (the laboratory's lamps).
   enum class Kind : uint8_t { Candle, ShuttingWindow, Breakable };
   Kind kind = Kind::Candle;
@@ -143,13 +143,13 @@ struct StageNameBanner {
 
 // A room's foreground piece (room object "room_foreground"), following the
 // original's EntityRoomForeground (sotn-decomp: src/st/e_room_fg.h): one
-// frame of a shared animation set (DRA's 6 or 12, tools/convert_objects.py),
+// frame of a shared animation set (DRA's 6 or 12, import_sprites.cpp),
 // fixed in the room at its object's spot, in front of the player or behind
 // him by its priority, drawn see-through (pixels with the blend bit mixed).
 // The parameter picks the kind from the original's table (US: six kinds;
 // above 4 the picture is turned half round). Their pictures come from
 // DRA.BIN's graphics lists 3 (set 12) and 4 (set 6), which the game loads
-// into video memory (tools/convert_objects.py).
+// into video memory (import_sprites.cpp).
 struct RoomForeground {
   int object = -1;
   int x = 0, y = 0;    // room px

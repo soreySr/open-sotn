@@ -2,8 +2,7 @@
 // (objects/save_coffin.txt), the red doors' pictures (sprites/red_door.isprites)
 // and the sub-weapons' and spells' stats and pictures (sprites/subweapons.txt,
 // subweapons.isprites). Where things are comes from
-// content/importer/extras.json. Output matches tools/convert_save_coffin.py,
-// convert_red_door.py and convert_subweapons.py.
+// content/importer/extras.json.
 #include <cstdio>
 #include <tuple>
 #include <filesystem>
@@ -96,7 +95,7 @@ bool import_extras(DiscImage& disc, const std::string& content_dir, const std::s
         for (uint32_t k = 0; k < 3; ++k) s += ' ' + std::to_string(s16(dra, base + 8 * uint32_t(i) + 2 * k));
       return s;
     };
-    std::string text = "# The save coffin (tools/convert_save_coffin.py)\n";
+    std::string text = "# The save coffin (import_extras.cpp)\n";
     text += "gem" + corners(gem, gem_n) + "\n";
     text += "coffin" + corners(coffin, coffin_n) + "\n";
     std::string rows;

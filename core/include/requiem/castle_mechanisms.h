@@ -12,7 +12,7 @@
 //
 // Their pictures are the stage's animation set 1 (content/objects/
 // no3_ovl1.sprites); the tiles they rewrite are the room file's named swaps
-// (tools/convert_rooms.py, TILE_SETS: "cavern_shut", "heart_open3", ...;
+// (import_rooms.cpp, TILE_SETS: "cavern_shut", "heart_open3", ...;
 // "bg_" swaps the background layer). What stays done is in CastleFlags,
 // which the game keeps across rooms (and, with saving, across sessions).
 //

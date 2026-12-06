@@ -51,7 +51,7 @@ namespace {
 // --import shows that screen even when a disc is imported; --import-from
 // CUE starts importing that file at once. Mods are --mods DIR, else
 // "mods" in the per-user folder. --rooms DIR loads a plain folder of .room
-// files instead (a developer tool for converter output). --standins loads no
+// files instead (a developer tool). --standins loads no
 // pictures at all, so everything draws as its stand-in.
 std::string arg_value(int argc, char** argv, const char* flag) {
   for (int i = 1; i + 1 < argc; ++i)

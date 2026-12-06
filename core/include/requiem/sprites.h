@@ -1,6 +1,6 @@
 #pragma once
 // Indexed sprites: animation sets read from your disc with their 4-bit
-// colour indices kept (tools/convert_sprite_sets.py), and the stage's whole
+// colour indices kept (import_sprites.cpp), and the stage's whole
 // colour table, so a frame can be drawn in any of the palettes the original
 // switches between (colour variants, hit flashes, fades).
 //

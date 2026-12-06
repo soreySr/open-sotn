@@ -16,14 +16,15 @@ set(REQUIEM_SDL3_TAG "release-3.2.0" CACHE STRING "SDL3 git tag used when downlo
 set(REQUIEM_CONTENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/content")
 
 # Developer convenience: a disc cache the desktop app falls back to when the
-# player hasn't imported one (docs/ASSET_IDS.md). Defaults to the asset folder
-# on the developer's Mac if it exists there; release builds turn it off with
+# player hasn't imported one (docs/ASSET_IDS.md). Defaults to an importer-made
+# cache in the asset folder on the developer's Mac if there is one (make it with
+# requiem_disc import CUE ~/Documents/Requiem-assets/disc-cache); release builds turn it off with
 # -DREQUIEM_RELEASE=ON so nothing outside the app's own folders is ever read.
 option(REQUIEM_RELEASE "Release build: no developer fallbacks" OFF)
 if(NOT DEFINED REQUIEM_DEV_DISC_CACHE)
   set(_rq_dev_cache "")
-  if(EXISTS "$ENV{HOME}/Documents/Requiem-assets/content/packs")
-    set(_rq_dev_cache "$ENV{HOME}/Documents/Requiem-assets/content")
+  if(EXISTS "$ENV{HOME}/Documents/Requiem-assets/disc-cache/manifest.json")
+    set(_rq_dev_cache "$ENV{HOME}/Documents/Requiem-assets/disc-cache")
   endif()
   set(REQUIEM_DEV_DISC_CACHE "${_rq_dev_cache}" CACHE PATH "Developer builds: disc cache to use when none is imported")
 endif()

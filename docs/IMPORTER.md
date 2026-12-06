@@ -3,9 +3,12 @@
 The game imports the player's own disc on first launch (CLAUDE.md,
 "Decisions"). The C++ importer lives in `core/src/import*.cpp`,
 `disc_image.cpp` and `stage_file.cpp`; where things are on the disc, and
-per-stage choices, are in `content/importer/*.json`. The Python converters in
-`tools/` are the reference each part is checked against
-(`tools/compare_import.py`).
+per-stage choices, are in `content/importer/*.json`. Each part was checked
+byte for byte against the Python converters it replaced, which were then
+retired (Dec 5 2026; git history keeps them). From here on
+`tools/regression.sh` with `docs/BASELINE.md`, `tools/standin_sweep.sh` and
+the core tests guard the importer's output. A developer cache:
+`requiem_disc import CUE ~/Documents/Requiem-assets/disc-cache`.
 
 ## Families
 
@@ -27,7 +30,8 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
 | Cutscenes: scripts, event lists, portraits, speakers, spoken line lengths, actor animations (`import_cutscene.cpp`, `cutscene.json`; no BIOS) | done |
 | pack.json names everything imported (sprite sets, objects, items, menu, map, save coffin, enemies, stage data); the game's import alone plays identically to the Python pack (gameplay hashes and frames, every room with the sweep, idle and tour scripts) | done |
 | Sound effects: every sound bank (WAV + bank.txt), sfx.txt, scripts.txt (`import_sounds.cpp`, `sounds.json`) | done |
-| Music and spoken lines: 562 songs kept compressed (`music/xa_NNN.rqxa`, ~376 MB instead of ~1.4 GB of WAV) and decoded when a song starts; music.txt (`import_music.cpp`, `music.json`, `xa_audio.cpp`). Every song decodes to the same samples as `convert_music.py`'s WAV (`tools/compare_music.cpp`) | done |
+| Music and spoken lines: 562 songs kept compressed (`music/xa_NNN.rqxa`, ~376 MB instead of ~1.4 GB of WAV) and decoded when a song starts; music.txt (`import_music.cpp`, `music.json`, `xa_audio.cpp`). Every song decoded to the same samples as the retired converter's WAV | done |
+| Python converters retired: the importer is the only way assets are extracted; the developer cache, regression scenarios and docs use it | done |
 | Import screen and first-run flow in the app (`import_screen.h`, `platform/sdl3/main.cpp`): with no imported disc the app asks for the .cue (file dialog or drop on the window), shows progress, explains failures, and imports into `disc-cache.new` before swapping it in; options → "import disc" opens it again; Tab plays on stand-ins; `--import`, `--import-from CUE` | done |
 
 ## Decisions
@@ -41,8 +45,8 @@ per-stage choices, are in `content/importer/*.json`. The Python converters in
   not on the game disc. The importer doesn't ask for it: cutscenes draw
   their letters with the menu font from the disc, as they always have here
   (the engine falls back to it when there is no `dialogue_font`), so a
-  player needs nothing but their disc. `tools/convert_cutscene.py --bios`
-  stays a developer option.
+  player needs nothing but their disc. (The engine still draws a
+  `dialogue_font` if a mod supplies one.)
 
 ## Open items (must not be dropped)
 

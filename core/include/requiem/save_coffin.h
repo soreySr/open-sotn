@@ -18,7 +18,7 @@
 //   y 164), going straight to its spin-up and launch.
 //
 // Shapes, the morph and the lid's texture coordinates are read from your
-// disc (tools/convert_save_coffin.py → objects/save_coffin.txt).
+// disc (import_extras.cpp → objects/save_coffin.txt).
 #include <array>
 #include <cstdint>
 #include <string>

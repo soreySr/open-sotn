@@ -1,5 +1,5 @@
 {
- "_about": "Where the importer finds each stage's rooms and room data on the US disc (addresses in the stage program, which loads at 0x80180000, or in DRA.BIN at 0x800A0000), and choices the converter makes. Tile numbers listed under \"tiles\" are single tile references from the game's code; \"at\" and \"index\" read a table from the disc.",
+ "_about": "Where the importer finds each stage's rooms and room data on the US disc (addresses in the stage program, which loads at 0x80180000, or in DRA.BIN at 0x800A0000), and choices the importer makes. Tile numbers listed under \"tiles\" are single tile references from the game's code; \"at\" and \"index\" read a table from the disc.",
  "stages": [
   "no3",
   "np3",

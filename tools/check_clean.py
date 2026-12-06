@@ -6,7 +6,7 @@ only. This script looks at every file git would commit (tracked files plus
 untracked files that aren't ignored) and fails if any of them:
 
   - has a disc or game-data extension (.bin, .cue, .VB, .TIM, ...)
-  - is one of the formats our converters write from the disc
+  - is one of the formats the importer writes from the disc
     (.sprites, .isprites, .tiles, .pages, .anim, .links, .room from a stage)
   - is an image or sound outside the stand-in folders
   - is larger than the size limit
@@ -95,7 +95,7 @@ def check(rel, by_size):
     if ext in DISC_EXTS:
         problems.append("disc or game-data file type")
     if ext in CONVERTED_EXTS:
-        problems.append("converter output (belongs in the importer cache)")
+        problems.append("imported game data (belongs in the disc cache)")
     if ext in MEDIA_EXTS and not rel.startswith(STANDIN_DIRS):
         problems.append("image or sound outside " + " / ".join(STANDIN_DIRS))
     try:

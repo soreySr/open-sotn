@@ -119,7 +119,7 @@ int Game::load_world_dir(const std::string& dir, std::string& error) {
   // candles (dra3.sprites) and the stage's animation set; in ../player
   // Alucard's animation data.
   const fs::path parent = fs::path(dir).parent_path();
-  // The game's number tables, beside the rooms folder (tools/convert_tables.py).
+  // The game's number tables, beside the rooms folder (importer.cpp).
   if (std::error_code tec; fs::exists(parent / "tables.json", tec)) {
     std::string terr;
     if (!load_game_tables((parent / "tables.json").string(), terr)) { error = terr; return 0; }
@@ -339,7 +339,7 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     stage_sprite_sets_[stage] = std::move(set);
   }
 
-  // Alucard's animation data, if the converter wrote it; without it the
+  // Alucard's animation data, if the importer wrote it; without it the
   // built-in timing is used.
   if (!player_anims_ && !anim_file.empty()) {
     std::error_code ec;

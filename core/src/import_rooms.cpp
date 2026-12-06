@@ -2,9 +2,8 @@
 // the disc pack: rooms as pack room JSON, tile pictures (RQTS), their
 // lightning and hallway variants (RQTS, RQHT), the scenery texture pages
 // (RQPG), and each stage's music and ways to other stages. Where things are
-// on the disc, and the converter's per-stage choices, come from
-// content/importer/rooms.json. Output matches tools/convert_rooms.py and
-// tools/make_pack.py.
+// on the disc, and the importer's per-stage choices, come from
+// content/importer/rooms.json.
 #include <algorithm>
 #include <array>
 #include <cstdio>

@@ -68,7 +68,7 @@ namespace attacks {
 // Alucard's basic sword, before the inventory exists.
 // STAND-IN: these numbers are placeholders chosen to feel right, NOT the
 // original's. The real timing and reach of each weapon come from that
-// weapon's data on the disc (its animation and hitbox), which the converter
+// weapon's data on the disc (its animation and hitbox), which the importer
 // doesn't read yet. Replace this once it does.
 constexpr AttackSpec BASIC_SWORD = {
     4, 6, 10,

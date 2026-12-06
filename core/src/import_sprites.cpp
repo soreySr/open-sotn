@@ -3,7 +3,7 @@
 // sprites/ folder: <stage>.palettes (RQPL), <stage>_ovl<N>.isprites and
 // <stage>_<name>.isprites (RQIX), dra<N>.isprites. Which sets, and which
 // graphics bank fills video memory for each, come from
-// content/importer/sprites.json. Output matches tools/convert_sprite_sets.py.
+// content/importer/sprites.json.
 //
 // A frame is a few rectangles cut from video memory. A rectangle's texture
 // page is the part's own plus the entity's page shift; flags trim and flip

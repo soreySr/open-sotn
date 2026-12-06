@@ -93,13 +93,13 @@ struct Room {
 
   // Outdoor rooms with the original's background lightning: a dark sky
   // colour behind the layers, and flashes that swap in lit tile pictures
-  // (lit_tiles, same ids as tiles) when the converter wrote them.
+  // (lit_tiles, same ids as tiles) when the importer wrote them.
   bool lightning = false;
   // A save room (the original's isSaveRoom layout flag): the save coffin
   // floats in its middle (save_coffin.h).
   bool save_room = false;
   // A room this one leads to past its right edge when no room lies there on
-  // the map (the converter's hand-picked links; see tools/convert_rooms.py).
+  // the map (the importer's hand-picked links; see import_rooms.cpp).
   std::string exit_right;
   // Tiles an object can swap in (the castle door opening and shutting): a
   // name, the tile, its collision code and its picture id.
@@ -128,12 +128,12 @@ struct Room {
   std::vector<Solid> solids;
   const Tileset* lit_tiles = nullptr;
   const ShadeTiles* hall_tiles = nullptr;  // the first hallway's palette states (or none)
-  // The foreground layer's draw priority, when the converter wrote it
+  // The foreground layer's draw priority, when the importer wrote it
   // ("layer_z FG BG"): objects below it are drawn behind the room's tiles.
   // -1: unknown; background scenery then goes behind the tiles.
   int fg_z = -1, bg_z = -1;
   // Texture pages the room's scenery objects draw from (background bushes
-  // and trees), when the converter wrote them.
+  // and trees), when the importer wrote them.
   const ScenePages* pages = nullptr;
 
   uint8_t code(int tx, int ty) const {
@@ -168,7 +168,7 @@ struct Room {
 //   Blocks directly under floor slopes and over ceiling slopes are joined to
 //   them automatically, as in the original's rooms.
 //
-// 2. Collision codes, written by the asset converter from real rooms:
+// 2. Collision codes, written by the importer from real rooms:
 //
 //   name NO3 room 4
 //   size 32 48

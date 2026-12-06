@@ -1,6 +1,6 @@
 #pragma once
 // Sound effects: the game's own effect table and sound banks, read from the
-// files tools/convert_sounds.py writes from your disc (content/audio:
+// files import_sounds.cpp writes from your disc (content/audio:
 // sfx.txt, and per bank bank.txt and vag_NN.wav), and a small mixer.
 //
 // An effect names a bank, a program and a tone in it, a note and a volume.
@@ -62,7 +62,7 @@ struct SoundLibrary {
 // false if there's no effect table.
 bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::string& error);
 
-// Music: the soundtrack's songs (tools/convert_music.py: content/music,
+// Music: the soundtrack's songs (import_music.cpp: content/music,
 // music.txt and xa_NNN.wav). Music ID n (the decomp's MU_ values) is table
 // entry n - 0x300; an entry either plays once and hands over to the next
 // entry, which loops (then = 1), loops itself (0), or plays once (2).

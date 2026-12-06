@@ -50,7 +50,7 @@ bool cache_is_current(const std::string& cache_dir);
 
 // Reads the game's number tables from the disc at the places the table map
 // gives (content/importer/game_tables.json) into a tables file
-// ({"id": [numbers...]}, as tools/convert_tables.py writes).
+// ({"id": [numbers...]}, as importer.cpp writes).
 bool import_tables(DiscImage& disc, const std::string& map_path, const std::string& out_file, std::string& error);
 
 // Reads the stages' rooms and tile pictures (content/importer/rooms.json says

@@ -148,7 +148,7 @@ files as `E` (dummy) and `R` (walker), or `enemy KIND X Y` lines; try
 Castle Entrance scenery: candles, background lightning, the parallax bushes and trees, the
 shutting windows, and the background blocks (bushes along the path, the big foreground trees,
 the distant trees and the castle wall) with the objects that place them as the view scrolls.
-Their pictures come from your disc (`tools/convert_stage_sprites.py`).
+Their pictures come from your disc (`core/src/import_sprites.cpp`).
 
 Cutscenes: the stages' scripts run as the original's (`core/include/requiem/cutscene.h`):
 the box sweeping in, portraits opening, speakers' names, text typed at each
@@ -156,7 +156,7 @@ script's own pace, the voice lines streamed on cue (each page waits for its
 line), flags traded with the scene's actors, and Start to skip. Death's
 encounter in the Castle Entrance uses it, with Death, his scythe, its
 after-images, the stolen gear and the swirling sky over his room drawn from
-your disc (`tools/convert_cutscene.py`, `tools/README.md`). As the scene
+your disc (`core/src/import_cutscene.cpp`, `tools/README.md`). As the scene
 opens, the music playing fades out and stays off (only the scene's ambience,
 voices and effects are heard) until the end. When Death takes the gear,
 Alucard reels (his animation 0x33) and cries "What?!". It ends as the
@@ -221,7 +221,7 @@ solid while shut; walking into one facing its way swings it open (input locked)
 and walks you through to the next room; arriving through one, it walks you clear
 and swings shut. Their doorway tiles come from the stage's red door tile table (as room
 swaps) and the swinging leaf is drawn as the original's shaded quads from
-your disc (`tools/convert_red_door.py`), behind Alucard, turning out to face
+your disc (`core/src/import_extras.cpp`), behind Alucard, turning out to face
 you over 32 frames as it opens. While it waits shut, the door's own picture
 shows instead, as in the original: the door edge-on inside a red outline whose
 colour-cycling palette turns, so the glow runs round it.
@@ -253,7 +253,7 @@ The castle map (`core/include/requiem/castle_map.h`): the square Alucard is
 in is marked explored every frame, and Select (Tab or M on the keyboard,
 Back on a gamepad) opens the map screen as the original does: the world
 darkens, the map fades in over 8 frames with the explored squares drawn
-from the castle's blueprint (`tools/convert_map.py`), and a pulsing cursor
+from the castle's blueprint (`core/src/import_menus.cpp`), and a pulsing cursor
 marks his square; Start or Select closes it. The game stands still
 meanwhile.
 
@@ -283,7 +283,7 @@ equipment, inventory and play time, the relics, what the castle's mechanisms
 have opened, the map's explored squares, whether Death has taken the gear,
 and where it was saved. A file is written as soon as it is made; saving in
 the save rooms comes later (`Game::save_game`). The pictures come from your
-disc (`tools/convert_menu.py`, into `content/menu`); without them plain
+disc (`core/src/import_menus.cpp`, into `content/menu`); without them plain
 stand-ins are drawn. The name-entry font has only lowercase letters, a few
 marks and a space, so the menus are lowercase, as the original's are; "16:9"
 and "4:3" use the menu's own digits, enlarged.
@@ -302,7 +302,7 @@ picture, the game is saved to its file (this room and the middle of it),
 is spent until you come back into the room. A game loaded from the file menu
 starts in its save room with the coffin opening round Alucard. The shapes,
 their morph and the lid's texture come from your disc
-(`tools/convert_save_coffin.py`); the rules are in
+(`core/src/import_extras.cpp`); the rules are in
 `core/include/requiem/save_coffin.h`. Started with `--skip-menu` there is no
 file, so the coffin says "Not saved." and turns back into the gem.
 
@@ -312,8 +312,8 @@ The pack can hold several stages, joined the way the original joins them. A
 stage's room table ends with a few entries that aren't rooms but map squares
 where the game changes stage; DRA.BIN's room-teleport table says which room
 of which stage each one leads to and where Alucard lands in it.
-`tools/convert_rooms.py` writes them, with the stage's music from DRA.BIN's
-stage table, to `<stage>.links`, and `tools/make_pack.py` puts them in the
+`core/src/import_rooms.cpp` writes them, with the stage's music from DRA.BIN's
+stage table, to `<stage>.links`, and `core/src/importer.cpp` puts them in the
 pack's stage entry (`"music"`, `"teleports"`). Walking out of the Castle
 Entrance's loading room into such a square fades to black and comes back in
 the Alchemy Laboratory (stage NZ0, room 10, Alucard 16 px inside its right
@@ -324,7 +324,7 @@ Castle Entrance as the original shows it after the first visit.
 So far the laboratory has its 29 rooms with their tiles, collision, map
 places, the room foregrounds, red doors and candles. Enemies set themselves
 up from their stage's own table (the original's EInit, written into
-`<stage>.stage.json` by `tools/convert_stage_data.py`: animation set, first
+`<stage>.stage.json` by `core/src/import_stage_data.cpp`: animation set, first
 frame, unk5A, palette, enemy id), and the sprite bank keeps each stage's
 colour table apart (`<stage>.palettes`), switching with the room's stage. So
 the bone scimitar, the only laboratory enemy that already behaves, draws
@@ -337,12 +337,12 @@ drawn added) animate, can be hit and drop their items like candles.
 Entering the laboratory the first time shows its name banner (the original's
 US EntityStageNamePopup: the box opens, the name's outline and fill come
 in, it holds, then breaks apart in drifting rows; its picture is cut from
-the stage's graphics bank 10 by `convert_sprite_sets.py`), remembered in
+the stage's graphics bank 10 by `import_sprites.cpp`), remembered in
 the castle flags and the save. Each stage has its own scenery set. The
 skeleton (bone thrower), the blood skeleton (falls apart and rebuilds
 itself) and the bloody zombie (chases when Alucard's back is turned, flinches
 and bleeds when hit) behave as the original's; the wall torches glow behind
-their flames (the decomp's NZ0 breakable code); `convert_sprite_sets.py` now finds each
+their flames (the decomp's NZ0 breakable code); `import_sprites.cpp` now finds each
 enemy set's graphics bank by itself (`STAGE_SETS` bank `None`). Also in:
 the axe knight and spittlebone; the puzzle room's buttons, spikes and box;
 the secret wall and floor; the cannon; both elevators; the tables, tank,
@@ -361,7 +361,7 @@ The laboratory's boss room (room 16) holds a twin boss fight
 drawn from your disc: the laboratory's overlay sets 13 and 14 (palettes
 0x227 and 0x22A), cut from graphics bank 16, the only bank that fills every
 video memory block both sets read (`STAGE_SETS` in
-`tools/convert_sprite_sets.py`; the automatic bank search picked banks
+`core/src/import_sprites.cpp`; the automatic bank search picked banks
 holding other pictures there). Their shots use DRA's explosion sets, and the
 sealing blocks are set 1's frame 8, as the original's EntityBossRoomBlock.
 Without those pictures the fight falls back to plain stand-in shapes. Their
@@ -391,29 +391,29 @@ Every number is in `twin_tuning` and `TwinArena`; `tests/core_tests.cpp`
 (`test_twin_*`) checks the manager, both bosses' attacks, the carry and
 stomp, the disarm and the rage, and the defeat.
 
-## Your own rooms from your disc
+## Your own disc
 
-`tools/convert_rooms.py` turns rooms extracted from your own copy of the game
-into `.room` files holding each tile's original collision code plus the room's
-map position. Those files stay on your machine (`~/Documents/Requiem-assets`)
-and are never part of this repository or the browser build.
+The game imports your own copy on first launch (`docs/IMPORTER.md`): pick
+your .cue (with its .bin files) on the first-run screen and the importer
+(`core/src/import*.cpp`) reads the rooms, tile pictures, sprites, sound and
+music into a per-user disc cache. Nothing extracted ever becomes part of
+this repository or the browser build. Developers can make a cache from the
+command line:
 
 ```
-python3 tools/convert_rooms.py --disc <disc files dir> <extracted assets dir> <output rooms dir> no3 np3 nz0
+requiem_disc import <your .cue> ~/Documents/Requiem-assets/disc-cache
 ```
 
-With `--disc` (the folder holding your disc's `ST/` directory) it also
-decodes each stage's tile pictures into `<stage>.tiles` and gives every room
-its foreground and background tile layers, so the rooms are drawn with their
-real artwork. Loading and save rooms are drawn from the shared graphics the
-original loads for them (DRA.BIN's graphics lists 3 and 4, with the palettes
-from F_GAME), so they no longer appear as shapes. The background currently scrolls so
-its edges line up with the room's; the original's per-layer scroll modes are
-still to be matched.
+Rooms come with each tile's original collision code, their map position,
+and foreground and background tile layers drawn with their real artwork;
+loading and save rooms are drawn from the shared graphics the original loads
+for them (DRA.BIN's graphics lists 3 and 4, with the palettes from F_GAME).
+The background currently scrolls so its edges line up with the room's; the
+original's per-layer scroll modes are still to be matched.
 
-`tools/make_pack.py` turns them into a pack in your disc cache, which the Mac
-app loads in layers with the stand-ins and mods (`docs/ASSET_IDS.md`).
-`--rooms DIR` loads a plain folder of them instead, for testing. Rooms of
+The app loads the disc cache in layers with the stand-ins and mods
+(`docs/ASSET_IDS.md`); `--rooms DIR` loads a plain folder of `.room` files
+instead, for testing. Rooms of
 the same stage are joined by their map positions: walking out of a room's edge
 enters the room on the other side, keeping your speed and state. Where nothing
 lies beyond an edge the player is held there, and falling out of the bottom
@@ -436,14 +436,9 @@ Candles (the original's breakable objects of type 0) now appear where the
 rooms place them, flicker as in the original (picture 1 for 4 frames, then
 picture 2 for 4) with their glow added in at a quarter, and break when your
 swing or a fireball touches them. Their pictures come from the shared
-animation set 3 in your disc's DRA.BIN:
+animation set 3 in your disc's DRA.BIN.
 
-```
-python3 tools/convert_objects.py ~/Documents/Requiem-assets/disc/us \
-                                 ~/Documents/Requiem-assets/content/objects 3
-```
-
-The app loads `content/objects/dra3.sprites` beside your rooms; without it a
+The pack names them as `candle_sprites`; without them a
 small stand-in flame is drawn. A broken candle plays the original's explosion
 and drops its item (hearts and the like, as the room's parameters say). The
 heavier "intense explosion" (the doors' puffs and the stairway piece) has its
@@ -455,7 +450,7 @@ The outdoor rooms' background bushes and trees scroll in parallax as in the
 original: rows of pictures from the stage's last texture page, each row at
 its own depth, so nearer rows slide past faster (bushes move only sideways,
 trees also vertically), between the background and foreground layers, and
-lit by the lightning like the tiles. The converter writes their texture
+lit by the lightning like the tiles. The importer writes their texture
 pages as `<stage>.pages`.
 
 Objects appear the way the original spawns them: when they scroll within 64
@@ -501,7 +496,7 @@ Buttons: `LEFT RIGHT UP DOWN JUMP ATTACK START`, combined with `+`.
 
 1. ~~Skeleton, fixed-point movement, headless testing~~
 2. ~~Original movement: walk, jump, fall, crouch, backdash, slopes, Leap Stone, Gravity Boots~~ (verify with recorded traces)
-3. Asset extractor (Python, `tools/`): read your own disc image into PNG/JSON in `assets/extracted/`
+3. ~~Asset importer, built into the game: reads your own disc image into a per-user cache on first launch~~
 4. Remaining player states: attacks, getting hit, transformations
 5. Content-pack format (JSON) + tileset/sprite rendering from extracted assets
 6. Room transitions, camera behaviour, entities and enemies

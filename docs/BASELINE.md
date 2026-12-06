@@ -21,11 +21,15 @@ Refactors that only change how assets are found (Phase 1) must keep these hashes
 VM (headless built with `c++ -O2`). The disc scenarios need a disc cache. Phase 1
 (layers, pack media keys, no hard-coded paths) kept every line identical.
 
+Step 5 (Dec 5 2026): the disc cache is now the importer's
+(`requiem_disc import CUE ~/Documents/Requiem-assets/disc-cache`), and the
+`world` scenario (a folder of the retired converters' `.room` files) is gone.
+Every remaining line is unchanged.
+
 ```
 hall: hash 57869c9b031b394b frames:d84f219e7a377bf8 n=22
 packs_repo: hash a272415aa8339b1a frames:0c9f26abbe74bb45 n=22
 no_disc: hash 57869c9b031b394b frames:d84f219e7a377bf8 n=22
-world: hash 4370bef755f40336 frames:76f79184459226cc n=22
 packs_disc: hash 4b3dd6ca7c51e601 frames:0d81bfb46572f291 n=22
 packs_disc_r5: hash 855e6473379c2d34 frames:4f2721aa0ca2e965 n=22
 front: hash f1e73b25b239d7f3 frames:a0e5de8ea0d25f22 n=22

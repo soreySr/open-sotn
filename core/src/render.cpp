@@ -841,7 +841,7 @@ void draw_parallax(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
 // player's (148) in front of the tiles; the rest in front of the player.
 constexpr int kParallaxZ = 0x5A;  // the background trees' priority (bushes 0x5B-0x5E, windows 0x5F)
 
-// The foreground layer's priority. Without the converter's value, 0x60:
+// The foreground layer's priority. Without the importer's value, 0x60:
 // ASSUMED, just above the parallax scenery.
 int fg_layer_z(const Room& room) { return room.fg_z >= 0 ? room.fg_z : 0x60; }
 

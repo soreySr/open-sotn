@@ -18,7 +18,7 @@ constexpr int PACK_FORMAT = 1;
 
 // Files one stage's rooms draw from, as full paths ("" = none).
 // A map square (or block of squares) where the game changes stage, as the
-// original's room-teleport table gives it (tools/convert_rooms.py): leaving
+// original's room-teleport table gives it (import_rooms.cpp): leaving
 // a room into those squares enters `room` (another stage's room covering
 // them) with Alucard placed at x, y in it.
 struct StageTeleport {
@@ -35,7 +35,7 @@ struct StageFiles {
   std::vector<StageTeleport> teleports;
   // The stage's animation set: <sprite_dir>/<sprite_prefix>[_pXX][_tN].sprites
   std::string sprite_dir, sprite_prefix;
-  // The stage's tables (tools/convert_stage_data.py): <stage>.stage.json.
+  // The stage's tables (import_stage_data.cpp): <stage>.stage.json.
   std::string data;
 };
 

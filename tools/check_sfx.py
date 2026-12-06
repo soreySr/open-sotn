@@ -3,7 +3,7 @@
 effect table makes of it, to check that the right sounds are wired up.
 
     tools/check_sfx.py <audio dir>
-    tools/check_sfx.py ~/Documents/Requiem-assets/content/audio
+    tools/check_sfx.py ~/Documents/Requiem-assets/disc-cache/packs/disc/audio
 
 It reads the names the engine uses (sfx::NAME in core/) and their numbers
 (core/include/requiem/sfx_ids.h, from tools/gen_sfx_ids.py), then for each:

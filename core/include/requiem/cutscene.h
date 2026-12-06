@@ -5,7 +5,7 @@
 // timeline that brings those actors in. Our own implementation of the rules
 // of the stages' EntityCutscene and their shared helpers (sotn-decomp:
 // include/cutscene.h, src/st/cutscene_*.h, src/st/no3/cutscene.c), US
-// release. The data comes from your disc (tools/convert_cutscene.py), so
+// release. The data comes from your disc (import_cutscene.cpp), so
 // the same runner plays any stage's scripts once their tables are converted.
 //
 // The script is a byte stream: opcodes below 0x20, text from 0x20. One
@@ -42,7 +42,7 @@
 // TODO(verify): the CD seek before a line starts (kVoiceSeekFrames, 0 here);
 // what SET_UNK_92 (sound 0x92, sent as the scene opens) does to the stream
 // (stops the music here); the name's letter spacing (kNameGap, kNameSpace);
-// how many of the glyph's rows the US build keeps (convert_cutscene.py picks
+// how many of the glyph's rows the US build keeps (import_cutscene.cpp picks
 // the 12 that hold the letters); the glyph advance (BlitChar's rule here).
 #include <array>
 #include <cstdint>
@@ -54,7 +54,7 @@
 
 namespace rq {
 
-// A stage's scripts and tables (tools/convert_cutscene.py: <stage>_cutscene.bin).
+// A stage's scripts and tables (import_cutscene.cpp: <stage>_cutscene.bin).
 struct CutsceneData {
   struct Segment { uint32_t addr = 0; std::vector<uint8_t> bytes; };
   struct Speaker { int portrait_palette = 0, text_palette = 0x1A1; std::vector<uint8_t> name; };

@@ -70,12 +70,12 @@ void usage() {
       "  --mods DIR            a folder of mod packs, loaded last (implies the layers)\n"
       "  --layers              load the usual layers even without a disc cache\n"
       "  --standins            load no pictures (tables, timing and hitboxes only)\n"
-      "  --tables FILE         load the game's number tables from FILE (tools/convert_tables.py)\n"
+      "  --tables FILE         load the game's number tables from FILE (the importer's tables.json)\n"
       "  --csv FILE            write a per-frame trace (raw 16.16 values) for comparison\n"
       "  --aspect W:H          picture shape (default 16:9); 'original' for 256 x 240\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
-      "  --menu FILE           the front end's pictures (menu.rqmn from tools/convert_menu.py)");
+      "  --menu FILE           the front end's pictures (menu.rqmn from the importer)");
 }
 
 bool parse_args(int argc, char** argv, Options& o) {

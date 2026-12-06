@@ -2,8 +2,7 @@
 // of his frames, the bat's and the wolf's pieces) and the hand equipment
 // with each weapon's attack data, into the disc pack's player/ folder:
 // alucard.anim, alucard.sprites (RQSP) and weapons.txt. Where things are
-// comes from content/importer/player.json. Output matches
-// tools/convert_player.py and tools/convert_weapons.py.
+// comes from content/importer/player.json.
 #include <algorithm>
 #include <array>
 #include <map>

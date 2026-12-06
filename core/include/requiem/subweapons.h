@@ -1,6 +1,6 @@
 #pragma once
 // Sub-weapons: Up + attack throws the one carried, for hearts, as the
-// original's table on your disc says (tools/convert_subweapons.py:
+// original's table on your disc says (import_extras.cpp:
 // subweapons.txt, g_SubwpnDefs): attack, heart cost, element, how many can
 // be out at once (chainLimit), the frames an enemy can't be hit again, stun,
 // and Alucard's throwing animation. Our own implementation of the rules of

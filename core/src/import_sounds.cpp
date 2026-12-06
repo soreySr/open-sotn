@@ -2,8 +2,7 @@
 // the disc pack's audio/<BANK>/vag_NN.wav (16-bit mono) and bank.txt, the
 // effect table (audio/sfx.txt) and the bank-9 effects' note scripts
 // (audio/scripts.txt). Where things are comes from
-// content/importer/sounds.json. Output matches tools/convert_sounds.py's
-// files the engine reads.
+// content/importer/sounds.json.
 //
 // A bank is a .VH header ("pBAV": programs, the tones in each, every
 // sample's size) and a .VB body of samples in the console's 4-bit ADPCM:

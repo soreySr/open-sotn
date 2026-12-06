@@ -4,14 +4,14 @@
 // scene's two actors. Our own implementation of the rules of the original's
 // func_801B8E0C (the walker that steers Alucard) and EntityMariaNZ0
 // (sotn-decomp: src/st/nz0/maria.c, US). The conversation itself is the
-// stage's cutscene script (cutscene.h, tools/convert_cutscene.py nz0),
+// stage's cutscene script (cutscene.h, import_cutscene.cpp),
 // whose event timeline brings both actors in (entity 0x4D, the walker, and
 // 0x4C, the visitor, at screen y 0x83) and trades flags with them. Once only:
 // afterwards the castle remembers it (MET_MARIA_IN_NZ0), and the scene is
 // never started for anyone but Alucard.
 //
 // Everything the visitor shows comes from your disc: the pictures are the
-// stage's animation set 15 (tools/convert_sprite_sets.py nz0), drawn with
+// stage's animation set 15 (import_sprites.cpp), drawn with
 // palette 0x237; the eleven animations (frames to hold, picture) are read
 // from the stage's overlay with the script (CutsceneData::anims).
 //

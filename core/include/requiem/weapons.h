@@ -1,6 +1,6 @@
 #pragma once
 // Hand equipment and the weapons' attack data, read from your disc by
-// tools/convert_weapons.py (numbers only: no pictures). Without the file the
+// import_player.cpp (numbers only: no pictures). Without the file the
 // player swings the stand-in sword in combat.h.
 //
 // How a swing works in the original (re-implemented in player.cpp):
@@ -75,7 +75,7 @@ constexpr int ALUCARD_SHIELD = 16;
 constexpr int ALUCARD_SWORD = 123;
 }  // namespace items
 
-// The text file tools/convert_weapons.py writes:
+// The text file import_player.cpp writes:
 //   equip ID ATTACK DEFENSE ELEMENT CATEGORY WEAPON KIND ANIM LOCK INVINCIBLE STUN MP NAME...
 //   weapon N FIRST_ANIM SOUND SOUND_POSE      (FIRST_ANIM and SOUND in hex; N: file * 8 + record)
 //   wposes N VARIANT HITBOX...                (hitbox index per pose)

@@ -62,7 +62,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   EnemyDefs defs = builtin_enemy_defs();
   std::map<std::string, StageFiles> stages;
   std::string candle_file, anim_file, start, sprite_sets, items_file, map_file;
-  std::string coffin_file;  // the save rooms' coffin (tools/convert_save_coffin.py)
+  std::string coffin_file;  // the save rooms' coffin (import_extras.cpp)
   PackMedia media;
   std::vector<std::string> names;
   auto find = [&](const std::string& id) {
@@ -121,7 +121,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
     if (j.has("sounds") && !pack_path(p, j["sounds"], "sounds", media.sounds, error)) return 0;
     if (j.has("music") && !pack_path(p, j["music"], "music", media.music, error)) return 0;
     if (j.has("menu") && !pack_path(p, j["menu"], "menu", media.menu, error)) return 0;
-    // The game's number tables (tools/convert_tables.py): each one named
+    // The game's number tables (importer.cpp): each one named
     // replaces what earlier packs set.
     if (j.has("tables")) {
       std::string file;

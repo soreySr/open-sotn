@@ -6,7 +6,7 @@
 // (sotn-decomp: src/st/e_zombie.h, e_bat.h, e_bone_scimitar.h, e_merman.h,
 // e_merman2.h, src/st/no3/e_warg.c) with our own code: each has the
 // original's steps, timings, sensors and animations, picks frames from its
-// animation set on your disc (tools/convert_sprite_sets.py), and keeps its
+// animation set on your disc (import_sprites.cpp), and keeps its
 // hitbox the way the original does (per pose for the warg and the sword
 // skeleton). Positions are room pixels (the original uses the screen).
 //
@@ -116,7 +116,7 @@ constexpr uint32_t DESTROY_OFF = 0x80000000u;
 }  // namespace eflag
 
 // An enemy's stats, from a pack's enemy definitions (docs/CONTENT_PACKS.md):
-// the vanilla ones come from your disc (tools/convert_enemies.py), others
+// the vanilla ones come from your disc (import_enemies.cpp), others
 // can reuse a behaviour with their own numbers.
 struct EnemyDef {
   std::string name;
@@ -183,7 +183,7 @@ struct EnemyContext {
   int water_top = 440, water_bottom = 512;
   bool player_facing_left = false;  // which way Alucard faces (the bloody zombie checks)
   // The stage's entity set-ups (the original's EInit table, from
-  // tools/convert_stage_data.py): animation set, first frame, unk5A,
+  // import_stage_data.cpp): animation set, first frame, unk5A,
   // palette, enemy id. An enemy takes its pictures and palette from the
   // entry with its enemy id, so it draws right in every stage; without the
   // table it keeps the Castle Entrance's numbers.

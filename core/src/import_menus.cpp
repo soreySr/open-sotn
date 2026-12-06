@@ -1,7 +1,6 @@
 // Importing the title screen and the file menus' pictures (menu/menu.rqmn)
 // and the castle map's blueprint, colours and cursor (map/castle.rqmap).
 // Where things are comes from content/importer/menu.json and map.json.
-// Output matches tools/convert_menu.py and tools/convert_map.py.
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
