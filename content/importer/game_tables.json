@@ -1111,6 +1111,42 @@
    "type": "u8",
    "count": 16
   },
+  "no0.bg_block_anim_ptrs": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 3656,
+   "type": "u32",
+   "count": 19
+  },
+  "no0.bg_block_anims": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 3252,
+   "type": "u8",
+   "count": 52
+  },
+  "no0.bg_block_blend": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 3464,
+   "type": "u16",
+   "count": 19
+  },
+  "no0.bg_block_facing": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 3580,
+   "type": "u32",
+   "count": 19
+  },
+  "no0.bg_block_sets": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 3212,
+   "type": "u16",
+   "count": 19
+  },
+  "no0.bg_block_z": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 3304,
+   "type": "u16",
+   "count": 19
+  },
   "no0.gate_quads": {
    "file": "ST/NO0/NO0.BIN",
    "offset": 4148,

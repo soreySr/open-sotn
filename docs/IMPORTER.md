@@ -74,11 +74,13 @@ the core tests guard the importer's output. A developer cache:
   - Step 2, mechanisms. Done: the clock pendulums and tick, the switch and
     gates to the Underground Caverns (castle flag NO4_OPEN, saved), and the
     camera locks (the camera now keeps to an area a lock sets; only no0's
-    lock table is read so far, `camera_lock.no0_*`). Still to do: the clock
-    room (controller, clock hands, birdcage door, statues and gears, stone
-    door), the elevator (`elevator`, `elevator_part`), the scenery effects
-    (`sky_strip`, `bg_drifter`), and its background blocks
-    (`marble_bg_block`: Marble Gallery's own block styles, not no3's).
+    lock table is read so far, `camera_lock.no0_*`), and the background
+    blocks (`marble_bg_block`, type 17: Marble Gallery's own block styles,
+    not no3's, from the `no0.bg_block_*` tables; no0 set 1 is cut with
+    graphics bank 1; block type 0 uses DRA set 6, not imported, and no room
+    places it). Still to do: the clock room (controller, clock hands,
+    birdcage door, statues and gears, stone door), the elevator (`elevator`,
+    `elevator_part`) and the scenery effects (`sky_strip`, `bg_drifter`).
   - Loading a save sets the castle flags after the room's objects have
     spawned (`Game::apply_save`); harmless while saves are made only in save
     rooms, which have no mechanisms.

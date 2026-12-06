@@ -22,7 +22,7 @@
    "rect_banks": {"no4_gate": 6},
    "sets": {
     "1": [
-     null,
+     1,
      "0x0"
     ],
     "2": [

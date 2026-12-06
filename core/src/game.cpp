@@ -571,6 +571,14 @@ void Game::defeat_enemy(Enemy& e) {
   }
 }
 
+// Marble Gallery's background decorations (spawn_object, "marble_bg_block").
+const GameTable<uint16_t> kBgBlockSets("no0.bg_block_sets", 19);
+const GameTable<uint8_t> kBgBlockAnims("no0.bg_block_anims", 52);
+const GameTable<uint16_t> kBgBlockZ("no0.bg_block_z", 19);
+const GameTable<uint16_t> kBgBlockBlend("no0.bg_block_blend", 19);
+const GameTable<uint32_t> kBgBlockFacing("no0.bg_block_facing", 19);
+const GameTable<uint32_t> kBgBlockAnimPtrs("no0.bg_block_anim_ptrs", 19);
+
 const GameTable<int> kSubweapons("game.subweapons", 9);
 // Picking up a heart, money, a vessel, a sub-weapon or a piece of equipment.
 void Game::collect_drop(Enemy& d) {
@@ -1066,6 +1074,33 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "merman_spawner") { if (merman_spawner_ < 0) merman_spawner_ = i; }
+  else if (o.name == "marble_bg_block") {
+    // Marble Gallery's decorations over the background (the original's
+    // EntityBackgroundBlock, st/no0/e_room_bg.c): angel statues, the lamp
+    // brazier, clock faces, window highlights, the red floor. The parameter
+    // picks the set, priority, blend and facing from the stage's tables, and
+    // the picture its animation holds.
+    const size_t k = size_t(std::clamp(o.params, 0, 18));
+    if (kBgBlockAnimPtrs.loaded()) {
+      Enemy e;
+      e.kind = EnemyKind::Ornament;
+      e.def_name = "marble_bg_block";
+      e.object = i;
+      e.params = o.params;
+      e.x = fx_from_int(o.x);
+      e.y = fx_from_int(o.y);
+      e.step = 1;  // nothing to do but be drawn
+      e.hitbox_state = 0;
+      e.half_w = e.half_h = 0;
+      e.anim_set = kBgBlockSets[k];
+      e.z = kBgBlockZ[k];
+      e.blend = kBgBlockBlend[k];
+      e.flip = kBgBlockFacing[k] != 0;
+      const uint32_t at = kBgBlockAnimPtrs[k] - kBgBlockAnimPtrs[0] + 1;  // [0] points at the first animation
+      e.frame = at < kBgBlockAnims.size() ? kBgBlockAnims[at] : 0;
+      enemies_.push_back(e);
+    }
+  }
   else if (o.name == "lock_camera") {
     if (std::none_of(camera_locks_.begin(), camera_locks_.end(), [i](const CameraLock& c) { return c.object == i; }))
       camera_locks_.push_back({i, o.x, o.y, o.params});
