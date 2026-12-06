@@ -655,6 +655,7 @@ class Game {
   PackMedia pack_media_;
   bool standins_ = false;
   bool import_requested_ = false;
+  int tags_ = 0;  // Enemy::tag for the next pair of partners
   std::unique_ptr<SpriteBank> glyph_bank_;  // stand-ins only: the sets, for the letters' widths
   std::unique_ptr<WeaponData> weapons_;
   std::unique_ptr<CastleMapData> castle_map_data_;

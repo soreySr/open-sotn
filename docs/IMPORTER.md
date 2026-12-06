@@ -52,10 +52,11 @@ the core tests guard the importer's output. A developer cache:
 ## Open items (must not be dropped)
 
 - **np3's own enemies need behaviours.** np3's 147 placed objects are
-  imported, and Slogra and Gaibon's first meeting plays (`twin_boss.h`,
-  "The first meeting"). Still without a behaviour, so they don't appear:
-  the Owl with its Owl Knight (room 0) and Gurkha and Blade (room 5; Hammer
-  comes with them). Their pictures are imported (np3 sets 8 and 12) and
-  their stats are in the game's enemy table.
+  imported; Slogra and Gaibon's first meeting plays (`twin_boss.h`), and so
+  do the Owl Knight and his owl (`enemy.cpp`, their animations and hitboxes
+  read from NP3.BIN as game tables). Still without a behaviour: Gurkha and
+  Blade (room 5; Hammer comes with them), whose pictures (np3 set 12) and
+  stats are imported. The Owl Knight's death fades him out where the
+  original melts him away line by line (TODO(verify) in `enemy.cpp`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

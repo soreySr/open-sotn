@@ -788,6 +788,7 @@ void Game::update_entities() {
   if (sd != stage_data_.end() && !sd->second.prize_drops.empty()) c.prizes = &sd->second.prize_drops;
   c.relics_found = relics_.found;
   c.twin = twin_.active ? &twin_.link : nullptr;
+  c.everyone = &enemies_;
   if (water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size()) {
     c.water_top = sd->second.water[size_t(water_index_)][3];
     c.water_bottom = sd->second.water[size_t(water_index_)][4];
@@ -971,6 +972,33 @@ void Game::spawn_object(int i) {
     if (!twin_.active && !castle_flags_.np3_twins) start_twin_meeting(i);
   }
   else if (o.name == "gaibon") {}  // comes with "slogra"
+  else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
+    // The owl comes with its knight and his sword: three that work together.
+    const EnemyDefs builtin = builtin_enemy_defs();
+    const auto kd = enemy_defs_.find("owl_knight");
+    const EnemyDef& kdef = kd != enemy_defs_.end() ? kd->second : builtin.at("owl_knight");
+    const int tag = ++tags_;
+    Enemy owl = make_enemy(def->second, o.x, o.y);
+    owl.object = i;
+    owl.tag = tag;
+    Enemy knight = make_enemy(kdef, o.x, o.y);
+    knight.tag = tag;
+    knight.object = i;
+    Enemy sword;
+    sword.kind = EnemyKind::OwlKnightSword;
+    sword.x = knight.x;
+    sword.y = knight.y;
+    sword.tag = tag;
+    sword.contact_damage = knight.bite_damage;
+    sword.element = knight.cycle;
+    sword.hitbox_state = 1;  // it hurts, but can't be struck
+    sword.half_w = sword.half_h = 0;
+    sword.flags = knight.flags & ~(eflag::DESTROY_OFF | eflag::COUNTS_KILL);
+    enemies_.push_back(owl);
+    enemies_.push_back(knight);
+    enemies_.push_back(sword);
+  }
   else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() &&
            (def->second.behavior == EnemyKind::Bat || def->second.behavior == EnemyKind::Warg ||

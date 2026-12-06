@@ -75,6 +75,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::DeadMerman: return "dead_merman";
     case EnemyKind::PrizeDrop: return "prize_drop";
     case EnemyKind::EquipDrop: return "equip_drop";
+    case EnemyKind::Owl: return "owl";
+    case EnemyKind::OwlKnight: return "owl_knight";
+    case EnemyKind::OwlKnightSword: return "owl_knight_sword";
   }
   return "?";
 }
@@ -86,7 +89,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::BloodSkeleton, EnemyKind::BloodyZombie,
                                               EnemyKind::AxeKnight, EnemyKind::Spittlebone, EnemyKind::GlobeTable,
                                               EnemyKind::Container, EnemyKind::Ornament, EnemyKind::Cloche,
-                                              EnemyKind::TwinGround, EnemyKind::TwinFlyer};
+                                              EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
+                                              EnemyKind::OwlKnight};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -145,6 +149,9 @@ EnemyDefs builtin_enemy_defs() {
   d["twin_ground"].bite_attack = 9;     // its weapon
   d["twin_ground"].shot_attack = 10;    // the shot from its weapon
   d["twin_ground"].shot_w = d["twin_ground"].shot_h = 4;
+  add("owl", EnemyKind::Owl, 26, 20, 12, 10);  // the Owl Knight's owl
+  add("owl_knight", EnemyKind::OwlKnight, 180, 17, 9, 25);
+  d["owl_knight"].shot_attack = 25;  // his sword
   add("twin_flyer", EnemyKind::TwinFlyer, 200, 7, 15, 24);
   d["twin_flyer"].shot_attack = 8;
   d["twin_flyer"].shot_w = d["twin_flyer"].shot_h = 4;
@@ -1081,6 +1088,647 @@ void update_blood_skeleton(Enemy& e, EnemyContext& c) {
       }
       break;
   }
+}
+
+// ---------------------------------------------------------------------------
+// The Owl Knight and his owl (the second Castle Entrance; decomp:
+// src/st/e_owl_knight.h as the reference). The room places the owl; the
+// game puts the knight and his sword with it (one tag for the three). They
+// work as a pair, leaving each other notes (Enemy::mail):
+//   - The knight stands guard with the owl on his shoulder until Alucard is
+//     within 104 px across and 128 up or down. The owl takes off; once it
+//     hovers by him he raises his sword, sending it either to swoop at
+//     Alucard or to climb and dive at him, and goes on the attack: he
+//     paces, slashes, lunges and thrusts, by how far away Alucard is. If
+//     Alucard gets far away the owl returns to his shoulder and he waits.
+//   - Struck, the owl ruffles. The owl beaten: it falls; the knight runs to
+//     it, grieves, and fights on enraged (faster, and lunging further) once
+//     it has crumbled.
+//   - The knight beaten: he bursts and fades; the owl lands by him and
+//     mourns, then dives at Alucard again and again.
+// Numbers are the original's; animations, hitboxes and the ground sensors
+// are read from the disc (game_tables.h).
+
+namespace owl {
+// Notes to the owl
+constexpr uint32_t TAKE_OFF = 1, SWOOP = 2, DIVE = 4, RETURN = 8, FOUND = 0x10, KNIGHT_DOWN = 0x20, KNIGHT_GONE = 0x40;
+// Notes to the knight
+constexpr uint32_t PERCHED = 1, READY = 2, OWL_DOWN = 8, ENRAGED = 0x10;
+constexpr int OWL_ID = 0x16, KNIGHT_ID = 0x14;
+}  // namespace owl
+
+const GameTable<int16_t> kOwlGround("enemy.owl_ground", 8);
+const GameTable<uint8_t> kOwlPerch("enemy.owl_perch", 10);
+const GameTable<uint8_t> kOwlRuffle("enemy.owl_ruffle", 24);
+const GameTable<uint8_t> kOwlMourn("enemy.owl_mourn", 14);
+const GameTable<uint8_t> kOwlTakeOff("enemy.owl_take_off", 18);
+const GameTable<uint8_t> kOwlGlide("enemy.owl_glide", 10);
+const GameTable<uint8_t> kOwlBeat("enemy.owl_beat", 10);
+const GameTable<uint8_t> kOwlSoar("enemy.owl_soar", 10);
+const GameTable<int16_t> kKnightLand("enemy.owl_knight_ground", 8);
+const int16_t kKnightFeet[] = {0, 31, 8, 0};
+const GameTable<uint8_t> kKnightGuard("enemy.owl_knight_guard", 6);
+const GameTable<uint8_t> kKnightSignal("enemy.owl_knight_signal", 14);
+const GameTable<uint8_t> kKnightWait("enemy.owl_knight_wait", 12);
+const GameTable<uint8_t> kKnightPace("enemy.owl_knight_pace", 20);
+const GameTable<uint8_t> kKnightPaceBack("enemy.owl_knight_pace_back", 20);
+const GameTable<uint8_t> kKnightRun("enemy.owl_knight_run", 12);
+const GameTable<uint8_t> kKnightSlash("enemy.owl_knight_slash", 14);
+const GameTable<uint8_t> kKnightStrafe("enemy.owl_knight_strafe", 20);
+const GameTable<uint8_t> kKnightStrafeBack("enemy.owl_knight_strafe_back", 20);
+const GameTable<uint8_t> kKnightLunge("enemy.owl_knight_lunge", 30);
+const GameTable<uint8_t> kKnightRecover("enemy.owl_knight_recover", 20);
+const GameTable<uint8_t> kKnightBigLunge("enemy.owl_knight_big_lunge", 24);
+const GameTable<uint8_t> kKnightGriefStrike("enemy.owl_knight_grief_strike", 18);
+const GameTable<uint8_t> kKnightThrust("enemy.owl_knight_thrust", 38);
+const GameTable<uint8_t> kKnightCharge("enemy.owl_knight_charge", 24);
+const GameTable<uint8_t> kKnightKneel("enemy.owl_knight_kneel", 10);
+const GameTable<uint8_t> kKnightRise("enemy.owl_knight_rise", 10);
+// Hitboxes by picture (offset x, offset y, half width, half height): the
+// knight's body, and his sword's reach.
+const GameTable<std::array<int, 4>> kOwlKnightBoxes("enemy.owl_knight_boxes", 8);
+const GameTable<uint8_t> kOwlKnightBoxOf("enemy.owl_knight_box_of", 52);
+const GameTable<int16_t> kOwlKnightPaceTimes("enemy.owl_knight_pace_times", 4);
+const GameTable<std::array<int, 4>> kOwlSwordBoxes("enemy.owl_sword_boxes", 12);
+const GameTable<uint8_t> kOwlSwordBoxOf("enemy.owl_sword_box_of", 52);
+
+// The others of a pair: the live enemy of `kind` with the same tag.
+Enemy* partner(EnemyContext& c, const Enemy& e, EnemyKind kind) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.kind == kind && o.tag == e.tag && &o != &e) return &o;
+  return nullptr;
+}
+
+// Headings in 256ths of a turn (0: right, 64: down), as the owl steers by.
+int heading_to(int dx, int dy) { return (iatan2(dy, dx) >> 4) & 0xFF; }
+int heading_of(fx vx, fx vy) { return heading_to(int(vx >> 4), int(vy >> 4)); }
+// Turns `h` toward `target` by at most `step` (the shorter way round).
+int steer(int h, int target, int step) {
+  const int d = int(int8_t(uint8_t(target - h)));
+  if (d > step) return (h + step) & 0xFF;
+  if (d < -step) return (h - step) & 0xFF;
+  return target & 0xFF;
+}
+// Flies along a heading at `speed` (in 1/16 px a frame).
+void fly_heading(Enemy& e, int h, int speed) {
+  e.vx = fx(isin(((h + 0x40) & 0xFF) << 4) * speed);
+  e.vy = fx(isin((h & 0xFF) << 4) * speed);
+}
+// Flies straight at a point at `speed` (in 1/16 px a frame).
+void aim_at(Enemy& e, int tx, int ty, int speed) {
+  const int a = iatan2(ty - py(e), tx - px(e));
+  e.vx = fx(icos(a) * speed);
+  e.vy = fx(isin(a) * speed);
+}
+
+// Little dust clouds kicked up along the floor: `count` puffs from (dx, dy),
+// `gap` apart.
+void dust(EnemyContext& c, const Enemy& e, int count, int dx, int dy, int gap) {
+  for (int i = 0; i < count; ++i) {
+    Enemy p = child(e, EnemyKind::GreyPuff);
+    set_px(p, px(e) + dx + i * gap);
+    set_py(p, py(e) + dy);
+    p.params = i;
+    p.z = e.z + 1;
+    spawn(c, p);
+  }
+}
+
+void update_owl(Enemy& e, EnemyContext& c) {
+  enum { INIT, PERCH, RUFFLE, TAKE_OFF, HOVER, SWOOP, RETURN, DIVE, MOURN, FALLEN, CRUMBLE };
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  Enemy* knight = partner(c, e, EnemyKind::OwlKnight);
+  auto tell_knight = [&](uint32_t note) { if (knight) knight->mail |= note; };
+  if (e.step > PERCH && e.step < MOURN + 1 && (c.timer & 0xF) == 0) c.sfx_at(sfx::WING_FLAP_A, sx, sy);
+  if ((e.mail & owl::KNIGHT_DOWN) && !e.defeated) {
+    e.mail &= ~owl::KNIGHT_DOWN;
+    set_step(e, MOURN);
+  }
+  if (e.defeated && e.step < FALLEN) {
+    e.hitbox_state = 0;
+    e.frame = 12;
+    e.vx = e.vy = 0;
+    c.sfx_at(sfx::OWL_DEATH, sx, sy);
+    set_step(e, FALLEN);
+    tell_knight(owl::OWL_DOWN);
+  }
+  // A point a little ahead of the knight: where it hovers, and its perch.
+  auto by_knight = [&](int ahead, int above, int& tx, int& ty) {
+    tx = knight ? px(*knight) + (knight->flip ? -ahead : ahead) : px(e);
+    ty = knight ? py(*knight) - above : py(e);
+  };
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(owl::OWL_ID);
+      e.anim_set = in ? in->at(0) : OVL | 8;
+      e.palette = in ? in->at(3) : 0x2CB;
+      e.frame = in ? in->at(1) : 1;
+      e.step = PERCH;
+      break;
+    }
+    case PERCH:
+      animate(e, kOwlPerch);
+      if (knight) {
+        set_px(e, px(*knight) + (e.flip ? -10 : 10));
+        set_py(e, py(*knight) - (knight->frame == 0x10 ? 0x21 : 0x20));
+        if (knight->hit_flags) set_step(e, RUFFLE);
+      }
+      if (e.mail & owl::TAKE_OFF) {
+        e.mail &= ~owl::TAKE_OFF;
+        set_step(e, TAKE_OFF);
+      }
+      break;
+    case RUFFLE:
+      if (!animate(e, kOwlRuffle)) set_step(e, PERCH);
+      break;
+    case TAKE_OFF:
+      if (!animate(e, kOwlTakeOff)) {
+        tell_knight(owl::READY);
+        set_step(e, HOVER);
+      }
+      move(e);
+      if (e.pose == 6) e.vy -= FX(12.0 / 128);
+      if (e.pose >= 7) e.vy += FX(8.0 / 128);
+      break;
+    case HOVER: {
+      // Circles about a point above and ahead of the knight, steering a
+      // little each frame; close to it, it slows to a hover.
+      move(e);
+      face_player(e, c);
+      animate(e, kOwlGlide);
+      int tx, ty;
+      by_knight(0x20, 0x40, tx, ty);
+      const int dx = tx - px(e), dy = ty - py(e);
+      if (e.step_s == 0) {
+        e.turn = heading_of(e.vx, e.vy);
+        e.step_s = 1;
+      } else if (e.step_s == 1) {
+        e.turn = steer(e.turn, heading_to(dx, dy), 6);
+        fly_heading(e, e.turn, 0x20);
+        e.flip = e.vx > 0;
+        if (std::abs(dx) < 0x10 && std::abs(dy) < 0x10) { e.timer = 0x20; e.step_s = 2; }
+      } else {
+        fly_heading(e, e.turn, std::max(e.timer, 0));
+        e.timer = std::max(e.timer - 1, 0);
+        if (std::abs(dx) > 0x28 || std::abs(dy) > 0x28) e.step_s = 1;
+      }
+      if (e.mail & owl::RETURN) set_step(e, RETURN);
+      if (e.mail & owl::SWOOP) { e.mail &= ~owl::SWOOP; set_step(e, SWOOP); }
+      if (e.mail & owl::DIVE) { e.mail &= ~owl::DIVE; set_step(e, DIVE); }
+      break;
+    }
+    case SWOOP:
+      // Straight at Alucard (a little above his middle) at 3 px a frame,
+      // pulling up for the second half, then back to hovering.
+      animate(e, kOwlSoar);
+      move(e);
+      if (e.step_s == 0) {
+        face_player(e, c);
+        aim_at(e, c.player_x, c.player_y - 0x10, 0x30);
+        e.timer = 0x60;
+        c.sfx_at(sfx::WEAPON_SWISH_C, sx, sy);
+        e.step_s = 1;
+      } else if (e.step_s == 1) {
+        if (e.timer < 0x30) e.vy -= FX(0.09375);
+        if (--e.timer == 0) e.step_s = 2;
+      } else if (e.mail & owl::RETURN) {
+        set_step(e, RETURN);
+      } else {
+        tell_knight(owl::READY);
+        set_step(e, HOVER);
+      }
+      break;
+    case DIVE:
+      switch (e.step_s) {
+        case 0:  // climbs to near the top of the screen
+          if (!animate(e, kOwlGlide)) face_player(e, c);
+          move(e);
+          e.vy = FX(-1.5);
+          e.vx = e.flip ? FX(16.0 / 128) : FX(-16.0 / 128);
+          if (sy < 0x30) {
+            c.sfx_at(sfx::WEAPON_SWISH_C, sx, sy);
+            e.step_s = 1;
+          }
+          break;
+        case 1:  // dives at Alucard at 4 px a frame
+          face_player(e, c);
+          aim_at(e, c.player_x, c.player_y, 0x40);
+          e.frame = 4;
+          e.pose = e.pose_timer = 0;
+          c.sfx_at(sfx::WEAPON_SWISH_C, sx, sy);
+          e.step_s = 2;
+          break;
+        case 2:
+          move(e);
+          if (sy > 0x90) e.step_s = 3;
+          break;
+        case 3:  // beats its wings to pull up
+          animate(e, kOwlBeat);
+          move(e);
+          e.vy -= FX(28.0 / 128);
+          if (e.vy < FX(-2)) { e.pose = e.pose_timer = 0; e.step_s = 4; }
+          break;
+        default:
+          animate(e, kOwlGlide);
+          move(e);
+          if (sy < 0x60) {
+            if (e.mail & owl::KNIGHT_GONE) {
+              set_step(e, DIVE);  // alone, it dives again and again
+            } else if (e.mail & owl::RETURN) {
+              set_step(e, RETURN);
+            } else {
+              tell_knight(owl::READY);
+              set_step(e, HOVER);
+            }
+          }
+          break;
+      }
+      break;
+    case RETURN:
+      // Above the knight first, then down onto his shoulder.
+      switch (e.step_s) {
+        case 0: {
+          const int tx = knight ? px(*knight) : px(e), ty = knight ? py(*knight) - 0x40 : py(e);
+          aim_at(e, tx, ty, 0x28);
+          e.flip = e.vx > 0;
+          e.step_s = 1;
+          break;
+        }
+        case 1:
+          animate(e, kOwlSoar);
+          move(e);
+          if (!knight || std::abs(px(*knight) - px(e)) < 8) { e.turn = 0xC0; e.step_s = 2; }  // starting straight up
+          break;
+        default: {
+          animate(e, kOwlGlide);
+          move(e);
+          int tx, ty;
+          by_knight(10, 0x20, tx, ty);
+          e.turn = steer(e.turn, heading_to(tx - px(e), ty - py(e)), 4);
+          fly_heading(e, e.turn, 0x10);
+          e.flip = tx > px(e);
+          if (std::abs(tx - px(e)) < 6 && std::abs(ty - py(e)) < 6) {
+            e.vx = e.vy = 0;
+            e.flip = knight ? knight->flip : e.flip;
+            e.mail = 0;
+            if (knight) knight->mail = owl::PERCHED;
+            set_step(e, PERCH);
+          }
+          break;
+        }
+      }
+      break;
+    case MOURN:
+      // Flies down beside the fallen knight, lands, and grieves.
+      if (e.step_s == 0) {
+        const int tx = knight ? px(*knight) + (knight->flip ? 0x20 : -0x20) : px(e);
+        const int ty = knight ? py(*knight) + 26 : py(e);
+        aim_at(e, tx, ty, 0x30);
+        e.flip = e.vx > 0;
+        c.sfx_at(sfx::WEAPON_SWISH_C, sx, sy);
+        e.step_s = 1;
+      } else if (e.step_s == 1) {
+        move(e);
+        animate(e, kOwlGlide);
+        if (!knight || py(*knight) - py(e) <= 0x40) {
+          const Collider k = col(c, px(e), py(e) + 0x10);
+          if (k.effects & fx_bits::SOLID) {
+            set_py(e, py(e) + k.top);
+            e.flip = knight && px(*knight) > px(e);
+            e.vx = e.vy = 0;
+            e.step_s = 2;
+          }
+        }
+      } else {
+        animate(e, kOwlMourn);
+        if ((c.timer & 7) == 7) c.sfx_at(sfx::BONE_SWORD_SWISH_B, sx, sy);
+        if (e.mail & owl::KNIGHT_GONE) set_step(e, DIVE);
+      }
+      break;
+    case FALLEN:
+      if (e.step_s == 0) {
+        if (collision3(e, c, kOwlGround) & 1) {
+          c.sfx_at(sfx::STOMP_HARD_B, sx, sy);
+          e.frame = 0xD;
+          e.flip = knight && px(e) > px(*knight);
+          e.step_s = 1;
+        } else {
+          e.vy -= FX(0.125);  // falls at half the usual pull
+        }
+      } else if (e.mail & (owl::FOUND | owl::KNIGHT_GONE)) {
+        e.timer = 0x80;
+        e.step = CRUMBLE;
+      }
+      break;
+    case CRUMBLE:
+      if (--e.timer == 0 || !knight) {
+        c.sfx_at(sfx::QUICK_STUTTER_EXPLODE_B, sx, sy);
+        Enemy x = child(e, EnemyKind::Explosion);
+        x.params = 2;
+        spawn(c, x);
+        tell_knight(owl::ENRAGED);
+        e.gone = true;
+      }
+      break;
+  }
+}
+
+void update_owl_knight(Enemy& e, EnemyContext& c) {
+  enum { INIT, LAND, GUARD, SIGNAL, SLASH, RECOVER, WAIT, BIG_LUNGE, LUNGE, STRAFE = 10, PACE, CHOOSE, GRIEF,
+         THRUST = 15, CHARGE, DYING, FADING };
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  Enemy* bird = partner(c, e, EnemyKind::Owl);
+  auto tell_owl = [&](uint32_t note) { if (bird) bird->mail |= note; };
+  const bool enraged = (e.mail & owl::ENRAGED) != 0;
+  auto brake = [&](int div) {
+    e.vx -= e.vx / div;
+    if (std::abs(e.vx) < FX(0.5)) e.vx = 0;
+  };
+  // A burst of speed the way he faces, with dust kicked up from his feet.
+  auto lunge = [&](fx speed, int dust_ahead, int gap) {
+    e.vx = e.flip ? speed : -speed;
+    dust(c, e, 5, e.flip ? dust_ahead : -dust_ahead, 32, e.flip ? -gap : gap);
+  };
+  // Whether pair `n` has just shown its last frame.
+  auto at_pose = [&](int n) { return e.pose_timer == 0 && e.pose == n; };
+  if ((e.mail & owl::OWL_DOWN) && !e.defeated) {
+    e.mail &= ~owl::OWL_DOWN;
+    set_step(e, GRIEF);
+  }
+  if (e.defeated && e.step < DYING) {
+    tell_owl(owl::KNIGHT_DOWN);
+    e.hitbox_state = 0;
+    e.timer = 0x60;
+    c.sfx_at(sfx::OWL_KNIGHT_DEATH, sx, sy);
+    set_step(e, DYING);
+  }
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(owl::KNIGHT_ID);
+      e.anim_set = in ? in->at(0) : OVL | 8;
+      e.palette = in ? in->at(3) : 0x2CB;
+      e.frame = in ? in->at(1) : 16;
+      e.z -= 2;
+      face_player(e, c);
+      if (bird) bird->flip = e.flip;
+      e.step = LAND;
+      break;
+    }
+    case LAND:
+      if (collision3(e, c, kKnightLand) & 1) set_step(e, GUARD);
+      break;
+    case GUARD:
+      animate(e, kKnightGuard);
+      face_player(e, c);
+      if (bird) bird->flip = e.flip;
+      if (e.step_s == 0) {
+        if (dist_x(e, c) < 0x68 && dist_y(e, c) < 0x80) { tell_owl(owl::TAKE_OFF); e.step_s = 1; }
+      } else if (e.mail & owl::READY) {
+        e.mail &= ~owl::READY;
+        set_step(e, SIGNAL);
+      }
+      break;
+    case SIGNAL:
+      // Raises his sword: the owl swoops if it is far from Alucard, dives if near.
+      if (!animate(e, kKnightSignal)) set_step(e, CHOOSE);
+      if (e.step_s == 0 && e.pose == 4) {
+        const int far = bird ? std::abs(px(*bird) - c.player_x) : 0;
+        tell_owl(far > 0x50 ? owl::SWOOP : owl::DIVE);
+        c.sfx_at(sfx::OWL_KNIGHT_TAUNT, sx, sy);
+        e.step_s = 1;
+      }
+      break;
+    case CHOOSE:
+      face_player(e, c);
+      set_step(e, dist_x(e, c) < 0x40 ? SLASH : PACE);
+      break;
+    case SLASH:
+      if (e.step_s == 0) { c.sfx_at(sfx::WEAPON_SWISH_A, sx, sy); e.step_s = 1; }
+      if (!animate(e, kKnightSlash)) {
+        face_player(e, c);
+        set_step(e, dist_x(e, c) > 0x50 ? STRAFE : LUNGE);
+      }
+      break;
+    case RECOVER:
+      if (e.step_s == 0) { c.sfx_at(sfx::WEAPON_SWISH_A, sx, sy); e.step_s = 1; }
+      if (!animate(e, kKnightRecover)) {
+        face_player(e, c);
+        if (dist_x(e, c) > 0x90) {
+          tell_owl(owl::RETURN);
+          set_step(e, WAIT);
+        } else if (e.mail & owl::READY) {
+          e.mail &= ~owl::READY;
+          set_step(e, SIGNAL);
+        } else {
+          set_step(e, PACE);
+        }
+      }
+      break;
+    case WAIT:  // for the owl to come back to his shoulder
+      animate(e, kKnightWait);
+      face_player(e, c);
+      if (e.mail & owl::PERCHED) {
+        e.mail &= ~owl::PERCHED;
+        set_step(e, GUARD);
+      }
+      break;
+    case LUNGE:
+      if (e.step_s == 0) { face_player(e, c); e.vx = 0; e.step_s = 1; }
+      if (!animate(e, kKnightLunge)) set_step(e, (dist_x(e, c) > 0x48 && !enraged) ? RECOVER : STRAFE);
+      collision2(e, c, kKnightFeet);
+      e.vx -= e.vx / 16;
+      if (std::abs(e.vx) < FX(0.5)) e.vx = 0;
+      if (at_pose(7)) {
+        c.sfx_at(sfx::WHIP_TWIRL_SWISH, sx, sy);
+        c.sfx_at(sfx::SCRAPE_B, sx, sy);
+        lunge(enraged ? FX(5) : FX(3), 12, 4);
+      }
+      break;
+    case BIG_LUNGE:
+      if (!animate(e, kKnightBigLunge)) set_step(e, STRAFE);
+      collision2(e, c, kKnightFeet);
+      brake(8);
+      if (at_pose(5)) {
+        c.sfx_at(sfx::WHIP_TWIRL_SWISH, sx, sy);
+        c.sfx_at(sfx::OWL_KNIGHT_ATTACK, sx, sy);
+        lunge(FX(6), 16, 6);
+      }
+      break;
+    case STRAFE:
+    case PACE: {
+      // Steps toward or away from Alucard for a while (sideways steps when
+      // strafing), then picks an attack by distance.
+      const bool strafe = e.step == STRAFE;
+      if (e.step_s == 0) {
+        e.timer = kOwlKnightPaceTimes[size_t(c.rnd() & 3)];
+        face_player(e, c);
+        e.sub = 1;  // 1: backing off
+        if (strafe && enraged) { e.sub = 0; e.timer /= 4; }
+        e.step_s = 1;
+      }
+      const int r = strafe ? animate(e, e.sub ? kKnightStrafeBack : kKnightStrafe)
+                           : animate(e, e.sub ? kKnightPaceBack : kKnightPace);
+      if (!r) face_player(e, c);
+      collision2(e, c, kKnightFeet);
+      e.vx = (e.flip != (e.sub != 0)) ? FX(0.5) : FX(-0.5);
+      if (e.sub) e.vx -= e.vx / 16;
+      const int d = dist_x(e, c);
+      int back = e.sub;
+      if (strafe) {
+        if (d > 0x80) back = 0;
+      } else {
+        if (d > 0x70) back = 0;
+        if (d < 0x40) back = 1;
+      }
+      if (back != e.sub) e.pose = 9 - e.pose;  // the same step, the other way
+      e.sub = back;
+      if (--e.timer == 0) {
+        if (strafe) {
+          if (enraged) set_step(e, d > 0x70 ? STRAFE : d < 0x48 ? BIG_LUNGE : LUNGE);
+          else set_step(e, d > 0x48 ? RECOVER : LUNGE);
+        } else {
+          face_player(e, c);
+          if (d > 0xA0) {
+            tell_owl(owl::RETURN);
+            set_step(e, WAIT);
+          } else if (d < 0x40) {
+            set_step(e, THRUST);
+          } else if (e.mail & owl::READY) {
+            e.mail &= ~owl::READY;
+            set_step(e, SIGNAL);
+          } else {
+            e.timer = 0x20;
+          }
+        }
+      }
+      break;
+    }
+    case THRUST:
+      if (!animate(e, kKnightThrust)) set_step(e, STRAFE);
+      if (at_pose(5)) c.sfx_at(sfx::WEAPON_SWISH_A, sx, sy);
+      collision2(e, c, kKnightFeet);
+      e.vx -= e.vx / 16;
+      if (std::abs(e.vx) < FX(0.5)) e.vx = 0;
+      if (at_pose(11)) {
+        c.sfx_at(sfx::OWL_KNIGHT_ATTACK, sx, sy);
+        lunge(FX(3), 12, 4);
+      }
+      break;
+    case GRIEF:
+      // Runs to the fallen owl, striking at Alucard if he is in the way;
+      // there, kneels a long while, then rises enraged.
+      switch (e.step_s) {
+        case 0:
+        case 1: {
+          const bool right = bird && px(*bird) > px(e);
+          e.vx = right ? FX(1.5) : FX(-1.5);
+          e.flip = right;
+          e.timer = 0x200;
+          e.step_s = 2;
+          break;
+        }
+        case 2: {
+          animate(e, kKnightRun);
+          if (collision2(e, c, kKnightFeet) & 0x80) e.timer = 1;
+          if (e.flip == !(side(e, c) & 1) && dist_x(e, c) < 0x28) {
+            e.pose = e.pose_timer = 0;
+            e.vx = 0;
+            e.step_s = 3;
+          }
+          --e.timer;
+          if (!bird || std::abs(px(*bird) - px(e)) < 12 || e.timer <= 0) {
+            tell_owl(owl::FOUND);
+            e.timer = 0x100;
+            set_sub(e, 4);
+          }
+          break;
+        }
+        case 3:
+          if (!animate(e, kKnightGriefStrike)) { e.pose = e.pose_timer = 0; e.step_s = 1; }
+          collision2(e, c, kKnightFeet);
+          brake(8);
+          if (e.pose == 5 && e.pose_timer == 0) e.vx = e.flip ? FX(6) : FX(-6);
+          break;
+        case 4:
+          animate(e, kKnightKneel);
+          if (at_pose(2)) c.sfx_at(sfx::OWL_KNIGHT_REACT, sx, sy);
+          if (--e.timer == 0) set_sub(e, 5);
+          break;
+        default:
+          if (!animate(e, kKnightRise)) { face_player(e, c); set_step(e, CHARGE); }
+          break;
+      }
+      break;
+    case CHARGE:
+      // Walks up to Alucard, then lunges at 8 px a frame.
+      if (e.step_s == 0) {
+        if (!animate(e, kKnightPace)) face_player(e, c);
+        e.vx = e.flip ? FX(0.5) : FX(-0.5);
+        collision2(e, c, kKnightFeet);
+        if (dist_x(e, c) < 0x50) set_sub(e, 1);
+      } else {
+        if (!animate(e, kKnightCharge)) set_step(e, STRAFE);
+        collision2(e, c, kKnightFeet);
+        brake(8);
+        if (at_pose(5)) {
+          c.sfx_at(sfx::WHIP_TWIRL_SWISH, sx, sy);
+          c.sfx_at(sfx::OWL_KNIGHT_ATTACK, sx, sy);
+          lunge(FX(8), 32, 6);
+        }
+      }
+      break;
+    case DYING:
+      if (c.timer % 8 == 0) {
+        c.sfx_at(sfx::EXPLODE_SMALL, sx, sy);
+        Enemy x = child(e, EnemyKind::IntenseExplosion);
+        set_px(x, px(e) + (c.rnd() & 0x1F) - 16);
+        set_py(x, py(e) + (c.rnd() & 0x1F) - 16);
+        spawn(c, x);
+      }
+      animate(e, kKnightKneel);
+      if (--e.timer == 0) {
+        c.sfx_at(sfx::NOISE_SWEEP_DOWN_A, sx, sy);
+        e.opacity = 0x80;
+        set_step(e, FADING);
+      }
+      break;
+    case FADING:
+      // TODO(verify): the original melts his lower half away line by line
+      // (two textured strips from texture page 0x12); he fades out here.
+      e.opacity -= 2;
+      if (e.opacity <= 0) {
+        tell_owl(owl::KNIGHT_GONE);
+        e.gone = true;
+        return;
+      }
+      break;
+  }
+  if (!e.defeated) {
+    const int at = std::max(e.frame - 0xF, 0);
+    const int i = std::max(int(kOwlKnightBoxOf[size_t(std::min(at, 51))]) - 7, 0);
+    const auto& b = kOwlKnightBoxes[size_t(std::min(i, 7))];
+    e.off_back = b[0];
+    e.off_y = b[1];
+    e.half_w = b[2];
+    e.half_h = b[3];
+  }
+}
+
+// The knight's sword: his reach, as a hitbox following his picture.
+void update_owl_sword(Enemy& e, EnemyContext& c) {
+  const Enemy* knight = partner(c, e, EnemyKind::OwlKnight);
+  if (!knight || knight->defeated) { e.gone = true; return; }
+  e.flip = knight->flip;
+  e.x = knight->x;
+  e.y = knight->y;
+  const int at = std::max(knight->frame - 0xF, 0);
+  const int i = std::max(int(kOwlSwordBoxOf[size_t(std::min(at, 51))]) - 4, 0);
+  const auto& b = kOwlSwordBoxes[size_t(std::min(i, 11))];
+  e.off_back = b[0];
+  e.off_y = b[1];
+  e.half_w = b[2];
+  e.half_h = b[3];
 }
 
 // ---------------------------------------------------------------------------
@@ -3328,6 +3976,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Skeleton: update_skeleton(*this, c); break;
     case EnemyKind::BloodSkeleton: update_blood_skeleton(*this, c); break;
     case EnemyKind::BloodyZombie: update_bloody_zombie(*this, c); break;
+    case EnemyKind::Owl: update_owl(*this, c); break;
+    case EnemyKind::OwlKnight: update_owl_knight(*this, c); break;
+    case EnemyKind::OwlKnightSword: update_owl_sword(*this, c); break;
     case EnemyKind::AxeKnight: update_axe_knight(*this, c); break;
     case EnemyKind::KnightAxe: update_knight_axe(*this, c); break;
     case EnemyKind::KnightPiece: update_knight_piece(*this, c); break;
@@ -3403,6 +4054,10 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.bite_damage = def.shot_attack;
       e.cycle = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::OwlKnight:
+      e.bite_damage = def.shot_attack;                // his sword
+      e.cycle = def.shot_element;
       break;
     case EnemyKind::TwinGround:
       e.bite_damage = def.bite_attack;                // the weapon

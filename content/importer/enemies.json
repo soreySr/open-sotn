@@ -13,6 +13,8 @@
   "blood_skeleton": {"id": "0x046", "behavior": "blood_skeleton"},
   "bloody_zombie": {"id": "0x00D", "behavior": "bloody_zombie"},
   "axe_knight": {"id": "0x0F6", "behavior": "axe_knight", "shot": "0x18F"},
-  "spittlebone": {"id": "0x051", "behavior": "spittlebone", "shot": "0x052"}
+  "spittlebone": {"id": "0x051", "behavior": "spittlebone", "shot": "0x052"},
+  "owl": {"id": "0x016", "behavior": "owl"},
+  "owl_knight": {"id": "0x014", "behavior": "owl_knight", "shot": "0x015"}
  }
 }

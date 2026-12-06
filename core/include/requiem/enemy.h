@@ -89,6 +89,10 @@ enum class EnemyKind : uint8_t {
   DeadMerman,      // merman 2's melting pieces
   PrizeDrop,       // hearts, money, sub-weapons, vessels (DRA set 3)
   EquipDrop,       // equipment and other items (drawn with the item's icon)
+  // (added later; kept at the end so the others keep their numbers)
+  Owl,             // the Owl Knight's owl: perches on him, swoops and dives at Alucard
+  OwlKnight,       // paces, slashes, lunges and thrusts; works with his owl
+  OwlKnightSword,  // the Owl Knight's reach: a hitbox following his picture
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -191,6 +195,7 @@ struct EnemyContext {
   const std::vector<int>* prizes = nullptr;  // the stage's room items (PrizeDrops)
   uint32_t relics_found = 0;                 // Relics::found (a relic jar doesn't release one already had)
   TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
+  std::vector<Enemy>* everyone = nullptr;    // all the room's enemies (partners find each other by tag)
   // The entry for an enemy id, or nullptr.
   const std::array<int, 5>* init_for(int enemy_id) const {
     if (!einit) return nullptr;
@@ -268,6 +273,8 @@ struct Enemy {
   bool underwater = false, ignore_col = false, backward = false;
   fx ax = 0, ay = 0;      // extra velocities (the bat's wave, the puffs' drift)
   int item = 0;           // drops: what it is; shots: unused
+  int tag = 0;            // enemies that work together share a tag (the owl and its knight)
+  uint32_t mail = 0;      // notes left for it by its partner (the original's ext.owl.unk80)
   int life = 0;           // drops: frames before it vanishes
 
   Rect body() const {
