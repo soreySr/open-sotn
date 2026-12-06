@@ -1135,6 +1135,18 @@
    "type": "u32",
    "count": 19
   },
+  "no0.sky_drift_x": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7188,
+   "type": "s16",
+   "count": 8
+  },
+  "no0.sky_drift_y": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7204,
+   "type": "s16",
+   "count": 8
+  },
   "no0.bg_block_sets": {
    "file": "ST/NO0/NO0.BIN",
    "offset": 3212,

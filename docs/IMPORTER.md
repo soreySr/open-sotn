@@ -79,8 +79,12 @@ the core tests guard the importer's output. A developer cache:
     not no3's, from the `no0.bg_block_*` tables; no0 set 1 is cut with
     graphics bank 1; block type 0 uses DRA set 6, not imported, and no room
     places it). Still to do: the clock room (controller, clock hands,
-    birdcage door, statues and gears, stone door), the elevator (`elevator`,
-    `elevator_part`) and the scenery effects (`sky_strip`, `bg_drifter`).
+    birdcage door, statues and gears, stone door) and the elevator
+    (`elevator`, `elevator_part`). Room 8's view outside (`sky_strip`,
+    `bg_drifter`, `marble_sky.h`) is done: the strip's picture is cut from
+    the texture page (`<stage>_sky_strip`, bank 3), the drifter's points
+    are `no0.sky_drift_x/y`. TODO(verify) against the original: the pillars
+    sliding behind the room's own, and where the drifter shows.
   - Loading a save sets the castle flags after the room's objects have
     spawned (`Game::apply_save`); harmless while saves are made only in save
     rooms, which have no mechanisms.

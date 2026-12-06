@@ -20,6 +20,7 @@ add_library(requiem_core STATIC
   src/opening_run.cpp
   src/castle_door.cpp
   src/intro_wildlife.cpp
+  src/marble_sky.cpp
   src/lightning_sprites.cpp
   src/pickups.cpp
   src/sound.cpp

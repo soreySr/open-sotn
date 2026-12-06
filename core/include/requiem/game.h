@@ -13,6 +13,7 @@
 #include "requiem/castle_door.h"
 #include "requiem/content_pack.h"
 #include "requiem/intro_wildlife.h"
+#include "requiem/marble_sky.h"
 #include "requiem/lightning_sprites.h"
 #include "requiem/pickups.h"
 #include "requiem/enemy.h"
@@ -477,6 +478,7 @@ class Game {
   bool robbed_ = false;   // the original's IVE_BEEN_ROBBED: the encounter is over for good
   CastleDoor castle_door_;
   IntroWildlife wildlife_;
+  MarbleSky marble_sky_;  // Marble Gallery room 8's view outside (marble_sky.h)
   LightningSprites sky_flashes_;
   bool opening_done_ = false;  // kept across room changes like the original's castle flag; reset() clears it
   bool snap_camera_ = false;

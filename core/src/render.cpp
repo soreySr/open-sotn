@@ -26,6 +26,7 @@
 #include "requiem/red_door.h"
 #include "requiem/death_encounter.h"
 #include "requiem/castle_mechanisms.h"
+#include "requiem/marble_sky.h"
 #include "requiem/status.h"
 #include <cstdio>
 #include <string>
@@ -948,6 +949,7 @@ void add_glare(Framebuffer& fb, int k) {
 
 // The castle's mechanisms (castle_mechanisms.h), set for the frame drawn.
 const Mechanisms* g_mechs = nullptr;
+const MarbleSky* g_marble_sky = nullptr;
 const StageSprites* g_mech_set = nullptr;
 const Tileset* g_mech_tiles = nullptr;
 int g_mech_cam_y = 0;
@@ -1101,6 +1103,16 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   uint32_t sky = rgb(0, 0, 0);
   if (room.lightning) sky = lit ? rgb(0x30, 0x30, 0x48) : rgb(0x10, 0x08, 0x38);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
+  // Marble Gallery's view outside (marble_sky.h), by priority; what lies
+  // below the background layer's priority is drawn before it.
+  const int bg_z = std::max(room.bg_z, 0);
+  auto marble_sky = [&](int z0, int z1) {
+    if (!g_marble_sky || z1 <= z0) return;
+    const SpriteSet* strip = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_sky_strip") : nullptr;
+    draw_marble_sky(fb, *g_marble_sky, g_mech_set, strip, g_sprite_bank ? &g_sprite_bank->palettes : nullptr, z0, z1,
+                    g_screen_off);
+  };
+  marble_sky(0, bg_z);
   const Tileset& ts = (lit && room.lit_tiles) ? *room.lit_tiles : *room.tiles;
   // Death's swirling sky (priority 0x1F), in place of background layer 0.
   if (g_sky_angle >= 0) draw_sky_swirl(fb, g_sky_angle);
@@ -1133,6 +1145,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     if (z == 0x50 && g_glare > 0) add_glare(fb, g_glare);  // the encounter's glare tile
     draw_blocks(fb, blocks, sprites, z, z + 1);
     draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
+    if (z >= bg_z) marble_sky(z, z + 1);
     draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);
     if (g_sky_flashes && sprites) draw_sky_flashes(fb, *g_sky_flashes, *sprites, cam_x, cam_y, z);
   }
@@ -1146,10 +1159,12 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   const int fg_z = std::min(fg_layer_z(room), kPlayerZ);
   draw_blocks(fb, blocks, sprites, kParallaxZ, fg_z);
   draw_mechanisms(fb, cam_x, cam_y, kParallaxZ, fg_z);
+  marble_sky(std::max(kParallaxZ, bg_z), fg_z);
   if (fg_layer_z(room) <= kPlayerZ)
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
   draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
   draw_mechanisms(fb, cam_x, cam_y, fg_z, kPlayerZ);
+  marble_sky(std::max(fg_z, bg_z), kPlayerZ);
   draw_room_foregrounds(fb, cam_x, cam_y, false);  // the pieces behind the player
 }
 
@@ -1260,6 +1275,7 @@ void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset
   g_mech_tiles = tiles;
   g_mech_cam_y = cam_y;
 }
+void set_marble_sky(const MarbleSky* sky) { g_marble_sky = sky; }
 void set_screen_offset(int x) { g_screen_off = x; }
 void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }

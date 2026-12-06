@@ -899,6 +899,7 @@ void Game::start_room_scenery() {
   water_index_ = -1;
   sky_flashes_.clear();
   wildlife_.clear();
+  marble_sky_.clear();
   castle_door_ = CastleDoor{};
   door_ = DoorPush{};
   run_ = OpeningRun{};
@@ -1006,6 +1007,8 @@ void Game::spawn_object(int i) {
     red_doors_.back().write_wall(room_);
   }
   else if (o.name == "flying_owl_leaves") wildlife_.spawn_owl(i, o.params, o.x, o.y, scenery_x(), cam_y_);
+  else if (o.name == "sky_strip") marble_sky_.spawn_strip(view_extra());
+  else if (o.name == "bg_drifter") marble_sky_.spawn_drifter(o.x - scenery_x(), o.y - cam_y_);
   else if (o.name == "boss_fight_manager") {
     // The room's twin boss fight, once a visit, until it has been won.
     if (!twin_.active && !castle_flags_.lab_twins) start_twin_fight();
@@ -1963,6 +1966,7 @@ void Game::step(const InputFrame& input) {
   wildlife_.update(scenery_x(), view_extra());
   for (int id : wildlife_.take_sounds()) play_sfx(id);
   sky_flashes_.update();
+  marble_sky_.update(frame_, [this] { return rand8(); });
   door_.update(player_, cam_x_);
   // The doors, switches, weights and rocks: their rules, what they throw
   // out, and the solids they leave for the next frame's collision.
@@ -2164,6 +2168,7 @@ void Game::step(const InputFrame& input) {
   if (room_changes_ == room_before) {
     bg_blocks_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);
     wildlife_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);
+    marble_sky_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);
   }
   spawn_objects(room_changes_ != room_before);
 }
@@ -2182,6 +2187,7 @@ void Game::set_view_width(int w) {
   // shifts with it as if the camera had scrolled, so nothing jumps.
   bg_blocks_.scroll(old_scenery_x - scenery_x(), 0);
   wildlife_.scroll(old_scenery_x - scenery_x(), 0);
+  marble_sky_.scroll(old_scenery_x - scenery_x(), 0);
 }
 
 // The picture centred on the original's screen, kept inside the room; a room
@@ -2399,6 +2405,7 @@ void Game::render(Framebuffer& fb) const {
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
+  set_marble_sky(&marble_sky_);
   set_twin_fight(&twin_);
   set_red_doors(&red_doors_);
   if (room_.save_room) {
