@@ -91,13 +91,18 @@ the core tests guard the importer's output. A developer cache:
   - Step 3, enemies, simplest first. Done: Slinger (`update_slinger`: its
     rib flies flat; it hops only a wall at a ledge; seven pieces) and
     Skelerang (`update_skelerang`, with its two boomerangs sharing its tag;
-    the spot they fly to is kept in its aux_x/aux_y). Still to do: the
-    ghosts, Flea Man; Stone Rose, Marionette, Ouija Table; Plate Lord,
+    the spot they fly to is kept in its aux_x/aux_y), the ghosts
+    (`update_ghost`, made by the room's `ghost_spawner` objects,
+    `Game::update_ghost_spawners`, inside `no0.ghost_area` when the
+    spawner's params are set) and Flea Man (`update_flea_man`). Still to
+    do: Stone Rose, Marionette, Ouija Table; Plate Lord,
     Diplocephalus, Ctulhu. Each gets its `enemies.json` entry with its
     behaviour. TODO(verify) against the original: the skeleton's thrown
     bone starts 8 px in front of it, the original's 8 px behind (the
     slinger follows the original); a skelerang beaten in front of Alucard
-    and its eight pieces.
+    and its eight pieces; the limit of four ghosts at once; Flea Man
+    hops back whenever it was hit, where the original chooses by the kind
+    of hit.
   - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

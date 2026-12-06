@@ -12,6 +12,8 @@
   "skeleton": {"id": "0x04B", "behavior": "skeleton", "shot": "0x04C"},
   "slinger": {"id": "0x0B2", "behavior": "slinger", "shot": "0x0B3"},
   "skelerang": {"id": "0x00B", "behavior": "skelerang", "shot": "0x00C"},
+  "ghost": {"id": "0x09C", "behavior": "ghost"},
+  "flea_man": {"id": "0x028", "behavior": "flea_man"},
   "blood_skeleton": {"id": "0x046", "behavior": "blood_skeleton"},
   "bloody_zombie": {"id": "0x00D", "behavior": "bloody_zombie"},
   "axe_knight": {"id": "0x0F6", "behavior": "axe_knight", "shot": "0x18F"},

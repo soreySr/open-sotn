@@ -90,6 +90,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::Skelerang: return "skelerang";
     case EnemyKind::SkelerangRang: return "skelerang_boomerang";
     case EnemyKind::SkelerangPiece: return "skelerang_piece";
+    case EnemyKind::Ghost: return "ghost";
+    case EnemyKind::FleaMan: return "flea_man";
   }
   return "?";
 }
@@ -104,7 +106,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
                                               EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
                                               EnemyKind::Blade, EnemyKind::Slinger,
-                                              EnemyKind::Skelerang};
+                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -140,6 +142,8 @@ EnemyDefs builtin_enemy_defs() {
   add("skeleton", EnemyKind::Skeleton, 9, 2, 6, 18);
   add("slinger", EnemyKind::Slinger, 12, 8, 6, 18);
   add("skelerang", EnemyKind::Skelerang, 18, 8, 5, 21);
+  add("ghost", EnemyKind::Ghost, 10, 8, 6, 6);
+  add("flea_man", EnemyKind::FleaMan, 12, 8, 6, 9);
   add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
@@ -1625,6 +1629,197 @@ void update_skelerang_rang(Enemy& e, EnemyContext& c) {
     case RANG_BREAK:
       boom_at(c, e, 1, 0, 0);
       e.gone = true;
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ghost (decomp: src/st/no0/e_ghost.c, EntityGhostEnemy): Marble Gallery's
+// flaming ghost, made by the ghost spawner (Game::update_ghost_spawners).
+// It fades in harmless, facing Alucard, then flickers after him: each frame
+// it turns at most 16/4096 of a turn toward him and speeds up by 1/64 px a
+// frame to 3/4 px; whenever its box meets something it is thrown back at
+// that full speed. It turns to face him each time its flicker comes round.
+// Beaten, it howls and bursts.
+
+const GameTable<uint8_t> kGhostFadeIn("enemy.ghost_fade_in", 14);
+const GameTable<uint8_t> kGhostFlicker("enemy.ghost_flicker", 6);
+
+namespace ghost {
+enum Step { SETUP, FACE, FADE_IN, CHASE };
+
+// The angle `from` turned toward `to` by at most `most` (4096 a turn), the
+// way the US game does it (angles kept unwrapped, as 16-bit numbers).
+int turn_at_most(int from, int to, int most) {
+  // Which way round is shorter decides the sign of the step; arriving
+  // within one step snaps straight onto the target angle.
+  const unsigned diff = unsigned(to - from) & 0xFFFF;
+  const bool anticlockwise = (diff & 0x800) != 0;
+  const unsigned left_to_go = anticlockwise ? (0x800 - diff) & 0x7FF : diff;
+  const int step = anticlockwise ? -most : most;
+  return left_to_go > unsigned(most) ? int(uint16_t(from + step)) : to;
+}
+}  // namespace ghost
+
+void update_ghost(Enemy& e, EnemyContext& c) {
+  using namespace ghost;
+  if (e.defeated) {
+    c.sfx_at(sfx::GHOST_ENEMY_HOWL, px(e) - c.cam_x, py(e) - c.cam_y);
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 1;
+    spawn(c, x);
+    e.gone = true;
+    return;
+  }
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x9C);
+      e.anim_set = in ? in->at(0) : OVL | 6;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = in ? in->at(1) : 1;
+      e.off_back = 1;
+      e.off_y = -1;
+      e.hitbox_state = 0;
+      [[fallthrough]];
+    }
+    case FACE:
+      face_player(e, c);
+      e.step = FADE_IN;
+      break;
+    case FADE_IN:
+      if (!animate(e, kGhostFadeIn)) {
+        e.hitbox_state = 7;
+        set_step(e, CHASE);
+      }
+      break;
+    case CHASE: {
+      if (!animate(e, kGhostFlicker)) face_player(e, c);
+      move(e);
+      e.turn = turn_at_most(e.turn, iatan2(c.player_y - py(e), c.player_x - px(e)), 16);
+      const int speed = e.timer;  // 16.16 px a frame
+      e.vx = fx(int64_t(speed) * icos(e.turn) >> 12);
+      e.vy = fx(int64_t(speed) * isin(e.turn) >> 12);
+      e.timer = std::min(speed + FX(1.0 / 64), FX(0.75));
+      if (e.hit_flags) e.timer = -FX(0.75);
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Flea Man (decomp: src/st/e_flea_man.h): a hopping imp. It stands, facing
+// Alucard, until he is within 96 px across and 64 up or down; from then on,
+// each time it lands it leaps again, picking one of five leaps (the stage's
+// table) by his distance and a roll: near (under 80 px), mostly short hops
+// at him with some high and some back; middle (to 127 px), mostly at him or
+// away depending on whether they face the same way; far, a long leap.
+// Struck when it lands, it leaps back. In the air its picture follows its
+// rise and fall; it bumps its head on ceilings and stops at walls.
+// Parameter 1: one drifting slowly far behind (priority 0), never landing.
+
+const GameTable<int32_t> kFleaLeapVx("enemy.flea_leap_vx", 5);
+const GameTable<int32_t> kFleaLeapVy("enemy.flea_leap_vy", 5);
+const GameTable<uint8_t> kFleaStand("enemy.flea_stand", 10);
+const GameTable<int16_t> kFleaFeet("enemy.flea_feet", 8);
+const GameTable<int16_t> kFleaHead("enemy.flea_head", 6);
+const GameTable<int16_t> kFleaSides("enemy.flea_sides", 4);
+
+namespace flea {
+enum Step { SETUP, WAIT, DRIFT, LEAP, AIRBORNE };
+enum Leap { HOP_AT, HIGH, HOP_BACK, STRAIGHT_UP, LONG };
+
+int choose_leap(const Enemy& e, EnemyContext& c) {
+  if (e.hit_flags) return HOP_BACK;  // TODO(verify): the original reads its hitParams (1-3)
+  const int roll = c.rnd() & 7;
+  const int gap = dist_x(e, c);
+  if (gap < 0x50) {
+    if (roll < 2) return STRAIGHT_UP;
+    if (roll == 2) return HOP_BACK;
+    if (roll == 3) return HIGH;
+    return HOP_AT;
+  }
+  if (gap < 0x80) {
+    if (roll == 0) return STRAIGHT_UP;
+    if (roll == 1) return HOP_BACK;
+    if (roll == 2) return HOP_AT;
+    return (e.flip != c.player_facing_left) ? HOP_AT : HIGH;
+  }
+  return LONG;
+}
+
+// Rising, its head meets a ceiling: pushed down out of it.
+void bump_head(Enemy& e, const EnemyContext& c) {
+  if (e.vy >= 0) return;
+  int x = px(e), y = py(e);
+  for (int i = 0; i < 3; ++i) {
+    x += kFleaHead[size_t(i * 2)];
+    y += kFleaHead[size_t(i * 2 + 1)];
+    const Collider k = col(c, x, y);
+    if (k.effects & fx_bits::SOLID) {
+      set_py(e, py(e) + k.bottom);
+      return;
+    }
+  }
+}
+}  // namespace flea
+
+void update_flea_man(Enemy& e, EnemyContext& c) {
+  using namespace flea;
+  if (e.defeated) {
+    c.sfx_at(sfx::SMALL_FLAME_IGNITE, px(e) - c.cam_x, py(e) - c.cam_y);
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 1;
+    spawn(c, x);
+    e.gone = true;
+    return;
+  }
+  if (e.delay > 0) {  // the original's unk7C: frames it can't be touched
+    --e.delay;
+    e.hitbox_state = 0;
+  } else {
+    e.hitbox_state = 19;
+  }
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x28);
+      e.anim_set = in ? in->at(0) : OVL | 15;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = 16;
+      if (e.params & 1) {
+        e.flip = true;
+        e.vx = 0x140;
+        e.vy = 0xA0;
+        e.step = DRIFT;
+      } else {
+        e.step = WAIT;
+      }
+      break;
+    }
+    case WAIT:
+      animate(e, kFleaStand);
+      face_player(e, c);
+      if (dist_x(e, c) < 0x60 && dist_y(e, c) < 0x40) e.step = LEAP;
+      break;
+    case DRIFT:
+      e.z = 0;
+      move(e);
+      break;
+    case LEAP: {
+      face_player(e, c);
+      const int leap = choose_leap(e, c);
+      const fx vx = fx(kFleaLeapVx[size_t(leap)]);
+      e.vx = e.flip ? -vx : vx;
+      e.vy = fx(kFleaLeapVy[size_t(leap)]);
+      if (leap == HIGH) c.sfx_at(sfx::BLIPS_C, px(e) - c.cam_x, py(e) - c.cam_y);
+      else if (leap == HOP_AT || leap == HOP_BACK) c.sfx_at(sfx::BLIPS_D, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.step = AIRBORNE;
+      break;
+    }
+    case AIRBORNE:
+      e.frame = (e.vy > -FX(0.25) && e.vy < FX(0.25)) ? 19 : e.vy < 0 ? 20 : 18;
+      if (collision3(e, c, kFleaFeet) & 1) e.step = LEAP;
+      bump_head(e, c);
+      field_collision(e, c, kFleaSides, 2);
       break;
   }
 }
@@ -4488,6 +4683,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Skelerang: update_skelerang(*this, c); break;
     case EnemyKind::SkelerangRang: update_skelerang_rang(*this, c); break;
     case EnemyKind::SkelerangPiece: update_skelerang_piece(*this, c); break;
+    case EnemyKind::Ghost: update_ghost(*this, c); break;
+    case EnemyKind::FleaMan: update_flea_man(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;

@@ -262,6 +262,36 @@ void Game::update_merman_spawner() {
   enemies_.push_back(e);
 }
 
+// Marble Gallery's ghost spawner (decomp: st/no0/e_ghost.c,
+// EntityGhostEnemySpawner): first on the frame after it appears, then every
+// 48-95 frames, a ghost 48-111 px to Alucard's left or right and up to 64 px
+// above or below him, at priority 170, while there are fewer than four
+// (ASSUMED: the original's four slots, 160-163, are the ghosts' alone here).
+// Parameter 1: only while Alucard is inside the stage's area for it
+// (no0.ghost_area: left, right, top, bottom, room px).
+const GameTable<int16_t> kGhostArea("no0.ghost_area", 4);
+void Game::update_ghost_spawners() {
+  for (GhostSpawner& s : ghost_spawners_) {
+    if (--s.timer > 0) continue;
+    s.timer = (rand8() & 47) + 48;
+    const int x = fx_floor(player_.x), y = fx_floor(player_.y);
+    if (s.params && kGhostArea.loaded() &&
+        (x < kGhostArea[0] || x > kGhostArea[1] || y < kGhostArea[2] || y > kGhostArea[3]))
+      continue;
+    if (std::count_if(enemies_.begin(), enemies_.end(),
+                      [](const Enemy& e) { return e.kind == EnemyKind::Ghost && !e.gone; }) >= 4)
+      continue;
+    const auto def = enemy_defs_.find("ghost");
+    if (def == enemy_defs_.end()) continue;
+    const int across = (rand8() & 63) + 48;
+    const int gx = (rand8() & 1) ? x + across : x - across;
+    const int gy = y + (rand8() & 127) - 64;
+    Enemy g = make_enemy(def->second, gx, gy);
+    g.z = 170;
+    enemies_.push_back(g);
+  }
+}
+
 void Game::spawn_room_enemies() {
   enemies_.clear();
   for (const Room::EnemySpawn& sp : room_.enemies) {
@@ -894,6 +924,7 @@ void Game::start_room_scenery() {
   stage_name_ = StageNameBanner{};  // the banner goes with its room
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
+  ghost_spawners_.clear();
   camera_locks_.clear();
   cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
   water_index_ = -1;
@@ -1079,7 +1110,7 @@ void Game::spawn_object(int i) {
            (def->second.behavior == EnemyKind::Bat || def->second.behavior == EnemyKind::Warg ||
             def->second.behavior == EnemyKind::BoneScimitar || def->second.behavior == EnemyKind::Merman ||
             def->second.behavior == EnemyKind::Merman2 || def->second.behavior == EnemyKind::Skeleton ||
-            def->second.behavior == EnemyKind::Slinger ||
+            def->second.behavior == EnemyKind::Slinger || def->second.behavior == EnemyKind::FleaMan ||
             def->second.behavior == EnemyKind::BloodSkeleton || def->second.behavior == EnemyKind::BloodyZombie ||
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
@@ -1107,6 +1138,10 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "merman_spawner") { if (merman_spawner_ < 0) merman_spawner_ = i; }
+  else if (o.name == "ghost_spawner") {
+    if (std::none_of(ghost_spawners_.begin(), ghost_spawners_.end(), [i](const GhostSpawner& s) { return s.object == i; }))
+      ghost_spawners_.push_back({i, o.params, 1});
+  }
   else if (o.name == "marble_bg_block") {
     // Marble Gallery's decorations over the background (the original's
     // EntityBackgroundBlock, st/no0/e_room_bg.c): angel statues, the lamp
@@ -1967,6 +2002,7 @@ void Game::step(const InputFrame& input) {
   if (!subs_.time_stop) {
     update_zombie_spawner();
     update_merman_spawner();
+    update_ghost_spawners();
   }
   update_entities();
   update_relic_orbs();

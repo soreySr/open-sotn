@@ -104,6 +104,8 @@ enum class EnemyKind : uint8_t {
   Skelerang,       // Marble Gallery's boomerang skeleton: wakes, throws two boomerangs thrice, cowers up close
   SkelerangRang,   // one of its boomerangs (hurts on touch; can't be struck)
   SkelerangPiece,  // a burning piece of a beaten skelerang
+  Ghost,           // Marble Gallery's flaming ghost: fades in, flickers after Alucard (made by the ghost spawner)
+  FleaMan,         // a hopping imp: waits, then leaps at, over or away from Alucard
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

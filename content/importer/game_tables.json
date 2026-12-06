@@ -331,6 +331,54 @@
    "type": "u8",
    "count": 18
   },
+  "enemy.flea_feet": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9804,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.flea_head": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9820,
+   "type": "s16",
+   "count": 6
+  },
+  "enemy.flea_leap_vx": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9752,
+   "type": "s32",
+   "count": 5
+  },
+  "enemy.flea_leap_vy": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9772,
+   "type": "s32",
+   "count": 5
+  },
+  "enemy.flea_sides": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9832,
+   "type": "s16",
+   "count": 4
+  },
+  "enemy.flea_stand": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9792,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.ghost_fade_in": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8136,
+   "type": "u8",
+   "count": 14
+  },
+  "enemy.ghost_flicker": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8152,
+   "type": "u8",
+   "count": 6
+  },
   "enemy.glass_piece": {
    "file": "ST/TE4/TE4.BIN",
    "offset": 7080,
@@ -1290,6 +1338,12 @@
    "offset": 4148,
    "type": "s16",
    "count": 48
+  },
+  "no0.ghost_area": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8160,
+   "type": "s16",
+   "count": 4
   },
   "no0.sky_drift_x": {
    "file": "ST/NO0/NO0.BIN",
