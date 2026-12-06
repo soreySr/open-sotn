@@ -373,10 +373,12 @@ void Player::update_wolf_body(const Room& room) {
     }
   }
   if (head_animates && w.head_timer >= 0 && (w.head_timer == 0 || --w.head_timer == 0)) {
-    const HeadPose& hp = kBark[w.head_pose];
-    if (hp.frames < 0) {
+    // The bark ends at its table's end marker (or, without the disc's
+    // tables, at the table's end).
+    if (w.head_pose < 0 || size_t(w.head_pose) >= kBark.size() || kBark[size_t(w.head_pose)].frames < 0) {
       w.head_timer = -1;  // done: hold the last frame
     } else {
+      const HeadPose& hp = kBark[size_t(w.head_pose)];
       w.head_frame = hp.frame;
       w.head_timer = hp.frames;
       ++w.head_pose;
