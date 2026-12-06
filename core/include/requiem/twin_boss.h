@@ -19,6 +19,16 @@
 //   - With both beaten the blocks slide back, the stage's music returns, a
 //     Life Max Up appears, and the room stays won (CastleFlags, the save).
 //
+// The first meeting (the second Castle Entrance, np3, as the original
+// stages it there) is the same pair without the sealed room: no blocks, no
+// change of music, no prize. Each waits until the player comes near. The
+// ground boss isn't thrown up when struck, only flinches, so the flyer never
+// catches it. At a quarter of its HP the ground boss drops its weapon; at
+// half of its HP the flyer, if it's near the middle of the screen, crashes and
+// rises in a rage. Either one ends the meeting: both turn untouchable, the
+// flyer picks its partner up and they fly off upwards, and the castle
+// remembers it (CastleFlags::np3_twins) so they never come back here.
+//
 // Behaviour lives in enemy.cpp (EnemyKind::TwinGround, TwinFlyer and their
 // shots); the two talk through a TwinLink the game hands them each frame.
 // Without pictures for them, both are drawn as plain stand-in shapes.
@@ -33,6 +43,9 @@ struct Room;
 namespace twin {
 // TwinLink::flags
 constexpr uint32_t DOORS_CLOSED = 1, FIGHT_BEGIN = 2, GROUND_DEAD = 4, FLYER_DEAD = 8, DOORS_OPEN = 16;
+// The first meeting: both are leaving; the flyer has started for its partner
+// (the castle remembers it from here); they have flown out of sight.
+constexpr uint32_t RETREAT = 32, RETREATED = 64, GONE = 128;
 constexpr int BOSS_MUSIC = 0x31D;  // the stage's boss theme (its loop follows)
 }  // namespace twin
 
@@ -68,6 +81,7 @@ struct TwinLink {
   bool carrying = false;
   fx carry_x = 0, carry_y = 0;
   bool shake = false;  // the stomp: the game shakes the camera
+  bool meeting = false;  // the first meeting (see above), not the sealed-room fight
   uint32_t hash() const;
 };
 
@@ -97,6 +111,8 @@ struct TwinBossFight {
   // Sets up the fight in a room (blocks on the walls; the bosses are the
   // game's to spawn at link.arena's start points).
   void start(int room_width);
+  // Sets up the first meeting: no blocks, the stage's own music, no prize.
+  void start_meeting(const TwinArena& arena);
   // The manager's step for the frame, after the entities have run.
   void update(int player_x, uint32_t frame);
   // The shut blocks as solids for the next frame's collision (appended).
@@ -129,6 +145,10 @@ constexpr int CARRY_BELOW = 28;            // the ground boss hangs this far und
 constexpr fx LIFT_MAX = FX(-2.0);
 constexpr int AIM_TIME = 96;
 constexpr int RAGE_CYCLES = 6;
+// The first meeting
+constexpr int MEET_NEAR = 96;              // each starts once the player is this close
+constexpr int MEET_MIDDLE = 96;            // the flyer crashes only this near the screen's middle
+constexpr int LEAVE_ABOVE = 96;            // gone once this far above the top of the view
 constexpr int CRUMBLE_TIME = 96;
 }  // namespace twin_tuning
 

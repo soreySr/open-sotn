@@ -76,11 +76,12 @@ struct CastleFlags {
   bool lab_cannon = false;    // NZ0_CANNON_WALL_SHORTCUT
   bool lab_twins = false;     // the laboratory's twin boss fight has been won (twin_boss.h)
   bool met_maria = false;     // MET_MARIA_IN_NZ0: the laboratory's meeting has played (maria_scene.h)
+  bool np3_twins = false;     // SLO_GAI_RETREATED: the twins' first meeting in the second Castle Entrance is over (twin_boss.h)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
-           uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16;
+           uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17;
   }
 };
 

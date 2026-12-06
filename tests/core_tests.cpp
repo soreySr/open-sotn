@@ -4441,6 +4441,96 @@ static void test_twin_defeat() {
   CHECK(save_from_text(save_to_text(sd), r, err) && r.castle.lab_twins, "the win is kept in the save");
 }
 
+// The first meeting (np3): each waits for the player; a hit only makes the
+// ground boss flinch.
+static void test_twin_meeting_wait_and_flinch() {
+  TwinSim s;
+  s.link.meeting = true;
+  for (int i = 0; i < 60; ++i) s.step();
+  CHECK(s.find(EnemyKind::TwinGround)->step == 2 && s.find(EnemyKind::TwinFlyer)->step == 2,
+        "far from the player, both wait (%d, %d)", s.find(EnemyKind::TwinGround)->step, s.find(EnemyKind::TwinFlyer)->step);
+  s.px = 600;
+  for (int i = 0; i < 10; ++i) s.step();
+  CHECK(s.find(EnemyKind::TwinGround)->step != 2 && s.find(EnemyKind::TwinFlyer)->step != 2, "the player comes near: both start");
+  s.find(EnemyKind::TwinGround)->hit_flags = 1;
+  bool left_floor = false, caught = false, back = false;
+  for (int i = 0; i < 120; ++i) {
+    s.step();
+    const Enemy* g = s.find(EnemyKind::TwinGround);
+    left_floor |= fx_floor(g->y) != s.link.arena.floor_y;
+    caught |= s.link.carrying || s.link.ground_catchable;
+    back |= i > 5 && g->step != 7;
+  }
+  CHECK(!left_floor && !caught, "struck, it flinches where it stands and can't be caught");
+  CHECK(back, "and goes back to fighting");
+}
+
+// The first meeting ends when the ground boss loses its weapon: both leave
+// upwards together and the castle remembers.
+static void test_twin_meeting_retreat() {
+  TwinSim s;
+  s.link.meeting = true;
+  s.px = 600;
+  for (int i = 0; i < 30; ++i) s.step();
+  Enemy* g = s.find(EnemyKind::TwinGround);
+  g->hp = g->max_hp / 4 - 1;
+  bool thrown = false;
+  for (int i = 0; i < 120 && !(s.link.flags & twin::RETREAT); ++i) {
+    s.step();
+    if (const Enemy* w = s.find(EnemyKind::TwinWeapon)) thrown |= w->step == 2;
+  }
+  CHECK((s.link.flags & twin::RETREAT) && thrown, "a quarter of its HP: its weapon goes and the meeting ends");
+  CHECK(s.find(EnemyKind::TwinGround)->hitbox_state == 0, "it can't be struck any more");
+  bool flyer_safe = true, carried = false;
+  for (int i = 0; i < 900 && !(s.link.flags & twin::GONE); ++i) {
+    s.step();
+    if (const Enemy* f = s.find(EnemyKind::TwinFlyer)) flyer_safe &= f->hitbox_state == 0;
+    carried |= s.link.carrying;
+  }
+  CHECK(flyer_safe && (s.link.flags & twin::RETREATED), "the flyer leaves untouchable, and the castle remembers");
+  CHECK(carried && (s.link.flags & twin::GONE), "it carries its partner off out of sight");
+  s.step();
+  CHECK(!s.find(EnemyKind::TwinGround) && !s.find(EnemyKind::TwinFlyer), "both are gone");
+  SaveData sd;
+  sd.castle.np3_twins = true;
+  SaveData r;
+  std::string err;
+  CHECK(save_from_text(save_to_text(sd), r, err) && r.castle.np3_twins && !r.castle.lab_twins,
+        "the first meeting is kept in the save");
+}
+
+// The flyer at half HP: enraged; near the middle of the screen it crashes,
+// and rising ends the meeting.
+static void test_twin_meeting_flyer() {
+  {
+    TwinSim s;
+    s.link.meeting = true;
+    s.px = 600;
+    for (int i = 0; i < 30; ++i) s.step();
+    Enemy* f = s.find(EnemyKind::TwinFlyer);
+    f->hp = f->max_hp / 2 - 1;
+    bool down = false;
+    for (int i = 0; i < 300; ++i) { s.step(); down |= s.find(EnemyKind::TwinFlyer)->step == 15; }
+    CHECK(s.find(EnemyKind::TwinFlyer)->anchor && !down && !(s.link.flags & twin::RETREAT),
+          "away from the middle of the screen it only grows enraged");
+  }
+  {
+    TwinSim s;
+    s.link.meeting = true;
+    s.px = 600;
+    for (int i = 0; i < 30; ++i) s.step();
+    Enemy* f = s.find(EnemyKind::TwinFlyer);
+    f->x = fx_from_int(150);
+    f->hp = f->max_hp / 2 - 1;
+    bool down = false;
+    for (int i = 0; i < 600 && !(s.link.flags & twin::RETREAT); ++i) {
+      s.step();
+      down |= s.find(EnemyKind::TwinFlyer)->frame == twin_pose::F_DOWN;
+    }
+    CHECK(down && (s.link.flags & twin::RETREAT), "near the middle it crashes, rises, and the meeting ends");
+  }
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -4469,6 +4559,9 @@ int main() {
   test_twin_carry_combo();
   test_twin_disarm_and_rage();
   test_twin_defeat();
+  test_twin_meeting_wait_and_flinch();
+  test_twin_meeting_retreat();
+  test_twin_meeting_flyer();
   test_spittlebone_crawl();
   test_box_puzzle();
   test_lab_cannon();

@@ -51,14 +51,11 @@ the core tests guard the importer's output. A developer cache:
 
 ## Open items (must not be dropped)
 
-- **np3's own enemies need behaviours.** np3's 147 placed objects are now
-  imported (see the table above); the engine runs everything it shares with
-  no3 (candles, doors, the mechanisms, mermen, bats, zombies) and its Bloody
-  Zombies, but it has no behaviour yet for the five objects only np3 places,
-  so they don't appear: the Owl with its Owl Knight (room 0), Slogra and
-  Gaibon's first meeting, where they retreat when hurt (room 11; the game's
-  SLO_GAI_RETREATED / SLO_GAI_DEFEATED flags), and Gurkha and Blade (room 5;
-  Hammer comes with them). Their pictures are already imported (np3 sets 8,
-  10, 11 and 12) and their stats are in the game's enemy table.
+- **np3's own enemies need behaviours.** np3's 147 placed objects are
+  imported, and Slogra and Gaibon's first meeting plays (`twin_boss.h`,
+  "The first meeting"). Still without a behaviour, so they don't appear:
+  the Owl with its Owl Knight (room 0) and Gurkha and Blade (room 5; Hammer
+  comes with them). Their pictures are imported (np3 sets 8 and 12) and
+  their stats are in the game's enemy table.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

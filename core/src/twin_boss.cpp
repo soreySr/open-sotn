@@ -11,7 +11,7 @@ uint32_t TwinLink::hash() const {
   mix(uint32_t(ground_x)); mix(uint32_t(ground_y)); mix(uint32_t(ground_pose));
   mix(uint32_t(ground_flip) | uint32_t(ground_catchable) << 1 | uint32_t(ground_disarmed) << 2 |
       uint32_t(ground_alive) << 3 | uint32_t(lifting) << 4 | uint32_t(carrying) << 5);
-  mix(uint32_t(carry_x)); mix(uint32_t(carry_y));
+  mix(uint32_t(carry_x)); mix(uint32_t(carry_y)); mix(uint32_t(meeting));
   return h;
 }
 
@@ -26,10 +26,17 @@ void TwinBossFight::start(int room_width) {
   for (int y : kRight) blocks.push_back(TwinBlock{fx_from_int(room_width + 8), y, -1});
 }
 
+void TwinBossFight::start_meeting(const TwinArena& arena) {
+  *this = TwinBossFight{};
+  active = true;
+  link.meeting = true;
+  link.arena = arena;
+}
+
 void TwinBossFight::update(int player_x, uint32_t frame) {
   sounds.clear();
   prize_due = false;
-  if (!active) return;
+  if (!active || link.meeting) return;  // the first meeting needs no manager
   const TwinArena& a = link.arena;
   switch (step) {
     case 0:  // waiting: the player steps in and the room shuts

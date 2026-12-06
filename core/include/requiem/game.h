@@ -451,6 +451,7 @@ class Game {
   Mechanisms mechanisms_;     // the room's doors, switches and the like
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
   void start_twin_fight();
+  void start_twin_meeting(int object);  // the first meeting (np3), from the ground boss's object
   SubweaponTable subweapon_table_;
   Subweapons subs_;           // thrown sub-weapons, the stopwatch's time stop
   HandItems hand_items_;      // food tossed, a drink taking effect

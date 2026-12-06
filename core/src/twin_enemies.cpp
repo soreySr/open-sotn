@@ -160,7 +160,7 @@ Enemy piece(const Enemy& from, EnemyKind kind, int attack, int element, int hw, 
 // The ground fighter.
 
 enum GroundStep { G_INIT, G_SETTLE, G_IDLE, G_TAUNT, G_WALK, G_THRUST, G_FIRE, G_KNOCK, G_DISARM, G_TAUNT2, G_WALK2,
-                  G_CLAW, G_CARRIED, G_DYING };
+                  G_CLAW, G_CARRIED, G_DYING, G_LEAVE };
 
 // Free movement inside the arena (knocked up, falling, dying): true once on
 // the floor.
@@ -183,15 +183,34 @@ void update_ground(Enemy& e, EnemyContext& c) {
   const TwinArena& a = L.arena;
   const bool disarmed = e.anchor != 0;
   L.ground_catchable = false;
+  if (L.flags & twin::GONE) {  // the first meeting is over: out of sight with the flyer
+    L.ground_alive = false;
+    e.gone = true;
+    return;
+  }
 
   // Interruptions, in order: a hit knocks it up (once the fight is on), a
   // quarter of its HP left takes its weapon, defeat, and the flyer's grab.
-  if (e.step > G_IDLE && e.step != G_DYING) {
-    if ((e.hit_flags & 3) && e.step != G_KNOCK && e.step != G_CARRIED) go(e, G_KNOCK);
-    if (!disarmed && e.hp < e.max_hp / 4 && e.step != G_DISARM) go(e, G_DISARM);
+  // At the first meeting nothing can beat it: losing its weapon ends the
+  // meeting, and once either of them is leaving it only waits to be fetched.
+  if (L.meeting) {
+    if (e.step > G_IDLE && e.step != G_DISARM && e.step != G_LEAVE) {
+      if ((e.hit_flags & 3) && e.step != G_KNOCK) go(e, G_KNOCK);
+      if (!disarmed && (e.hp < e.max_hp / 4 || e.defeated)) {
+        e.hitbox_state = 0;
+        sound(c, e, sfx::SLOGRA_ROAR_DEFEAT);
+        go(e, G_DISARM);
+      }
+    }
+    if ((L.flags & twin::RETREAT) && e.step != G_LEAVE) go(e, G_LEAVE);
+  } else {
+    if (e.step > G_IDLE && e.step != G_DYING) {
+      if ((e.hit_flags & 3) && e.step != G_KNOCK && e.step != G_CARRIED) go(e, G_KNOCK);
+      if (!disarmed && e.hp < e.max_hp / 4 && e.step != G_DISARM) go(e, G_DISARM);
+    }
+    if (e.defeated && e.step != G_DYING) go(e, G_DYING);
+    if (L.lifting && e.step != G_DYING && e.step != G_CARRIED) go(e, G_CARRIED);
   }
-  if (e.defeated && e.step != G_DYING) go(e, G_DYING);
-  if (L.lifting && e.step != G_DYING && e.step != G_CARRIED) go(e, G_CARRIED);
 
   const fx walk_v = WALK;
   ++e.delay;
@@ -217,6 +236,10 @@ void update_ground(Enemy& e, EnemyContext& c) {
       break;
     case G_IDLE:
       e.frame = (e.age >> 5) & 1 ? P_TAUNT : P_STAND;
+      if (L.meeting) {  // it waits for the player to come near
+        if (dist_x(e, c) < MEET_NEAR) go(e, G_WALK);
+        break;
+      }
       if (e.hit_flags) L.flags |= twin::FIGHT_BEGIN;
       if (L.flags & twin::FIGHT_BEGIN) go(e, G_WALK);
       break;
@@ -292,6 +315,14 @@ void update_ground(Enemy& e, EnemyContext& c) {
       break;
     case G_KNOCK:
       e.frame = P_HURT;
+      if (L.meeting) {  // it only flinches where it stands, for as long as its flinch lasts
+        if (e.delay == 1) sound(c, e, sfx::SLOGRA_PAIN_B);
+        ground_physics(e, a, FALL);
+        if (e.art_anim == (disarmed ? A_KNOCK_BARE : A_KNOCK) && e.art_timer == 0 &&
+            kAnims[e.art_anim][e.art_pose * 2] == END)
+          go(e, disarmed ? G_TAUNT2 : G_WALK);
+        break;
+      }
       if (e.step_s == 0) {
         if (ground_physics(e, a, FALL)) sub(e, 1);
         break;
@@ -309,9 +340,21 @@ void update_ground(Enemy& e, EnemyContext& c) {
       e.frame = P_STAGGER;
       const bool down = ground_physics(e, a, FALL);
       if (e.delay > 3 && !e.anchor) e.anchor = 1;
+      if (L.meeting && e.delay >= 55 && down) {  // the meeting is over
+        L.flags |= twin::RETREAT;
+        go(e, G_LEAVE);
+        break;
+      }
       if (e.delay >= 55 && down) go(e, G_TAUNT2);
       break;
     }
+    case G_LEAVE:
+      // Waiting for the flyer to fetch it (the game hangs it under the flyer
+      // while it is carried off).
+      e.hitbox_state = 0;
+      e.frame = (e.delay >> 3) & 1 ? P_TAUNT : P_STAND;
+      if (!L.carrying) ground_physics(e, a, FALL);
+      break;
     case G_CLAW:
       if (e.delay == 1) face_player(e, c);
       if (e.delay < 20) {
@@ -390,6 +433,7 @@ void update_ground(Enemy& e, EnemyContext& c) {
         else play(e, bare ? A_KNOCK_BARE : A_KNOCK);
         break;
       case G_DYING: play(e, A_DYING); break;
+      case G_LEAVE: play(e, bare ? A_TAUNT_BARE : A_TAUNT); break;
       default: play(e, bare ? A_TAUNT_BARE : A_TAUNT); break;  // settling and waiting
     }
   }
@@ -479,7 +523,7 @@ void update_ground_shot(Enemy& e, EnemyContext& c) {
 // The flyer.
 
 enum FlyerStep { FS_INIT, FS_IDLE = 2, FS_APPROACH, FS_STRAFE, FS_LAND, FS_GROUND_FIRE, FS_BIG = 8, FS_PICKUP, FS_DOWN = 15,
-                 FS_DYING };
+                 FS_DYING, FS_LEAVE };
 
 void fly_toward(Enemy& e, int angle, fx max) {
   e.aux_vx = std::min(e.aux_vx + FLY_ACCEL, max);
@@ -537,12 +581,31 @@ void update_flyer(Enemy& e, EnemyContext& c) {
   const TwinArena& a = L.arena;
   const bool rage = e.anchor != 0;
 
-  if (e.step && !rage && e.hp < e.max_hp / 2 && e.step < FS_DOWN) {
+  if (L.meeting) {
+    // The first meeting: half its HP (or what would beat it) puts it in a
+    // rage, and near the middle of the screen it also crashes, which ends
+    // the meeting once it has risen. Leaving, it fetches its partner.
+    if (L.flags & twin::GONE) { e.gone = true; return; }
+    if (e.step >= FS_APPROACH && e.step < FS_DOWN && (e.hp < e.max_hp / 2 || e.defeated) && !e.crawl) {
+      e.crawl = 1;  // checked once, as the original does
+      e.anchor = 1;
+      if (std::abs(px(e) - c.cam_x - 128) < MEET_MIDDLE || e.defeated) {
+        e.hitbox_state = 0;
+        go(e, FS_DOWN);
+      }
+    }
+    if ((L.flags & twin::RETREAT) && e.step != FS_LEAVE) {
+      e.hitbox_state = 0;
+      go(e, FS_LEAVE);
+    }
+  } else if (e.step && !rage && e.hp < e.max_hp / 2 && e.step < FS_DOWN) {
     L.lifting = L.carrying = false;
     e.anchor = 1;
     go(e, FS_DOWN);
   }
-  if (e.defeated && e.step < FS_DOWN) {
+  if (L.meeting) {
+    // (nothing beats it at the first meeting)
+  } else if (e.defeated && e.step < FS_DOWN) {
     L.lifting = L.carrying = false;
     e.hitbox_state = 0;
     go(e, FS_DOWN);
@@ -559,6 +622,10 @@ void update_flyer(Enemy& e, EnemyContext& c) {
       break;
     case FS_IDLE:
       flap(e, c);
+      if (L.meeting) {  // it waits for the player to come near
+        if (dist_x(e, c) < MEET_NEAR && std::abs(py(e) - c.player_y) < MEET_NEAR) go(e, FS_APPROACH);
+        break;
+      }
       if (e.hit_flags) L.flags |= twin::FIGHT_BEGIN;
       if (L.flags & twin::FIGHT_BEGIN) go(e, FS_APPROACH);
       break;
@@ -731,7 +798,7 @@ void update_flyer(Enemy& e, EnemyContext& c) {
         case 2:
           e.frame = F_DOWN;
           if (e.delay >= 60) {
-            if (e.defeated) {
+            if (e.defeated && !L.meeting) {
               sound(c, e, sfx::NOISE_SWEEP_DOWN_A);
               go(e, FS_DYING);
             } else {
@@ -745,11 +812,67 @@ void update_flyer(Enemy& e, EnemyContext& c) {
           e.frame = (e.delay & 2) ? F_RAGE : F_DOWN;
           if (e.delay >= 8) {
             e.delay = 0;
-            if (++e.cycle >= RAGE_CYCLES) go(e, FS_STRAFE);
+            if (++e.cycle >= RAGE_CYCLES) {
+              if (L.meeting) {  // the first meeting ends here
+                L.flags |= twin::RETREAT;
+                e.hitbox_state = 0;
+                go(e, FS_LEAVE);
+              } else {
+                go(e, FS_STRAFE);
+              }
+            }
           }
           break;
       }
       break;
+    case FS_LEAVE: {
+      // Turns to its partner, homes in on its back, picks it up and climbs
+      // away with it until both are out of sight. The castle remembers the
+      // meeting from the moment it sets off.
+      e.hitbox_state = 0;
+      const int gx = fx_floor(L.ground_x), gy = fx_floor(L.ground_y);
+      switch (e.step_s) {
+        case 0:
+          e.flip = gx > px(e);
+          e.aux_vx = 0;
+          L.flags |= twin::RETREATED;
+          sub(e, 1);
+          [[fallthrough]];
+        case 1: {
+          const int dx = gx - px(e), dy = gy - (py(e) + CARRY_BELOW);
+          e.aux_vx = std::min(e.aux_vx + GRAB_ACCEL, GRAB_MAX);
+          const int ang = iatan2(dy, dx);
+          e.vx = along(e.aux_vx, ang, false);
+          e.vy = along(e.aux_vx, ang, true);
+          move(e);
+          flap(e, c);
+          if (std::abs(dx) < 8 && std::abs(dy) < 8) {
+            e.vx = e.vy = 0;
+            L.carrying = true;
+            sub(e, 2);
+          }
+          break;
+        }
+        default:
+          e.frame = ((e.age >> 3) & 1) ? F_CARRY : F_FLAP;
+          if ((e.age % 24) == 0) sound(c, e, sfx::WING_FLAP_B);
+          move(e);
+          e.vy = std::max(e.vy - FLY_ACCEL, LIFT_MAX);
+          L.carrying = true;
+          if (py(e) < c.cam_y - LEAVE_ABOVE) {
+            L.flags |= twin::GONE;
+            L.carrying = false;
+            e.gone = true;
+            return;
+          }
+          break;
+      }
+      if (L.carrying) {
+        L.carry_x = e.x;
+        L.carry_y = e.y + fx_from_int(CARRY_BELOW);
+      }
+      break;
+    }
     case FS_DYING:
       e.frame = F_CRUMBLE;
       if (e.step_s == 0) { e.timer = CRUMBLE_TIME; sound(c, e, sfx::EXPLODE_SMALL); sub(e, 1); }
@@ -772,7 +895,7 @@ void update_flyer(Enemy& e, EnemyContext& c) {
       }
       break;
   }
-  if (!e.defeated) {
+  if (!e.defeated && e.step != FS_LEAVE) {
     if (e.vx > 0 && px(e) > a.flyer_max_x) set_px(e, a.flyer_max_x);
     if (e.vx < 0 && px(e) < a.flyer_min_x) set_px(e, a.flyer_min_x);
     if (e.vy > 0 && py(e) > a.flyer_max_y) set_py(e, a.flyer_max_y);
@@ -789,6 +912,7 @@ void update_flyer(Enemy& e, EnemyContext& c) {
       case FS_GROUND_FIRE: play(e, A_GROUND_SHOOT); break;
       case FS_BIG: play(e, e.step_s == 0 ? A_BIG : flight); break;
       case FS_PICKUP: play(e, e.step_s >= 2 ? A_FLAP_CARRY : flight); break;
+      case FS_LEAVE: play(e, e.step_s >= 2 ? A_FLAP_CARRY : flight); break;
       case FS_DOWN:
         if (e.step_s < 2) {
           hold(e, FLYER_DROP_FRAME);

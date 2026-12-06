@@ -966,6 +966,11 @@ void Game::spawn_object(int i) {
     // The room's twin boss fight, once a visit, until it has been won.
     if (!twin_.active && !castle_flags_.lab_twins) start_twin_fight();
   }
+  else if (o.name == "slogra") {
+    // The twins' first meeting (the second Castle Entrance), until it is over.
+    if (!twin_.active && !castle_flags_.np3_twins) start_twin_meeting(i);
+  }
+  else if (o.name == "gaibon") {}  // comes with "slogra"
   else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() &&
            (def->second.behavior == EnemyKind::Bat || def->second.behavior == EnemyKind::Warg ||
@@ -1070,6 +1075,37 @@ void Game::start_twin_fight() {
     return it != enemy_defs_.end() ? it->second : builtin.at(name);
   };
   const TwinArena& a = twin_.link.arena;
+  enemies_.push_back(make_enemy(def("twin_ground"), a.ground_start_x, a.ground_start_y));
+  enemies_.push_back(make_enemy(def("twin_flyer"), a.flyer_start_x, a.flyer_start_y));
+}
+
+// Sets up the twins' first meeting: the ground boss where its object stands,
+// the flyer where the room's "gaibon" object is (or above it), and the
+// arena from the room: the floor under the ground boss and the walls either
+// side of it.
+void Game::start_twin_meeting(int object) {
+  const Room::Object& g = room_.objects[size_t(object)];
+  TwinArena a;
+  a.ground_start_x = g.x;
+  a.ground_start_y = a.floor_y = g.y;
+  a.flyer_start_x = g.x;
+  a.flyer_start_y = g.y - 128;
+  for (const Room::Object& o : room_.objects)
+    if (o.name == "gaibon") { a.flyer_start_x = o.x; a.flyer_start_y = o.y; }
+  auto solid = [&](int x) { return (classify(room_, x, g.y).effects & fx_bits::SOLID) != 0; };
+  int left = g.x, right = g.x;
+  while (left > 0 && !solid(left - 1)) --left;
+  while (right < room_.pixel_width() - 1 && !solid(right + 1)) ++right;
+  a.ground_min_x = a.flyer_min_x = left + 16;
+  a.ground_max_x = a.flyer_max_x = right - 16;
+  a.flyer_max_y = a.floor_y + 4;
+  a.ceiling_y = 16;
+  twin_.start_meeting(a);
+  const EnemyDefs builtin = builtin_enemy_defs();
+  auto def = [&](const char* name) -> const EnemyDef& {
+    const auto it = enemy_defs_.find(name);
+    return it != enemy_defs_.end() ? it->second : builtin.at(name);
+  };
   enemies_.push_back(make_enemy(def("twin_ground"), a.ground_start_x, a.ground_start_y));
   enemies_.push_back(make_enemy(def("twin_flyer"), a.flyer_start_x, a.flyer_start_y));
 }
@@ -1839,6 +1875,7 @@ void Game::step(const InputFrame& input) {
     if (twin_.prize_due)
       enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + twin_.link.arena.prize_x, twin_.link.arena.prize_y, true, false));
     if (twin_.won) castle_flags_.lab_twins = true;
+    if (twin_.link.meeting && (twin_.link.flags & twin::RETREATED)) castle_flags_.np3_twins = true;
   }
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
