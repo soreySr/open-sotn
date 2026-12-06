@@ -101,6 +101,18 @@ bool StageGraphics::load(const std::vector<uint8_t>& f_stage, const std::vector<
   for (int i = 0; i < 256; ++i)
     for (int k = 0; k < 16; ++k) palettes[size_t(i * 16 + k)] = vram_word(0x200 + (i % 16) * 16 + k, 0xF0 + i / 16);
   const Memory ovl{&program, kStageBase};
+  // The palette list: the header's word 6 points at the stage's table of
+  // lists, whose first leads to an op word (5: copy) and then the entries
+  // (destination, length, source). Stages place it differently (0x8C in the
+  // Castle Entrance, 0x90 in Marble Gallery); `palette_table` (where its
+  // entries begin) is the fallback.
+  if (ovl.has(kStageBase + 24, 4)) {
+    const uint32_t cluts = ovl.u32(kStageBase + 24);
+    if (ovl.has(cluts, 4)) {
+      const uint32_t list = ovl.u32(cluts);
+      if (ovl.has(list, 16) && ovl.u32(list) == 5) palette_table = list + 4 - kStageBase;
+    }
+  }
   for (uint32_t o = palette_table; o + 12 <= program.size(); o += 12) {
     const uint32_t dest = ovl.u32(kStageBase + o), length = ovl.u32(kStageBase + o + 4), from = ovl.u32(kStageBase + o + 8);
     if (!ovl.has(from, 1) || dest + length > palettes.size()) break;

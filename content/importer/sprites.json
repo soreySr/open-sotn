@@ -16,6 +16,71 @@
  "dra_sets_with": "no3",
  "dra_sets_bank": 6,
  "stages": {
+  "no0": {
+   "_about": "Marble Gallery: overlay sets 2 Ouija Table, 4 Skelerang, 5 Plate Lord, 6 Ghost, 7 Axe Knight, 8 Marionette, 9 Diplocephalus, 10 Slinger, 11 elevator, 12 Stone Rose, 13 fireballs and puffs, 14 Ctulhu, 15 Flea Man, 24 Skeleton; texture page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1; the Ouija Table (rooms with banks 4 and 6) and Slinger (2 and 6) are cut with bank 6, where most of their rooms are.",
+   "sets": {
+    "1": [
+     null,
+     "0x0"
+    ],
+    "2": [
+     6,
+     "0x4B"
+    ],
+    "4": [
+     1,
+     "0x48"
+    ],
+    "5": [
+     1,
+     "0x4C"
+    ],
+    "6": [
+     1,
+     "0x4A"
+    ],
+    "7": [
+     7,
+     "0x48"
+    ],
+    "8": [
+     2,
+     "0x48"
+    ],
+    "9": [
+     3,
+     "0x4B"
+    ],
+    "10": [
+     6,
+     "0x49"
+    ],
+    "11": [
+     9,
+     "0x48"
+    ],
+    "12": [
+     3,
+     "0x4A"
+    ],
+    "13": [
+     3,
+     "0x4E"
+    ],
+    "14": [
+     1,
+     "0x50"
+    ],
+    "15": [
+     5,
+     "0x53"
+    ],
+    "24": [
+     6,
+     "0x50"
+    ]
+   }
+  },
   "no3": {
    "sets": {
     "2": [
@@ -131,7 +196,7 @@
      "0x4D"
     ],
     "4": [
-     null,
+     18,
      "0x48"
     ],
     "5": [
@@ -401,6 +466,7 @@
   },
   "dra_max_frames": 64,
   "stages": {
+   "no0": [[0, 0]],
    "no3": [
     [
      0,

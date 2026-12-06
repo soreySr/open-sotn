@@ -16,7 +16,7 @@ the core tests guard the importer's output. A developer cache:
 | --- | --- |
 | Disc reading, identification, manifest | done |
 | Game tables (`tables.json`) | done |
-| Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0) |
+| Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0, no0) |
 | np3's placed objects (147): its object types named (`object_types.json`, by the stage's own entity table), its mechanisms' tile tables (no3's, 0x138 bytes lower in NP3.BIN), its animation sets (`np3_ovl2`-`12`; a set's graphics bank is its room's objGfxId - 1) and its object pictures | done |
 | Sprites and palettes: colour tables, animation sets, pictures cut from texture pages, shared sets (`sprites/`) | done |
 | Sprites and palettes: object pictures in colour (`objects/`: shared sets 3, 6, 12; stage set 1 and its variants) | done |
@@ -33,6 +33,8 @@ the core tests guard the importer's output. A developer cache:
 | Sound effects: every sound bank (WAV + bank.txt), sfx.txt, scripts.txt (`import_sounds.cpp`, `sounds.json`) | done |
 | Music and spoken lines: 562 songs kept compressed (`music/xa_NNN.rqxa`, ~376 MB instead of ~1.4 GB of WAV) and decoded when a song starts; music.txt (`import_music.cpp`, `music.json`, `xa_audio.cpp`). Every song decoded to the same samples as the retired converter's WAV | done |
 | Python converters retired: the importer is the only way assets are extracted; the developer cache, regression scenarios and docs use it | done |
+| no0, Marble Gallery: its 33 rooms, 301 placed objects (their types named in `object_types.json`), room items, breakables, door tiles, 14 animation sets with their banks (a set's bank is its rooms' objGfxId - 1) and its stage set 1 | done |
+| Stage palettes: the list is found through the stage header's palette pointer (Marble Gallery's starts at 0x90, the Castle Entrance's at 0x8C); `palette_table` is only the fallback | done |
 | The giant brothers (Gurkha, Hammer, Blade): each one's floor sensors, body layout, pose lists, poses and pose sequences as one block of NP3.BIN (`enemy.gurkha_rig`, `enemy.hammer_rig`, `enemy.blade_rig`); their stats, weapons and Blade's kick from the enemy table (`enemies.json`, `big_shot` read like `shot`) | done |
 | Import screen and first-run flow in the app (`import_screen.h`, `platform/sdl3/main.cpp`): with no imported disc the app asks for the .cue (file dialog or drop on the window), shows progress, explains failures, and imports into `disc-cache.new` before swapping it in; options → "import disc" opens it again; Tab plays on stand-ins; `--import`, `--import-from CUE` | done |
 
@@ -66,5 +68,19 @@ the core tests guard the importer's output. A developer cache:
   foot falls 2 px short of the floor below the last stair, so he keeps
   stepping back until struck. That is what the original's rules give here;
   check it in the original game.
+- **Marble Gallery (no0).** Step 1 is done: its rooms, objects, pictures and
+  stage data import, and it is joined to the Alchemy Laboratory, np3 and the
+  stages beyond. Its axe knights and skeletons already fight. Next:
+  - Step 2, mechanisms: the clock room (controller, clock hands, birdcage
+    door, statues and gears, stone door), the elevator (`elevator`,
+    `elevator_part`), the camera lock, the clock pendulums and tick
+    (`clock_pendulum`, `clock_tick`), the switch and gate to the Underground
+    Caverns (`no4_switch`, `no4_gate`, castle flag NO4_OPEN), the scenery
+    effects (`sky_strip`, `bg_drifter`), and its background blocks
+    (`marble_bg_block`: Marble Gallery's own block styles, not no3's).
+  - Step 3, enemies, simplest first: Skelerang, Slinger, the ghosts, Flea
+    Man; Stone Rose, Marionette, Ouija Table; Plate Lord, Diplocephalus,
+    Ctulhu. Each gets its `enemies.json` entry with its behaviour.
+  - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

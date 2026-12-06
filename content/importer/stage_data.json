@@ -6,11 +6,11 @@
  "_prizes": "the prize table is found by heart and life vessels at these positions of its first ten u16s: [position, value]",
  "prize_match": [[0, 12], [1, 23], [3, 12], [6, 23], [7, 12], [8, 23]],
  "prize_count": 10,
- "_prize_tables": "stages whose table isn't found that way: [address, count] (NZ0's holds 11 items)",
- "prize_tables": {"nz0": ["0x801813B0", 11]},
+ "_prize_tables": "stages whose table isn't found that way: [address, count] (NZ0's holds 11 items, NO0's 14)",
+ "prize_tables": {"nz0": ["0x801813B0", 11], "no0": ["0x80181100", 14]},
  "_einit": "the set-up table (12 bytes an entry) starts with three entries for animation set 3 and enemy ids 0, 1, 2",
  "einit_first_set": 3,
  "einit_first_count": 3,
  "_breakables": "where each stage's breakable data starts: animations, then a table of eight animation pointers, eight hitbox heights (bytes), eight explosion kinds (bytes), eight animation sets (u16) and eight blend modes (bytes); the table is the first word that points at the start",
- "breakable_data": {"no3": "0x80180E40", "np3": "0x80180E18", "nz0": "0x80180DE4"}
+ "breakable_data": {"no3": "0x80180E40", "np3": "0x80180E18", "nz0": "0x80180DE4", "no0": "0x80180F04"}
 }
