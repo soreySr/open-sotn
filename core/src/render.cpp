@@ -1222,6 +1222,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       draw_lift(fb, m, sx, sy);
       continue;
     }
+    if (m.kind == Mechanism::Kind::MistDoor) continue;  // not drawn
     if (m.kind >= Mechanism::Kind::OwLift) {
       draw_outer_wall_lift(fb, m, sx, sy, cam_y);
       continue;

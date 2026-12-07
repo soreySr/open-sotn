@@ -532,6 +532,14 @@ class Game {
   std::vector<RelicSparkle> relic_sparkles_;
   struct RelicMessage { std::string text; int step = 0, timer = 0; };
   RelicMessage relic_msg_;
+  // A message box (the original's E_MESSAGE_BOX): a dark box w+8 by h+8
+  // about (x, y) on the original's screen, a blue and a green edge sweeping
+  // across it over 8 frames, then its text for `frames` frames.
+  struct MessageBox { std::string text; int w = 0, h = 0, x = 0, y = 0, frames = 0, step = 0, timer = 0; };
+  MessageBox message_box_;
+  void open_message_box(int which);
+  void update_message_box();
+  void draw_message_box(Framebuffer& fb) const;
   void update_relic_orbs();
   void draw_relic_message(Framebuffer& fb) const;
   // The status display and the "Level up" style announcements, from your

@@ -1037,6 +1037,7 @@ uint32_t Game::next_random() {
 
 void Game::start_room_scenery() {
   stage_name_ = StageNameBanner{};  // the banner goes with its room
+  message_box_ = MessageBox{};
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
   ghost_spawners_.clear();
@@ -1690,10 +1691,97 @@ void Game::draw_relic_message(Framebuffer& fb) const {
   int x = ox + 128 - width / 2;
   for (char ch : relic_msg_.text) {
     if (ch != ' ') {
-      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch), x, cy - 4, SpriteDraw{});
+      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, cy - 4, SpriteDraw{});
       else draw_text_shadowed(fb, x, cy - 4, std::string(1, ch), rgb(240, 240, 240));
     }
     x += ch == ' ' ? 4 : 8;
+  }
+}
+
+// The mist door's words, from the stage (a width and height in px, then
+// the text: Shift-JIS punctuation, 1 a new line, 0 the end).
+const GameTable<uint8_t> kMistText("no1.mist_text", 20);
+
+void Game::open_message_box(int which) {
+  if (which != 1) return;
+  MessageBox b;
+  b.x = 0x80;
+  b.y = 0xB0;
+  b.frames = 0x100;
+  b.step = 1;
+  if (kMistText[0]) {
+    b.w = kMistText[0];
+    b.h = kMistText[1];
+    for (size_t i = 2; i < kMistText.size() && kMistText[i]; ++i) {
+      const int c = kMistText[i];
+      if (c == 1) b.text += '\n';
+      else if (c >= 0x81 && i + 1 < kMistText.size()) { b.text += char(sjis_to_ascii(c << 8 | kMistText[i + 1])); ++i; }
+      else b.text += char(c);
+    }
+  } else {
+    b.w = 0x40;  // no disc: a box with a mark in it
+    b.h = 0x0E;
+    b.text = "(mist)";
+  }
+  message_box_ = b;
+}
+
+void Game::update_message_box() {
+  MessageBox& b = message_box_;
+  if (!b.step) return;
+  ++b.timer;
+  if (b.step == 1 && b.timer == 8) { b.step = 2; b.timer = 0; }
+  else if (b.step == 2 && b.timer > b.frames) b = MessageBox{};
+}
+
+// The box: its two edges start as lines at its top (blue) and bottom
+// (green) and sweep across it, fading; then it stays dark with the text.
+// TODO(verify): the edges' blend and the text's look (the menu font here).
+void Game::draw_message_box(Framebuffer& fb) const {
+  const MessageBox& b = message_box_;
+  if (!b.step) return;
+  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2;
+  const int x0 = ox + b.x - b.w / 2 - 4, x1 = ox + b.x + b.w / 2 + 4;
+  const int y0 = b.y - b.h / 2 - 4, y1 = b.y + b.h / 2 + 4, full = y1 - y0;
+  auto fill = [&](int ya, int yb, auto colour) {
+    for (int y = std::max(ya, 0); y < std::min(yb, fb.height()); ++y)
+      for (int x = std::max(x0, 0); x < std::min(x1, fb.width()); ++x) fb.put(x, y, colour(fb.get(x, y), y));
+  };
+  if (b.step == 1) {
+    const int reach = full * (b.timer + 1) / 8, fade = 0x80 - 0x10 * (b.timer + 1);
+    // Each edge a gradient from its colour to black, added over the picture.
+    auto edge = [&](int from, int to, bool top) {
+      return [=](uint32_t c, int y) {
+        const int t = std::abs(y - from) * fade / std::max(1, std::abs(to - from));
+        const int k = std::max(0, fade - t);
+        return top ? rgb(red(c), green(c), uint8_t(std::min(255, int(blue(c)) + k)))
+                    : rgb(red(c), uint8_t(std::min(255, int(green(c)) + k)), blue(c));
+      };
+    };
+    fill(y0, y0 + reach, edge(y0, y0 + reach, true));
+    fill(y1 - reach, y1, edge(y1, y1 - reach, false));
+    return;
+  }
+  fill(y0, y1, [](uint32_t, int) { return rgb(0, 0, 0); });
+  const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
+  int line = 0;
+  size_t start = 0;
+  while (start <= b.text.size()) {
+    const size_t end = std::min(b.text.find('\n', start), b.text.size());
+    const std::string s = b.text.substr(start, end - start);
+    int width = 0;
+    for (char ch : s) width += ch == ' ' ? 4 : 8;
+    int x = ox + b.x - width / 2;
+    const int y = y0 + 4 + line * 12;
+    for (char ch : s) {
+      if (ch != ' ') {
+        if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, y, SpriteDraw{});
+        else draw_text_shadowed(fb, x, y, std::string(1, ch), rgb(240, 240, 240));
+      }
+      x += ch == ' ' ? 4 : 8;
+    }
+    ++line;
+    start = end + 1;
   }
 }
 
@@ -1803,6 +1891,7 @@ void Game::reset() {
     menu_.settings = keep;
   }
   notice_ = Notice{};
+  message_box_ = MessageBox{};
   transition_ = Transition{};
   taken_.clear();
   water_pain_ = 0;
@@ -2280,6 +2369,9 @@ void Game::step(const InputFrame& input) {
   set_clock_inputs();
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
+  if (mechanisms_.message) open_message_box(mechanisms_.message);
+  mechanisms_.message = 0;
+  update_message_box();
   cam_dy_ = mechanisms_.cam_dy;
   // Diplocephalus's back: a ledge 8 px either side, 18 above it, that only
   // holds from above; standing there, Alucard is carried by how far it
@@ -2846,6 +2938,7 @@ void Game::render(Framebuffer& fb) const {
   }
   draw_notice(fb);
   draw_relic_message(fb);
+  draw_message_box(fb);
   draw_save_box(fb);
   for (const Effect& e : effects_) {
     const int sx = e.x - vx, sy = e.y - cam_y_;
@@ -2939,7 +3032,7 @@ void Game::draw_notice(Framebuffer& fb) const {
     if (ch != ' ') {
       if (font) {
         SpriteDraw d;
-        draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch), x, 0xD4, d);
+        draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, 0xD4, d);
       } else {
         draw_text_shadowed(fb, x, 0xD4, std::string(1, ch), rgb(240, 240, 240));
       }
@@ -3006,7 +3099,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);
@@ -3214,7 +3307,7 @@ void Game::draw_save_box(Framebuffer& fb) const {
   int tx = ox + 128 - width / 2;
   for (char ch : text) {
     if (ch != ' ') {
-      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch), tx, y0 + 8, SpriteDraw{});
+      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, tx, y0 + 8, SpriteDraw{});
       else draw_text_shadowed(fb, tx, y0 + 9, std::string(1, ch), rgb(240, 240, 240));
     }
     tx += ch == ' ' ? 4 : 8;

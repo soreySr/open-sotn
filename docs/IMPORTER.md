@@ -237,7 +237,9 @@ the core tests guard the importer's output. A developer cache:
     `no1_lift`). Its door tile swaps are `lift_door_<floor>_{open,shut}` in
     `rooms.json`, and its timing tables are the `no1.lift_*` and
     `no1.gear_*` entries in `game_tables.json`.
-  - Not moving yet: the chairs, the mist door, the secret wall and lift, the weather, the birds, the spyglass and the
+  - The mist door shows its message box when struck; its words are
+    `no1.mist_text` (the box's size, then the text).
+  - Not moving yet: the chairs, the secret wall and lift, the weather, the birds, the spyglass and the
     background blocks (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

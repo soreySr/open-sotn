@@ -90,7 +90,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"clock_room_controller", Kind::ClockRoom},
       {"elevator", Kind::Lift}, {"elevator_stationary_unused", Kind::Lift}, {"elevator_part", Kind::LiftPiece},
       {"ow_lift", Kind::OwLift}, {"ow_lift_door", Kind::OwLiftDoor}, {"ow_lift_lever", Kind::OwLiftLever},
-      {"ow_lift_gear", Kind::OwLiftGear},
+      {"ow_lift_gear", Kind::OwLiftGear}, {"mist_door", Kind::MistDoor},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -465,6 +465,13 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       }
       m.hit_state = 2;
       room.apply_swap("stair_intact");
+      break;
+    case Kind::MistDoor:
+      // Nothing to see (the grille is the room's tiles): a box 24 x 48
+      // that takes hits and never breaks.
+      m.hit_state = 2;
+      m.half_w = 0xC;
+      m.half_h = 0x18;
       break;
     default:
       break;
@@ -989,6 +996,12 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwLiftGear:
       case Kind::OwLiftNotice:
         update_outer_wall(m, hit, room, p, f, random);
+        break;
+      case Kind::MistDoor:
+        if (hit) {
+          message = 1;
+          m.hit_state = 0;
+        }
         break;
       case Kind::CannonWall:
         if (f.lab_cannon) {

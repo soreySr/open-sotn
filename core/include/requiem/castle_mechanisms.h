@@ -148,6 +148,9 @@ struct Mechanism {
     // the lever that sets it going (its base and handle), the gears that
     // turn once it does, and the notice shown then.
     OwLift, OwLiftDoor, OwLiftLever, OwLiftHandle, OwLiftGear, OwLiftNotice,
+    // A wall that only mist passes (decomp: st/e_mist_door.h): struck, it
+    // says so, once while the room is.
+    MistDoor,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -255,6 +258,8 @@ class Mechanisms {
   // the start, whichever way Alucard comes (kept across rooms; not the
   // original's).
   bool trapdoor_open = false;
+  // A message box asked for this frame (0: none; 1: the mist door's).
+  int message = 0;
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
