@@ -103,6 +103,12 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::Ctulhu: return "ctulhu";
     case EnemyKind::CtulhuFireball: return "ctulhu_fireball";
     case EnemyKind::CtulhuShockwave: return "ctulhu_shockwave";
+    case EnemyKind::Diplocephalus: return "diplocephalus";
+    case EnemyKind::DiploFoot: return "diplocephalus_foot";
+    case EnemyKind::DiploLeg: return "diplocephalus_leg";
+    case EnemyKind::DiploTail: return "diplocephalus_tail";
+    case EnemyKind::DiploFireball: return "diplocephalus_fireball";
+    case EnemyKind::DiploDrool: return "diplocephalus_drool";
   }
   return "?";
 }
@@ -119,7 +125,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Blade, EnemyKind::Slinger,
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
-                                              EnemyKind::Ctulhu};
+                                              EnemyKind::Ctulhu, EnemyKind::Diplocephalus};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -166,6 +172,10 @@ EnemyDefs builtin_enemy_defs() {
   add("ctulhu", EnemyKind::Ctulhu, 200, 24, 19, 38);
   d["ctulhu"].shot_attack = 38;
   d["ctulhu"].big_shot_attack = 48;
+  add("diplocephalus", EnemyKind::Diplocephalus, 80, 6, 24, 12);
+  d["diplocephalus"].shot_attack = 12;
+  d["diplocephalus"].big_shot_attack = 6;
+  d["diplocephalus"].part_attack = 6;
   add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
@@ -266,18 +276,17 @@ bool add_enemy_defs(const Json& j, EnemyDefs& defs, std::string& error) {
       return true;
     };
     if (v.has("hitbox") && !box(v["hitbox"], d.half_w, d.half_h)) return false;
-    if (v.has("shot")) {
-      const Json& s = v["shot"];
-      if (!s.is_object()) { error = "enemy '" + name + "': \"shot\" must be an object"; return false; }
-      if (!num(s, "attack", d.shot_attack, 0, 9999) || !num(s, "element", d.shot_element, 0, 65535)) return false;
-      if (s.has("hitbox") && !box(s["hitbox"], d.shot_w, d.shot_h)) return false;
-    }
-    if (v.has("big_shot")) {
-      const Json& s = v["big_shot"];
-      if (!s.is_object()) { error = "enemy '" + name + "': \"big_shot\" must be an object"; return false; }
-      if (!num(s, "attack", d.big_shot_attack, 0, 9999) || !num(s, "element", d.big_shot_element, 0, 65535)) return false;
-      if (s.has("hitbox") && !box(s["hitbox"], d.big_shot_w, d.big_shot_h)) return false;
-    }
+    auto shot = [&](const char* key, int& atk, int& el, int& w, int& h) {
+      if (!v.has(key)) return true;
+      const Json& s = v[key];
+      if (!s.is_object()) { error = "enemy '" + name + "': \"" + key + "\" must be an object"; return false; }
+      if (!num(s, "attack", atk, 0, 9999) || !num(s, "element", el, 0, 65535)) return false;
+      return !s.has("hitbox") || box(s["hitbox"], w, h);
+    };
+    if (!shot("shot", d.shot_attack, d.shot_element, d.shot_w, d.shot_h) ||
+        !shot("big_shot", d.big_shot_attack, d.big_shot_element, d.big_shot_w, d.big_shot_h) ||
+        !shot("part", d.part_attack, d.part_element, d.part_w, d.part_h))
+      return false;
     defs[name] = d;
   }
   return true;
@@ -3161,6 +3170,724 @@ void dust(EnemyContext& c, const Enemy& e, int count, int dx, int dy, int gap) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Diplocephalus (decomp: src/st/no0/e_diplocephalus.c and
+// e_diplocephalus_tail.c). A skeletal beast on four feet with a second,
+// fire-spitting head at the end of its tail. It bobs twice, then plods
+// toward Alucard a pair of feet at a time, bobbing between strides; struck
+// (on its body or its head), or with a wall or drop 64 px ahead, it hops
+// backward a pair of feet at a time (up to eight hops, stopping at a wall
+// or drop behind it), drooling as it settles. Its back can be stood on and
+// carries Alucard along. The head sways with the body's movement, flinches
+// when struck and now and then spits a fireball that shoots out, slows,
+// then homes in on him. Beaten, its tail bursts piece by piece from the
+// head, the body drops to the floor and bursts, its feet and legs fly off
+// trailing fire, and the body burns away.
+//
+// Its parts share a tag and stand in this order (params): 0 the body, 1-4
+// the feet, 5-8 the legs (leg n + 4 on foot n), 9-15 the tail from its root
+// to the head. The body moves the feet itself. The parts face the opposite
+// way to the body (flip = !body.flip) and it walks the way they face.
+//
+// The body keeps: timer (frames into a bob or hop); turn (bobs since it
+// last strode, later bursts made); delay (hops back so far); cycle (struck
+// since it last strode, later a frame count); turn_left (which pair of feet
+// goes next); aux_state (the foot leading it); crawl (this frame's hits, its
+// own and its head's); mail (the head's hits, left there by the head); aux_x
+// (where it stood last frame, for carrying a rider).
+
+const GameTable<int32_t> kDiploFeetVx("enemy.diplo_feet_vx", 4);
+const GameTable<int32_t> kDiploLegVx("enemy.diplo_leg_vx", 4);
+const GameTable<int32_t> kDiploFling("enemy.diplo_fling", 16);
+const GameTable<int16_t> kDiploBursts("enemy.diplo_bursts", 3);
+const GameTable<int16_t> kDiploAhead("enemy.diplo_ahead", 5);
+const GameTable<int16_t> kDiploBehind("enemy.diplo_behind", 5);
+const GameTable<int16_t> kDiploUnder("enemy.diplo_under", 5);
+const GameTable<int16_t> kDiploFootFloor("enemy.diplo_foot_floor", 8);
+const GameTable<int16_t> kDiploLegFloor("enemy.diplo_leg_floor", 8);
+const GameTable<int16_t> kDiploBodyFloor("enemy.diplo_body_floor", 8);
+const GameTable<uint8_t> kDiploFootFrames("enemy.diplo_foot_frames", 4);
+const GameTable<uint8_t> kDiploWalk("enemy.diplo_walk", 22);
+const GameTable<uint8_t> kDiploHop("enemy.diplo_hop", 10);
+const GameTable<uint8_t> kDiploFrontLeg("enemy.diplo_front_leg", 6);
+const GameTable<uint8_t> kDiploBackLeg("enemy.diplo_back_leg", 6);
+const GameTable<uint8_t> kDiploHeadIdle("enemy.diplo_head_idle", 30);
+const GameTable<uint8_t> kDiploHeadPain("enemy.diplo_head_pain", 16);
+const GameTable<uint8_t> kDiploHeadDeath("enemy.diplo_head_death", 32);
+const GameTable<uint8_t> kDiploHeadSpit("enemy.diplo_head_spit", 34);
+const GameTable<uint8_t> kDiploRipple("enemy.diplo_ripple", 10);
+const GameTable<uint8_t> kDiploFireball("enemy.diplo_fireball", 22);
+const GameTable<uint8_t> kDiploFireballOut("enemy.diplo_fireball_out", 28);
+
+namespace diplo {
+enum Step { SETUP, PLACE, DROP, BOB, STRIDE, HOP = 6, HOP_STEP, DIE = 11, FALL, BREAK_UP, BURN };
+enum PartStep { P_SETUP, P_DROP, P_PLANTED, P_LEAP, P_AIR, P_DOWN, P_FLUNG, P_FLYING };
+enum TailStep { T_SETUP, T_SWAY, T_STILL = 3, T_RIPPLE, T_IDLE, T_PAIN, T_HEAD_DIE, T_DIE, T_FALLING, T_POP, T_SPIT };
+constexpr int ROOT = 9, HEAD = 15;
+constexpr int BODY_ID = 0x10, FOOT_ID = 0x11, TAIL_ID = 0x12, FIREBALL_ID = 0x13;
+
+Enemy* slot(EnemyContext& c, int tag, int n) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.tag == tag && o.params == n && o.kind >= EnemyKind::Diplocephalus && o.kind <= EnemyKind::DiploTail)
+      return &o;
+  return nullptr;
+}
+
+// Which of two floor points (dx toward `ahead`, dy) are solid: bit 1 the
+// first, bit 0 the second.
+int probe(const Enemy& e, const EnemyContext& c, const int16_t* pts, bool ahead) {
+  int bits = 0;
+  for (int k = 0; k < 2; ++k) {
+    const int x = px(e) + (ahead ? pts[k * 2] : -pts[k * 2]);
+    const bool solid = (col(c, x, py(e) + pts[k * 2 + 1]).effects & fx_bits::SOLID) != 0;
+    bits = (bits << 1) | (solid ? 1 : 0);
+  }
+  return bits;
+}
+// The way is clear: no floor at the first point, floor at the second.
+bool clear(const Enemy& e, const EnemyContext& c, const int16_t* pts) { return probe(e, c, pts, !e.flip) == 1; }
+
+void dress(Enemy& p, const EnemyContext& c, int id, int fallback_set) {
+  const auto* in = c.init_for(id);
+  p.anim_set = in ? in->at(0) : fallback_set;
+  p.palette = in ? in->at(3) : 0;
+}
+
+void explode_at(EnemyContext& c, const Enemy& e, int params, int dx, int dy, int dz) {
+  Enemy x = child(e, EnemyKind::Explosion);
+  set_px(x, px(e) + dx);
+  set_py(x, py(e) + dy);
+  x.params = params;
+  x.z = e.z + dz;
+  spawn(c, x);
+}
+void shake(EnemyContext& c) { if (c.shake) *c.shake = true; }
+
+// A flung foot or leg trails fire: a small explosion every sixth frame.
+void trail(Enemy& p, EnemyContext& c) {
+  if (p.cycle++ <= 4) return;
+  p.cycle = 0;
+  explode_at(c, p, 2, 0, 0, 0);
+}
+
+// A foot's lift: a stride forward (low) or a hop back (high, the other
+// way), each with its own pull on the way up.
+struct Lift { fx across, up, pull; };
+constexpr Lift kStrideLift{FX(1), -0x2AAA4, -0x71D};
+constexpr Lift kHopLift{-0x22AAA, -0x7FFFE, 0x26AAA};
+
+void lift(Enemy& f, const Lift& how) {
+  f.vx = f.flip ? how.across : -how.across;
+  f.vy = how.up;
+  f.ay = how.pull;
+  f.timer = 0;
+  f.frame -= 1;  // the raised picture
+  f.step = P_AIR;
+}
+
+// The foot comes down: a stamp, its planted picture, and dust behind the
+// near pair.
+void stamp(Enemy& f, const Enemy& body, EnemyContext& c) {
+  c.sfx_at(sfx::DIPLOCEPHALUS_STOMP, px(f) - c.cam_x, py(f) - c.cam_y);
+  f.vx = 0;
+  f.vy = 0;
+  f.frame += 1;
+  f.step = P_DOWN;
+  if (f.params > 2) return;
+  const int way = (f.flip != ((body.step & 1) != 0)) ? 1 : -1;
+  dust(c, f, 6, 6 * way, 16, -4 * way);
+}
+
+// One foot's step, moved by the body: it lands, waits planted, lifts on a
+// stride (or hop back), arcs through the air and stamps down, then counts
+// the frames since (the body reads them).
+void step_foot(Enemy& f, const Enemy& body, EnemyContext& c) {
+  if (f.step == P_SETUP) {
+    dress(f, c, FOOT_ID, OVL | 9);
+    f.off_y = 4;
+    f.frame = kDiploFootFrames[size_t(f.params - 1)];
+    f.step = P_DROP;
+  }
+  if (f.step == P_DROP) {
+    if (collision3(f, c, kDiploFootFloor) & 1) f.step = P_PLANTED;
+  } else if (f.step == P_PLANTED) {
+    if (body.step >= STRIDE) lift(f, kStrideLift);
+  } else if (f.step == P_LEAP) {
+    lift(f, kHopLift);
+  } else if (f.step == P_AIR) {
+    ++f.timer;
+    f.vy += f.ay;
+    if (collision3(f, c, kDiploFootFloor) & 1) stamp(f, body, c);
+  } else if (f.step == P_DOWN) {
+    ++f.timer;
+  }
+}
+
+// The three drops of drool it leaves as it settles after hopping back.
+void drool(const Enemy& e, EnemyContext& c) {
+  for (int i = 0; i < 3; ++i) {
+    Enemy d = child(e, EnemyKind::DiploDrool);
+    const int out = 24 + i * 4 + (c.rnd() & 3);
+    set_px(d, px(e) + (e.flip ? -out : out));
+    set_py(d, py(e) + 4 + i * 2);
+    d.flags = 0;
+    spawn(c, d);
+  }
+}
+
+// At the start: everything facing the same way, the feet spread under it.
+void assemble(Enemy& e, EnemyContext& c) {
+  e.turn = e.delay = e.cycle = e.turn_left = 0;
+  e.flip = side(e, c) & 1;
+  const int back = e.flip ? 1 : 0;
+  for (int i = 0; i < 4; ++i) {
+    if (Enemy* f = slot(c, e.tag, 1 + i)) {
+      f->flip = !e.flip;
+      f->z = e.z + (i < 2 ? 8 : -8);
+      const int across = ((i + back) & 1) ? -18 : 18;
+      const int pair = (back ^ (i >> 1)) ? 9 : -9;
+      f->x = e.x + fx_from_int(across + pair);
+      f->y = e.y + FX(14);
+      step_foot(*f, e, c);
+    }
+    if (Enemy* l = slot(c, e.tag, 5 + i)) {
+      l->flip = !e.flip;
+      l->z = e.z + (i < 2 ? 4 : -4);
+    }
+  }
+  if (Enemy* r = slot(c, e.tag, ROOT)) {
+    r->flip = !e.flip;
+    r->z = e.z;
+  }
+}
+
+// Beaten and down: its feet and legs fly off, it bursts, the torso goes.
+void break_up(Enemy& e, EnemyContext& c) {
+  const int row = c.rnd() & 1;
+  for (int n = 1; n <= 8; ++n)
+    if (Enemy* p = slot(c, e.tag, n)) {
+      p->step = P_FLUNG;
+      p->delay = row;
+    }
+  for (size_t k = 0; k < 3; ++k) explode_at(c, e, 3, kDiploBursts[k], 0, 9);
+  shake(c);
+  c.sfx_at(sfx::STUTTER_EXPLODE_C, px(e) - c.cam_x, py(e) - c.cam_y);
+  e.cycle = e.turn = 0;
+  e.frame = 0;
+}
+
+void burn(Enemy& e, EnemyContext& c) {
+  if (e.cycle++ < 6) return;
+  e.cycle = 0;
+  if (e.turn >= 24) {
+    e.gone = true;
+    return;
+  }
+  for (int k = 0; k < 2; ++k) {
+    const int dx = int8_t((c.rnd() & 0x3F) - 0x20), dy = int8_t((c.rnd() & 0x1F) - 0xF);
+    explode_at(c, e, 1, dx, dy, 2);
+  }
+  if (!(c.timer & 2)) explode_at(c, e, 2, 0, 0, 0);
+  ++e.turn;
+}
+}  // namespace diplo
+
+void update_diplocephalus(Enemy& e, EnemyContext& c) {
+  using namespace diplo;
+  e.crawl = e.hit_flags | e.mail;
+  if (e.defeated && e.step < DIE) e.step = DIE;
+  auto foot = [&](int n) { return slot(c, e.tag, n); };
+  switch (e.step) {
+    case SETUP: {
+      dress(e, c, BODY_ID, OVL | 9);
+      const auto* in = c.init_for(BODY_ID);
+      e.frame = in ? in->at(1) : 1;
+      e.step = PLACE;
+      [[fallthrough]];
+    }
+    case PLACE:
+      assemble(e, c);
+      e.step = DROP;
+      break;
+    case DROP: {  // falling with its feet until all four stand
+      if (Enemy* f = foot(1)) {
+        e.vx = f->vx;
+        e.vy = f->vy;
+      }
+      move(e);
+      bool standing = true;
+      for (int n = 1; n <= 4; ++n)
+        if (Enemy* f = foot(n); f && f->step < P_PLANTED) standing = false;
+      if (standing) {
+        e.vy = 0;
+        e.step = BOB;
+      }
+      for (int n = 1; n <= 4; ++n)
+        if (Enemy* f = foot(n)) step_foot(*f, e, c);
+      break;
+    }
+    case BOB:  // a dip and a rise over 32 frames, then (after two) a stride
+      if (++e.timer == 1) {
+        e.vy = 0x7ED0;
+        ++e.turn;
+      } else {
+        e.vy -= FX(1.0 / 32);
+      }
+      if (e.timer == 32) {
+        e.timer = 0;
+        if (e.turn < 2) break;
+        e.vy = 0;
+        e.turn_left ^= 1;
+        e.aux_state = 4 - 2 * e.turn_left;
+        e.step = STRIDE;
+        if (e.cycle || !clear(e, c, kDiploAhead)) {
+          e.step = HOP;
+          e.turn_left ^= 1;
+        }
+      }
+      e.cycle |= e.crawl;
+      animate(e, kDiploWalk);
+      move(e);
+      if (probe(e, c, kDiploUnder, true) & 1) set_py(e, py(e) - 1);
+      break;
+    case STRIDE: {  // the leading foot, then its partner, step forward
+      Enemy* lead = foot(e.aux_state);
+      Enemy* other = foot(e.aux_state - 1);
+      if (!lead || !other) break;
+      step_foot(*lead, e, c);
+      if (lead->timer > 12) step_foot(*other, e, c);
+      if (lead->step == P_DOWN && other->step == P_DOWN) {
+        lead->step = other->step = P_PLANTED;
+        shake(c);
+        e.step = e.cycle ? HOP : BOB;
+      }
+      if (Enemy* pace = foot(e.aux_state - e.turn_left)) e.vx = pace->vx >> 1;
+      e.vy = lead->timer >= 24 ? 0 : lead->vy >> 2;
+      e.cycle |= e.crawl;
+      animate(e, kDiploWalk);
+      move(e);
+      break;
+    }
+    case HOP:  // a crouch of four frames before each hop back
+      if (++e.timer == 1) {
+        e.pose = e.pose_timer = 0;
+        e.vy = 0x1B200;
+      } else {
+        e.vy -= FX(1);
+      }
+      if (e.timer == 4) {
+        e.turn_left ^= 1;
+        e.aux_state = 2 * e.turn_left + 1;
+        e.step = HOP_STEP;
+        for (int n = 1; n <= 4; ++n)
+          if (Enemy* f = foot(n)) f->step = P_LEAP;
+        ++e.delay;
+        e.timer = 0;
+        const bool blocked = (e.delay & 1) && !clear(e, c, kDiploBehind);
+        if (blocked || e.delay > 8) {  // done: settle and plod on
+          e.step = BOB;
+          e.cycle = e.delay = e.timer = e.turn = 0;
+          e.vy = 0;
+          for (int n = 1; n <= 4; ++n)
+            if (Enemy* f = foot(n)) f->step = P_PLANTED;
+          e.pose = e.pose_timer = 0;
+          e.turn_left ^= 1;
+          drool(e, c);
+        }
+      }
+      animate(e, kDiploHop);
+      move(e);
+      break;
+    case HOP_STEP: {
+      Enemy* lead = foot(e.aux_state);
+      Enemy* other = foot(e.aux_state + 1);
+      if (!lead || !other) break;
+      step_foot(*lead, e, c);
+      if (lead->timer > 2) step_foot(*other, e, c);
+      if (other->step == P_DOWN && lead->step == P_DOWN) {
+        lead->step = other->step = P_LEAP;
+        e.step = HOP;
+      }
+      if (Enemy* pace = foot(e.aux_state + e.turn_left)) e.vx = pace->vx >> 1;
+      e.vy = lead->timer >= 6 ? 0 : lead->vy >> 3;
+      animate(e, kDiploHop);
+      move(e);
+      break;
+    }
+    case DIE:
+      if (Enemy* r = slot(c, e.tag, ROOT)) r->step = T_DIE;
+      e.vx = 0;
+      e.hitbox_state = 0;
+      for (int n = 1; n <= ROOT; ++n)
+        if (Enemy* p = slot(c, e.tag, n)) p->hitbox_state = 0;
+      e.step = FALL;
+      break;
+    case FALL:  // held until its tail is gone, then down to the floor
+      if (!slot(c, e.tag, ROOT) && (collision3(e, c, kDiploBodyFloor) & 1)) {
+        shake(c);
+        e.step = BREAK_UP;
+      }
+      break;
+    case BREAK_UP:
+      break_up(e, c);
+      e.step = BURN;
+      break;
+    case BURN:
+      burn(e, c);
+      break;
+  }
+  // Standing, it stays midway between its first and last feet.
+  if (e.step > DROP && e.step < DIE) {
+    const Enemy* a = foot(1);
+    const Enemy* b = foot(4);
+    if (a && b) e.x = (a->x + b->x) / 2;
+  }
+}
+
+// A foot: moved by the body until it dies, then flung off spinning, trailing
+// fire, to burst where it lands.
+void update_diplo_foot(Enemy& e, EnemyContext& c) {
+  using namespace diplo;
+  if (!slot(c, e.tag, 0)) return pop(e, c, 0, 0);
+  if (e.step == P_FLUNG) {
+    e.hitbox_state = 0;
+    e.vy = kDiploFling[size_t(e.delay * 8 + e.params - 1)] - FX(8);
+    e.ay = e.vy;
+    e.cycle = 0;
+    e.step = P_FLYING;
+  } else if (e.step == P_FLYING) {
+    const fx speed = kDiploFeetVx[size_t(e.params - 1)];
+    e.vx = e.flip ? speed : -speed;
+    e.rotate += (e.params & 1) ? 0x100 : -0x100;
+    if (collision3(e, c, kDiploFootFloor) & 1) {
+      explode_at(c, e, 3, 0, 0, 9);
+      shake(c);
+      e.gone = true;
+      return;
+    }
+  }
+  if (e.step == P_FLYING) trail(e, c);
+}
+
+// A leg: hung between the body and its foot (offset so the near and far
+// pairs show), walking in place; flung off when it dies, bouncing lower each
+// time until it bursts.
+void update_diplo_leg(Enemy& e, EnemyContext& c) {
+  using namespace diplo;
+  Enemy* body = slot(c, e.tag, 0);
+  if (!body) return pop(e, c, 0, 0);
+  const int n = e.params - 4;
+  switch (e.step) {
+    case P_SETUP:
+      dress(e, c, FOOT_ID, OVL | 9);
+      e.frame = 8;
+      e.anchor = e.flip ? 6 : -6;
+      e.step = P_DROP;
+      [[fallthrough]];
+    case P_DROP:
+      if (const Enemy* f = slot(c, e.tag, n)) {
+        const int reach = e.anchor * 3;
+        e.x = (body->x + fx_from_int(reach) + f->x) / 2 - fx_from_int(e.anchor);
+        if (!(n & 1)) e.x -= fx_from_int(reach - e.anchor);
+        e.y = (body->y + FX(12) + f->y) / 2 - FX(8);
+        if (n & 1) e.y -= FX(4);
+      }
+      animate(e, n < 3 ? kDiploFrontLeg : kDiploBackLeg);
+      break;
+    case P_FLUNG:
+      e.hitbox_state = 0;
+      e.vy = kDiploFling[size_t(e.delay * 8 + n + 3)] - FX(8);
+      e.ay = e.vy;
+      e.cycle = 0;
+      e.step = P_FLYING;
+      break;
+    case P_FLYING: {
+      const fx speed = kDiploLegVx[size_t(n - 1)];
+      e.vx = e.flip ? speed : -speed;
+      e.rotate += (n & 1) ? 0x100 : -0x100;
+      if (collision3(e, c, kDiploLegFloor) & 1) {
+        e.ay /= 2;
+        if (e.ay == 0) return pop(e, c, 0, sfx::EXPLODE_B);
+        e.vy = e.ay;
+      }
+      break;
+    }
+  }
+  if (e.step == P_FLYING) trail(e, c);
+}
+
+namespace diplo {
+// The tail's curve from the body's movement: the root tips (within 22.5
+// degrees) against the body's rise and fall, the head swings (between 67.5
+// and 157.5 degrees) against its pace, both easing back; the pieces between
+// share out the bend in two runs, each piece 8 px on from the one before.
+void sway(Enemy& root, Enemy& head, const Enemy& body, EnemyContext& c) {
+  auto ease = [](int a, int push, int rest, int lo, int hi) {
+    if (push > 0) a += 0x10;
+    if (push < 0) a -= 0x10;
+    if (a > rest) a -= 8;
+    if (a < rest) a += 8;
+    return std::clamp(a, lo, hi);
+  };
+  root.anchor = ease(root.anchor, -root.aux_vy, 0, -0x100, 0x100);
+  const fx pace = root.flip ? -root.aux_vx : root.aux_vx;
+  head.anchor = ease(head.anchor, pace, 0x500, 0x300, 0x700);
+  const int bend = int16_t(head.anchor - root.anchor);
+  const int first = int16_t(bend - root.anchor) / 3, second = int16_t(head.anchor - bend) / 3;
+  Enemy* at = &root;
+  for (int n = ROOT; n < HEAD; ++n) {
+    Enemy* next = n + 1 == HEAD ? &head : slot(c, root.tag, n + 1);
+    if (!next) return;
+    const int i = n - ROOT;
+    const int angle = i <= 3 ? root.anchor + first * i : bend + second * (i - 4);
+    at->anchor = angle;
+    const fx along = fx(icos(angle) << 7), up = fx(isin(angle) << 7);
+    next->x = at->x + (root.flip ? -along : along);
+    next->y = at->y - up;
+    at->rotate = -angle;
+    at = next;
+  }
+  head.x += FX(1);
+  head.y -= FX(2);
+  root.aux_vy = body.vy;
+  root.aux_vx = body.vx;
+}
+
+void spit(Enemy& head, EnemyContext& c) {
+  Enemy f = child(head, EnemyKind::DiploFireball);
+  set_px(f, px(head) + (head.flip ? 12 : -12));
+  set_py(f, py(head) - 16);
+  f.contact_damage = head.bite_damage;
+  f.element = head.spin;
+  f.half_w = head.sub >> 8;
+  f.half_h = head.sub & 0xFF;
+  f.hitbox_state = 3;
+  f.max_hp = f.hp = 1;
+  f.flags = eflag::DESTROY_OFF;
+  spawn(c, f);
+}
+}  // namespace diplo
+
+// A piece of the tail. The root places them all; a touch box passes back
+// along the pieces a piece a frame, and every 32 frames one of the first
+// four ripples. The head flinches when it or the body is struck, and spits
+// a fireball at random (1 in 128 a frame).
+void update_diplo_tail(Enemy& e, EnemyContext& c) {
+  using namespace diplo;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  Enemy* body = slot(c, e.tag, 0);
+  if (e.params == HEAD) {
+    if (body) body->mail = e.hit_flags;
+  } else if (e.hitbox_state) {
+    e.hitbox_state = 0;
+    if (Enemy* prev = slot(c, e.tag, e.params == ROOT ? HEAD - 1 : e.params - 1)) prev->hitbox_state = 1;
+  }
+  if (e.params == ROOT && !body && e.step < T_DIE) e.step = T_DIE;
+  switch (e.step) {
+    case T_SETUP: {  // the root sets up the whole tail
+      const auto* in = c.init_for(TAIL_ID);
+      for (int n = ROOT; n <= HEAD; ++n) {
+        Enemy* p = n == ROOT ? &e : slot(c, e.tag, n);
+        if (!p) continue;
+        dress(*p, c, TAIL_ID, OVL | 9);
+        p->flip = e.flip;
+        p->frame = n == ROOT ? (in ? in->at(1) : 0x16) : n == HEAD ? 23 : n == HEAD - 1 ? 22 : 19;
+        p->hitbox_state = n == ROOT ? 1 : n == HEAD ? 3 : 0;
+        p->anchor = n == HEAD ? 0x500 : 0;
+        if (n == HEAD) {
+          p->half_w = 8;
+          p->half_h = 13;
+          p->off_y = -8;
+          p->z = e.z;
+          p->step = T_IDLE;
+        }
+      }
+      e.timer = e.turn = 0;
+      e.cycle = HEAD;
+      e.step = T_SWAY;
+      [[fallthrough]];
+    }
+    case T_SWAY: {
+      if (!body) break;
+      e.x = body->x + (e.flip ? -FX(29) : FX(29));
+      e.y = body->y;
+      if (Enemy* head = slot(c, e.tag, HEAD)) sway(e, *head, *body, c);
+      if (++e.timer > 0x20) {
+        if (Enemy* p = slot(c, e.tag, ROOT + 1 + e.turn)) {
+          p->pose = p->pose_timer = 0;
+          p->step = T_RIPPLE;
+        }
+        e.timer = 0;
+        ++e.turn;
+      }
+      if (e.turn > 3) e.turn = 0;
+      break;
+    }
+    case T_RIPPLE:
+      if (!animate(e, kDiploRipple)) {
+        e.pose = e.pose_timer = 0;
+        e.step = T_STILL;
+      }
+      break;
+    case T_IDLE:
+      animate(e, kDiploHeadIdle);
+      if (body && body->crawl) {
+        c.sfx_at(sfx::DIPLOCEPHALUS_PAIN, sx, sy);
+        e.pose = e.pose_timer = 0;
+        e.step = T_PAIN;
+      } else if ((c.rnd() & 0x7F) == 0) {
+        e.pose = e.pose_timer = 0;
+        e.delay = 1;
+        e.step = T_SPIT;
+      }
+      break;
+    case T_PAIN:
+      if (!animate(e, kDiploHeadPain)) {
+        e.pose = e.pose_timer = 0;
+        e.step = T_IDLE;
+      }
+      break;
+    case T_SPIT:
+      if (!animate(e, kDiploHeadSpit)) {
+        e.pose = e.pose_timer = 0;
+        e.step = T_IDLE;
+        break;
+      }
+      if (e.pose == 8 && e.delay) {
+        c.sfx_at(sfx::DIPLOCEPHALUS_ATTACK, sx, sy);
+        c.sfx_at(sfx::FM_EXPLODE_SWISHES, sx, sy);
+        spit(e, c);
+        e.delay = 0;
+      }
+      break;
+    case T_HEAD_DIE:
+      if (!animate(e, kDiploHeadDeath)) {
+        explode_at(c, e, 3, 0, 0, 9);
+        shake(c);
+        pop(e, c, 0, 0);
+      }
+      break;
+    case T_DIE:  // the root starts the tail's end: the head first
+      e.turn = 1;
+      e.timer = 0;
+      for (int n = ROOT; n <= HEAD; ++n)
+        if (Enemy* p = n == ROOT ? &e : slot(c, e.tag, n)) p->hitbox_state = 0;
+      if (Enemy* head = slot(c, e.tag, HEAD)) head->step = T_HEAD_DIE;
+      c.sfx_at(sfx::DIPLOCEPHALUS_DEATH, sx, sy);
+      c.sfx_at(sfx::STUTTER_EXPLODE_B, sx, sy);
+      e.step = T_FALLING;
+      break;
+    case T_FALLING:  // then each piece back to the root, 8 frames apart
+      if (e.cycle != HEAD || !slot(c, e.tag, HEAD)) {
+        if (e.timer++ > 6) {
+          ++e.turn;
+          e.timer = 0;
+          --e.cycle;
+          if (Enemy* p = e.cycle == ROOT ? &e : slot(c, e.tag, e.cycle)) p->step = T_POP;
+        }
+      }
+      break;
+    case T_POP:
+      e.y += FX(0.25);
+      pop(e, c, 0, sfx::EXPLODE_FAST_A);
+      break;
+  }
+}
+
+// The head's fireball: thrown out at 6 px a frame and growing, it slows by
+// an eighth a frame (moving twice), then turns toward Alucard (16 a frame)
+// gathering speed up to 3 px a frame and flies on. Struck, it slows to half
+// and puffs out, rising.
+// TODO(verify): the original also leaves a trail of glowing squares.
+void update_diplo_fireball(Enemy& e, EnemyContext& c) {
+  using namespace diplo;
+  if (e.defeated && e.step < 4) {
+    c.sfx_at(sfx::EXPLODE_FAST_A, px(e) - c.cam_x, py(e) - c.cam_y);
+    e.hitbox_state = 0;
+    set_step(e, 4);
+  }
+  constexpr int TOP_SPEED = 48 << 12;
+  switch (e.step) {
+    case 0:
+      dress(e, c, FIREBALL_ID, OVL | 13);
+      e.scale_x = e.scale_y = 0x60;
+      e.vx = e.flip ? FX(6) : -FX(6);
+      e.vy = 0;
+      e.step = 1;
+      [[fallthrough]];
+    case 1:
+      move(e);
+      animate(e, kDiploFireball);
+      e.rotate += 0x40;
+      e.scale_x = std::min(e.scale_x + 16, 0x100);
+      e.scale_y = e.scale_x;
+      move(e);
+      e.vx -= e.vx / 8;
+      if (std::abs(e.vx) < FX(0.25)) {
+        e.anchor = e.flip ? 0 : 0x800;
+        e.timer = 0;
+        e.step = 2;
+      }
+      break;
+    case 2: {
+      const int toward = iatan2(c.player_y - py(e), c.player_x - px(e));
+      e.anchor = ghost::turn_at_most(e.anchor, toward, 16);
+      e.timer += 3 << 10;
+      if (e.timer > TOP_SPEED) {
+        e.timer = TOP_SPEED;
+        e.step = 3;
+      }
+      e.vx = fx(int64_t(e.timer) * icos(e.anchor) >> 12);
+      e.vy = fx(int64_t(e.timer) * isin(e.anchor) >> 12);
+      animate(e, kDiploFireball);
+      move(e);
+      break;
+    }
+    case 3:
+      animate(e, kDiploFireball);
+      move(e);
+      break;
+    default:
+      if (e.step_s == 0) {
+        e.vx >>= 1;
+        e.vy >>= 1;
+        e.scale_x = e.scale_y = 0x100;
+        e.rotate = 0;
+        e.palette = 0x8000 | 0x2C0;
+        e.step_s = 1;
+      }
+      move(e);
+      e.y -= FX(1);
+      if (!animate(e, kDiploFireballOut)) e.gone = true;
+      break;
+  }
+}
+
+// A drop of drool: falls (gaining 1/64 px a frame) as a streak up to 8 px
+// long; on the floor it fizzles once and its streak drains into it.
+// It keeps anchor (the streak's top) and timer (where it was last frame).
+void update_diplo_drool(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.anchor = e.timer = py(e);
+    e.step = 1;
+    return;
+  }
+  if (col(c, px(e), py(e)).effects & fx_bits::SOLID) {
+    e.anchor += 2;
+    if (e.step_s == 0) {
+      spawn_explosion_variants(c, e, 1, 2, 0, 0, 3, 0);
+      e.step_s = 1;
+    }
+  } else {
+    e.vy += FX(1.0 / 64);
+    e.y += e.vy;
+    if (e.timer - e.anchor > 8) e.anchor = e.timer - 8;
+  }
+  e.timer = py(e);
+  if (e.timer < e.anchor) e.gone = true;
+}
+
 void update_owl(Enemy& e, EnemyContext& c) {
   enum { INIT, PERCH, RUFFLE, TAKE_OFF, HOVER, SWOOP, RETURN, DIVE, MOURN, FALLEN, CRUMBLE };
   const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
@@ -6020,6 +6747,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Ctulhu: update_ctulhu(*this, c); break;
     case EnemyKind::CtulhuFireball: update_ctulhu_fireball(*this, c); break;
     case EnemyKind::CtulhuShockwave: update_ctulhu_shockwave(*this, c); break;
+    case EnemyKind::Diplocephalus: update_diplocephalus(*this, c); break;
+    case EnemyKind::DiploFoot: update_diplo_foot(*this, c); break;
+    case EnemyKind::DiploLeg: update_diplo_leg(*this, c); break;
+    case EnemyKind::DiploTail: update_diplo_tail(*this, c); break;
+    case EnemyKind::DiploFireball: update_diplo_fireball(*this, c); break;
+    case EnemyKind::DiploDrool: update_diplo_drool(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -6177,6 +6910,53 @@ Enemy make_explosion(int x, int y, int params, int z) {
   e.half_w = e.half_h = 0;
   e.flags = eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF;
   return e;
+}
+
+
+std::vector<Enemy> make_diplocephalus(const EnemyDef& def, int x, int y, int tag) {
+  std::vector<Enemy> out;
+  Enemy body = make_enemy(def, x, y);
+  body.kind = EnemyKind::Diplocephalus;
+  body.tag = tag;
+  body.params = 0;
+  out.push_back(body);
+  for (int n = 1; n <= diplo::HEAD; ++n) {
+    Enemy p;
+    p.kind = n <= 4 ? EnemyKind::DiploFoot : n <= 8 ? EnemyKind::DiploLeg : EnemyKind::DiploTail;
+    p.def_name = def.name;
+    p.x = body.x;
+    p.y = body.y;
+    p.z = body.z;
+    p.tag = tag;
+    p.params = n;
+    p.flags = eflag::KEEP_ALIVE | eflag::NOT_AN_ENEMY;
+    p.hp = p.max_hp = 0;  // struck, the parts take no harm
+    p.hitbox_state = 0;
+    p.half_w = p.half_h = 0;
+    if (p.kind == EnemyKind::DiploFoot) {
+      p.contact_damage = def.big_shot_attack;
+      p.element = def.big_shot_element;
+      p.half_w = def.big_shot_w;
+      p.half_h = def.big_shot_h;
+      p.hitbox_state = 3;
+    } else if (p.kind == EnemyKind::DiploTail) {
+      p.contact_damage = def.part_attack;
+      p.element = def.part_element;
+      p.half_w = def.part_w;
+      p.half_h = def.part_h;
+      p.z = body.z - (n - diplo::ROOT);
+      p.step = n == diplo::ROOT ? diplo::T_SETUP : diplo::T_STILL;
+      p.bite_damage = def.shot_attack;  // the head's fireball
+      p.spin = def.shot_element;
+      p.sub = (def.shot_w << 8) | def.shot_h;
+    }
+    out.push_back(p);
+  }
+  return out;
+}
+
+bool diplocephalus_rideable(const Enemy& e) {
+  return e.kind == EnemyKind::Diplocephalus && !e.gone && e.step > diplo::PLACE && e.step < diplo::BREAK_UP;
 }
 
 }  // namespace rq

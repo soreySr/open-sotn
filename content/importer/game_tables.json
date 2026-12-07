@@ -379,6 +379,138 @@
    "type": "u8",
    "count": 14
   },
+  "enemy.diplo_ahead": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7472,
+   "type": "s16",
+   "count": 5
+  },
+  "enemy.diplo_back_leg": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7604,
+   "type": "u8",
+   "count": 6
+  },
+  "enemy.diplo_behind": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7484,
+   "type": "s16",
+   "count": 5
+  },
+  "enemy.diplo_body_floor": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7540,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.diplo_bursts": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7464,
+   "type": "s16",
+   "count": 3
+  },
+  "enemy.diplo_feet_vx": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7368,
+   "type": "s32",
+   "count": 4
+  },
+  "enemy.diplo_fireball": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7740,
+   "type": "u8",
+   "count": 22
+  },
+  "enemy.diplo_fireball_out": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7764,
+   "type": "u8",
+   "count": 28
+  },
+  "enemy.diplo_fling": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7400,
+   "type": "s32",
+   "count": 16
+  },
+  "enemy.diplo_foot_floor": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7508,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.diplo_foot_frames": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7556,
+   "type": "u8",
+   "count": 4
+  },
+  "enemy.diplo_front_leg": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7596,
+   "type": "u8",
+   "count": 6
+  },
+  "enemy.diplo_head_death": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7660,
+   "type": "u8",
+   "count": 32
+  },
+  "enemy.diplo_head_idle": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7612,
+   "type": "u8",
+   "count": 30
+  },
+  "enemy.diplo_head_pain": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7644,
+   "type": "u8",
+   "count": 16
+  },
+  "enemy.diplo_head_spit": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7692,
+   "type": "u8",
+   "count": 34
+  },
+  "enemy.diplo_hop": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7584,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.diplo_leg_floor": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7524,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.diplo_leg_vx": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7384,
+   "type": "s32",
+   "count": 4
+  },
+  "enemy.diplo_ripple": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7728,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.diplo_under": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7496,
+   "type": "s16",
+   "count": 5
+  },
+  "enemy.diplo_walk": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7560,
+   "type": "u8",
+   "count": 22
+  },
   "enemy.explode_big": {
    "file": "BOSS/MAR/MAR.BIN",
    "offset": 4108,

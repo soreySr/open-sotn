@@ -231,6 +231,8 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
   **`shot`** the shot it fires from it; the flyer's **`shot`** is its small
   shot and **`big_shot`** (`{"attack", "element", "hitbox"}`) the big one it
   fires when enraged.
+- `diplocephalus`: **`shot`** is its head's fireball, **`big_shot`** its
+  feet and **`part`** (`{"attack", "element", "hitbox"}`) its tail.
 - **`defense`**, **`weak`**, **`strong`**, **`immune`** and **`absorb`**
   (element bits) shape the damage it takes (the original's DealDamage).
 - **`level`** and **`exp`**: the experience it gives (less for an enemy

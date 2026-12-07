@@ -117,6 +117,12 @@ enum class EnemyKind : uint8_t {
   Ctulhu,          // a winged demon: breathes, looks about, hops after Alucard spitting fireballs, flies, sends an ice wave
   CtulhuFireball,  // its fireball (hurts on contact; a hit destroys it)
   CtulhuShockwave, // its ice wave racing along the floor (can't be struck)
+  Diplocephalus,   // a skeletal beast on four feet: plods at Alucard, hops back when struck, a fire-spitting head on its tail
+  DiploFoot,       // one of its feet (the body steps them; they fly off when it dies)
+  DiploLeg,        // one of its legs, between the body and a foot
+  DiploTail,       // one of the seven pieces of its tail (the last its head)
+  DiploFireball,   // the head's fireball: shoots out, slows, then homes on Alucard
+  DiploDrool,      // a drop of drool falling from its jaws
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -166,6 +172,8 @@ struct EnemyDef {
   int shot_attack = 0, shot_element = 0, shot_w = 6, shot_h = 3;
   // A second, bigger shot (the twin flyer's when enraged).
   int big_shot_attack = 0, big_shot_element = 0, big_shot_w = 10, big_shot_h = 10;
+  // A part of its body with its own stats (Diplocephalus's tail).
+  int part_attack = 0, part_element = 0, part_w = 4, part_h = 4;
 };
 using EnemyDefs = std::map<std::string, EnemyDef>;
 // The test enemies (dummy, walker), and STAND-IN numbers for the Castle
@@ -356,6 +364,12 @@ int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 // rest on the given point (room pixels).
 Enemy make_enemy(EnemyKind kind, int feet_x, int feet_y);
 Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y);
+
+// A Diplocephalus and its fifteen parts (feet, legs, tail), sharing `tag`:
+// the body first, then the parts in the order they update.
+std::vector<Enemy> make_diplocephalus(const EnemyDef& def, int x, int y, int tag);
+// Its back can be stood on (the original's torso entity) while it stands.
+bool diplocephalus_rideable(const Enemy& e);
 
 // Hearts, money and other prizes (item < 0x80), or equipment (item - 0x80:
 // a hand item, or from 169 on armour and accessories), dropping from (x, y)

@@ -1544,6 +1544,21 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
     return;
   }
+  if (e.kind == EnemyKind::DiploDrool) {
+    // A streak from its top (anchor) to the drop, added in: (64, 64, 255)
+    // at the drop fading to (0, 0, 16) at the top.
+    if (e.step == 0) return;
+    const int x = fx_floor(e.x) - cam_x, y0 = fx_floor(e.y) - cam_y, y1 = e.anchor - cam_y;
+    const int len = std::max(1, y0 - y1);
+    for (int y = y1; y <= y0; ++y) {
+      const int k = y - y1;
+      const int r = 64 * k / len, b = 16 + (255 - 16) * k / len;
+      const uint32_t was = fb.get(x, y);
+      fb.put(x, y, rgb(uint8_t(std::min(255, red(was) + r)), uint8_t(std::min(255, green(was) + r)),
+                       uint8_t(std::min(255, blue(was) + b))));
+    }
+    return;
+  }
   if (e.kind == EnemyKind::AcidDrop) {  // a 1 x 2 tile, (0x20, 0x20, 0xC0) added in
     if (e.frame < 0) return;
     const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;

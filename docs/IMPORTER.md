@@ -101,8 +101,13 @@ the core tests guard the importer's output. A developer cache:
     `shot` and `big_shot` entries) and Ctulhu (`update_ctulhu`; its fireball
     is the `shot` entry and its ice wave the `big_shot` one; it turns at the
     camera's limits, `bound_left`/`bound_right`, and gloats while
-    `player_dead`). `play_frames` plays the 16-bit animations the original
-    runs through UpdateAnim. Still to do: Plate Lord, Diplocephalus. Each gets its `enemies.json` entry with its
+    `player_dead`) and Diplocephalus (`make_diplocephalus`: the body, four
+    feet, four legs and seven tail pieces sharing a tag; the head's
+    fireball is the `shot` entry, the feet the `big_shot` one and the tail
+    the new `part` one; its back is a one-way ledge that carries Alucard,
+    added in `Game` after the mechanisms' solids). `play_frames` plays the
+    16-bit animations the original runs through UpdateAnim. Still to do:
+    Plate Lord. Each gets its `enemies.json` entry with its
     behaviour. TODO(verify) against the original: the skeleton's thrown
     bone starts 8 px in front of it, the original's 8 px behind (the
     slinger follows the original); a skelerang beaten in front of Alucard
@@ -117,7 +122,11 @@ the core tests guard the importer's output. A developer cache:
     explosion sound standing for its twelve parts; Ctulhu's fireball glow,
     the ice its wave trails and its shimmer, its burn (its last picture is
     cut off and shaded along the rising line, where the original breaks it
-    into strips of polygons), and `player_dead` taken from hp <= 0.
+    into strips of polygons), and `player_dead` taken from hp <= 0;
+    Diplocephalus's ride (Alucard can be knocked off its back by its own
+    touch boxes), the fireball's glowing trail (not drawn), the camera
+    shake its stomps and bursts use (ours is the long one), and its feet
+    left hanging mid-step when it dies (as the original's code reads).
   - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

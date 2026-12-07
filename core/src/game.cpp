@@ -1095,6 +1095,14 @@ void Game::spawn_object(int i) {
     }
   }
   else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::Diplocephalus) {
+    // Diplocephalus and its feet, legs and tail, sharing a tag.
+    for (Enemy& part : make_diplocephalus(def->second, o.x, o.y, ++tags_)) {
+      part.object = i;
+      enemies_.push_back(part);
+    }
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
     // The owl comes with its knight and his sword: three that work together.
     const EnemyDefs builtin = builtin_enemy_defs();
@@ -2066,6 +2074,27 @@ void Game::step(const InputFrame& input) {
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
   cam_dy_ = mechanisms_.cam_dy;
+  // Diplocephalus's back: a ledge 8 px either side, 18 above it, that only
+  // holds from above; standing there, Alucard is carried by how far it
+  // moved and pressed 1 px down (the original's torso entity).
+  for (Enemy& e : enemies_) {
+    if (!diplocephalus_rideable(e)) continue;
+    const int x = fx_floor(e.x), top = fx_floor(e.y) - 18;
+    const int feet = fx_floor(player_.y) + sensors::FEET;
+    if (player_.contact.ground && feet >= top - 2 && feet <= top + 2 && std::abs(fx_floor(player_.x) - x) <= 8 + 4 &&
+        e.aux_x != 0) {
+      player_.x += fx_from_int(x - fx_floor(e.aux_x));
+      player_.y += fx_from_int(1);
+    }
+    e.aux_x = e.x;
+    Room::Solid s;
+    s.x0 = x - 8;
+    s.x1 = x + 8;
+    s.y0 = top;
+    s.y1 = fx_floor(e.y) + 18;
+    s.effects = fx_bits::FROM_ABOVE | fx_bits::SOLID;
+    room_.solids.push_back(s);
+  }
   if (mechanisms_.shake) shake_ = 16;
   else if (shake_ > 0) --shake_;
   // The twin boss fight's manager: the blocks (solids for the next frame),

@@ -1,5 +1,5 @@
 {
- "_about": "The enemy table in DRA.BIN: 0x28 bytes an entry (name pointer, hit points, attack, element, defence, hitbox state, weaknesses, strengths, immunities, absorptions, level, experience, rare and uncommon drops and their rates, hitbox half-width and half-height, flags). Only the enemies the engine has a behaviour for are written, by their pack name; ids are the table's entry numbers. bite, shot and big_shot name another entry whose attack (and for shots, element and hitbox) the enemy also uses (Blade's big_shot is his kick). Output: enemies.json at the pack's top.",
+ "_about": "The enemy table in DRA.BIN: 0x28 bytes an entry (name pointer, hit points, attack, element, defence, hitbox state, weaknesses, strengths, immunities, absorptions, level, experience, rare and uncommon drops and their rates, hitbox half-width and half-height, flags). Only the enemies the engine has a behaviour for are written, by their pack name; ids are the table's entry numbers. bite, shot, big_shot and part name another entry whose attack (and for shots, element and hitbox) the enemy also uses (Blade's big_shot is his kick; Diplocephalus's part is its tail). Output: enemies.json at the pack's top.",
  "table": "0x800A8900",
  "entry_size": "0x28",
  "enemies": {
@@ -18,6 +18,7 @@
   "marionette": {"id": "0x031", "behavior": "marionette"},
   "stone_rose": {"id": "0x055", "behavior": "stone_rose", "shot": "0x056", "big_shot": "0x057"},
   "ctulhu": {"id": "0x0E9", "behavior": "ctulhu", "shot": "0x0EA", "big_shot": "0x0EB"},
+  "diplocephalus": {"id": "0x010", "behavior": "diplocephalus", "shot": "0x013", "big_shot": "0x011", "part": "0x012"},
   "blood_skeleton": {"id": "0x046", "behavior": "blood_skeleton"},
   "bloody_zombie": {"id": "0x00D", "behavior": "bloody_zombie"},
   "axe_knight": {"id": "0x0F6", "behavior": "axe_knight", "shot": "0x18F"},
