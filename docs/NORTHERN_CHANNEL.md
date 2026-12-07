@@ -106,7 +106,7 @@ chains, a lantern-like glow where its face should be.
 | --- | --- |
 | nch_02 Upper Aqueduct | two over the walkway: (60, 7) and (24, 7) |
 | nch_07 High Gallery | one at (32, 6), between the ledges |
-| nch_10 Long Channel | three: (78, 7), (50, 7), (22, 7), one between each pair of pits |
+| nch_10 Long Channel | three on the stretches between pits: (73, 7), (41, 7), (25, 7) |
 
 ### Gargoyle Spout
 
@@ -129,7 +129,7 @@ mouth. Part of the room more than a creature.
 
 | Room | Where | Facing |
 | --- | --- | --- |
-| nch_04 Falls Gallery | in the ceiling over the gaps between platforms: (14, 2), (20, 2), (27, 2), (33, 2), each 0.5 s after the one before | down |
+| nch_04 Falls Gallery | in the ceiling over the gaps between platforms: (13, 2), (19, 2), (26, 2), (33, 2), each 0.5 s after the one before | down |
 | nch_05 Lock Tower | in the walls by the ledges: left wall (1, 18) and (1, 34), right wall (14, 14) and (14, 30) | sideways |
 | nch_03 Cistern | one in the left wall at (0, 16), over the ledges | sideways |
 
@@ -153,7 +153,7 @@ segmented, a round mouth of small teeth. The stage's common enemy.
 | nch_01 Overflow Shaft | under four of the ledges: (4, 11), (10, 15), (4, 27), (10, 31) |
 | nch_05 Lock Tower | under two ledges: (5, 21), (5, 37) |
 | nch_08 Lower Conduit | three in the water: (20, 11), (28, 11), (44, 11); two on the beam's underside at (37, 9) and (38, 9) |
-| nch_09 Reservoir | under ledges: (11, 19), (27, 19), (15, 26); two in the water at (16, 38) and (34, 38) |
+| nch_09 Reservoir | under ledges: (11, 19), (27, 19), (11, 26); two in the water at (16, 38) and (34, 38) |
 | nch_06 Drowned Passage | three in the water: (16, 9), (22, 9), (40, 9) |
 
 ### Spread through the level
