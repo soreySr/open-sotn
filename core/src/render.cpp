@@ -1777,9 +1777,28 @@ void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
 }
 
+// The Armor Lord's fire (stand-ins: the original draws these from the
+// effects pages). A fire wave column: an orange box from its back edge to
+// its leading edge, `alpha` px up from its floor. The shield: a pale blue
+// pane before it while it is up. The burn it fades into: an orange column
+// sinking where it stood.
+void draw_armor_fire(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int x = fx_floor(e.x), y = fx_floor(e.y);
+  if (e.kind == EnemyKind::ArmorLordFlame) {
+    const int a = std::min(e.death_x, x), b = std::max(e.death_x, x);
+    fb.fill_rect(a - cam_x, y - e.alpha - cam_y, b - a, e.alpha, e.step == 2 ? rgb(200, 90, 30) : rgb(255, 140, 40));
+  } else if (e.step == 7 && e.step_s >= 1 && e.pose > 1) {  // the shield
+    fb.fill_rect(x + (e.flip ? 0x16 : -0x16) - 3 - cam_x, y - 4 - 24 - cam_y, 6, 48, rgb(150, 200, 255));
+  } else if (e.step == 9 && e.opacity <= 0) {  // burning away
+    const int h = std::max(0, 0x50 - e.timer2 / 4);
+    fb.fill_rect(x - 12 - cam_x, y + 40 - h - cam_y, 24, h, rgb(255, 120, 40));
+  }
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   draw_enemy_body(fb, e, cam_x, cam_y);
   if (e.gone) return;
+  if (e.kind == EnemyKind::ArmorLord || e.kind == EnemyKind::ArmorLordFlame) draw_armor_fire(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
 }

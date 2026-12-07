@@ -140,6 +140,10 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SwordLord: return "sword_lord";
     case EnemyKind::SwordLordReach: return "sword_lord_reach";
     case EnemyKind::SwordLordPiece: return "sword_lord_piece";
+    case EnemyKind::ArmorLord: return "armor_lord";
+    case EnemyKind::ArmorLordReach: return "armor_lord_reach";
+    case EnemyKind::ArmorLordFlame: return "armor_lord_flame";
+    case EnemyKind::ArmorLordBurn: return "armor_lord_burn";
   }
   return "?";
 }
@@ -162,7 +166,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Waterfall, EnemyKind::MedusaHead,
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
                                               EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue,
-                                              EnemyKind::SkeletonApe, EnemyKind::SwordLord};
+                                              EnemyKind::SkeletonApe, EnemyKind::SwordLord,
+                                              EnemyKind::ArmorLord};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -236,6 +241,9 @@ EnemyDefs builtin_enemy_defs() {
   d["axe_knight_blue"].shot_attack = 8;
   add("sword_lord", EnemyKind::SwordLord, 60, 14, 16, 30);
   d["sword_lord"].part_attack = 20;  // its sword
+  add("armor_lord", EnemyKind::ArmorLord, 80, 16, 16, 28);
+  d["armor_lord"].part_attack = 20;  // its sword
+  d["armor_lord"].shot_attack = 16;  // its fire
   add("skeleton_ape", EnemyKind::SkeletonApe, 40, 10, 12, 20);
   d["skeleton_ape"].shot_attack = 14;  // its barrel
   d["skeleton_ape"].shot_w = d["skeleton_ape"].shot_h = 10;
@@ -3535,7 +3543,7 @@ void update_diplocephalus(Enemy& e, EnemyContext& c) {
       if (lead->timer > 12) step_foot(*other, e, c);
       if (lead->step == P_DOWN && other->step == P_DOWN) {
         lead->step = other->step = P_PLANTED;
-        shake(c);
+        if (c.shake) *c.shake = true;
         e.step = e.cycle ? HOP : BOB;
       }
       if (Enemy* pace = foot(e.aux_state - e.turn_left)) e.vx = pace->vx >> 1;
@@ -3601,7 +3609,7 @@ void update_diplocephalus(Enemy& e, EnemyContext& c) {
       break;
     case FALL:  // held until its tail is gone, then down to the floor
       if (!slot(c, e.tag, ROOT) && (collision3(e, c, kDiploBodyFloor) & 1)) {
-        shake(c);
+        if (c.shake) *c.shake = true;
         e.step = BREAK_UP;
       }
       break;
@@ -3840,7 +3848,7 @@ void update_diplo_tail(Enemy& e, EnemyContext& c) {
     case T_HEAD_DIE:
       if (!animate(e, kDiploHeadDeath)) {
         explode_at(c, e, 3, 0, 0, 9);
-        shake(c);
+        if (c.shake) *c.shake = true;
         pop(e, c, 0, 0);
       }
       break;
@@ -9900,6 +9908,311 @@ void update_sword_piece(Enemy& e, EnemyContext& c) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Armor Lord (decomp: st/e_armor_lord.h, without GUARDIAN). It stands until
+// Alucard comes within 160 px, then paces at a quarter px a frame, backing
+// off inside 80 px and closing past 112, turning to him each step. After a
+// wait of 32, 24, 48 or 40 frames (by chance) it attacks, picked from an
+// eight-way table: an overhead slash that lunges 4 px a frame and shakes the
+// screen; a sword thrust along the floor that sends a wave of fire columns
+// creeping ahead; or a kneel behind a hail of fireballs from the blade. When
+// Alucard starts an attack it may (one time in two) raise a glowing shield,
+// which nothing gets through while it builds. Its sword and fireballs are a
+// hitbox of their own following the picture. In the Outer Wall it never
+// steps past x 144 of its room, and once beaten it does not come back.
+
+const GameTable<uint8_t> kArmorAttacks("armor_lord.attacks", 8);
+const GameTable<int16_t> kArmorWaits("armor_lord.waits", 4);
+const GameTable<uint8_t> kArmorWalk("armor_lord.walk", 10);
+const GameTable<uint8_t> kArmorCharge("armor_lord.charge", 24);
+const GameTable<uint8_t> kArmorFireball("armor_lord.fireball", 6);
+const GameTable<uint8_t> kArmorRise("armor_lord.rise", 8);
+const GameTable<uint8_t> kArmorSlice("armor_lord.slice", 24);
+const GameTable<uint8_t> kArmorFlame("armor_lord.flame", 26);
+const GameTable<uint8_t> kArmorShield("armor_lord.shield", 10);
+const GameTable<uint8_t> kArmorDeath("armor_lord.death", 6);
+// The sword's box by picture (pictures 5-30; the rest none): half sizes,
+// then offsets (x back from where it faces, y down).
+const GameTable<int16_t> kArmorReachSize("armor_lord.reach_sizes", 54);
+const GameTable<int16_t> kArmorReachOff("armor_lord.reach_offsets", 54);
+
+namespace armor {
+enum Step { INIT, LAND, WAIT, WALK, FIREBALLS, SLASH, FIRE, SHIELD, DIE, FADE };
+constexpr int16_t kLand[] = {0, 40, 0, 4, 8, -4, -16, 0};
+constexpr int16_t kFeet[] = {0, 40, 8, 0};
+constexpr int kFloor = 40;      // px from its middle down to its feet
+constexpr int kStageEdge = 0x90;
+
+void face(Enemy& e, EnemyContext& c) { face_player(e, c); }
+
+// The shield it raises (stage in step_s, frames in timer2): up from the
+// third picture of the anim, firm when the anim ends, gone 17 frames later.
+// Nothing can hurt it from the moment it starts to build.
+// Returns false once the shield is gone.
+bool shield(Enemy& e, EnemyContext& c) {
+  switch (e.step_s) {
+    case 0:
+      e.hitbox_state = 1;
+      e.timer2 = 0;
+      c.sfx_at(sfx::MAGIC_NOISE_SWEEP, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.step_s = 1;
+      break;
+    case 1:
+      if (e.timer2++ > 8) { e.timer2 = 0; e.step_s = 2; }
+      break;
+    case 3:
+      if (e.timer2++ > 15) return false;
+      break;
+  }
+  return true;
+}
+
+// The box it is struck on: by picture, nearer or farther ahead and a
+// little lower while it kneels.
+void body_box(Enemy& e) {
+  e.half_h = 0x1C;
+  e.off_y = 0xC;
+  e.off_back = 0;
+  switch (e.frame) {
+    case 5: case 16: case 17: case 29: e.off_back = 0x10; break;
+    case 12: case 13: case 21: case 25: e.off_back = -2; e.half_h = 0x1A; break;
+    case 4: case 6: case 7: case 30: e.off_back = 7; break;
+  }
+}
+}  // namespace armor
+
+void update_armor_lord(Enemy& e, EnemyContext& c) {
+  using namespace armor;
+  if (!kArmorWalk.loaded()) return;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (e.defeated && e.step < DIE) {
+    c.sfx_at(sfx::ARMOR_LORD_DEATH, sx, sy);
+    e.hitbox_state = 0;
+    e.z -= 4;
+    set_step(e, DIE);
+  }
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0x22);
+      if (in) { e.anim_set = in->at(0); e.palette = in->at(3); e.frame = in->at(1); }
+      Enemy sword = child(e, EnemyKind::ArmorLordReach);
+      sword.tag = e.tag;
+      sword.contact_damage = e.alpha;
+      sword.element = e.spin;
+      sword.flags = 0;
+      spawn(c, sword);
+      face(e, c);
+      e.step = LAND;
+      break;
+    }
+    case LAND:
+      if (collision3(e, c, kLand) & 1) e.step = WAIT;
+      break;
+    case WAIT:
+      if (dist_x(e, c) < 0xA0) set_step(e, WALK);
+      break;
+    case WALK: {
+      if (!e.step_s) {
+        face(e, c);
+        e.anchor = e.flip;  // the way it walks
+        e.timer = kArmorWaits[size_t(c.rnd() & 3)];
+        e.step_s = 1;
+      }
+      if (!animate(e, kArmorWalk)) face(e, c);
+      collision2(e, c, kFeet);
+      e.vx = e.anchor ? FX(0.25) : FX(-0.25);
+      const int d = dist_x(e, c);
+      if (d < 0x50) e.anchor = !e.flip;
+      if (d > 0x70) e.anchor = e.flip;
+      if (!--e.timer) {
+        face(e, c);
+        set_step(e, kArmorAttacks[size_t(c.rnd() & 7)]);
+      }
+      // As Alucard strikes, a chance (once a strike) at the shield.
+      if (c.player_striking) {
+        if (!e.delay && (c.rnd() & 1)) {
+          face(e, c);
+          set_step(e, SHIELD);
+        }
+        e.delay = 1;
+      } else {
+        e.delay = 0;
+      }
+      break;
+    }
+    case FIREBALLS:
+      switch (e.step_s) {
+        case 0:
+          if (!animate(e, kArmorCharge)) {
+            e.pose = e.pose_timer = 0;
+            e.attack_timer = 0x80;
+            e.step_s = 1;
+          }
+          break;
+        case 1:
+          animate(e, kArmorFireball);
+          if (!--e.attack_timer) {
+            e.pose = e.pose_timer = 0;
+            e.step_s = 2;
+          }
+          if (e.attack_timer % 7 == 0) c.sfx_at(sfx::WEAPON_SWISH_A, sx, sy);
+          break;
+        case 2:
+          if (!animate(e, kArmorRise)) set_step(e, WALK);
+          break;
+      }
+      break;
+    case SLASH:
+      if (!e.step_s) {
+        e.vx = e.vy = 0;
+        e.step_s = 1;
+      }
+      if (!e.pose_timer && e.frame == 0x14) {
+        c.sfx_at(sfx::WHIP_TWIRL_SWISH, sx, sy);
+        c.sfx_at(sfx::ARMOR_LORD_ATTACK, sx, sy);
+        if (c.shake) *c.shake = true;
+      }
+      if (!e.pose_timer && e.pose == 5) e.vx = e.flip ? FX(4) : FX(-4);  // the lunge
+      collision2(e, c, kFeet);
+      e.vx -= e.vx / 8;
+      if (!animate(e, kArmorSlice)) set_step(e, WALK);
+      break;
+    case FIRE:
+      if (e.pose > 5 && !e.step_s) {
+        c.sfx_at(sfx::FIREBALL_SHOT_A, sx, sy);
+        c.sfx_at(sfx::ARMOR_LORD_FIRE_ATTACK, sx, sy);
+        // The first column: from under it to 32 px ahead, on its floor.
+        Enemy f = child(e, EnemyKind::ArmorLordFlame);
+        f.death_x = px(e);
+        set_px(f, px(e) + (e.flip ? 0x20 : -0x20));
+        set_py(f, py(e) + kFloor);
+        f.params = 5;  // columns still to come after it
+        f.step = 1;
+        f.contact_damage = e.bite_damage;
+        f.element = e.cycle;
+        f.hitbox_state = 0;
+        f.flags = 0;
+        f.z = e.z + 2;
+        spawn(c, f);
+        e.step_s = 1;
+      }
+      if (!animate(e, kArmorFlame)) set_step(e, WALK);
+      break;
+    case SHIELD:
+      if (!animate(e, kArmorShield)) {
+        e.hitbox_state = 3;
+        e.step_s = 3;
+      }
+      if (e.pose > 1 && !shield(e, c)) set_step(e, WALK);
+      break;
+    case DIE:
+      if (!animate(e, kArmorDeath)) {
+        set_step(e, FADE);
+        e.opacity = 0x80;
+      }
+      if (c.timer % 8 == 0) {
+        c.sfx_at(sfx::EXPLODE_FAST_B, sx, sy);
+        const int dx = (c.rnd() & 0x1F) - 0x10;
+        const int dy = (c.rnd() & 0x3F) - 0x10;
+        blue_knight::burst_at(e, c, EnemyKind::IntenseExplosion, 0, dx, dy);
+      }
+      break;
+    case FADE:
+      // It fades out, then burns away where it stood (only pictures: the
+      // original's flame ring and sparks).
+      // TODO(verify): the burn is a stand-in of fixed length (~5 s).
+      if (e.opacity > 0) {
+        e.opacity -= 2;
+        if (!e.opacity) { e.frame = 0; c.sfx_at(sfx::FIREBALL_SHOT_A, sx, sy); }
+      } else if (++e.timer2 > 0x130) {
+        e.gone = true;
+        return;
+      }
+      break;
+  }
+  if (e.step < DIE) body_box(e);
+  if (c.room && c.room->stage == "no1" && px(e) > kStageEdge) set_px(e, kStageEdge);
+}
+
+// Its sword (and fireballs): the box for the picture the lord shows; struck
+// (and so blocking) only behind the raised shield's picture.
+void update_armor_reach(Enemy& e, EnemyContext& c) {
+  const Enemy* lord = partner(c, e, EnemyKind::ArmorLord);
+  if (!lord || lord->step >= armor::DIE) { e.gone = true; return; }
+  e.step = 1;
+  e.flip = lord->flip;
+  e.x = lord->x;
+  e.y = lord->y;
+  e.max_hp = e.hp = 0;
+  const int f = lord->frame;
+  e.hitbox_state = f == 30 ? 3 : 1;
+  const size_t i = f < 5 || f > 30 ? 0 : size_t(f - 4);
+  e.half_w = kArmorReachSize[i * 2];
+  e.half_h = kArmorReachSize[i * 2 + 1];
+  e.off_back = kArmorReachOff[i * 2];
+  e.off_y = kArmorReachOff[i * 2 + 1];
+}
+
+// One column of the fire wave. Its leading edge (x) creeps on a px a frame
+// from its back edge (death_x) as it rises 2 px a frame (height in alpha,
+// up from its floor at y). At 16 px high it lights the next column (params
+// more to come) 8 px back from its edge; at 46 it dies down a px a frame.
+// Off the floor's end it dies down at once and lights no more. While
+// Alucard is within 16 px behind its edge it burns him (a short-lived box,
+// then a pause of 6 frames before the next).
+void update_armor_flame(Enemy& e, EnemyContext& c) {
+  const int dir = e.flip ? 1 : -1;
+  const int floor_y = py(e);
+  if (e.timer) --e.timer;  // until it can burn again
+  switch (e.step) {
+    case 1: {
+      e.alpha += 2;
+      set_px(e, px(e) + dir);
+      if (!(col(c, px(e), floor_y + 1).effects & fx_bits::SOLID)) {
+        e.params = 0;
+        e.step = 2;
+        break;
+      }
+      if (e.alpha == 16 && e.params) {
+        Enemy n = e;
+        n.step = 1;
+        n.timer = 0;
+        n.alpha = 0;
+        n.death_x = px(e) - dir * 8;
+        set_px(n, n.death_x + dir * 16);
+        n.params = e.params - 1;
+        spawn(c, n);
+      }
+      if (e.alpha >= 46) e.step = 2;  // (an ember rises from it: pictures only)
+      break;
+    }
+    case 2:
+      if (--e.alpha < 2) { e.gone = true; return; }
+      break;
+  }
+  const int dx = (c.player_x - px(e)) * -dir;
+  if (dx > 0 && dx < 0x10 && !e.timer) {
+    Enemy b = child(e, EnemyKind::ArmorLordBurn);
+    const int top = floor_y - e.alpha;
+    set_py(b, top);
+    b.half_w = 8;
+    b.off_back = 8;
+    b.half_h = e.alpha / 2;
+    b.off_y = b.half_h + 8;
+    b.contact_damage = e.contact_damage;
+    b.element = e.element;
+    b.hitbox_state = 1;
+    b.max_hp = b.hp = 0;
+    b.flags = 0;
+    spawn(c, b);
+    e.timer = 6;
+  }
+}
+
+void update_armor_burn(Enemy& e, EnemyContext&) {
+  if (++e.step > 5) e.gone = true;
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -10006,6 +10319,10 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SwordLord: update_sword_lord(*this, c); break;
     case EnemyKind::SwordLordReach: update_sword_reach(*this, c); break;
     case EnemyKind::SwordLordPiece: update_sword_piece(*this, c); break;
+    case EnemyKind::ArmorLord: update_armor_lord(*this, c); break;
+    case EnemyKind::ArmorLordReach: update_armor_reach(*this, c); break;
+    case EnemyKind::ArmorLordFlame: update_armor_flame(*this, c); break;
+    case EnemyKind::ArmorLordBurn: update_armor_burn(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -10088,6 +10405,12 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
     case EnemyKind::SwordLord:
       e.alpha = def.part_attack;                      // its sword
       e.spin = def.part_element;
+      break;
+    case EnemyKind::ArmorLord:
+      e.alpha = def.part_attack;                      // its sword
+      e.spin = def.part_element;
+      e.bite_damage = def.shot_attack;                // its fire
+      e.cycle = def.shot_element;
       break;
     case EnemyKind::SkeletonApe:
       e.bite_damage = def.shot_attack;                // the barrel

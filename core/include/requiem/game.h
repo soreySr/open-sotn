@@ -698,6 +698,7 @@ class Game {
   // Guard skeletons (bone_scimitar placed with parameters) beaten this game,
   // by their parameter bits: they don't come back (the original's flag).
   int beaten_guards_ = 0;
+  bool armor_lord_beaten_ = false;  // the Outer Wall's Armor Lord, once beaten, is gone for good (until the stage reloads)
   // The original's floor-zombie spawner (src/st/e_zombie.h): while one of the
   // room's zombie_spawner objects is in its spawn window, every 32-95 frames
   // a zombie drops in 96-159 px to one side of the screen's centre, sides

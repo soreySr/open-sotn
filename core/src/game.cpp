@@ -634,6 +634,7 @@ void Game::defeat_enemy(Enemy& e) {
   status_.add_exp(items_, def.exp, def.level);
   if (e.flags & eflag::COUNTS_KILL) ++status_.kills;
   if (e.kind == EnemyKind::BoneScimitar) beaten_guards_ |= e.params;
+  if (e.kind == EnemyKind::ArmorLord) armor_lord_beaten_ = true;
   // A drop: the chance by the enemy's flags, raised by luck, then its rare
   // item, its uncommon one or a prize (func_800FF460, func_800FF494).
   const int which = int((e.flags & (eflag::DROP_A | eflag::DROP_B)) >> 10);
@@ -926,6 +927,7 @@ void Game::update_entities() {
   c.player_facing_left = player_.facing_left;
   c.player_dead = status_.hp <= 0;
   c.player_special = player_.swing.active && player_.swing.item < 0;
+  c.player_striking = player_.swing.active && player_.swing.timer < 4;
   c.view_left = view_x();
   c.view_right = view_x() + view_w_;
   if (weapons_ && !dying_ && shield_.up()) c.guard = shield_.hitbox(player_, *weapons_);
@@ -1303,10 +1305,12 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche ||
             def->second.behavior == EnemyKind::BoneArcher || def->second.behavior == EnemyKind::BoneMusket ||
             def->second.behavior == EnemyKind::SkeletonApe || def->second.behavior == EnemyKind::SwordLord ||
+            def->second.behavior == EnemyKind::ArmorLord ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
-    if (def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) {
+    if ((def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) &&
+        (def->second.behavior != EnemyKind::ArmorLord || !armor_lord_beaten_)) {
       Enemy e = make_enemy(def->second, o.x, o.y);
       e.object = i;
       e.params = o.params;
@@ -1316,7 +1320,8 @@ void Game::spawn_object(int i) {
         e.item = -1;
       if (e.kind == EnemyKind::OuijaTable) e.tag = ++tags_;  // its vase and beaker find it by this
       if (e.kind == EnemyKind::BoneMusket) e.tag = ++tags_;  // its file of three find each other by this
-      if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord) e.tag = ++tags_;  // its reach (and barrel) find it by this
+      if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
+        e.tag = ++tags_;  // its reach (and barrel) find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
         // body does (the original's limbs all take Blade's attack).
@@ -1818,6 +1823,7 @@ void Game::reset() {
   coffin_.reset();
   effects_.clear();
   rng_ = 0x2545F491u;
+  armor_lord_beaten_ = false;
   beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
   // A loaded game: what it remembers is in place before the room's objects
   // come alive, so they see what has been opened.
@@ -3016,6 +3022,7 @@ uint64_t Game::state_hash() const {
     mix(uint32_t(e.item)); mix(uint32_t(e.timer)); mix(uint32_t(e.flags));
   }
   mix(uint32_t(beaten_guards_));
+  if (armor_lord_beaten_) mix(0xA4u);  // (left out while false, so older hashes hold)
   mix(uint32_t(zombie_spawner_.object) ^ uint32_t(zombie_spawner_.delay) << 8 ^ uint32_t(zombie_spawner_.side) << 20);
   for (const SkyFlash& f : sky_flashes_.flashes()) { mix(uint32_t(f.x) | uint32_t(f.y) << 16); mix(uint32_t(f.frame) | uint32_t(f.timer) << 8 | uint32_t(f.life) << 16 | uint32_t(f.facing_left) << 24); }
   for (const Critter& c : wildlife_.critters()) {

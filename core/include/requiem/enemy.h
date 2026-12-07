@@ -156,6 +156,11 @@ enum class EnemyKind : uint8_t {
   SwordLord,       // a giant armoured swordsman: keeps 64-96 px off, sweeps or lunges and stabs; shatters in a glow
   SwordLordReach,  // its sword: a hitbox following its picture
   SwordLordPiece,  // a piece of a beaten sword lord's armour, falling, bursting or fading where it lands
+  ArmorLord,       // a giant knight: paces 80-112 px off, then slashes overhead, sends fire along the floor, or
+                   // kneels behind a hail of fireballs; may raise a shield as Alucard swings. Beaten, it stays beaten
+  ArmorLordReach,  // its sword (and its fireballs): a hitbox following its picture
+  ArmorLordFlame,  // a column of its fire wave, rising as it creeps along the floor and lighting the next
+  ArmorLordBurn,   // where a flame column caught Alucard: a short-lived hitbox
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -255,6 +260,7 @@ struct EnemyContext {
   bool player_facing_left = false;  // which way Alucard faces (the bloody zombie checks)
   bool player_dead = false;         // Alucard has fallen (the original's PLAYER_STATUS_DEAD)
   bool player_special = false;      // Alucard is throwing a sub-weapon (the original's SUBWPN status)
+  bool player_striking = false;     // Alucard's attack began in the last 4 frames (the original's status 0x400)
   // The visible screen's edges across (room px; wider than the original's
   // 256 in a wide view), and the shield's box while he holds one up.
   int view_left = 0, view_right = 0;

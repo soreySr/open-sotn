@@ -216,9 +216,18 @@ the core tests guard the importer's output. A developer cache:
     sweeps or lunges and stabs, raising dust; its sword is a hitbox of
     its own. Beaten, it reels, kneels and comes apart in six pieces amid a
     swelling glow (the same stand-in disc as the axe knight's).
+  - The Armor Lord (kinds ArmorLord, ArmorLordReach, ArmorLordFlame,
+    ArmorLordBurn; `armor_lord.*` tables from NO1.BIN): paces 80 to 112
+    px off, then slashes overhead with a lunge, thrusts a wave of six fire
+    columns creeping along the floor, or kneels behind a hail of
+    fireballs; as Alucard starts an attack it may raise a shield that
+    nothing gets through. Its sword and fireballs are a hitbox of their
+    own. It never steps past x 144 of its room and, once beaten, stays
+    beaten until a restart. Its fire, shield and final burn are stand-in
+    boxes; the burn's length is a guess (TODO(verify)).
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
-  - Not moving yet: Armor Lord, Wereskeleton, the chairs, the mist door, the
+  - Not moving yet: Wereskeleton, the chairs, the mist door, the
     stage-name popup and its secrets (`id_*` objects) have no behaviours
     yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
