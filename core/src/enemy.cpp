@@ -7941,6 +7941,25 @@ const int16_t kFloor[] = {0, 4, 0, 0, 0, 0, 0, 0};
 const int16_t kWalk[] = {0, 4, 8, -8};  // the floor ahead probed 3 px down: ledges are thin
 
 bool wet(const EnemyContext& c, int x, int y) { return col(c, x, y).effects & fx_bits::WATER; }
+
+// Its pictures (a pack's set named after its definition; tools/nch_art.py
+// draws them): which frames each step shows. Only what is drawn: nothing
+// here changes how it moves or hits.
+enum Frames { HANG_F = 1, MOUTH_F = 5, CURL_F = 7, CRAWL_F = 9, BURROW_F = 15, SWIM_F = 19, DART_F = 23 };
+void look(Enemy& e) {
+  const int t = int(e.age);
+  switch (e.step) {
+    case HANG:
+      // Sways; every few seconds its mouth works for a moment.
+      e.frame = (t + fx_floor(e.x) * 3) % 200 < 16 ? MOUTH_F + (t / 4) % 2 : HANG_F + (t / 10) % 4;
+      break;
+    case DROP: e.frame = CURL_F + (t / 6) % 2; break;
+    case CRAWL: e.frame = CRAWL_F + (t / 6) % 6; break;
+    case BURROW: e.frame = BURROW_F + std::min(3, (kBurrow - e.timer) / 6); break;
+    case SWIM: e.frame = e.timer > kDartEvery - 10 ? DART_F + (t / 4) % 2 : SWIM_F + (t / 8) % 4; break;
+    default: break;
+  }
+}
 }  // namespace leech
 
 void update_silt_leech(Enemy& e, EnemyContext& c) {
@@ -8022,6 +8041,7 @@ void update_silt_leech(Enemy& e, EnemyContext& c) {
       break;
     }
   }
+  look(e);
 }
 
 // ---------------------------------------------------------------------------

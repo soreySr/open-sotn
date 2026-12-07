@@ -59,7 +59,8 @@
   "level": 6,
   "exp": 12,
   "flags": 5120,
-  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). flags 5120 = most likely to drop something (0x400) | counts as a kill (0x1000); it stays when off screen."
+  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). flags 5120 = most likely to drop something (0x400) | counts as a kill (0x1000); it stays when off screen.",
+  "palette": 24577
  },
  "nch_waterfall": {
   "behavior": "waterfall",

@@ -542,6 +542,177 @@ def waterfall_frames():
     return frames
 
 
+# --- tube bodies: the leech (and the wraith's chain) -----------------------------
+#
+# A body drawn along a spine: a run of discs, each a segment, big at the head
+# and thin at the tail, lit from above, with a dark seam between segments and
+# an outline all round.
+
+def shade_disc(f, cx, cy, r, ramp_idx, seam=None):
+    """Fill a disc; ramp_idx: palette indices dark to light (4 of them)."""
+    r2 = r * r
+    for y in range(int(cy - r) - 1, int(cy + r) + 2):
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            dx, dy = x + 0.5 - cx, y + 0.5 - cy
+            d = dx * dx + dy * dy
+            if d > r2:
+                continue
+            # Light from the upper left: the nearer the lit side, the lighter.
+            lit = (-dy * 0.8 - dx * 0.35) / max(r, 0.5)
+            k = 1 if lit < -0.35 else 2 if lit < 0.25 else 3
+            if d > r2 * 0.72 and lit < 0:
+                k = 0
+            f.put(x, y, ramp_idx[k])
+            f.idx[y * f.w + x] = ramp_idx[k] if 0 <= x < f.w and 0 <= y < f.h else 0
+    return f
+
+
+def outline(f, ink):
+    keep = list(f.idx)
+    for y in range(f.h):
+        for x in range(f.w):
+            if keep[y * f.w + x]:
+                continue
+            if any(0 <= x + dx < f.w and 0 <= y + dy < f.h and keep[(y + dy) * f.w + x + dx]
+                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                f.idx[y * f.w + x] = ink
+
+
+def spine(points, n):
+    """n points spaced along a polyline."""
+    import math
+    lens = [0.0]
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        lens.append(lens[-1] + math.hypot(x1 - x0, y1 - y0))
+    out = []
+    for i in range(n):
+        t = lens[-1] * i / max(1, n - 1)
+        for k in range(1, len(points)):
+            if lens[k] >= t or k == len(points) - 1:
+                seg = lens[k] - lens[k - 1] or 1
+                u = (t - lens[k - 1]) / seg
+                out.append((points[k - 1][0] + (points[k][0] - points[k - 1][0]) * u,
+                            points[k - 1][1] + (points[k][1] - points[k - 1][1]) * u))
+                break
+    return out
+
+
+# --- the Silt Leech ----------------------------------------------------------------
+#
+# A pale eel-like crawler, about 22 px long, segmented, a round toothed mouth
+# at the head (the left end: pictures face left, the game flips them). Frames
+# (the behaviour's numbering, enemy.cpp leech::):
+#   1-4 hanging, swaying   5-6 hanging, the mouth working (now and then)
+#   7-8 dropping, curled   9-14 crawling (a wave down the body)
+#   15-18 burrowing        19-22 swimming      23-24 darting, stretched out
+
+LEECH_PAL = 0x6001
+# indices: 1 ink, 2-5 body dark..light, 6 seam, 7 mouth dark, 8 mouth red, 9 teeth, 10 spots
+def leech_palette(pals):
+    pals.add(LEECH_PAL, [(34, 24, 32), (104, 88, 86), (146, 130, 118), (188, 174, 152), (226, 214, 190),
+                         (78, 62, 66), (60, 14, 22), (172, 64, 70), (244, 238, 222), (120, 104, 96)])
+
+
+def draw_leech(points, head_r=3.6, tail_r=1.8, mouth_open=0.0, segments=8):
+    import math
+    f = Frame(40, 28, -20, -14)
+    pts = spine([(x + 20, y + 14) for x, y in points], segments)
+    body = (2, 3, 4, 5)
+    for i in reversed(range(len(pts))):
+        u = i / max(1, len(pts) - 1)
+        r = head_r + (tail_r - head_r) * u
+        shade_disc(f, pts[i][0], pts[i][1], r, body)
+    # Seams: a dark arc on the trailing edge of each segment.
+    for i in range(1, len(pts) - 1):
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        dx, dy = x1 - x0, y1 - y0
+        L = math.hypot(dx, dy) or 1
+        nx, ny = -dy / L, dx / L
+        u = i / max(1, len(pts) - 1)
+        r = head_r + (tail_r - head_r) * u
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        for k in range(-int(r) + 1, int(r)):
+            px, py = int(mx + nx * k), int(my + ny * k)
+            if f.get(px, py) not in (0,):
+                f.idx[py * f.w + px] = 6
+    # Freckles.
+    for i in range(2, len(pts) - 1, 3):
+        px, py = int(pts[i][0]), int(pts[i][1] - 1)
+        if f.get(px, py):
+            f.idx[py * f.w + px] = 10
+    outline(f, 1)
+    # The mouth: a round dark hole on the head's leading face, red inside,
+    # a ring of small teeth; wider when it works.
+    hx, hy = pts[0]
+    ax, ay = pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]
+    L = math.hypot(ax, ay) or 1
+    mx, my = hx + ax / L * (head_r - 0.5), hy + ay / L * (head_r - 0.5)
+    mr = 1.4 + mouth_open * 1.2
+    for y in range(int(my - mr) - 1, int(my + mr) + 2):
+        for x in range(int(mx - mr) - 1, int(mx + mr) + 2):
+            d = (x + 0.5 - mx) ** 2 + (y + 0.5 - my) ** 2
+            if d <= mr * mr and 0 <= x < f.w and 0 <= y < f.h:
+                f.idx[y * f.w + x] = 8 if d < (mr * 0.55) ** 2 else 7
+    for a in range(0, 360, 60):
+        tx = int(round(mx + math.cos(math.radians(a)) * (mr + 0.2)))
+        ty = int(round(my + math.sin(math.radians(a)) * (mr + 0.2)))
+        if 0 <= tx < f.w and 0 <= ty < f.h and f.idx[ty * f.w + tx] in (7, 1, 2, 3):
+            f.idx[ty * f.w + tx] = 9
+    return f
+
+
+def leech_frames():
+    import math
+    frames = []
+    # Hanging: clinging along a ledge's underside (y -2 is the entity's top),
+    # the front third drooping and swaying.
+    def hang(sway, mouth=0.0):
+        pts = []
+        for i in range(12):
+            x = -10 + i * 1.9
+            droop = max(0.0, 5 - i) ** 1.6 * 0.55
+            y = -3.5 + droop + math.sin(sway + i * 0.5) * 0.35 * max(0, 5 - i)
+            pts.append((x + sway * 0.3 * max(0, 5 - i) / 5, y))
+        return draw_leech(pts, mouth_open=mouth)
+    for k in range(4):
+        frames.append(hang(math.sin(k * math.pi / 2) * 2.4))
+    frames.append(hang(0.4, 0.6))
+    frames.append(hang(0.4, 1.0))
+    # Dropping: curled into a C, then a tighter one.
+    for tight in (0.8, 1.3):
+        pts = [(math.cos(math.pi * 0.25 + t * tight * 2.4) * 6, math.sin(math.pi * 0.25 + t * tight * 2.4) * 5)
+               for t in [i / 11 for i in range(12)]]
+        frames.append(draw_leech(pts))
+    # Crawling: a hump travels from tail to head; the head stays low.
+    for k in range(6):
+        ph = k * math.pi / 3
+        pts = []
+        for i in range(12):
+            x = -11 + i * 1.95
+            hump = max(0.0, math.sin(ph - i * 0.55)) * 2.6
+            pts.append((x - (1.0 if k in (2, 3) else 0.0), 1.5 - hump))
+        frames.append(draw_leech(pts))
+    # Burrowing: sinking into the floor, less of it showing each frame.
+    for k in range(4):
+        pts = [(-10 + i * 1.9, 1.5 + k * 1.6 + max(0, 3 - i) * 0.3) for i in range(12)]
+        f = draw_leech(pts)
+        floor = 14 + 4  # the floor line in the frame (entity y + 4)
+        for y in range(floor, f.h):
+            for x in range(f.w):
+                f.idx[y * f.w + x] = 0
+        frames.append(f)
+    # Swimming: a full wave down the body.
+    for k in range(4):
+        ph = k * math.pi / 2
+        pts = [(-11 + i * 1.95, math.sin(ph + i * 0.7) * 1.8 * (0.4 + i / 11)) for i in range(12)]
+        frames.append(draw_leech(pts))
+    # Darting: stretched thin and straight, then the tail whipping.
+    for whip in (0.0, 1.6):
+        pts = [(-13 + i * 2.3, whip * math.sin(i * 0.9) * (i / 11)) for i in range(12)]
+        frames.append(draw_leech(pts, head_r=3.2, tail_r=1.5))
+    return frames
+
+
 # --- PNG previews ----------------------------------------------------------------
 
 def write_png(path, pic, scale=2):
@@ -560,6 +731,24 @@ def write_png(path, pic, scale=2):
         f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", pic.w * scale, pic.h * scale, 8, 6, 0, 0, 0)))
         f.write(chunk(b"IDAT", zlib.compress(bytes(raw), 9)))
         f.write(chunk(b"IEND", b""))
+
+
+def frame_sheet(frames, pal, cols=6):
+    """Frames side by side on grey, in their palette, for looking at."""
+    def colour(v):
+        return ((v & 31) * 255 // 31, ((v >> 5) & 31) * 255 // 31, ((v >> 10) & 31) * 255 // 31)
+    fw = max(f.w for f in frames) + 2
+    fh = max(f.h for f in frames) + 2
+    rows = (len(frames) + cols - 1) // cols
+    out = Pic(cols * fw, rows * fh, argb((70, 74, 84)))
+    for i, f in enumerate(frames):
+        ox, oy = (i % cols) * fw + 1, (i // cols) * fh + 1
+        for y in range(f.h):
+            for x in range(f.w):
+                n = f.idx[y * f.w + x]
+                if n:
+                    out.put(ox + x, oy + y, colour(pal[n]))
+    return out
 
 
 def sheet(pics, cols=16, gap=1):
@@ -584,6 +773,8 @@ def build_sprites():
     pals = Palettes()
     waterfall_palette(pals)
     write_sprites(os.path.join(out, "nch_waterfall.isprites"), waterfall_frames())
+    leech_palette(pals)
+    write_sprites(os.path.join(out, "silt_leech.isprites"), leech_frames())
     pals.write(os.path.join(out, "northern_channel.palettes"))
     return pals
 
@@ -602,6 +793,9 @@ def main():
         write_png(os.path.join(out, "nch_wall_pattern.png"), ashlar(64, 32, 1000), 4)
         keep = [p for k, p in zip(ts.index, ts.pics) if k[0] != "bg" and (k[0] != "wall" or k[4] in (0, 1, 3, 5, 15))]
         write_png(os.path.join(out, "nch_tiles.png"), sheet(keep), 3)
+        pals = build_sprites()
+        for name, pal, frames in (("silt_leech", LEECH_PAL, leech_frames()),):
+            write_png(os.path.join(out, name + ".png"), frame_sheet(frames, pals.table[pal]), 4)
 
 
 if __name__ == "__main__":
