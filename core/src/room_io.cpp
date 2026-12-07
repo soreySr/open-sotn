@@ -165,6 +165,9 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     std::error_code ec;
     std::string e;
     if (!sprite_sets.empty() && fs::is_directory(sprite_sets, ec)) load_sprite_sets(sprite_sets, e);
+    for (const std::string& more : more_sprite_dirs_)
+      if (fs::is_directory(more, ec)) add_sprite_sets(more, e);
+    more_sprite_dirs_.clear();
     // Stand-ins only: keep the tables that came with the sets but draw none
     // of their pictures. The sets stay loaded out of the renderer's reach
     // because the dialogue's letters keep pointing into them: each letter's
@@ -173,6 +176,9 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     if (standins_) glyph_bank_ = std::move(sprites_);
     if (!items_file.empty() && fs::exists(items_file, ec)) load_items(items_file, e);
   }
+  stage_look_.clear();
+  for (const auto& [stage, f] : stages)
+    if (!f.look.empty()) stage_look_[stage] = f.look;
   // Each stage's tables, music and ways to other stages.
   for (const auto& [stage, f] : stages) {
     std::error_code ec;

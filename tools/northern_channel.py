@@ -70,12 +70,32 @@ class Room:
         if self.spawn:
             x, y = self.spawn
             rows[y] = rows[y][:x] + "P" + rows[y][x + 1:]
-        out = {"id": self.id, "stage": "nch", "name": self.name, "map": self.map, "backdrop": self.backdrop,
-               "grid": rows}
+        out = {"id": self.id, "stage": "nch", "name": self.name, "map": self.map, "backdrop": self.backdrop}
+        if ART is None:
+            out["grid"] = rows
+        else:
+            # A code room: the collision codes, the tile pictures (nch_art.py)
+            # and a far background that repeats (half the room's speed).
+            grid = ["".join(r) for r in self.g]
+            out["size"] = [self.w, self.h]
+            if self.spawn:
+                out["spawn"] = list(self.spawn)
+            out["codes"] = ["".join("%02x" % CODES[ch] for ch in row) for row in grid]
+            out["fg"] = {"flags": 0, "rows": ["".join("%04x" % nch_art.tile_for(ART, grid, x, y) for x in range(self.w))
+                                              for y in range(self.h)]}
+            out["bg"] = {"width": 16, "height": 16, "scroll": 5, "flags": 0x1000, "rows": nch_art.bg_rows(ART, self.backdrop)}
         if self.enemies:  # at the middle of their tile (a floater's centre)
             out["enemies"] = [{"kind": k, "x": x * 16 + 8, "y": y * 16 + 8, **({"params": p} if p is not None else {})}
                               for k, x, y, p in self.enemies]
         return out
+
+
+import nch_art  # noqa: E402
+
+# Collision codes (core/include/requiem/collision.h col::): empty, block,
+# drop-through ledge, water.
+CODES = {".": 0x00, "#": 0x03, "-": 0xE7, "~": 0xED}
+ART = None  # the tile set, once nch_art has drawn it (None: grid rooms, no pictures)
 
 
 def build():
@@ -356,6 +376,10 @@ def main():
     if bad:
         print("\n".join(bad))
         return 1
+    global ART
+    ART = nch_art.build_tiles()
+    os.makedirs(os.path.join(PACK, "art"), exist_ok=True)
+    ART.write(os.path.join(PACK, "art", "nch.tiles"))
     out = os.path.join(PACK, "rooms")
     os.makedirs(out, exist_ok=True)
     for r in rooms:

@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""The Northern Channel's art: original pixel art, drawn by code.
+
+Writes the stage's tile pictures (RQTS) for the rooms tools/northern_channel.py
+lays out, and gives that script the picture number for each tile. Every
+picture here is drawn from scratch for this project (no game data): cool
+blue-grey ashlar for the aqueduct's walls, stone slabs for ledges, translucent
+water, and two 256 px backgrounds that repeat behind the rooms (far arches,
+a plain buttressed wall).
+
+    python3 tools/nch_art.py --preview DIR   # also writes PNG sheets to look at
+
+Light falls from the upper left. Colours are kept to small ramps so the tiles
+read as pixel art rather than noise.
+"""
+import os
+import random
+import struct
+import sys
+import zlib
+
+TILE = 16
+
+# --- colour ramps (r, g, b) ------------------------------------------------
+
+STONE = [(18, 20, 31), (30, 34, 50), (44, 50, 70), (60, 68, 90), (79, 89, 111), (103, 114, 135), (132, 142, 160)]
+MORTAR = (22, 24, 36)
+MOSS = [(30, 52, 42), (44, 74, 50), (66, 102, 60), (98, 134, 74)]
+STAIN = (40, 58, 70)
+FAR = [(10, 11, 20), (16, 18, 30), (23, 26, 41), (31, 35, 53), (41, 46, 66), (53, 59, 80)]
+GLOOM = (6, 7, 14)
+WATER = (46, 96, 150)
+WATER_DEEP = (28, 60, 104)
+FOAM = [(120, 170, 210), (176, 214, 236), (224, 240, 248)]
+
+
+def argb(c, a=255):
+    return (a << 24) | (c[0] << 16) | (c[1] << 8) | c[2]
+
+
+class Pic:
+    """A small picture of ARGB pixels; 0 is see-through."""
+
+    def __init__(self, w, h, fill=0):
+        self.w, self.h = w, h
+        self.px = [fill] * (w * h)
+
+    def put(self, x, y, c, a=255):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.px[y * self.w + x] = argb(c, a) if isinstance(c, tuple) else c
+
+    def get(self, x, y):
+        return self.px[y * self.w + x] if 0 <= x < self.w and 0 <= y < self.h else 0
+
+    def rect(self, x0, y0, x1, y1, c, a=255):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                self.put(x, y, c, a)
+
+    def crop(self, x0, y0, w, h):
+        p = Pic(w, h)
+        for y in range(h):
+            for x in range(w):
+                p.px[y * w + x] = self.get(x0 + x, y0 + y)
+        return p
+
+
+def hashed(*v):
+    h = 2166136261
+    for n in v:
+        h = ((h ^ (n & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+# --- ashlar: the walls -----------------------------------------------------
+#
+# Blocks 32 x 16, each course shifted half a block. A block has a lit top edge
+# and left edge, a shaded bottom and right, a few pits and chips, and a shade
+# of its own; some carry a water stain or a crack.
+
+def draw_block(pic, x0, y0, w, h, seed, ramp=STONE, base=3, stains=True):
+    rnd = random.Random(seed)
+    shade = base + rnd.choice([-1, 0, 0, 0, 1])
+    shade = max(1, min(len(ramp) - 3, shade))
+    for y in range(h):
+        for x in range(w):
+            c = shade
+            # Soft bevel: light from the upper left.
+            if y == 0 or x == 0:
+                c = shade + 2
+            elif y == 1 or x == 1:
+                c = shade + 1
+            elif y == h - 1 or x == w - 1:
+                c = shade - 1
+            elif y == h - 2 and x > 1:
+                c = shade - (1 if (x + y) % 2 else 0)
+            pic.put(x0 + x, y0 + y, ramp[max(0, min(len(ramp) - 1, c))])
+    # Pits: dark pixels with a lit pixel below-right, in small clusters.
+    for _ in range(rnd.randint(2, 5)):
+        px, py = rnd.randint(3, w - 4), rnd.randint(3, h - 4)
+        pic.put(x0 + px, y0 + py, ramp[max(0, shade - 1)])
+        if rnd.random() < 0.6:
+            pic.put(x0 + px + 1, y0 + py + 1, ramp[min(len(ramp) - 1, shade + 1)])
+    # A chipped corner now and then.
+    if rnd.random() < 0.35:
+        cx = x0 + (w - 1 if rnd.random() < 0.5 else 0)
+        cy = y0 + (h - 1 if rnd.random() < 0.5 else 0)
+        pic.put(cx, cy, MORTAR)
+    # A hairline crack.
+    if rnd.random() < 0.2:
+        x, y = x0 + rnd.randint(6, w - 7), y0 + 1
+        for _ in range(rnd.randint(4, h - 3)):
+            pic.put(x, y, ramp[max(0, shade - 2)])
+            x += rnd.choice([-1, 0, 0, 1])
+            y += 1
+    # A water stain running down from the top.
+    if stains and rnd.random() < 0.3:
+        sx = x0 + rnd.randint(4, w - 6)
+        for y in range(y0 + 1, y0 + rnd.randint(6, h - 1)):
+            for dx in range(rnd.randint(1, 3)):
+                if rnd.random() < 0.8:
+                    pic.put(sx + dx, y, STAIN)
+
+
+def ashlar(w, h, seed, ramp=STONE, base=3, block_w=32, block_h=16, stains=True):
+    """A wall of blocks, w x h px, mortar between them."""
+    pic = Pic(w, h, argb(MORTAR))
+    for row in range(0, h // block_h + 1):
+        off = (row % 2) * (block_w // 2)
+        for col in range(-1, w // block_w + 1):
+            x = col * block_w + off
+            draw_block(pic, x, row * block_h, block_w - 1, block_h - 1, hashed(seed, row, col), ramp, base, stains)
+    return pic
+
+
+# --- the wall tiles --------------------------------------------------------
+#
+# A wall tile is one 16 x 16 cut of a 64 x 32 ashlar pattern (so a run of
+# tiles shows whole blocks), in one of three shades, with its open sides
+# finished: a coping stone along a top that can be walked on, a shadowed
+# underside with drips, a lit left face, a shaded right one.
+
+N, S, W, E = 1, 2, 4, 8
+PATTERN_W, PATTERN_H = 64, 32
+
+
+_sheets = {}
+
+
+def wall_tile(cut_x, cut_y, variant, open_sides, seed):
+    rnd = random.Random(hashed(seed, cut_x, cut_y, variant, open_sides))
+    if variant not in _sheets:
+        _sheets[variant] = ashlar(PATTERN_W, PATTERN_H, 1000 + variant)
+    sheet = _sheets[variant]
+    t = sheet.crop(cut_x * TILE, cut_y * TILE, TILE, TILE)
+    if open_sides & N:  # coping: a lip of pale stone, moss on it here and there
+        for x in range(TILE):
+            t.put(x, 0, STONE[6])
+            t.put(x, 1, STONE[5])
+            t.put(x, 2, STONE[4])
+            t.put(x, 3, STONE[1])
+            t.put(x, 4, STONE[2] if x % 4 else STONE[1])
+        x = 0
+        while x < TILE:
+            if rnd.random() < 0.3:
+                n = rnd.randint(2, 5)
+                for k in range(n):
+                    if x + k < TILE:
+                        t.put(x + k, 0, MOSS[3] if k in (1, n - 2) else MOSS[2])
+                        t.put(x + k, 1, MOSS[1])
+                        if rnd.random() < 0.5:
+                            t.put(x + k, 2, MOSS[0])
+                x += n + 2
+            else:
+                x += 1
+    if open_sides & S:  # the underside: dark, with drips hanging
+        for x in range(TILE):
+            t.put(x, TILE - 1, STONE[0])
+            t.put(x, TILE - 2, STONE[1])
+            if t.get(x, TILE - 3) != argb(MORTAR):
+                t.put(x, TILE - 3, STONE[2])
+        for _ in range(rnd.randint(0, 2)):
+            x = rnd.randint(2, TILE - 3)
+            for y in range(TILE - 6, TILE):
+                t.put(x, y, STAIN)
+    if open_sides & W:
+        for y in range(TILE):
+            t.put(0, y, STONE[5])
+            t.put(1, y, STONE[4])
+    if open_sides & E:
+        for y in range(TILE):
+            t.put(TILE - 1, y, STONE[0])
+            t.put(TILE - 2, y, STONE[1])
+    if open_sides & N and open_sides & W:
+        t.put(0, 0, STONE[6])
+    if open_sides & N and open_sides & E:
+        t.put(TILE - 1, 0, STONE[4])
+        t.put(TILE - 1, 1, STONE[3])
+    return t
+
+
+# --- ledges: stone slabs on corbels ------------------------------------------
+
+def ledge_tile(part):
+    """part: 'left', 'mid' or 'right' end of a slab (or 'one' for a slab one tile long)."""
+    t = Pic(TILE, TILE)
+    for x in range(TILE):
+        t.put(x, 0, STONE[6])
+        t.put(x, 1, STONE[5])
+        for y in range(2, 5):
+            t.put(x, y, STONE[4] if (x + y) % 7 else STONE[3])
+        t.put(x, 5, STONE[2])
+        t.put(x, 6, STONE[0])
+    if part in ("left", "one"):
+        for y in range(0, 7):
+            t.put(0, y, 0)
+        t.put(1, 0, 0)
+        t.put(1, 6, 0)
+        # The corbel: a stepped bracket under the slab's end.
+        for y, (a, b) in enumerate([(2, 9), (3, 8), (4, 7), (4, 6), (5, 6)]):
+            for x in range(a, b + 1):
+                t.put(x, 7 + y, STONE[4] if x == a else STONE[2] if x == b else STONE[3])
+    if part in ("right", "one"):
+        for y in range(0, 7):
+            t.put(TILE - 1, y, 0)
+        t.put(TILE - 2, 0, 0)
+        t.put(TILE - 2, 6, 0)
+        for y, (a, b) in enumerate([(6, 13), (7, 12), (8, 11), (9, 11), (9, 10)]):
+            for x in range(a, b + 1):
+                t.put(x, 7 + y, STONE[4] if x == a else STONE[1] if x == b else STONE[3])
+    # Seams every few tiles' worth.
+    if part == "mid":
+        t.put(TILE - 1, 2, STONE[1])
+        t.put(TILE - 1, 3, STONE[1])
+        t.put(TILE - 1, 4, STONE[1])
+    return t
+
+
+# --- water -------------------------------------------------------------------
+
+def water_tile(surface, seed):
+    rnd = random.Random(seed)
+    t = Pic(TILE, TILE)
+    for y in range(TILE):
+        for x in range(TILE):
+            deep = y > 8 and (x + y) % 2 == 0
+            t.put(x, y, WATER_DEEP if deep else WATER, 0x90)
+    if surface:
+        for x in range(TILE):
+            wave = 1 if (x // 4) % 2 else 0
+            t.put(x, wave, FOAM[1], 0xD0)
+            t.put(x, wave + 1, FOAM[0], 0xB0)
+        for _ in range(3):
+            x, y = rnd.randint(1, TILE - 4), rnd.randint(4, 9)
+            for k in range(rnd.randint(2, 4)):
+                t.put(x + k, y, FOAM[0], 0xA0)
+    else:
+        for _ in range(2):
+            x, y = rnd.randint(1, TILE - 4), rnd.randint(1, TILE - 2)
+            for k in range(rnd.randint(2, 3)):
+                t.put(x + k, y, (70, 124, 176), 0xA0)
+    return t
+
+
+# --- the backgrounds (256 x 256, repeating) -----------------------------------
+
+def gothic_arch(pic, cx, top, half_w, bottom, fill_fn):
+    """A pointed arch opening: sides straight below the spring line, two
+    circle arcs meeting at a point above it."""
+    spring = top + half_w * 3 // 2
+    r = half_w * 2
+    for y in range(top, bottom + 1):
+        for x in range(cx - half_w, cx + half_w + 1):
+            inside = True
+            if y < spring:
+                # Arcs centred on the far side's spring point.
+                dl = (x - (cx + half_w)) ** 2 + (y - spring) ** 2
+                dr = (x - (cx - half_w)) ** 2 + (y - spring) ** 2
+                inside = dl <= r * r and dr <= r * r
+            if inside:
+                fill_fn(x, y)
+
+
+def background_arches():
+    """Far arcades: a dark back wall, two tall pointed arches a screen, and
+    behind them gloom with a lit far wall."""
+    pic = ashlar(256, 256, 77, ramp=FAR, base=2, block_w=32, block_h=16, stains=False)
+    for bay in range(2):
+        cx = bay * 128 + 64
+        top, bottom, half = 40, 200, 34
+
+        def gloom(x, y, cx=cx, top=top, bottom=bottom):
+            depth = (y - top) / (bottom - top)
+            c = GLOOM if (x + y) % 3 else FAR[0]
+            if y > bottom - 40 and (x // 6 + y // 6) % 2 == 0:
+                c = FAR[1]  # far colonnade feet catching some light
+            if abs(x - cx) < 6 and y > top + 50:
+                c = FAR[1] if x - cx < 0 else FAR[0]  # a far pillar
+            pic.put(x, y, c)
+
+        # Moulding round the opening, then the opening.
+        gothic_arch(pic, cx, top - 6, half + 6, bottom, lambda x, y: pic.put(x, y, FAR[4]))
+        gothic_arch(pic, cx, top - 4, half + 4, bottom, lambda x, y: pic.put(x, y, FAR[3]))
+        gothic_arch(pic, cx, top - 2, half + 2, bottom, lambda x, y: pic.put(x, y, FAR[1]))
+        gothic_arch(pic, cx, top, half, bottom, gloom)
+        # The sill.
+        pic.rect(cx - half - 8, bottom + 1, cx + half + 8, bottom + 4, FAR[4])
+        pic.rect(cx - half - 8, bottom + 5, cx + half + 8, bottom + 6, FAR[1])
+    # Pilasters between the bays.
+    for px in (0, 128):
+        for y in range(256):
+            for x in range(px - 9, px + 9):
+                xx = x % 256
+                c = FAR[3] if x < px - 6 else FAR[2] if x < px + 6 else FAR[1]
+                if y % 32 == 31:
+                    c = FAR[0]
+                pic.put(xx, y, c)
+        # A capital.
+        pic.rect((px - 12) % 256, 30, (px - 12) % 256 + 23, 33, FAR[4])
+    return pic
+
+
+def background_wall():
+    """A plain buttressed wall: big dark blocks, a drain mouth now and then,
+    long stains under it."""
+    pic = ashlar(256, 256, 91, ramp=FAR, base=2, block_w=48, block_h=24, stains=True)
+    # Two buttresses a screen.
+    for bx in (40, 168):
+        for y in range(256):
+            for x in range(bx, bx + 28):
+                c = FAR[4] if x < bx + 3 else FAR[1] if x > bx + 24 else FAR[3]
+                if y % 24 == 23:
+                    c = FAR[1]
+                pic.put(x, y, c)
+    # Drain mouths with a stain beneath.
+    for dx, dy in ((104, 60), (232, 156)):
+        pic.rect(dx - 7, dy - 5, dx + 7, dy + 5, FAR[4])
+        pic.rect(dx - 5, dy - 3, dx + 5, dy + 3, GLOOM)
+        for y in range(dy + 6, dy + 70):
+            for x in range(dx - 3, dx + 4):
+                if (x * 7 + y) % 5:
+                    pic.put(x, y, (24, 34, 44))
+    return pic
+
+
+# --- the tile set --------------------------------------------------------------
+
+class TileSet:
+    def __init__(self):
+        self.pics = []          # picture 1 is pics[0]
+        self.index = {}
+
+    def add(self, key, pic):
+        if key not in self.index:
+            self.pics.append(pic)
+            self.index[key] = len(self.pics)
+        return self.index[key]
+
+    def write(self, path):
+        with open(path, "wb") as f:
+            f.write(b"RQTS")
+            f.write(struct.pack("<I", len(self.pics)))
+            for p in self.pics:
+                f.write(struct.pack("<256I", *p.px))
+
+
+def build_tiles():
+    ts = TileSet()
+    for v in range(3):
+        for cy in range(PATTERN_H // TILE):
+            for cx in range(PATTERN_W // TILE):
+                for sides in range(16):
+                    ts.add(("wall", cx, cy, v, sides), wall_tile(cx, cy, v, sides, 5))
+    for part in ("left", "mid", "right", "one"):
+        ts.add(("ledge", part), ledge_tile(part))
+    for k in range(2):
+        ts.add(("water", True, k), water_tile(True, 300 + k))
+        ts.add(("water", False, k), water_tile(False, 400 + k))
+    for name, pic in (("arches", background_arches()), ("wall", background_wall())):
+        for ty in range(16):
+            for tx in range(16):
+                ts.add(("bg", name, tx, ty), pic.crop(tx * TILE, ty * TILE, TILE, TILE))
+    return ts
+
+
+def tile_for(ts, grid, x, y):
+    """The picture for grid cell (x, y): '#' wall, '-' ledge, '~' water."""
+    h, w = len(grid), len(grid[0])
+    ch = grid[y][x]
+
+    def at(xx, yy):
+        if xx < 0 or yy < 0 or xx >= w or yy >= h:
+            return "#"
+        return grid[yy][xx]
+
+    if ch == "#":
+        sides = 0
+        sides |= N if at(x, y - 1) != "#" else 0
+        sides |= S if at(x, y + 1) != "#" else 0
+        sides |= W if at(x - 1, y) != "#" else 0
+        sides |= E if at(x + 1, y) != "#" else 0
+        variant = hashed(x // 2, y, 9) % 3
+        return ts.index[("wall", x % (PATTERN_W // TILE), y % (PATTERN_H // TILE), variant, sides)]
+    if ch == "-":
+        l, r = at(x - 1, y) == "-", at(x + 1, y) == "-"
+        part = "mid" if l and r else "left" if r else "right" if l else "one"
+        return ts.index[("ledge", part)]
+    if ch == "~":
+        return ts.index[("water", at(x, y - 1) != "~" and at(x, y - 1) != "#", hashed(x, y) % 2)]
+    return 0
+
+
+def bg_rows(ts, kind):
+    """A 16 x 16 tile background layer, as code-room hex rows."""
+    name = "arches" if kind == "arches" else "wall"
+    return ["".join("%04x" % ts.index[("bg", name, tx, ty)] for tx in range(16)) for ty in range(16)]
+
+
+# --- PNG previews ----------------------------------------------------------------
+
+def write_png(path, pic, scale=2):
+    raw = bytearray()
+    for y in range(pic.h * scale):
+        raw.append(0)
+        for x in range(pic.w * scale):
+            c = pic.px[(y // scale) * pic.w + x // scale]
+            raw += bytes(((c >> 16) & 255, (c >> 8) & 255, c & 255, (c >> 24) & 255))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", pic.w * scale, pic.h * scale, 8, 6, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(bytes(raw), 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def sheet(pics, cols=16, gap=1):
+    rows = (len(pics) + cols - 1) // cols
+    out = Pic(cols * (TILE + gap), rows * (TILE + gap), argb((255, 0, 255)))
+    for i, p in enumerate(pics):
+        ox, oy = (i % cols) * (TILE + gap), (i // cols) * (TILE + gap)
+        for y in range(TILE):
+            for x in range(TILE):
+                out.px[(oy + y) * out.w + ox + x] = p.px[y * TILE + x]
+    return out
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PACK = os.path.join(HERE, "..", "content", "packs", "northern-channel")
+
+
+def main():
+    ts = build_tiles()
+    os.makedirs(os.path.join(PACK, "art"), exist_ok=True)
+    ts.write(os.path.join(PACK, "art", "nch.tiles"))
+    print(f"{len(ts.pics)} tile pictures written")
+    if "--preview" in sys.argv:
+        out = sys.argv[sys.argv.index("--preview") + 1]
+        os.makedirs(out, exist_ok=True)
+        write_png(os.path.join(out, "nch_bg_arches.png"), background_arches())
+        write_png(os.path.join(out, "nch_bg_wall.png"), background_wall())
+        write_png(os.path.join(out, "nch_wall_pattern.png"), ashlar(64, 32, 1000), 4)
+        keep = [p for k, p in zip(ts.index, ts.pics) if k[0] != "bg" and (k[0] != "wall" or k[4] in (0, 1, 3, 5, 15))]
+        write_png(os.path.join(out, "nch_tiles.png"), sheet(keep), 3)
+
+
+if __name__ == "__main__":
+    main()

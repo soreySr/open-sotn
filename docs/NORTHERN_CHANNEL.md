@@ -188,7 +188,12 @@ all four together in the lock tower, the lower conduit and the reservoir.
 
 ## Not done yet
 
-- **Tile art.** The rooms are grid rooms drawn from their collision. The
+- **Tile art.** First pass done (2026-12-07): `tools/nch_art.py` draws the
+  stage's tiles (ashlar walls, slab ledges, water) and two repeating
+  backgrounds (far arches, a buttressed wall), all original; the generator
+  writes the rooms as code rooms using them. The pictures are git-ignored:
+  run `tools/northern_channel.py` to draw them. With `--standins` the
+  rooms fall back to their collision and the stand-in backdrops. The
   backdrops (`"backdrop"`: a plain wall, or two rows of far arches scrolling
   at a quarter and half of the room's speed) are stand-ins for the scenery.
 - **Waterfalls** in front of and behind the rooms (the falls gallery, the

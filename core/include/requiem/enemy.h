@@ -176,6 +176,7 @@ struct EnemyDef {
   int bite_attack = 0;  // a second attack's damage (the warg's lunge)
   int weak = 0, strong = 0, immune = 0, absorb = 0;  // element bits
   int hitbox_state = 3;
+  int palette = 0;     // a pack's own enemy: the colours its pictures start in (0: the behaviour's own)
   int rare_item = 0, uncommon_item = 0;  // drop ids (under 0x80 prizes, from 0x80 items)
   int rare_rate = 0, uncommon_rate = 0;  // out of 256
   uint32_t flags = eflag::DROP_B | eflag::COUNTS_KILL | eflag::DESTROY_OFF;

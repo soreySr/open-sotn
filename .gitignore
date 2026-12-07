@@ -24,3 +24,8 @@ tools/xa_music
 # Agent hand-off and scratch folders
 .incoming/
 _to_delete/
+
+# The Northern Channel's pictures: drawn by tools/nch_art.py (run tools/northern_channel.py),
+# original art, but kept out of git like every binary picture file (tools/check_clean.py).
+content/packs/northern-channel/art/
+content/packs/northern-channel/sprites/

@@ -341,6 +341,25 @@ bool Game::load_items(const std::string& path, std::string& error) {
   return true;
 }
 
+bool Game::add_sprite_sets(const std::string& dir, std::string& error) {
+  SpriteBank more;
+  std::string err;
+  load_sprite_dir(dir, more, err);
+  if (!err.empty()) { error = err; return false; }
+  if (!sprites_) sprites_ = std::make_unique<SpriteBank>();
+  for (auto& [name, set] : more.sets) sprites_->sets[name] = std::move(set);
+  for (const auto& [n, p] : more.shared.palettes) sprites_->shared.palettes[n] = p;
+  for (const auto& [stage, table] : more.stage_palettes)
+    for (const auto& [n, p] : table.palettes) sprites_->stage_palettes[stage].palettes[n] = p;
+  // Rebuild the colours in use with the new ones.
+  const std::string now = sprites_->stage;
+  sprites_->stage.clear();
+  sprites_->palettes = sprites_->shared;
+  if (!sprites_->stage_palettes.empty())
+    sprites_->select_stage(sprites_->stage_palettes.count(now) ? now : sprites_->stage_palettes.begin()->first);
+  return true;
+}
+
 bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
   auto bank = std::make_unique<SpriteBank>();
   if (load_sprite_dir(dir, *bank, error) <= 0) return false;
@@ -2575,8 +2594,8 @@ void Game::render(Framebuffer& fb) const {
   // places on its screen is shifted by where that screen sits in the picture.
   const int vx = view_x();
   set_screen_offset(scenery_offset());
-  if (sprites_) sprites_->select_stage(room_.stage);  // this stage's colours
-  set_enemy_sprites(sprites_.get(), room_.stage, &items_);
+  if (sprites_) sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
+  set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_);
   WeaponPicture weapon;
   set_weapon_picture(weapon_picture(weapon) ? &weapon : nullptr);
   WeaponPicture shield;

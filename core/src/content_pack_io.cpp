@@ -64,6 +64,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   std::map<std::string, StageFiles> stages;
   std::string candle_file, anim_file, start, sprite_sets, items_file, map_file;
   std::string coffin_file;  // the save rooms' coffin (import_extras.cpp)
+  std::vector<std::string> more_sprite_sets;
   bool trapdoor_open = false;
   PackMedia media;
   std::vector<std::string> names;
@@ -86,6 +87,10 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
         if (s.has("pages") && !pack_path(p, s["pages"], "pages", f.pages, error)) return 0;
         if (s.has("data") && !pack_path(p, s["data"], "data", f.data, error)) return 0;
         if (s.has("music")) f.music = s["music"].as_int();
+        if (s.has("sprites_like")) {
+          f.look = s["sprites_like"].as_string();
+          if (!valid_content_id(f.look)) { error = p.id + ": stage '" + stage + "': bad \"sprites_like\""; return 0; }
+        }
         // "teleports" replaces the stage's ways out; "add_teleports" adds to
         // them (a new stage's way in from an old one).
         for (const char* field : {"teleports", "add_teleports"}) {
@@ -119,7 +124,14 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
     }
     if (j.has("candle_sprites") && !pack_path(p, j["candle_sprites"], "candle_sprites", candle_file, error)) return 0;
     if (j.has("player_anims") && !pack_path(p, j["player_anims"], "player_anims", anim_file, error)) return 0;
-    if (j.has("sprite_sets") && !pack_path(p, j["sprite_sets"], "sprite_sets", sprite_sets, error)) return 0;
+    // Animation sets: the first pack's are the bank; later packs' are laid
+    // over it (a set or palette of the same name replaces the earlier one).
+    if (j.has("sprite_sets")) {
+      std::string dir;
+      if (!pack_path(p, j["sprite_sets"], "sprite_sets", dir, error)) return 0;
+      if (sprite_sets.empty()) sprite_sets = dir;
+      else more_sprite_sets.push_back(dir);
+    }
     if (j.has("items") && !pack_path(p, j["items"], "items", items_file, error)) return 0;
     if (j.has("castle_map") && !pack_path(p, j["castle_map"], "castle_map", map_file, error)) return 0;
     if (j.has("save_coffin") && !pack_path(p, j["save_coffin"], "save_coffin", coffin_file, error)) return 0;
@@ -205,6 +217,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   if (rooms.empty()) { error = "the packs hold no rooms"; return 0; }
   int start_index = start.empty() ? 0 : find(start);
   if (start_index < 0) { error = "start room '" + start + "' is not in any pack"; return 0; }
+  more_sprite_dirs_ = more_sprite_sets;
   install_stage_files(rooms, stages, rooms[size_t(start_index)].stage, candle_file, anim_file, sprite_sets,
                       items_file);
   enemy_defs_ = std::move(defs);

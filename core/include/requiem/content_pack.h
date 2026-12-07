@@ -37,6 +37,9 @@ struct StageFiles {
   std::string sprite_dir, sprite_prefix;
   // The stage's tables (import_stage_data.cpp): <stage>.stage.json.
   std::string data;
+  // A pack's own stage may draw its enemies with another stage's animation
+  // sets and colours ("sprites_like": "no3": the mermen it borrows).
+  std::string look;
 };
 
 // What pack.json says about a pack.

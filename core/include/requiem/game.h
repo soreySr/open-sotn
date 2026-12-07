@@ -141,6 +141,13 @@ class Game {
   // Indexed animation sets and palettes (import_sprites.cpp,
   // import_items.cpp): every *.isprites and *.palettes in a folder.
   bool load_sprite_sets(const std::string& dir, std::string& error);
+  // Lays another pack's animation sets and palettes over the loaded ones.
+  bool add_sprite_sets(const std::string& dir, std::string& error);
+  // The stage whose animation sets and colours a stage draws with.
+  const std::string& sprite_look(const std::string& stage) const {
+    const auto it = stage_look_.find(stage);
+    return it == stage_look_.end() ? stage : it->second;
+  }
   const SpriteBank* sprite_bank() const { return sprites_.get(); }
   // The stage's own tables (import_stage_data.cpp): water areas and
   // the items placed in rooms.
@@ -505,6 +512,8 @@ class Game {
   ItemDb items_ = builtin_item_db();
   std::unique_ptr<SpriteBank> sprites_;
   std::map<std::string, StageData> stage_data_;
+  std::vector<std::string> more_sprite_dirs_;          // later packs' sprite_sets
+  std::map<std::string, std::string> stage_look_;      // stage -> stage it draws like
   StageNameBanner stage_name_;  // the area name banner (scenery.h)
   // The camera shake (the original's ShakeCamera, SHAKE_Y_SMALL): frames
   // left of the picture jumping up and down. TODO(verify): its length and

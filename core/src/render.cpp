@@ -1411,6 +1411,9 @@ namespace {
 const SpriteSet* enemy_set(const Enemy& e) {
   if (!g_sprite_bank) return nullptr;
   if (e.kind == EnemyKind::EquipDrop) return g_sprite_bank->find("items");
+  // A pack's own enemy: the set named after its definition, if a pack has one.
+  if (e.anim_set == 0 && !e.def_name.empty())
+    if (const SpriteSet* own = g_sprite_bank->find(e.def_name)) return own;
   const int n = e.anim_set & 0x7FFF;
   char name[48];
   if (e.anim_set & 0x8000) std::snprintf(name, sizeof name, "%s_ovl%d", g_sprite_stage.c_str(), n);
@@ -1820,12 +1823,14 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       }
     return;
   }
-  if (e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook) {
-    draw_wraith_standin(fb, e, cam_x, cam_y);
-    return;
-  }
-  if (e.kind == EnemyKind::GargoyleSpout || e.kind == EnemyKind::SpoutJet || e.kind == EnemyKind::SiltLeech) {
-    draw_channel_standin(fb, e, cam_x, cam_y);
+  // The Northern Channel's enemies: their pack's pictures when it has them
+  // (a set named after the definition), else stand-in shapes.
+  const bool channel = e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook ||
+                       e.kind == EnemyKind::GargoyleSpout || e.kind == EnemyKind::SpoutJet ||
+                       e.kind == EnemyKind::SiltLeech;
+  if (channel && (e.anim_set != 0 || e.frame <= 0 || !enemy_set(e))) {
+    if (e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook) draw_wraith_standin(fb, e, cam_x, cam_y);
+    else draw_channel_standin(fb, e, cam_x, cam_y);
     return;
   }
   const SpriteSet* set = enemy_set(e);

@@ -283,7 +283,8 @@ bool add_enemy_defs(const Json& j, EnemyDefs& defs, std::string& error) {
         !num(v, "strong", d.strong, 0, 65535) || !num(v, "immune", d.immune, 0, 65535) ||
         !num(v, "absorb", d.absorb, 0, 65535) || !num(v, "hitbox_state", d.hitbox_state, 0, 255) ||
         !num(v, "rare_item", d.rare_item, 0, 0x7FFF) || !num(v, "uncommon_item", d.uncommon_item, 0, 0x7FFF) ||
-        !num(v, "rare_rate", d.rare_rate, 0, 255) || !num(v, "uncommon_rate", d.uncommon_rate, 0, 255))
+        !num(v, "rare_rate", d.rare_rate, 0, 255) || !num(v, "uncommon_rate", d.uncommon_rate, 0, 255) ||
+        !num(v, "palette", d.palette, 0, 0x7FFF))
       return false;
     if (v.has("flags")) {
       if (!v["flags"].is_number() || v["flags"].n < 0 || v["flags"].n > flags_hi) {
@@ -8149,6 +8150,7 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
   e.element = def.element;
   e.hitbox_state = def.hitbox_state;
   e.flags = def.flags;
+  if (def.palette) e.palette = def.palette;
   e.x = fx_from_int(feet_x);
   e.y = fx_from_int(feet_y);
   switch (def.behavior) {
