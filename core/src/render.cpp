@@ -1600,7 +1600,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   } else {
     if (frame <= 0) return;
     d.palette = e.palette;
-    if (e.kind == EnemyKind::KnightPiece) {  // one part of the knight's last picture
+    if (e.kind == EnemyKind::KnightPiece || e.kind == EnemyKind::MarionettePiece) {  // one part of a last picture
       if (e.params >= int(set->frames[size_t(frame)].size())) return;
       d.only_part = e.params;
     }

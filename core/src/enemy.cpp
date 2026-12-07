@@ -92,6 +92,14 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SkelerangPiece: return "skelerang_piece";
     case EnemyKind::Ghost: return "ghost";
     case EnemyKind::FleaMan: return "flea_man";
+    case EnemyKind::OuijaTable: return "ouija_table";
+    case EnemyKind::OuijaPiece: return "ouija_piece";
+    case EnemyKind::Marionette: return "marionette";
+    case EnemyKind::MarionettePiece: return "marionette_piece";
+    case EnemyKind::StoneRose: return "stone_rose";
+    case EnemyKind::RoseSeed: return "rose_seed";
+    case EnemyKind::RoseSpore: return "rose_spore";
+    case EnemyKind::RoseBurst: return "rose_burst";
   }
   return "?";
 }
@@ -106,7 +114,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
                                               EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
                                               EnemyKind::Blade, EnemyKind::Slinger,
-                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan};
+                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
+                                              EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -144,6 +153,12 @@ EnemyDefs builtin_enemy_defs() {
   add("skelerang", EnemyKind::Skelerang, 18, 8, 5, 21);
   add("ghost", EnemyKind::Ghost, 10, 8, 6, 6);
   add("flea_man", EnemyKind::FleaMan, 12, 8, 6, 9);
+  add("ouija_table", EnemyKind::OuijaTable, 20, 4, 7, 13);
+  d["ouija_table"].shot_attack = 5;
+  add("marionette", EnemyKind::Marionette, 20, 8, 3, 18);
+  add("stone_rose", EnemyKind::StoneRose, 60, 12, 4, 4);
+  d["stone_rose"].shot_attack = 5;
+  d["stone_rose"].big_shot_attack = 6;
   add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
@@ -1821,6 +1836,946 @@ void update_flea_man(Enemy& e, EnemyContext& c) {
       bump_head(e, c);
       field_collision(e, c, kFleaSides, 2);
       break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Plays an animation of 16-bit (duration, picture) pairs the way the
+// original's UpdateAnim does (decomp: dra/alu_anim.c). Unlike the byte
+// pairs, a pair's duration is loaded on the frame it starts and counted down
+// from the next; duration 0 jumps back to the pair its picture names, 0xFFFF
+// holds the last picture and leaves pose_timer at -1.
+void play_frames(Enemy& e, const uint16_t* pairs) {
+  if (e.pose_timer == 0) {
+    e.pose_timer = pairs[e.pose * 2];
+  } else if (e.pose_timer > 0 && --e.pose_timer == 0) {
+    const int at = e.pose + 1;
+    switch (pairs[at * 2]) {
+      case 0:  // back to an earlier pair
+        e.pose = pairs[at * 2 + 1];
+        e.pose_timer = pairs[e.pose * 2];
+        break;
+      case 0xFFFF:  // the end: stay on the last picture
+        e.pose_timer = -1;
+        break;
+      default:
+        e.pose = at;
+        e.pose_timer = pairs[at * 2];
+        break;
+    }
+  }
+  e.frame = pairs[e.pose * 2 + 1] & 0x1FF;
+}
+void start_frames(Enemy& e, int which) {
+  e.pose = 0;
+  e.pose_timer = 0;
+  e.death_x = which;
+}
+
+// ---------------------------------------------------------------------------
+// Ouija Table (decomp: src/st/no0/e_ouija_table.c). It drops onto the floor,
+// then sets its vase and beaker on top and a chair beside it. When
+// Alucard comes within 80 px across and 64 up or down it wakes: walks at
+// him half a pixel a frame, turning to him each time its stride loops, while
+// the vase and beaker circle above it in opposite directions. Every 192
+// frames (the first after 128) it sends one of them, by turns, flying at
+// him; it slows down and comes back. Beaten, they drop and burn.
+
+const GameTable<int16_t> kOuijaSlide("enemy.ouija_slide", 4);
+const GameTable<int16_t> kOuijaFeet("enemy.ouija_feet", 8);
+const GameTable<int16_t> kOuijaPieceFeet("enemy.ouija_piece_feet", 8);
+const GameTable<uint8_t> kOuijaWalk("enemy.ouija_walk", 34);
+
+namespace ouija {
+enum TableStep { T_SETUP, T_SETTLE, T_DORMANT, T_WALK };
+enum PieceStep { P_SETUP, P_WAIT, P_RETURN, P_ORBIT, P_FLY, P_FALL = 8, P_STILL = 16 };
+constexpr uint32_t AWAKE = 1, SENT = 2;  // notes in a piece's mail
+
+Enemy* piece(EnemyContext& c, const Enemy& table, int which) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.kind == EnemyKind::OuijaPiece && o.tag == table.tag && o.params == which) return &o;
+  return nullptr;
+}
+
+// A piece as the table sets it down: the vase and beaker (which hurt but
+// can't be struck) wait for the table to wake; the chair stays as it is.
+void dress_piece(Enemy& p, const Enemy& table, const EnemyContext& c) {
+  static constexpr int kPictures[] = {10, 12, 14, 15};
+  const auto* in = c.init_for(0xC2);
+  p.anim_set = in ? in->at(0) : OVL | 2;
+  p.palette = in ? in->at(3) : 0;
+  p.frame = kPictures[p.params & 3];
+  p.flags = 0;
+  p.contact_damage = table.bite_damage;
+  p.element = table.spin;
+  p.half_w = table.sub ? table.sub >> 8 : 1;
+  p.half_h = table.sub ? table.sub & 0xFF : 2;
+  const bool chair = p.params >= 2;
+  p.hitbox_state = chair ? 0 : 1;
+  p.step = chair ? P_STILL : P_WAIT;
+}
+
+// Where a piece circles: an ellipse 18 px across and 8 up or down, centred
+// 32 px above the table.
+void orbit_point(const Enemy& table, const Enemy& p, int& x, int& y) {
+  x = px(table) + (isin(p.turn) * 18 >> 12);
+  y = py(table) - 32 + (icos(p.turn) * 8 >> 12);
+}
+}  // namespace ouija
+
+void update_ouija_table(Enemy& e, EnemyContext& c) {
+  using namespace ouija;
+  if (e.defeated) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 1;
+    spawn(c, x);
+    c.sfx_at(sfx::OUIJA_TABLE_DEATH, px(e) - c.cam_x, py(e) - c.cam_y);
+    e.gone = true;  // the pieces see it gone and fall
+    return;
+  }
+  switch (e.step) {
+    case T_SETUP: {
+      const auto* in = c.init_for(0xC1);
+      e.anim_set = in ? in->at(0) : OVL | 2;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = 5;
+      e.off_y = 2;
+      e.step = T_SETTLE;
+      break;
+    }
+    case T_SETTLE:
+      if (collision3(e, c, kOuijaFeet) & 1) {
+        // Vase, beaker and the chair: (dx, dy) from the table.
+        const int spots[3][2] = {{-4, -16}, {2, -20}, {e.params ? 24 : -24, 0}};
+        for (int k = 0; k < 3; ++k) {
+          Enemy p = child(e, EnemyKind::OuijaPiece);
+          p.params = k;
+          p.tag = e.tag;
+          p.object = e.object;
+          set_px(p, px(e) + spots[k][0]);
+          set_py(p, py(e) + spots[k][1]);
+          if (k == 2) p.flip = e.params != 0;
+          dress_piece(p, e, c);
+          spawn(c, p);
+        }
+        e.step = T_DORMANT;
+      }
+      break;
+    case T_DORMANT:
+      if (dist_x(e, c) < 80 && dist_y(e, c) < 64) {
+        face_player(e, c);
+        for (int k = 0; k < 2; ++k)
+          if (Enemy* p = piece(c, e, k)) p->mail |= AWAKE;
+        set_step(e, T_WALK);
+      }
+      break;
+    case T_WALK:
+      if (e.step_s == 0) {
+        e.timer = 128;
+        e.step_s = 1;
+      }
+      if (!animate(e, kOuijaWalk)) face_player(e, c);
+      collision2(e, c, kOuijaSlide);
+      e.vx = e.flip ? FX(0.5) : -FX(0.5);
+      if (--e.timer == 0) {
+        e.timer = 192;
+        if (Enemy* p = piece(c, e, e.cycle ? 0 : 1)) p->mail |= SENT;  // beaker first, then the vase
+        e.cycle ^= 1;
+      }
+      break;
+  }
+}
+
+namespace ouija {
+// Thrown or not, a piece in the air heads somewhere: back to its orbit
+// (P_RETURN, 1.5 px a frame toward its spot), round the orbit itself, or
+// away at Alucard (4 px a frame, slowing by a 32nd each frame).
+void aim(Enemy& p, int to_x, int to_y, int speed) {
+  const int a = iatan2(to_y - py(p), to_x - px(p));
+  p.vx = icos(a) * speed;
+  p.vy = isin(a) * speed;
+}
+
+void circle(Enemy& p, const Enemy& table, EnemyContext& c) {
+  int x, y;
+  orbit_point(table, p, x, y);
+  p.turn += p.params ? 48 : -48;  // the two go round opposite ways
+  if (p.step == P_RETURN) {
+    move(p);
+    aim(p, x, y, 24);
+    if (std::abs(x - px(p)) < 2 && std::abs(y - py(p)) < 2) p.step = P_ORBIT;
+    return;
+  }
+  set_px(p, x);
+  set_py(p, y);
+  if (p.mail & SENT) {
+    aim(p, c.player_x, c.player_y, 64);
+    p.step = P_FLY;
+  }
+}
+
+void fly(Enemy& p) {
+  if ((p.mail & SENT) && p.hit_flags) {
+    if (p.hit_flags & 0x80) p.mail &= ~SENT;  // it struck Alucard
+    else p.vx = p.vy = 0;
+  }
+  move(p);
+  p.vx -= p.vx / 32;
+  p.vy -= p.vy / 32;
+  const bool spent = std::abs(p.vx) < FX(0.5) && std::abs(p.vy) < FX(0.5);
+  if (spent) {
+    p.mail &= ~SENT;
+    p.step = P_RETURN;
+  }
+}
+
+// The table gone: it tumbles down, lands broken, and burns 32 frames later.
+void tumble(Enemy& p, EnemyContext& c) {
+  const int sx = px(p) - c.cam_x, sy = py(p) - c.cam_y;
+  if (p.step_s == 2) {
+    if (--p.timer) return;
+    spawn(c, child(p, EnemyKind::Explosion));
+    c.sfx_at(sfx::SMALL_FLAME_IGNITE, sx, sy);
+    p.gone = true;
+    return;
+  }
+  if (p.step_s == 0) {
+    p.hitbox_state = 0;
+    p.vx = p.vy = 0;
+    p.step_s = 1;
+  }
+  p.rotate += 64;
+  if (!(collision3(p, c, kOuijaPieceFeet) & 1)) return;
+  p.rotate = 0;
+  ++p.frame;
+  p.timer = 32;
+  c.sfx_at(sfx::SKULL_BONK, sx, sy);
+  p.step_s = 2;
+}
+}  // namespace ouija
+
+void update_ouija_piece(Enemy& e, EnemyContext& c) {
+  using namespace ouija;
+  if (e.step == P_STILL) return;  // the chair
+  const Enemy* table = partner(c, e, EnemyKind::OuijaTable);
+  if (!table && e.step < P_FALL) set_step(e, P_FALL);
+  if (e.step == P_FALL) return tumble(e, c);
+  if (e.step == P_WAIT) {
+    if (e.mail & AWAKE) e.step = P_RETURN;
+  } else if (e.step == P_FLY) {
+    fly(e);
+  } else {
+    circle(e, *table, c);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Marionette (decomp: src/st/e_marionette.h). A puppet hanging on strings,
+// facing as its parameter says, until Alucard is within 128 px across. Then
+// it rattles up (from whichever slumped pose it was in) and keeps picking:
+// bob toward him for a while (one of four spans); drop and slump against
+// the floor (facing away from a wall beside it, or laughing when walled in
+// on both sides) until he comes near or time passes; glide at him and stop;
+// or lunge at him in an arc and maybe drift to a stop. Sometimes it hangs
+// laughing until he comes within 64 px, then lunges or bobs. Beaten, it
+// falls apart.
+
+const GameTable<int16_t> kMarionetteSides("enemy.marionette_sides", 3);
+const GameTable<int16_t> kMarionetteFeet("enemy.marionette_feet", 8);
+const GameTable<int16_t> kMarionetteStrolls("enemy.marionette_strolls", 4);
+const GameTable<uint8_t> kMarionetteBob("enemy.marionette_bob", 28);
+const GameTable<uint8_t> kMarionetteRiseA("enemy.marionette_rise_a", 38);
+const GameTable<uint8_t> kMarionetteRiseB("enemy.marionette_rise_b", 38);
+const GameTable<uint8_t> kMarionetteRiseC("enemy.marionette_rise_c", 42);
+const GameTable<uint8_t> kMarionetteDrift("enemy.marionette_drift", 18);
+const GameTable<uint8_t> kMarionetteLaugh("enemy.marionette_laugh", 16);
+const GameTable<uint8_t> kMarionetteLunge("enemy.marionette_lunge", 20);
+const GameTable<uint8_t> kMarionetteGlide("enemy.marionette_glide", 12);
+const GameTable<uint8_t> kMarionetteSettle("enemy.marionette_settle", 24);
+const GameTable<uint8_t> kMarionetteSlumpA("enemy.marionette_slump_a", 38);
+const GameTable<uint8_t> kMarionetteSlumpB("enemy.marionette_slump_b", 38);
+const GameTable<uint8_t> kMarionetteSlumpC("enemy.marionette_slump_c", 42);
+
+namespace marionette {
+enum Step { SETUP, HANG, RISE = 3, BOB, SLUMP, GLIDE, LUNGE, LAUGH, DRIFT, FALL_APART };
+constexpr int kPieces = 12;  // TODO(verify): the original breaks each part of its last picture off
+
+// The animation a rise or slump plays, kept by number in e.cycle.
+const uint8_t* anim_by(int n) {
+  switch (n) {
+    case 0: return kMarionetteRiseA;
+    case 1: return kMarionetteRiseB;
+    case 2: return kMarionetteRiseC;
+    case 3: return kMarionetteSlumpA;
+    case 4: return kMarionetteSlumpB;
+    default: return kMarionetteSlumpC;
+  }
+}
+
+// Moves, then settles on a floor below (1) or under a ceiling above (2), and
+// stops at a wall ahead found by five probes down its side (4). The sides
+// table: floor probe, ceiling probe, reach ahead.
+int dangle(Enemy& e, const EnemyContext& c) {
+  move(e);
+  int hit = 0;
+  const int x = px(e);
+  const Collider below = col(c, x, py(e) + kMarionetteSides[0]);
+  if (below.effects & fx_bits::SOLID) {
+    set_py(e, py(e) + below.top);
+    e.vy = 0;
+    hit |= 1;
+  }
+  const int top = py(e) + kMarionetteSides[1];
+  const Collider above = col(c, x, top);
+  if (above.effects & fx_bits::SOLID) {
+    set_py(e, py(e) + above.bottom);
+    e.vy = 0;
+    hit |= 2;
+  }
+  const int reach = e.vx > 0 ? kMarionetteSides[2] : -kMarionetteSides[2];
+  for (int k = 0, y = top + 2; k < 5; ++k, y += 5) {
+    const Collider side_k = col(c, px(e) + reach, y);
+    if ((side_k.effects & fx_bits::BLOCK) && !(side_k.effects & fx_bits::FLOOR_SLOPE)) {
+      set_px(e, px(e) + (e.vx > 0 ? side_k.left : side_k.right));
+      e.vx = 0;
+      hit |= 4;
+      break;
+    }
+  }
+  return hit;
+}
+
+// Its speed toward Alucard for a lunge: his distance (held to 32-160 px)
+// times `per`.
+fx lunge_speed(const Enemy& e, const EnemyContext& c, int per) {
+  const fx v = fx(std::clamp(dist_x(e, c), 0x20, 0xA0) * per);
+  return e.flip ? v : -v;
+}
+
+// The end of a glide or lunge: settle, then bob or slump.
+void settle(Enemy& e, EnemyContext& c) {
+  if (animate(e, kMarionetteSettle)) return;
+  if (c.rnd() & 1) {
+    set_step(e, BOB);
+  } else {
+    set_step(e, SLUMP);
+    e.pose = 10;
+  }
+}
+
+void fall_apart(Enemy& e, EnemyContext& c) {
+  for (int k = 0; k < kPieces; ++k) {
+    Enemy p = child(e, EnemyKind::MarionettePiece);
+    p.anim_set = e.anim_set;
+    p.palette = e.palette;
+    p.frame = e.frame;
+    p.params = k;  // which part; the renderer skips parts the picture lacks
+    p.z = e.z + 2;
+    spawn(c, p);
+  }
+}
+}  // namespace marionette
+
+void update_marionette(Enemy& e, EnemyContext& c) {
+  using namespace marionette;
+  if (e.defeated && e.step < FALL_APART) {
+    e.hitbox_state = 0;
+    // TODO(verify): the US game reads this palette from past the end of the
+    // slinger's set-up; the PSP release's fix gives the slinger's palette + 1.
+    const auto* sl = c.init_for(0xB2);
+    e.palette = e.hit_effect = (sl ? sl->at(3) : 0) + 1;
+    set_step(e, FALL_APART);
+    c.sfx_at(sfx::MARIONETTE_YELL, px(e) - c.cam_x, py(e) - c.cam_y);
+  }
+  int hit = 0;
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x31);
+      e.anim_set = in ? in->at(0) : OVL | 8;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = 34;
+      e.flip = e.params & 1;
+      e.step = HANG;
+      break;
+    }
+    case HANG:
+      e.frame = 34;
+      collision3(e, c, kMarionetteFeet);
+      if (dist_x(e, c) < 0x80) set_step(e, RISE);
+      break;
+    case RISE:
+      if (e.step_s == 0) {
+        c.sfx_at(sfx::MARIONETTE_RATTLE, px(e) - c.cam_x, py(e) - c.cam_y);
+        e.vx = e.vy = 0;
+        if (e.frame == 8) e.cycle = 0;
+        else if (e.frame == 25) e.cycle = 1;
+        else if (e.frame == 34) e.cycle = 2;
+        e.step_s = 1;
+      }
+      if (!animate(e, anim_by(e.cycle))) set_step(e, (c.rnd() & 1) ? BOB : LAUGH);
+      dangle(e, c);
+      e.vy += FX(0.5 / 16);
+      if (e.pose == 10 && e.pose_timer == 0) e.vy = -FX(1);
+      break;
+    case BOB:
+      if (e.step_s == 0) {
+        e.timer = kMarionetteStrolls[size_t(c.rnd() & 3)];
+        e.step_s = 1;
+      }
+      if (!animate(e, kMarionetteBob)) face_player(e, c);
+      if (dangle(e, c) & 4) e.flip = !e.flip;
+      e.vx = e.flip ? FX(0.5) : -FX(0.5);
+      e.vy += 0x400;
+      if (--e.timer == 0) {
+        set_step(e, (c.rnd() & 1) ? GLIDE : SLUMP);
+        if (dist_x(e, c) > 0x60) set_step(e, SLUMP);
+      }
+      break;
+    case SLUMP:
+      hit = dangle(e, c);
+      e.vy += FX(1.0 / 16);
+      if (e.step_s == 0) {
+        if (hit & 1) e.step_s = 1;
+      } else if (e.step_s == 1) {
+        if (col(c, px(e), py(e) + 0x1C).effects & fx_bits::FLOOR_SLOPE) {
+          set_step(e, LAUGH);
+          break;
+        }
+        // A wall either side turns it away; walled in both sides, it laughs.
+        const int y = py(e) + 0x18;
+        const bool wall_right = col(c, px(e) + 0x18, y).effects & fx_bits::SOLID;
+        const bool wall_left = col(c, px(e) - 0x18, y).effects & fx_bits::SOLID;
+        if (wall_right) e.flip = false;
+        if (wall_right && wall_left) {
+          set_step(e, LAUGH);
+          break;
+        }
+        if (wall_left) e.flip = true;
+        e.cycle = 3 + (wall_right || wall_left) + (c.rnd() & 1);
+        e.vx = 0;
+        e.vy = e.pose > 0 ? 0 : -FX(1);
+        e.step_s = 2;
+        c.sfx_at(sfx::MARIONETTE_RATTLE, px(e) - c.cam_x, py(e) - c.cam_y);
+        e.timer = 0x30;
+      } else if (!animate(e, anim_by(e.cycle))) {
+        if (dist_x(e, c) < 0x100) --e.timer;
+        if (e.timer == 0 || dist_x(e, c) < 0x60) set_step(e, RISE);
+      }
+      break;
+    case GLIDE:
+      if (e.step_s == 0) {
+        face_player(e, c);
+        e.vy = 0;
+        e.vx = e.flip ? FX(0.75) : -FX(0.75);
+        e.step_s = 1;
+        if (!(c.rnd() & 1)) set_step(e, LUNGE);
+      } else if (e.step_s == 1) {
+        if (dangle(e, c) & 4) e.vx = 0;
+        if (!animate(e, kMarionetteLunge)) {
+          set_sub(e, 2);
+          e.vx = e.flip ? FX(1.125) : -FX(1.125);
+          e.timer = 0x80;
+        }
+      } else if (e.step_s == 2) {
+        animate(e, kMarionetteGlide);
+        hit = dangle(e, c);
+        if (hit & 4) e.vx = 0;
+        if (--e.timer == 0 || (hit & 4)) {
+          e.vx = e.vy = 0;
+          set_sub(e, 3);
+        }
+      } else {
+        settle(e, c);
+      }
+      break;
+    case LUNGE:
+      if (e.step_s == 0) {
+        face_player(e, c);
+        e.vx = lunge_speed(e, c, 0x200);
+        e.vy = -FX(2);
+        e.step_s = 1;
+      } else if (e.step_s == 1) {
+        if (!animate(e, kMarionetteLunge)) set_sub(e, 2);
+        if (dangle(e, c) & 4) e.vx = 0;
+        e.vy += FX(0.5 / 16);
+        e.timer = 0x10;
+      } else if (e.step_s == 2) {
+        animate(e, kMarionetteGlide);
+        hit = dangle(e, c);
+        if (hit & 4) e.vx = 0;
+        e.vy += FX(1.0 / 16);
+        e.vx = lunge_speed(e, c, 0x280);
+        if (e.timer && !--e.timer && !(c.rnd() & 1)) {
+          set_step(e, DRIFT);
+        } else if (hit & 1) {
+          e.vx = e.vy = 0;
+          set_sub(e, 3);
+        }
+      } else {
+        settle(e, c);
+      }
+      break;
+    case LAUGH:
+      dangle(e, c);
+      e.vy += FX(0.5 / 16);
+      if (e.step_s == 0) {
+        e.timer = 0x80;
+        c.sfx_at(sfx::MARIONETTE_LAUGH, px(e) - c.cam_x, py(e) - c.cam_y);
+        e.step_s = 1;
+      } else if (e.step_s == 1) {
+        animate(e, kMarionetteLaugh);
+        // The laugh's last two pairs play once it is over: after its time,
+        // or sooner (then a lunge) when Alucard comes close.
+        if (--e.timer == 0) { set_sub(e, 2); e.pose = 5; }
+        if (dist_x(e, c) < 0x40) { set_sub(e, 3); e.pose = 5; }
+      } else if (!animate(e, kMarionetteLaugh)) {
+        set_step(e, e.step_s == 2 ? BOB : GLIDE);
+      }
+      break;
+    case DRIFT:
+      dangle(e, c);
+      e.vx -= e.vx / 24;
+      e.vy -= e.vy / 24;
+      if (!animate(e, kMarionetteDrift)) set_step(e, BOB);
+      break;
+    case FALL_APART:
+      fall_apart(e, c);
+      e.frame = 0;
+      e.gone = true;
+      break;
+  }
+  // A lower, smaller box in the crouched and slumped pictures.
+  const int f = e.frame;
+  const bool low = f == 0 || (f >= 8 && f <= 13) || (f >= 25 && f <= 31) || (f >= 34 && f <= 37);
+  e.off_back = 1;
+  e.off_y = low ? 16 : 5;
+  e.half_w = 3;
+  e.half_h = low ? 11 : 18;
+}
+
+// A piece of a beaten marionette: thrown up a little either way, it tumbles
+// and falls, and after a short while burns away.
+// TODO(verify): the original keeps its biggest parts bouncing on the floor
+// for longer, and starts each piece where its part lies in the picture;
+// here every piece falls the short way, spread over the body.
+void update_marionette_piece(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.x += fx_from_int(((e.params * 5) % 13) - 6);
+    e.y += fx_from_int(((e.params * 7) % 29) - 14);
+    e.vx = ((c.rnd() & 31) << 12) - FX(1);
+    e.vy = -((c.rnd() & 31) << 12);
+    e.timer = (c.rnd() & 15) * 4 + 8;
+    e.step = 1;
+  }
+  move(e);
+  e.rotate += e.vx > 0 ? -32 : 32;
+  e.vy += 0x1800;
+  if (--e.timer == 0) {
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stone Rose (decomp: src/st/no0/e_stone_rose.c): a flower on a long stalk
+// of stone, twelve parts: the root (part 0), ten stalk pieces and the
+// flower (part 11). Each piece hangs 7 px from the one before along that
+// one's angle, and each angle sways on its own wave, wider up the stalk.
+// Only the flower can be beaten; the stalk pieces hurt by turns.
+//
+// The flower spits a bouncing seed every 32 frames. Struck, the whole stalk
+// droops, then straightens. Struck while weak (30 HP or less) for the first
+// time, it opens instead, and from then on sprays a wave of drifting seeds
+// every 64 frames. Beaten, every part blows up, the flower first, the root
+// last with a burst of explosions thrown out sideways.
+//
+// The parts keep: timer; cycle the spit count; turn the wave's phase;
+// anchor the stalk's base angle; delay the wave's size; crawl the angle the
+// next piece hangs along; aux_state the root's breathing step; turn_left
+// the flower's recoil; held whether it has opened; death_x which animation
+// plays.
+
+const GameTable<std::array<int, 4>> kRoseVolleys("enemy.rose_volleys", 3);
+const GameTable<uint16_t> kRoseSting("enemy.rose_sting", 6);
+const GameTable<uint16_t> kRoseSpit("enemy.rose_spit", 20);
+const GameTable<uint16_t> kRoseOpen("enemy.rose_open", 38);
+const GameTable<uint16_t> kRoseSpray("enemy.rose_spray", 12);
+const GameTable<uint16_t> kRoseSporeAnim("enemy.rose_spore", 6);
+const GameTable<int16_t> kRoseSway("enemy.rose_sway", 16);
+
+namespace stone_rose {
+enum Step { SETUP, IDLE, SPIT, OPEN, SPRAY, DROOP, RECOVER, BLOW_UP, CRUMBLE, LAST_BLAST };
+enum Anim { STING, SPITTING, OPENING, SPRAYING };
+constexpr int FLOWER = 11, PARTS = 12;
+constexpr int kBaseAngle = 0x480;
+
+const uint16_t* anim(int n) {
+  switch (n) {
+    case STING: return kRoseSting;
+    case SPITTING: return kRoseSpit;
+    case OPENING: return kRoseOpen;
+    default: return kRoseSpray;
+  }
+}
+
+Enemy* part(EnemyContext& c, const Enemy& e, int n) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.kind == EnemyKind::StoneRose && o.tag == e.tag && o.params == n) return &o;
+  return nullptr;
+}
+
+// The original's C rand() (two of our rolls make its 16 bits).
+// TODO(verify): the original draws these from its C library's generator,
+// not from the game's Random().
+int roll16(EnemyContext& c) { return c.rnd() | c.rnd() << 8; }
+
+// A sprayed seed sent on its way: roughly level, away from where the flower
+// faces (that is, toward Alucard), from a spot a little ahead of it, its
+// wave starting at a random point.
+void launch_spore(Enemy& s, EnemyContext& c) {
+  const auto* in = c.init_for(0x57);
+  s.anim_set = in ? in->at(0) : OVL | 12;
+  s.palette = in ? in->at(3) : 0;
+  s.z = ZCENTER + 0x10;
+  s.timer = roll16(c) & 0x7FFF;
+  const int heading = 0x700 + (roll16(c) & 0x1FF);  // 157.5 degrees and up to 45 more
+  const int ahead = s.flip ? -1 : 1;
+  s.vx = -ahead * icos(heading) * 16;
+  s.vy = isin(heading) * 16;
+  const int jx = (roll16(c) & 7) - 4, jy = (roll16(c) & 7) - 4;
+  set_px(s, px(s) + 12 * ahead + jx);
+  set_py(s, py(s) + jy);
+  s.step = 1;
+}
+
+// A volley from the table of volleys: what kind, how many in all (row 0 a
+// seed, row 1 the spray of six, row 2 the root's death burst).
+void volley(Enemy& from, EnemyContext& c, int row, EnemyKind kind) {
+  const int count = kRoseVolleys[size_t(row)][1] & 0xFF;
+  for (int k = 0; k < count; ++k) {
+    Enemy s = child(from, kind);
+    s.params = k;
+    s.hitbox_state = 3;
+    s.max_hp = s.hp = 1;  // any hit breaks it
+    s.flags = eflag::DESTROY_OFF;
+    if (kind == EnemyKind::RoseSeed) {
+      s.contact_damage = from.bite_damage;
+      s.element = from.spin;
+      s.half_w = from.sub ? from.sub >> 8 : 2;
+      s.half_h = from.sub ? from.sub & 0xFF : 2;
+    } else {
+      s.contact_damage = from.attack_timer;
+      s.element = from.timer2;
+      s.half_w = from.death_y ? from.death_y >> 8 : 2;
+      s.half_h = from.death_y ? from.death_y & 0xFF : 2;
+      launch_spore(s, c);
+    }
+    spawn(c, s);
+  }
+}
+
+// One batch of the root's death burst: explosions thrown out sideways (and
+// up), a batch every few frames until the volley's count is out.
+void burst(Enemy& root, EnemyContext& c) {
+  const auto& v = kRoseVolleys[2];
+  for (int k = 0; k < (v[2] & 0x7F); ++k) {
+    Enemy b = child(root, EnemyKind::RoseBurst);
+    b.params = 1;
+    const int a = roll16(c) & 0x7FF;  // somewhere in the upper half
+    b.ax = (icos(a) << 4) * 4;
+    b.ay = -(isin(a) << 4) * 4;
+    spawn(c, b);
+  }
+  root.cycle += v[2] & 0x7F;
+}
+
+// Struck: every part droops and straightens; the flower's first hit while
+// weak opens it instead.
+void react(Enemy& e, Enemy& flower, EnemyContext& c) {
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (flower.defeated) {
+    c.sfx_at(sfx::STONE_ROSE_DEATH, sx, sy);
+    for (int n = 0; n < PARTS; ++n)
+      if (Enemy* p = part(c, e, n)) {
+        p->hitbox_state = 0;
+        p->step = BLOW_UP;
+        p->timer = 0xC0;
+      }
+    return;
+  }
+  if (flower.step == OPEN || flower.step == DROOP || flower.step == RECOVER) return;
+  if (flower.hp >= 31 || e.params != FLOWER || e.held) {
+    c.sfx_at(sfx::STONE_ROSE_PAIN, sx, sy);
+    if (e.step != RECOVER && e.step != DROOP) e.step_s = e.step;
+    e.step = DROOP;
+    e.timer = 0x28;
+    if (flower.hp > 30 && e.params == FLOWER) start_frames(e, STING);
+  } else {
+    e.held = true;
+    start_frames(e, OPENING);
+    e.step = OPEN;
+  }
+}
+}  // namespace stone_rose
+
+void update_stone_rose(Enemy& e, EnemyContext& c) {
+  using namespace stone_rose;
+  const int n = e.params;
+  if (e.step < BLOW_UP) {
+    // Nothing moves while the root is well off screen.
+    if (const Enemy* root = part(c, e, 0)) {
+      const int sx = px(*root) - c.cam_x, sy = py(*root) - c.cam_y;
+      if (sx > 0x180 || sx < -0x80 || sy > 0x180 || sy < 0) return;
+    }
+  }
+  Enemy* flower = n == FLOWER ? &e : part(c, e, FLOWER);
+  if (flower && (flower->hit_flags & 0xF) && e.step < BLOW_UP) react(e, *flower, c);
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x55);
+      e.anim_set = in ? in->at(0) : OVL | 12;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = n == 0 ? 1 : n == FLOWER ? 2 : 9;
+      e.z = ZCENTER - 0x20 + n * 2;
+      e.flip = side(e, c) & 1;
+      if (n == 0) {
+        e.half_w = e.half_h = 12;
+        e.off_back = -8;
+        e.off_y = 8;
+      }
+      if (n == FLOWER) {
+        e.half_w = 16;
+        e.half_h = 8;
+        e.off_back = 16;
+        e.off_y = 0;
+        e.flags &= ~eflag::KEEP_ALIVE;
+      } else {
+        e.hp = e.max_hp = 0x7FFF;
+      }
+      e.turn = n * 0x180;
+      e.anchor = kBaseAngle;
+      e.delay = n * 0x40 + 0x100;
+      if (n < 3) e.delay = e.delay * (n + 1) / 4;
+      e.step = IDLE;
+      break;
+    }
+    case IDLE:
+      ++e.cycle;
+      e.turn += 0x30;
+      if ((e.cycle & 0x1F) == 0x1F && n == FLOWER) {
+        start_frames(e, SPITTING);
+        c.sfx_at(sfx::SEED_SPIT, sx, sy);
+        e.step = SPIT;
+      }
+      break;
+    case SPIT:
+      e.turn += 0x30;
+      play_frames(e, anim(e.death_x));
+      if (e.pose == 8 && e.pose_timer == 47) {
+        c.sfx_at(sfx::STONE_ROSE_SEED, sx, sy);
+        volley(e, c, 0, EnemyKind::RoseSeed);
+      }
+      if (e.pose_timer < 0) {
+        e.step = IDLE;
+        e.frame = 2;
+      }
+      break;
+    case OPEN:
+      e.turn += 0x100;
+      e.turn_left += 0x180;
+      // It shudders as it opens, the shudder fading after 64 frames.
+      e.rotate = e.turn_left < 0x6000 ? isin(e.turn_left) >> 3 : 0;
+      play_frames(e, anim(e.death_x));
+      if (e.pose_timer < 0) {
+        start_frames(e, SPRAYING);
+        c.sfx_at(sfx::SEED_SPIT, sx, sy);
+        ++e.step;
+      }
+      break;
+    case SPRAY:
+      e.half_w = 8;
+      e.half_h = 28;
+      e.off_back = 8;
+      e.off_y = 0;
+      e.turn += 0x30;
+      play_frames(e, anim(e.death_x));
+      if ((--e.cycle & 0x3F) == 0x1F) {
+        c.sfx_at(sfx::STONE_ROSE_SEED, sx, sy);
+        volley(e, c, 1, EnemyKind::RoseSpore);
+      }
+      break;
+    case DROOP:
+      if (n == FLOWER) play_frames(e, anim(e.death_x));
+      e.anchor -= 8;
+      e.turn += 0xC0;
+      if (--e.timer == 0) {
+        e.timer = 12;
+        e.step = RECOVER;
+      }
+      break;
+    case RECOVER:
+      if (n == FLOWER) play_frames(e, anim(e.death_x));
+      if (e.timer > 0) {
+        --e.timer;
+        break;
+      }
+      e.turn += 0x30;
+      e.anchor += 0x10;
+      if (e.anchor >= kBaseAngle) {
+        e.anchor = kBaseAngle;
+        e.step = e.step_s;
+        if (n == FLOWER && (e.step == SPIT || e.step == IDLE)) {
+          // Back to the end of its spit: one more seed.
+          e.death_x = SPITTING;
+          e.pose = 7;
+          e.pose_timer = 1;
+          e.step = SPIT;
+        }
+      }
+      break;
+    case BLOW_UP:
+      // TODO(verify): every part plays this; one sound stands for the twelve.
+      if (n == 0 && (c.timer & 7) == 0) c.sfx_at(sfx::EXPLODE_B, sx, sy);
+      e.turn += 0x180;
+      if (n == FLOWER && (e.timer & 1) == 0) {
+        Enemy x = child(e, EnemyKind::Explosion);
+        x.params = 1;
+        x.z = e.z + 2;
+        set_px(x, px(e) + (roll16(c) & 0x1F) - (e.flip ? 0x1F : 0xF));
+        set_py(x, py(e) + (roll16(c) & 0x1F) - 0x10);
+        spawn(c, x);
+      }
+      if (--e.timer == 0) {
+        e.step = CRUMBLE;
+        e.timer = (PARTS - n) * 2;
+      }
+      break;
+    case CRUMBLE:
+      if (--e.timer == 0) {
+        if (n == FLOWER) c.sfx_at(sfx::STUTTER_EXPLODE_B, sx, sy);
+        e.step = LAST_BLAST;
+        if (n != 0) {
+          Enemy x = child(e, EnemyKind::Explosion);
+          x.params = 1;
+          set_py(x, py(e) + 8);
+          spawn(c, x);
+          e.gone = true;
+          return;
+        }
+        // The root: the first batch of its burst, and a flash.
+        // TODO(verify): the original also draws a white square growing
+        // 4 px a frame and fading over these 24 frames.
+        e.cycle = 0;
+        burst(e, c);
+        e.frame = 0;
+        e.timer = 24;
+        return;
+      }
+      break;
+    case LAST_BLAST: {
+      const auto& v = kRoseVolleys[2];
+      const int every = v[3] & 0x7F;
+      if (--e.timer == 0) {
+        e.gone = true;
+      } else if (e.cycle < (v[1] & 0xFF) && every && (24 - e.timer) % every == 0) {
+        burst(e, c);
+      }
+      return;
+    }
+  }
+  if (e.step < BLOW_UP && n != 0 && n != FLOWER) e.hitbox_state = ((n ^ int(c.timer)) & 1) ? 0 : 3;
+  e.crawl = e.anchor + (isin(e.turn) * e.delay >> 12);
+  if ((c.timer & 7) == 0 || e.step >= BLOW_UP) e.aux_state = (e.aux_state + 1) & 0xF;
+  // The root breathes; the lowest stalk pieces are drawn a little larger.
+  static constexpr int kGrow[] = {0, 0x30, 0x20, 0x10, 8};
+  const int grow = n == 0 ? kRoseSway[size_t(e.aux_state)] : n < 5 ? kGrow[n] : 0;
+  e.scale_x = e.scale_y = 0x100 + grow;
+  if (n != 0 && e.step < CRUMBLE) {
+    if (const Enemy* below = part(c, e, n - 1)) {
+      if (n == FLOWER) {
+        e.x = below->x;
+        e.y = below->y;
+      } else {
+        e.x = below->x + (icos(below->crawl) << 4) * 7;
+        e.y = below->y - (isin(below->crawl) << 4) * 7;
+      }
+    }
+  }
+}
+
+// The flower's seed: thrown 40 px out at 1.75 px a frame, it falls, bounces
+// twice (at half its speed across), turns back at walls, and breaks on its
+// third landing. It points the way it flies.
+// TODO(verify): the original makes it blink once it has bounced.
+void update_rose_seed(Enemy& e, EnemyContext& c) {
+  if (e.defeated) {
+    c.sfx_at(sfx::SMALL_FLAME_IGNITE, px(e) - c.cam_x, py(e) - c.cam_y);
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+    return;
+  }
+  if (e.step == 0) {
+    const auto* in = c.init_for(0x56);
+    e.anim_set = in ? in->at(0) : OVL | 12;
+    e.palette = in ? in->at(3) : 0;
+    e.frame = 44;
+    e.vx = e.flip ? -FX(1.75) : FX(1.75);
+    set_px(e, px(e) + (e.flip ? -40 : 40));
+    e.timer = 2;
+    e.step = 1;
+  } else {
+    move(e);
+    const Collider floor = col(c, px(e), py(e) + 4);
+    if (floor.effects & fx_bits::SOLID) {
+      if (e.timer == 0) {
+        spawn(c, child(e, EnemyKind::Explosion));
+        e.gone = true;
+        return;
+      }
+      set_py(e, py(e) + floor.top);
+      e.vx >>= 1;
+      e.vy = -FX(2);
+      --e.timer;
+    }
+    if (col(c, px(e) + (e.vx < 0 ? -6 : 8), py(e)).effects & fx_bits::SOLID) {
+      e.vx = -e.vx;
+      e.vy = 0;
+    }
+  }
+  e.vy += FX(1.5 / 16);
+  e.rotate = (iatan2(-e.vy, e.vx) + 0x600) & 0xFFF;
+}
+
+// One of the open flower's six seeds (set off by launch_spore): it drifts
+// on in a gentle wave until it meets a wall, or is struck.
+void update_rose_spore(Enemy& e, EnemyContext& c) {
+  const bool walled = (col(c, px(e), py(e)).effects & fx_bits::SOLID) != 0;
+  if (e.defeated || walled) {
+    if (e.defeated) c.sfx_at(sfx::SMALL_FLAME_IGNITE, px(e) - c.cam_x, py(e) - c.cam_y);
+    spawn(c, child(e, EnemyKind::Explosion));
+    e.gone = true;
+    return;
+  }
+  play_frames(e, kRoseSporeAnim);
+  e.x += e.vx;
+  e.y += e.vy + isin(e.timer) * 4;  // the wave: up to a quarter pixel a frame
+  e.timer += 0x60;
+}
+
+// An explosion of the root's death burst, thrown out at up to 4 px a frame
+// in a random direction above the level.
+void update_rose_burst(Enemy& e) {
+  // An explosion whose rise was replaced by the throw (ax, ay: set when the
+  // root made it) and which also travels sideways.
+  const bool fresh = e.step == 0;
+  if (!fresh) e.x += e.ax;
+  update_explosion(e);
+  if (fresh) {
+    e.vy = e.ay;
+    e.z = ZCENTER + 0x20;
   }
 }
 
@@ -4685,6 +5640,14 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SkelerangPiece: update_skelerang_piece(*this, c); break;
     case EnemyKind::Ghost: update_ghost(*this, c); break;
     case EnemyKind::FleaMan: update_flea_man(*this, c); break;
+    case EnemyKind::OuijaTable: update_ouija_table(*this, c); break;
+    case EnemyKind::OuijaPiece: update_ouija_piece(*this, c); break;
+    case EnemyKind::Marionette: update_marionette(*this, c); break;
+    case EnemyKind::MarionettePiece: update_marionette_piece(*this, c); break;
+    case EnemyKind::StoneRose: update_stone_rose(*this, c); break;
+    case EnemyKind::RoseSeed: update_rose_seed(*this, c); break;
+    case EnemyKind::RoseSpore: update_rose_spore(*this, c); break;
+    case EnemyKind::RoseBurst: update_rose_burst(*this); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -4748,6 +5711,12 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.cycle = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
       break;
+    case EnemyKind::StoneRose:
+      e.attack_timer = def.big_shot_attack;           // the sprayed seeds
+      e.timer2 = def.big_shot_element;
+      e.death_y = (def.big_shot_w << 8) | def.big_shot_h;
+      [[fallthrough]];
+    case EnemyKind::OuijaTable:                       // its vase and beaker
     case EnemyKind::Slinger:
       e.bite_damage = def.shot_attack;                // the rib
       e.spin = def.shot_element;

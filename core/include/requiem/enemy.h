@@ -106,6 +106,14 @@ enum class EnemyKind : uint8_t {
   SkelerangPiece,  // a burning piece of a beaten skelerang
   Ghost,           // Marble Gallery's flaming ghost: fades in, flickers after Alucard (made by the ghost spawner)
   FleaMan,         // a hopping imp: waits, then leaps at, over or away from Alucard
+  OuijaTable,      // a haunted table: wakes when Alucard comes near, walks at him, sends its vase and beaker flying
+  OuijaPiece,      // the table's vase or beaker circling it (or the chair beside it)
+  Marionette,      // a puppet on strings: bobs, rises, swoops at Alucard, laughs and slumps
+  MarionettePiece, // a piece of a beaten marionette falling apart
+  StoneRose,       // one of the twelve parts of a stone rose (root, ten stem pieces, the flower)
+  RoseSeed,        // the stone rose's bouncing seed
+  RoseSpore,       // one of the seeds it sprays once opened, drifting in a wave
+  RoseBurst,       // an explosion thrown out sideways when a stone rose dies
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

@@ -1079,6 +1079,19 @@ void Game::spawn_object(int i) {
     }
   }
   else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::StoneRose) {
+    // A stone rose's twelve parts, root first, sharing a tag: each stalk
+    // piece hangs from the one before it, so they update in this order.
+    const int tag = ++tags_;
+    for (int n = 0; n < 12; ++n) {
+      Enemy part = make_enemy(def->second, o.x, o.y);
+      part.object = i;
+      part.params = n;
+      part.tag = tag;
+      enemies_.push_back(part);
+    }
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
     // The owl comes with its knight and his sword: three that work together.
     const EnemyDefs builtin = builtin_enemy_defs();
@@ -1111,6 +1124,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::BoneScimitar || def->second.behavior == EnemyKind::Merman ||
             def->second.behavior == EnemyKind::Merman2 || def->second.behavior == EnemyKind::Skeleton ||
             def->second.behavior == EnemyKind::Slinger || def->second.behavior == EnemyKind::FleaMan ||
+            def->second.behavior == EnemyKind::OuijaTable || def->second.behavior == EnemyKind::Marionette ||
             def->second.behavior == EnemyKind::BloodSkeleton || def->second.behavior == EnemyKind::BloodyZombie ||
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
@@ -1126,6 +1140,7 @@ void Game::spawn_object(int i) {
       if ((e.kind == EnemyKind::GlobeTable || e.kind == EnemyKind::Container) &&
           taken_.count(room_.id + ":" + std::to_string(i)))
         e.item = -1;
+      if (e.kind == EnemyKind::OuijaTable) e.tag = ++tags_;  // its vase and beaker find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
         // body does (the original's limbs all take Blade's attack).

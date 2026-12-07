@@ -94,15 +94,25 @@ the core tests guard the importer's output. A developer cache:
     the spot they fly to is kept in its aux_x/aux_y), the ghosts
     (`update_ghost`, made by the room's `ghost_spawner` objects,
     `Game::update_ghost_spawners`, inside `no0.ghost_area` when the
-    spawner's params are set) and Flea Man (`update_flea_man`). Still to
-    do: Stone Rose, Marionette, Ouija Table; Plate Lord,
+    spawner's params are set), Flea Man (`update_flea_man`), the Ouija
+    Table (`update_ouija_table`, with its vase, beaker and chair sharing its
+    tag), the Marionette (`update_marionette`) and the Stone Rose (twelve
+    `stone_rose` parts sharing a tag, root first; its seeds come from the
+    `shot` and `big_shot` entries). `play_frames` plays the 16-bit
+    animations the original runs through UpdateAnim. Still to do: Plate Lord,
     Diplocephalus, Ctulhu. Each gets its `enemies.json` entry with its
     behaviour. TODO(verify) against the original: the skeleton's thrown
     bone starts 8 px in front of it, the original's 8 px behind (the
     slinger follows the original); a skelerang beaten in front of Alucard
     and its eight pieces; the limit of four ghosts at once; Flea Man
     hops back whenever it was hit, where the original chooses by the kind
-    of hit.
+    of hit; the marionette's pieces (twelve, spread over the body and all
+    falling the short way, where the original breaks off each part of its
+    last picture and lets the big ones bounce) and its palette while it
+    falls apart (the US game reads it from past the end of a table); the
+    stone rose's white flash at its root, its bounced seed's blinking, its
+    C-library rand() rolls (ours are the game's Random()), and the one
+    explosion sound standing for its twelve parts.
   - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
