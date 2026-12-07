@@ -109,6 +109,12 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::DiploTail: return "diplocephalus_tail";
     case EnemyKind::DiploFireball: return "diplocephalus_fireball";
     case EnemyKind::DiploDrool: return "diplocephalus_drool";
+    case EnemyKind::PlateLord: return "plate_lord";
+    case EnemyKind::PlateLordFoot: return "plate_lord_foot";
+    case EnemyKind::PlateLordArm: return "plate_lord_arm";
+    case EnemyKind::PlateLordPiece: return "plate_lord_piece";
+    case EnemyKind::PlateLordChain: return "plate_lord_chain";
+    case EnemyKind::PlateLordBall: return "plate_lord_ball";
   }
   return "?";
 }
@@ -125,7 +131,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Blade, EnemyKind::Slinger,
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
-                                              EnemyKind::Ctulhu, EnemyKind::Diplocephalus};
+                                              EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
+                                              EnemyKind::PlateLord};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -176,6 +183,9 @@ EnemyDefs builtin_enemy_defs() {
   d["diplocephalus"].shot_attack = 12;
   d["diplocephalus"].big_shot_attack = 6;
   d["diplocephalus"].part_attack = 6;
+  add("plate_lord", EnemyKind::PlateLord, 90, 18, 12, 20);
+  d["plate_lord"].shot_attack = 35;
+  d["plate_lord"].shot_w = d["plate_lord"].shot_h = 8;
   add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
@@ -3888,6 +3898,983 @@ void update_diplo_drool(Enemy& e, EnemyContext& c) {
   if (e.timer < e.anchor) e.gone = true;
 }
 
+// ---------------------------------------------------------------------------
+// Plate Lord (decomp: src/st/e_plate_lord.h, e_plate_lord_2.h). An armoured
+// knight on two jointed legs with a ball and chain. Standing, it sways on
+// its planted leg; with Alucard level with it (within 64 px up or down)
+// and within 128 px (256 once roused) it turns to face him, or steps toward
+// him (or back, within 96 px) a leg at a time for 64 frames, within its
+// stretch of floor. Then it braces, whirls the ball overhead faster and
+// faster, and at full speed swings it over and down; the ball slams into
+// the floor, bounces once, and is dragged back. Struck while walking it
+// rocks back. Beaten, it drops the ball (which flies up and bounces away),
+// sinks to the floor and bursts.
+//
+// Its parts share a tag, in this order: the body; the two feet (which 0
+// and 1, the second leading at first); the arm; the helm (piece 0); the
+// chain; the shoulder, the gauntlet's two plates (pieces 1-3); the ball.
+// Each foot carries its leg: the hip angle (anchor), knee angle (cycle) and
+// the knee (aux_x, aux_y). Angles: 0 straight down, a 0x1000 turn.
+//
+// The body keeps: timer; turn_left (which leg it stands on: 0 the second
+// foot's, 1 the first's); turn (the arm's sway, back or forth); crawl (set
+// when the ball has fallen, as it dies); delay (frames it can't be rocked
+// back again); params (which stretch of floor it keeps to).
+// The arm keeps: anchor (the shoulder), cycle (the forearm), turn and
+// turn_left (the upper arm's tilt and turn), attack_timer (the gauntlet's
+// plates), sub and spin (the whirl's angle and speed), timer2 (the whirl's
+// build-up); its joint.trail the points its forearm and mace hand are drawn
+// between. The chain keeps its ten links (joint.trail, 1/256 px), anchor
+// (the angle it lies at when slammed or dragged), cycle (bounces), and the
+// whirl's tilt and turn (sub, spin, timer, timer2, attack_timer).
+
+const GameTable<int16_t> kPlateLegs("enemy.plate_lord_legs", 8);
+const GameTable<int16_t> kPlateFloor("enemy.plate_lord_floor", 4);
+
+namespace plate {
+enum Step { SETUP, STAND_UP, IDLE, ROUSED, TURN, ADVANCE, RETREAT, ROCK, WIND_UP = 9, SWING = 11, RECOVER = 14, DIE = 16 };
+enum ChainStep { C_SETUP, C_HANG, C_SLACK = 3, C_BRACE = 8, C_WHIRL, C_ARC = 11, C_SLAM, C_BOUNCE, C_DRAG, C_FLY = 16,
+                 C_RISE, C_DROP, C_LIE };
+constexpr int BALL_ID = 0x62, BODY_ID = 0x61;
+
+// The parts by kind (and, for the feet and pieces, which: kept in delay).
+Enemy* part(EnemyContext& c, int tag, EnemyKind kind, int which = 0) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.tag == tag && o.kind == kind &&
+        (kind == EnemyKind::PlateLord || kind == EnemyKind::PlateLordArm || kind == EnemyKind::PlateLordChain ||
+         kind == EnemyKind::PlateLordBall || o.delay == which))
+      return &o;
+  return nullptr;
+}
+
+// ratan2: the angle of (x, y) in -0x7FF..0x800.
+int angle_of(int y, int x) {
+  const int a = iatan2(y, x);
+  return a > 0x800 ? a - 0x1000 : a;
+}
+int root(int64_t v) {
+  if (v <= 0) return 0;
+  int64_t r = int64_t(std::sqrt(double(v)));
+  while (r * r > v) --r;
+  while ((r + 1) * (r + 1) <= v) ++r;
+  return int(r);
+}
+// Moves v toward target by step; true once there.
+bool ease(int& v, int target, int step) {
+  if (std::abs(v - target) < step) {
+    v = target;
+    return true;
+  }
+  v += v > target ? -step : step;
+  return false;
+}
+
+struct Point { fx x, y; };
+// `len` px from p along `angle` (0 straight down; mirrored when flip).
+Point reach(Point p, int len, int angle, bool flip) {
+  if (flip) angle = -angle;
+  return {p.x - fx(len * isin(angle) * 16), p.y + fx(len * icos(angle) * 16)};
+}
+
+// A leg's lengths and widths: [thigh, thigh width, shin + 4, shin width].
+int leg(int which, int k) { return kPlateLegs[size_t(which * 4 + k)]; }
+
+// The body set from the leg it stands on (foot, knee, hip).
+void stand_on(Enemy& body, Enemy& f) {
+  const Point knee = reach({f.x, f.y}, 4 - leg(f.delay, 2), f.cycle, body.flip);
+  f.aux_x = knee.x;
+  f.aux_y = knee.y;
+  const Point hip = reach(knee, -leg(f.delay, 0), f.anchor, body.flip);
+  body.x = hip.x;
+  body.y = hip.y;
+}
+// A lifted foot set from the body (hip, knee, foot).
+void swing_from(const Enemy& body, Enemy& f) {
+  const Point knee = reach({body.x, body.y}, leg(f.delay, 0), f.anchor, body.flip);
+  f.aux_x = knee.x;
+  f.aux_y = knee.y;
+  const Point foot = reach(knee, leg(f.delay, 2) - 4, f.cycle, body.flip);
+  f.x = foot.x;
+  f.y = foot.y;
+}
+// The leg bent to join hip and foot where they are (knee out front or
+// back); true when the foot is out of its reach.
+bool bend(const Enemy& body, Enemy& f, bool back) {
+  const int thigh = leg(f.delay, 0), shin = leg(f.delay, 2) - 4;
+  fx dx = f.x - body.x, dy = f.y - body.y;
+  if (body.flip) dx = -dx;
+  int hip = angle_of(-dx, dy);
+  int span = root(int64_t(dx / 256) * (dx / 256) + int64_t(dy / 256) * (dy / 256));
+  const int most = (thigh + shin) * 256;
+  const bool far = span > most;
+  if (far) span = most;
+  const int t = thigh * 256;
+  const int along = int(int64_t(span) * t / (t + shin * 256));
+  const int across = root(int64_t(t) * t - int64_t(along) * along);
+  hip += back ? -angle_of(across, along) : angle_of(across, along);
+  f.anchor = hip;
+  const Point knee = reach({body.x, body.y}, thigh, hip, body.flip);
+  f.aux_x = knee.x;
+  f.aux_y = knee.y;
+  dx = f.x - knee.x;
+  if (body.flip) dx = -dx;
+  f.cycle = angle_of(-dx, f.y - knee.y);
+  return far;
+}
+
+// 3 x 3 rotations (4096 = 1), applied in the order given.
+struct Turn {
+  int m[3][3] = {{4096, 0, 0}, {0, 4096, 0}, {0, 0, 4096}};
+  void then(const int r[3][3]) {
+    int o[3][3];
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) o[i][j] = int((int64_t(r[i][0]) * m[0][j] + int64_t(r[i][1]) * m[1][j] + int64_t(r[i][2]) * m[2][j]) >> 12);
+    std::memcpy(m, o, sizeof o);
+  }
+  Turn& about_x(int a) { const int s = isin(a), k = icos(a); const int r[3][3] = {{4096, 0, 0}, {0, k, -s}, {0, s, k}}; then(r); return *this; }
+  Turn& about_y(int a) { const int s = isin(a), k = icos(a); const int r[3][3] = {{k, 0, s}, {0, 4096, 0}, {-s, 0, k}}; then(r); return *this; }
+  Turn& about_z(int a) { const int s = isin(a), k = icos(a); const int r[3][3] = {{k, -s, 0}, {s, k, 0}, {0, 0, 4096}}; then(r); return *this; }
+  // The point (0, down, 0) turned, set 0x400 away and seen from a screen
+  // 0x400 away, about (ox, oy). Returns its depth (0x100 at the middle).
+  int show(int down, int ox, int oy, int& x, int& y) const {
+    const int64_t px_ = int64_t(m[0][1]) * down >> 12, py_ = int64_t(m[1][1]) * down >> 12;
+    const int64_t pz = (int64_t(m[2][1]) * down >> 12) + 0x400;
+    const int64_t z = std::max<int64_t>(pz, 1);
+    x = ox + int(px_ * 0x400 / z);
+    y = oy + int(py_ * 0x400 / z);
+    return int(z / 4);
+  }
+};
+
+// The chain's links: 24.8 fixed point, (x, y) pairs in joint.trail.
+int link_x(const Enemy& ch, int i) { return ch.joint.trail[size_t(i * 2)]; }
+int link_y(const Enemy& ch, int i) { return ch.joint.trail[size_t(i * 2 + 1)]; }
+void set_link(Enemy& ch, int i, int x, int y) {
+  ch.joint.trail[size_t(i * 2)] = x;
+  ch.joint.trail[size_t(i * 2 + 1)] = y;
+}
+// A whole-pixel position, keeping the link's fraction.
+void set_link_px(Enemy& ch, int i, int x, int y) {
+  set_link(ch, i, x * 256 + (link_x(ch, i) & 0xFF), y * 256 + (link_y(ch, i) & 0xFF));
+}
+
+// Each link hangs from the one before (the first from the hand), pulled
+// down by `g` and kept within 8 px.
+void hang(Enemy& ch, int g) {
+  int x = ch.x >> 8, y = ch.y >> 8;
+  for (int i = 0; i < 10; ++i) {
+    int dx = link_x(ch, i) - x, dy = link_y(ch, i) - y + g;
+    if (int64_t(dx) * dx + int64_t(dy) * dy > 0x400000) {
+      const int a = angle_of(-dx, dy);
+      dx = -((isin(a) * 8) >> 4);
+      dy = (icos(a) * 8) >> 4;
+    }
+    x += dx;
+    y += dy;
+    set_link(ch, i, x, y);
+  }
+}
+// Each link drawn halfway toward the middle of its neighbours (the last's
+// far neighbour the ball), then pulled down by `g`.
+void smooth(Enemy& ch, const Enemy& ball, int g) {
+  int x = ch.x >> 8, y = ch.y >> 8;
+  for (int i = 0; i < 10; ++i) {
+    const bool last = i == 9;
+    const int nx = last ? ball.x >> 8 : link_x(ch, i + 1), ny = last ? ball.y >> 8 : link_y(ch, i + 1);
+    const int mx = (nx + x) / 2, my = (ny + y) / 2;
+    x = (link_x(ch, i) - mx) / 2 + mx;
+    y = (link_y(ch, i) - my) / 2 + my + (last ? 0 : g);
+    set_link(ch, i, x, y);
+  }
+}
+// Laid out straight from the hand along its angle, 8 px apart.
+void straighten(Enemy& ch) {
+  int x = px(ch), y = py(ch);
+  for (int i = 0; i < 10; ++i) {
+    x -= (isin(ch.anchor) * 8) >> 12;
+    y += (icos(ch.anchor) * 8) >> 12;
+    set_link_px(ch, i, x, y);
+  }
+}
+// Links lifted out of the floor.
+void rest_on_floor(Enemy& ch, const EnemyContext& c) {
+  for (int i = 0; i < 10; ++i) {
+    const int x = link_x(ch, i) >> 8, y = link_y(ch, i) >> 8;
+    const Collider k = col(c, x, y + 3);
+    if (k.effects & fx_bits::SOLID) set_link_px(ch, i, x, y + k.top);
+  }
+}
+// The ball at the last link, resting on the floor.
+void ball_on_end(const Enemy& ch, Enemy& ball, const EnemyContext& c) {
+  const int x = link_x(ch, 9) >> 8, y = link_y(ch, 9) >> 8;
+  set_px(ball, x);
+  set_py(ball, y);
+  const Collider k = col(c, x, y + 10);
+  if (k.effects & fx_bits::SOLID) set_py(ball, y + k.top);
+}
+// Dragging the ball back: the angle the chain must lie at to reach it from
+// the hand (80 px long), or 0 when it already does.
+int drag_angle(const Enemy& ch, const Enemy& arm, const Enemy& ball) {
+  const int dy = py(arm) - 6 - py(ch);
+  int dx = px(ball) - px(ch);
+  const int room = root(0x50 * 0x50 - dy * dy);
+  if (room >= std::abs(dx)) return 0;
+  dx = dx > 0 ? room : -room;
+  return angle_of(-dx, dy);
+}
+}  // namespace plate
+
+void update_plate_lord(Enemy& e, EnemyContext& c) {
+  using namespace plate;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  Enemy* f0 = part(c, e.tag, EnemyKind::PlateLordFoot, 0);
+  Enemy* f1 = part(c, e.tag, EnemyKind::PlateLordFoot, 1);
+  Enemy* arm = part(c, e.tag, EnemyKind::PlateLordArm);
+  Enemy* chain = part(c, e.tag, EnemyKind::PlateLordChain);
+  if (!arm || !chain) return;
+  // Its feet burst before it does; past that it needs neither.
+  if ((!f0 || !f1) && !(e.step == DIE && e.step_s == 5)) return;
+  // The leg it stands on, and the other.
+  auto planted = [&] { return e.turn_left ? f0 : f1; };
+  auto lifted = [&] { return e.turn_left ? f1 : f0; };
+  auto pose_legs = [&] {
+    stand_on(e, *planted());
+    swing_from(e, *lifted());
+  };
+  if (e.delay) {
+    --e.delay;
+  } else if ((e.step == ADVANCE || e.step == RETREAT) && (e.hit_flags & 3)) {
+    c.sfx_at(sfx::PLATE_LORD_PAIN, sx, sy);
+    e.step = ROCK;
+    e.step_s = 0;
+  }
+  if (e.defeated && e.step < DIE) {
+    e.crawl = (e.step == ADVANCE || e.step == RETREAT) ? 0 : 1;
+    e.step = DIE;
+    e.step_s = 0;
+    c.sfx_at(sfx::PLATE_LORD_DEATH, sx, sy);
+  }
+  // Facing away from Alucard (the original's facingLeft equal to the side
+  // he is on).
+  auto facing_away = [&] { return e.flip == ((side(e, c) & 1) != 0); };
+  // Its walk: a step of 64 frames, then a turn or an attack.
+  auto walk_done = [&] {
+    if (e.timer) {
+      --e.timer;
+      return;
+    }
+    e.step_s = 0;
+    e.step = facing_away() ? TURN : WIND_UP;
+  };
+  // Shifting its weight before a step: the lifted foot comes back under it
+  // until both stand, swapping legs if the planted one is up.
+  auto settle = [&](int pull) {
+    Enemy* a = planted();
+    Enemy* b = lifted();
+    if (b->turn) {
+      if (a->turn) return true;
+      e.turn_left ^= 1;
+    }
+    if (e.turn_left == 1) {
+      ease(a->anchor, 0x200, 8);
+      ease(a->cycle, 0x100, 8);
+    }
+    ease(b->anchor, 0, pull);
+    ease(b->cycle, 0, pull);
+    stand_on(e, *a);
+    swing_from(e, *b);
+    return false;
+  };
+  // One stride: the planted leg (`lead`) swings the body on, the other
+  // foot slides by `step` while its distance from the body (`sign` 1 foot
+  // minus body, -1 the other way round, mirrored facing right) is beyond
+  // `edge` (`over`: above it, else below); done when all three are.
+  auto stride = [&](int lead, int hip, int knee, int turn_by, int sign, bool over, int edge, fx step, bool back,
+                    int sound) {
+    e.turn_left = lead;
+    Enemy* a = planted();
+    Enemy* b = lifted();
+    const fx was = e.x;
+    int done = ease(a->anchor, hip, turn_by) + ease(a->cycle, knee, turn_by);
+    stand_on(e, *a);
+    b->x += e.x - was;
+    int gap = sign * (px(*b) - px(e));
+    if (e.flip) gap = -gap;
+    if (over ? gap > edge : gap < edge) b->x += e.flip ? step : -step;
+    else ++done;
+    bend(e, *b, back);
+    if (done < 3) return false;
+    c.sfx_at(sound, sx, sy);
+    return true;
+  };
+  // Its stretch of floor: past an end it walks the other way.
+  auto past = [&](bool toward_far_end) {
+    const int x = px(e);
+    const int lo = kPlateFloor[size_t(e.params * 2)], hi = kPlateFloor[size_t(e.params * 2 + 1)];
+    return toward_far_end ? x > hi : x < lo;
+  };
+  auto sway_arm = [&](int step, int lo, int hi) {
+    if (e.turn) {
+      arm->attack_timer -= step;
+      if (arm->attack_timer < lo) e.turn = 0;
+    } else {
+      arm->attack_timer += step;
+      if (arm->attack_timer > hi) e.turn = 1;
+    }
+  };
+
+  switch (e.step) {
+    case SETUP:
+      face_player(e, c);
+      e.frame = 3;
+      e.z = 0xB0;
+      e.half_w = 12;
+      e.half_h = 20;
+      e.off_y = 20;
+      e.turn_left = 0;
+      f1->anchor = -0x100;
+      f1->cycle = -0xE0;
+      f0->anchor = 0x1C0;
+      f0->cycle = -0x40;
+      [[fallthrough]];
+    case STAND_UP:
+      pose_legs();
+      e.step = IDLE;
+      break;
+    case IDLE:
+    case ROUSED: {
+      const int below = py(*planted()) - py(e);
+      if (e.step_s == 0) {  // swaying: up to 46 px over its foot, back to 43
+        if (below < 0x2E) e.y -= FX(0.125);
+        else e.step_s = 1;
+      } else {
+        if (below > 0x2B) e.y += FX(0.125);
+        else e.step_s = 0;
+      }
+      bend(e, *f0, false);
+      bend(e, *f1, true);
+      const int range = e.step == IDLE ? 0x80 : 0x100;
+      if (dist_y(e, c) < 0x40 && dist_x(e, c) < range) {
+        e.timer = 0x80;
+        e.step_s = 0;
+        e.step = dist_x(e, c) < 0x60 ? RETREAT : ADVANCE;
+        if (facing_away()) e.step = TURN;
+      }
+      break;
+    }
+    case ADVANCE:
+    case RETREAT: {
+      const bool on = e.step == ADVANCE;
+      ease(arm->anchor, on ? 0x7C0 : 0x800, 0x20);
+      if (on) sway_arm(4, 0x200, 0x240);
+      else sway_arm(8, 0x180, 0x200);
+      // Facing right the far end lies ahead; walking back, behind.
+      if (past(e.flip == on)) {
+        e.step_s = 1;
+        e.step = on ? RETREAT : ADVANCE;
+        break;
+      }
+      if (e.step_s == 0) {
+        e.timer = 0x40;
+        e.step_s = 1;
+      }
+      if (e.step_s == 1) {
+        if (settle(0x10)) e.step_s = 2;
+      } else if (on) {
+        if (e.step_s == 2) {
+          if (stride(1, 0xE0, -0x100, 0x18, 1, true, 6, FX(2), true, sfx::STOMP_HARD_B)) {
+            e.turn_left ^= 1;
+            e.step_s = 3;
+          }
+        } else if (stride(0, -0x140, -0x80, 0x10, -1, false, 0x16, FX(1.5), false, sfx::DIPLOCEPHALUS_STOMP)) {
+          e.turn_left ^= 1;
+          e.step_s = 2;
+        }
+      } else {
+        if (e.step_s == 2) {
+          if (stride(0, 0, 0, 0x20, -1, true, 0x10, -FX(0.75), false, sfx::DIPLOCEPHALUS_STOMP)) e.step_s = 3;
+        } else if (stride(1, 0x1C0, 0x180, 0x18, 1, false, 12, -FX(1), true, sfx::DIPLOCEPHALUS_STOMP)) {
+          e.step_s = 2;
+        }
+      }
+      walk_done();
+      break;
+    }
+    case ROCK:  // struck: pushed back, then forward again
+      if (e.step_s == 0) {
+        e.vx = e.flip ? -FX(0.75) : FX(0.75);
+        e.vy = FX(0.5);
+        e.delay = 0x50;
+        e.step_s = 1;
+      }
+      e.x += e.vx;
+      e.y += e.vy;
+      e.vy -= e.vy >> 8;
+      e.vx += e.flip ? FX(0.125) : -FX(0.125);
+      if (std::abs(e.vx) == FX(0.75)) {
+        e.step_s = 0;
+        e.step = RETREAT;
+      }
+      bend(e, *planted(), false);
+      bend(e, *lifted(), false);
+      ease(arm->anchor, 0x8C0, 0x30);
+      break;
+    case WIND_UP:
+      if (e.step_s == 0) {  // both feet down first
+        Enemy* a = planted();
+        Enemy* b = lifted();
+        if (b->turn) {
+          if (a->turn) {
+            chain->step = C_BRACE;
+            e.turn_left = 0;
+            e.step_s = 1;
+          } else {
+            e.turn_left ^= 1;
+          }
+        } else {
+          ease(b->anchor, 0, 0xC);
+          ease(b->cycle, 0, 0xC);
+          if (e.turn_left == 1) {
+            ease(a->anchor, 0x200, 8);
+            ease(a->cycle, 0x100, 8);
+          }
+        }
+      } else if (e.step_s == 1) {  // the arm raised overhead
+        const int up = ease(arm->cycle, 0x880, 0x3C) + ease(arm->turn_left, 0x900, 0x48) + ease(arm->turn, 0x280, 0x20);
+        ease(arm->attack_timer, 0x300, 0x20);
+        if (up == 3) e.step_s = 2;
+      } else if (e.step_s == 2) {  // the whirl starts
+        arm->sub = 0xC00;
+        arm->timer2 = 0xC0;
+        arm->step = 9;
+        chain->step = C_WHIRL;
+        e.step_s = 3;
+      } else {  // whirling; faster still, it leans into a lunge
+        sway_arm(2, 0x2F0, 0x310);
+        if (arm->spin > 0xE8) {
+          Enemy* a = planted();
+          Enemy* b = lifted();
+          ease(a->anchor, 0x80, 0x18);
+          ease(a->cycle, 0, 0x18);
+          stand_on(e, *a);
+          ease(b->anchor, 0x340, 0x10);
+          ease(b->cycle, 0x40, 0x10);
+          swing_from(e, *b);
+        }
+      }
+      pose_legs();
+      break;
+    case SWING: {  // the arm brought over and down (started by the chain)
+      Enemy* a = f1;
+      Enemy* b = f0;
+      if (e.step_s == 0) {
+        if (arm->turn_left < 0x500) arm->turn = std::max(0, arm->turn - 0x40);
+        arm->turn_left -= 0xA0;
+        if (arm->turn_left < 0x580) {
+          arm->frame = 18;
+          arm->cycle -= 0xE8;
+        }
+        if (arm->cycle < 0x380) e.step_s = 1;
+        ease(a->anchor, -0x280, 0x40);
+        ease(a->cycle, -0x280, 0x40);
+        const fx was = e.x;
+        stand_on(e, *a);
+        const fx moved = e.x - was;
+        if (b->turn) {  // the back foot drags, kicking up dust once
+          if (!e.timer) {
+            ++e.timer;
+            dust(c, *b, 3, e.flip ? 12 : -12, 4, e.flip ? -4 : 4);
+          }
+          b->x += moved;
+          bend(e, *b, false);
+        } else {
+          swing_from(e, *b);
+          e.timer = 0;
+        }
+        ease(arm->anchor, 0x600, 0x30);
+      } else {
+        stand_on(e, *a);
+        swing_from(e, *b);
+      }
+      break;
+    }
+    case RECOVER: {  // the ball back in hand: standing up, the arm raised again
+      ease(f1->anchor, 0, 0x20);
+      ease(f1->cycle, -0x40, 0x20);
+      ease(f0->anchor, 0x100, 0x10);
+      ease(f0->cycle, 0, 0x10);
+      ease(arm->anchor, 0x7C0, 0x20);
+      stand_on(e, *f1);
+      swing_from(e, *f0);
+      if (e.step_s == 0) {
+        int up = ease(arm->turn, 0x600, 0x40) ? 1 : 0;
+        if (up && arm->frame != 2) {
+          arm->frame = 2;
+          arm->turn = 0x400;
+          up = 0;
+        }
+        up += ease(arm->turn_left, 0x600, 0x20);
+        if (up == 2) {
+          arm->turn = 0x200;
+          arm->turn_left = -0x200;
+          e.step_s = 1;
+        }
+      } else {
+        const int set = ease(arm->cycle, 0x180, 0x20) + ease(arm->turn, 0x100, 8) + ease(arm->turn_left, -0x1C0, 0x10);
+        ease(arm->attack_timer, 0x180, 0x10);
+        if (set == 3) {
+          e.step = ROUSED;
+          e.step_s = 0;
+          face_player(e, c);
+          chain->step = C_SLACK;
+        }
+      }
+      break;
+    }
+    case TURN:
+      if (e.step_s == 0) {
+        e.flip = !e.flip;
+        Enemy* a = planted();
+        a->x += (e.flip != (e.turn_left != 0)) ? -FX(32) : FX(32);
+        e.timer = 0x10;
+        e.step_s = 1;
+      } else if (--e.timer == 0) {
+        e.step_s = 0;
+        e.step = ROUSED;
+      }
+      pose_legs();
+      break;
+    case DIE:
+      if (e.step_s == 0) {
+        e.hitbox_state = 0;
+        if (c.everyone)
+          for (Enemy& o : *c.everyone)
+            if (o.tag == e.tag && o.kind >= EnemyKind::PlateLordFoot && o.kind <= EnemyKind::PlateLordBall) o.hitbox_state = 0;
+        arm->step = 3;
+        chain->step = C_DROP;
+        e.step_s = 3;
+        // (the original's arm settling runs once here before it falls)
+        int down = ease(arm->cycle, 0x800, 0xA0) + ease(arm->turn_left, 0x800, 0xA0) + ease(arm->turn, 0, 0x80);
+        pose_legs();
+        if (down == 3) {
+          chain->step = C_FLY;
+          e.step_s = 2;
+        }
+      } else if (e.step_s == 2) {
+        if (e.crawl) e.step_s = 3;
+        pose_legs();
+      } else if (e.step_s == 3) {  // sinking to the floor
+        e.y += e.vy;
+        e.vy += 0x400;
+        if (col(c, px(e), py(e) + 0x10).effects & fx_bits::SOLID) e.step_s = 4;
+        bend(e, *planted(), false);
+        bend(e, *lifted(), false);
+      } else if (e.step_s == 4) {
+        f0->step = f1->step = DIE;
+        e.timer = 0x30;
+        c.sfx_at(sfx::FM_STUTTER_EXPLODE, sx, sy);
+        e.step_s = 5;
+      } else {
+        if (--e.timer == 0) {
+          if (c.everyone)
+            for (Enemy& o : *c.everyone)
+              if (o.tag == e.tag && o.kind >= EnemyKind::PlateLord && o.kind < EnemyKind::PlateLordBall) o.gone = true;
+          e.gone = true;
+          return;
+        }
+        if (!(e.timer & 3)) {
+          Enemy x = child(e, EnemyKind::Explosion);
+          set_px(x, px(e) + (c.rnd() & 0x1F) - 0x10);
+          set_py(x, py(e) + (c.rnd() & 0x1F) - 0x10);
+          x.params = 1;
+          x.z = e.z + 8;
+          spawn(c, x);
+        }
+      }
+      break;
+  }
+  // Where its legs are drawn from.
+  if (!f0 || !f1) return;
+  f0->death_x = f1->death_x = px(e);
+  f0->death_y = f1->death_y = py(e);
+}
+
+// A foot: it rests on the floor where the body puts it, or bursts.
+void update_plate_lord_foot(Enemy& e, EnemyContext& c) {
+  using namespace plate;
+  const Enemy* body = part(c, e.tag, EnemyKind::PlateLord);
+  if (body) e.flip = body->flip;
+  if (e.step == 0) {
+    e.frame = e.delay ? 13 : 16;
+    e.z = e.delay ? 0xB1 : 0xAE;
+    e.half_w = 4;
+    e.half_h = 8;
+    e.step = 1;
+    return;
+  }
+  if (e.step == 1) {
+    const Collider k = col(c, px(e), py(e) + 4);
+    e.turn = (k.effects & fx_bits::SOLID) ? 1 : 0;
+    if (e.turn) set_py(e, py(e) + k.top);
+  } else if (e.step == plate::DIE) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 1;
+    x.z = e.z + 4;
+    spawn(c, x);
+    e.gone = true;
+  }
+}
+
+// The arm: hung from the shoulder; it places the shoulder plate, the
+// gauntlet's plates and the chain's end, and whirls with the ball.
+void update_plate_lord_arm(Enemy& e, EnemyContext& c) {
+  using namespace plate;
+  const Enemy* body = part(c, e.tag, EnemyKind::PlateLord);
+  if (!body) return;
+  e.flip = body->flip;
+  e.rotate = (e.anchor - 0x800) / 2;
+  if (e.step == 0) {
+    e.frame = 2;
+    e.anchor = 0x780;
+    e.z = 0xB1;
+    e.half_w = e.half_h = 12;
+    e.cycle = 0x180;
+    e.turn = 0x100;
+    e.turn_left = -0x1C0;
+    e.attack_timer = 0x200;
+    e.step = 1;
+    return;
+  }
+  const bool whirl = e.step == 9;
+  const fx wobble = whirl ? fx(icos(e.sub) * 0x10) : 0;  // the whirl tugs it about
+  Point at = reach({body->x, body->y}, 0x10, e.anchor, e.flip);
+  e.x = at.x + (e.flip ? -wobble : wobble);
+  e.y = at.y;
+  for (int k = 0; k < 2; ++k)
+    if (Enemy* plate_k = part(c, e.tag, EnemyKind::PlateLordPiece, 2 + k)) {
+      const Point p = reach({e.x, e.y}, k ? 0x12 : 8, e.attack_timer, e.flip);
+      plate_k->x = p.x;
+      plate_k->y = p.y;
+      plate_k->rotate = e.attack_timer - 0x200;
+    }
+  // The elbow: above and ahead of the arm's picture, or below and behind it
+  // with the arm swung down.
+  const bool raised = e.frame == 2;
+  int ex = px(e) + (raised ? 12 : -10) * (e.flip ? -1 : 1), ey = py(e) + (raised ? -6 : 6);
+  fx elbow_x = fx_from_int(ex);
+  if (whirl) elbow_x += e.flip ? -fx(icos(e.sub) << 5) : fx(icos(e.sub) << 5);
+  if (Enemy* shoulder = part(c, e.tag, EnemyKind::PlateLordPiece, 1)) {
+    shoulder->x = elbow_x;
+    shoulder->y = fx_from_int(ey);
+  }
+  const Point fore = reach({elbow_x, fx_from_int(ey)}, -3, e.turn_left, e.flip);
+  Turn t;
+  t.about_x(e.turn).about_z(e.turn_left + (whirl ? icos(e.sub) >> 5 : 0));
+  if (e.flip) t.about_y(0x800);
+  int hx = 0, hy = 0;
+  t.show(20, fx_floor(fore.x), fx_floor(fore.y), hx, hy);
+  // The mace hand, from the forearm's end to the chain.
+  const Point grip = reach({fx_from_int(hx), fx_from_int(hy)}, -5, e.cycle, e.flip);
+  Enemy* chain = part(c, e.tag, EnemyKind::PlateLordChain);
+  if (chain) {
+    const Point end = reach(grip, 0x1A, e.cycle, e.flip);
+    chain->x = end.x;
+    chain->y = end.y;
+    chain->rotate = e.cycle - 0x600;
+    if (whirl) {
+      const fx pull = fx(icos(e.sub) * 0xD0);
+      chain->x += e.flip ? -pull : pull;
+      e.sub += e.spin;
+      e.timer2 += 2;
+      e.spin = (e.timer2 << 7) >> 8;
+    }
+  }
+  auto& tr = e.joint.trail;
+  tr[0] = fx_floor(fore.x);
+  tr[1] = fx_floor(fore.y);
+  tr[2] = hx;
+  tr[3] = hy;
+  tr[4] = fx_floor(grip.x);
+  tr[5] = fx_floor(grip.y);
+  tr[6] = chain ? px(*chain) : hx;
+  tr[7] = chain ? py(*chain) : hy;
+}
+
+// The helm, shoulder and gauntlet plates: their pictures by what the body
+// and arm are doing (the arm places the others; the helm sits on the arm).
+void update_plate_lord_piece(Enemy& e, EnemyContext& c) {
+  using namespace plate;
+  const Enemy* body = part(c, e.tag, EnemyKind::PlateLord);
+  if (!body) return;
+  e.flip = body->flip;
+  const Enemy* before = e.delay == 0 ? part(c, e.tag, EnemyKind::PlateLordArm)
+                                     : part(c, e.tag, EnemyKind::PlateLordPiece, e.delay - 1);
+  const bool swung_down = before && before->frame == 18;
+  switch (e.delay) {
+    case 0: {
+      if (e.step == 0) {
+        e.z = 0xB2;
+        e.half_w = e.half_h = 4;
+        e.step = 1;
+        e.frame = 1;
+        break;
+      }
+      e.frame = swung_down ? 17 : 1;
+      e.anchor = swung_down ? 0x600 : 0x800;
+      if (before) {
+        const Point p = reach({before->x, before->y}, 0xE, e.anchor, e.flip);
+        e.x = p.x;
+        e.y = p.y;
+      }
+      break;
+    }
+    case 1:
+      e.step = 2;
+      e.frame = body->step == SWING ? 19 : 4;
+      e.z = body->step == SWING ? 0xB5 : 0xB3;
+      break;
+    case 2:
+      e.step = 3;
+      e.z = 0xAD;
+      e.frame = swung_down ? 0 : 9;
+      break;
+    default:
+      e.step = 4;
+      e.z = 0xAE;
+      e.frame = body->step == WIND_UP ? 24 : 10;
+      if (swung_down) e.frame = 0;
+      break;
+  }
+}
+
+// The chain: ten links from the hand to the ball, hanging, whirled,
+// swung, slammed and dragged back.
+void update_plate_lord_chain(Enemy& e, EnemyContext& c) {
+  using namespace plate;
+  Enemy* body = part(c, e.tag, EnemyKind::PlateLord);
+  Enemy* arm = part(c, e.tag, EnemyKind::PlateLordArm);
+  Enemy* ball = part(c, e.tag, EnemyKind::PlateLordBall);
+  if (!body || !arm || !ball) return;
+  e.flip = body->flip;
+  ball->contact_damage = 1;  // hanging, it barely hurts
+  const int full = ball->bite_damage;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  switch (e.step) {
+    case C_SETUP:
+      e.frame = 7;
+      e.z = 0xB4;
+      for (int i = 0; i < 10; ++i) set_link(e, i, px(e) * 256, (c.cam_y + 0x80) * 256);
+      e.step = C_HANG;
+      break;
+    case C_HANG:
+    case C_SLACK:
+      hang(e, 0x100);
+      smooth(e, *ball, 0x100);
+      rest_on_floor(e, c);
+      ball_on_end(e, *ball, c);
+      return;
+    case C_BRACE:
+      rest_on_floor(e, c);
+      hang(e, 0x800);
+      smooth(e, *ball, 0x200);
+      rest_on_floor(e, c);
+      ball_on_end(e, *ball, c);
+      return;
+    case C_SLAM: {  // straight out, falling over until the ball strikes
+      straighten(e);
+      rest_on_floor(e, c);
+      const int x = link_x(e, 9) >> 8;
+      int y = link_y(e, 9) >> 8;
+      const Collider k = col(c, x, y + 10);
+      if (k.effects & fx_bits::SOLID) {
+        y += k.top;
+        ball->vy = -FX(4);
+        ball->vx = e.flip ? -FX(0.375) : FX(0.375);
+        e.cycle = 0;
+        c.sfx_at(sfx::PLATE_LORD_BALL_IMPACT, sx, sy);
+        if (c.shake) *c.shake = true;
+        e.step = C_BOUNCE;
+      } else {
+        e.anchor += e.flip ? 0x80 : -0x80;
+      }
+      set_px(*ball, x);
+      set_py(*ball, y);
+      ball->contact_damage = full;
+      return;
+    }
+    case C_BOUNCE: {  // one bounce, then the arm drags it back
+      move(*ball);
+      ball->vy += FX(0.25);
+      const Collider k = col(c, px(*ball), py(*ball) + 10);
+      if (k.effects & fx_bits::SOLID) {
+        c.sfx_at(sfx::PLATE_LORD_BALL_IMPACT, sx, sy);
+        set_py(*ball, py(*ball) + k.top);
+        if (!e.cycle) {
+          ball->vy = -ball->vy / 2;
+          ++e.cycle;
+        } else {
+          body->step = RECOVER;
+          body->step_s = 0;
+          e.step = C_DRAG;
+          e.cycle = 0;
+        }
+      }
+      smooth(e, *ball, e.cycle ? 0x180 : 0);
+      rest_on_floor(e, c);
+      return;
+    }
+    case C_DRAG: {
+      if (const int a = drag_angle(e, *arm, *ball)) {
+        e.anchor = a;
+        straighten(e);
+      }
+      hang(e, 0x180);
+      smooth(e, *ball, 0x100);
+      rest_on_floor(e, c);
+      ball_on_end(e, *ball, c);
+      if (!(c.timer & uint32_t(e.cycle))) {  // dust, ever less often
+        ++e.cycle;
+        spawn(c, make_intense_explosion(px(*ball), py(*ball) + 10, 0x10, ball->z + 2));
+      }
+      return;
+    }
+    case C_FLY:  // dying: the ball flung up
+      ball->vy = -FX(12);
+      e.step = C_RISE;
+      [[fallthrough]];
+    case C_RISE:
+      ball->y += ball->vy;
+      ball->vy += FX(0.125);
+      if (py(e) - py(*ball) > 0x38) {
+        body->crawl = 1;
+        e.step = C_DROP;
+      }
+      smooth(e, *ball, 0);
+      smooth(e, *ball, 0);
+      hang(e, -0x400);
+      ball_on_end(e, *ball, c);
+      break;
+    case C_DROP:
+      ball->vy = 0;
+      ball->step = plate::DIE;
+      e.step = C_LIE;
+      [[fallthrough]];
+    case C_LIE:
+      smooth(e, *ball, 0x200);
+      hang(e, 0);
+      rest_on_floor(e, c);
+      break;
+    case C_WHIRL: {
+      if (e.step_s == 0) {
+        e.sub = 0;          // the circle's tilt
+        e.spin = 0xC00;     // its turn
+        e.timer = 0;        // its wobble
+        e.timer2 = 0x10;
+        e.step_s = 1;
+      }
+      if (!e.turn) {
+        if (arm->sub & 0xF000) {  // a full turn: a whoosh
+          c.sfx_at(sfx::WHIP_TWIRL_SWISH, sx, sy);
+          e.turn = 1;
+          arm->sub &= 0xFFF;
+        }
+      } else {
+        e.turn = 0;
+      }
+      ball->contact_damage = std::min(full, arm->spin * full >> 8);
+      break;
+    }
+    case C_ARC:
+      break;
+  }
+  if (e.step != C_WHIRL && e.step != C_ARC) return;
+  // Whirling or swinging: the links seen turning about the hand in depth.
+  int tilt = 0, fade = 0x1000, lag = 0x60, turn = 0;
+  if (e.step == C_WHIRL) {
+    tilt = std::min(arm->spin * 8 + 0x100, 0x400);
+    fade = std::min(arm->spin << 5, 0x1000);
+    turn = arm->sub;
+    lag = std::max(0, (0x1000 - arm->spin * 0xD) >> 4);
+    if (arm->spin > 0xA0) {
+      e.timer += e.timer2;
+      if (e.timer > 0x100 || e.timer < -0x100) e.timer2 = -e.timer2;
+    }
+    const int at = turn & 0xFFF;
+    if (at > 0xD00 && at < 0xF00 && arm->spin > 0x100) {  // let fly
+      arm->sub = -(0x1000 - (arm->sub & 0xFFF));
+      e.attack_timer = arm->sub;
+      c.sfx_at(sfx::WEAPON_SWISH_C, sx, sy);
+      c.sfx_at(sfx::PLATE_LORD_ATTACK, sx, sy);
+      body->step = SWING;
+      body->step_s = 0;
+      e.step = C_ARC;
+      e.step_s = 0;
+    }
+  } else {
+    e.timer = 0;
+    arm->timer2 = 0;
+    arm->spin = 0xF0;
+    arm->sub = std::min(arm->sub, 0xE00);
+    e.attack_timer = arm->sub;
+    turn = std::min(e.attack_timer, 0x800);
+    ball->contact_damage = full;
+  }
+  int r = e.step == C_WHIRL ? tilt : 0x400, along = turn, arc = e.attack_timer;
+  int x = px(e), y = py(e), depth = 0x100;
+  for (int i = 0; i < 10; ++i) {
+    if (e.step == C_WHIRL) {
+      r = r * fade >> 12;
+      along -= lag;
+    } else {
+      r = 0x400;
+      arc -= lag;
+      along = std::min(arc, 0x800);
+    }
+    Turn t;
+    t.about_z(r).about_y(-along).about_x(-0x100).about_z(e.timer);
+    if (!e.flip) t.about_y(0x800);
+    depth = t.show(i * 8, px(e), py(e), x, y);
+    set_link_px(e, i, x, y);
+  }
+  set_px(*ball, x);
+  set_py(*ball, y);
+  ball->z = e.z + 0x10 + (depth - 0x100);
+  if (e.step == C_ARC && along == 0x800) {  // over: slam it down
+    arm->step = 3;
+    e.anchor = e.flip ? -0x400 : 0x400;
+    e.step = C_SLAM;
+  }
+}
+
+// The ball: carried by the chain; dying, it falls and bounces (three times
+// below where it started) and stops hurting.
+void update_plate_lord_ball(Enemy& e, EnemyContext& c) {
+  using namespace plate;
+  if (const Enemy* body = part(c, e.tag, EnemyKind::PlateLord)) e.flip = body->flip;
+  if (e.step == 0) {
+    e.frame = 22;
+    e.z = 0xB7;
+    e.anchor = py(e);
+    e.step = 1;
+  } else if (e.step == plate::DIE) {
+    e.y += e.vy;
+    e.vy += FX(0.375);
+    if (py(e) >= e.anchor) {
+      const Collider k = col(c, px(e), py(e) + 10);
+      if (k.effects & fx_bits::SOLID) {
+        e.vy = -e.vy / 2;
+        set_py(e, py(e) + k.top);
+        ++e.cycle;
+      }
+      if (e.cycle > 3) e.step = plate::DIE + 1;
+    }
+  } else if (e.step == plate::DIE + 1) {
+    e.hitbox_state = 0;
+    e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+  }
+}
+
 void update_owl(Enemy& e, EnemyContext& c) {
   enum { INIT, PERCH, RUFFLE, TAKE_OFF, HOVER, SWOOP, RETURN, DIVE, MOURN, FALLEN, CRUMBLE };
   const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
@@ -6753,6 +7740,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::DiploTail: update_diplo_tail(*this, c); break;
     case EnemyKind::DiploFireball: update_diplo_fireball(*this, c); break;
     case EnemyKind::DiploDrool: update_diplo_drool(*this, c); break;
+    case EnemyKind::PlateLord: update_plate_lord(*this, c); break;
+    case EnemyKind::PlateLordFoot: update_plate_lord_foot(*this, c); break;
+    case EnemyKind::PlateLordArm: update_plate_lord_arm(*this, c); break;
+    case EnemyKind::PlateLordPiece: update_plate_lord_piece(*this, c); break;
+    case EnemyKind::PlateLordChain: update_plate_lord_chain(*this, c); break;
+    case EnemyKind::PlateLordBall: update_plate_lord_ball(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -6957,6 +7950,45 @@ std::vector<Enemy> make_diplocephalus(const EnemyDef& def, int x, int y, int tag
 
 bool diplocephalus_rideable(const Enemy& e) {
   return e.kind == EnemyKind::Diplocephalus && !e.gone && e.step > diplo::PLACE && e.step < diplo::BREAK_UP;
+}
+
+
+std::vector<Enemy> make_plate_lord(const EnemyDef& def, int x, int y, int tag, int params) {
+  std::vector<Enemy> out;
+  Enemy body = make_enemy(def, x, y);
+  body.kind = EnemyKind::PlateLord;
+  body.tag = tag;
+  body.params = params;
+  body.z = 0xB0;
+  out.push_back(body);
+  // Its parts in the original's order: two feet, the arm, the helm, the
+  // chain, the shoulder and gauntlet plates, the ball. They have its
+  // stats but can't be harmed (the ball has its own).
+  const struct { EnemyKind kind; int which; } kParts[] = {
+      {EnemyKind::PlateLordFoot, 0}, {EnemyKind::PlateLordFoot, 1}, {EnemyKind::PlateLordArm, 0},
+      {EnemyKind::PlateLordPiece, 0}, {EnemyKind::PlateLordChain, 0}, {EnemyKind::PlateLordPiece, 1},
+      {EnemyKind::PlateLordPiece, 2}, {EnemyKind::PlateLordPiece, 3}, {EnemyKind::PlateLordBall, 0}};
+  for (const auto& k : kParts) {
+    Enemy p = body;
+    p.kind = k.kind;
+    p.delay = k.which;
+    p.params = 0;
+    p.hp = p.max_hp = 0;
+    p.half_w = p.half_h = 0;
+    p.flags = eflag::KEEP_ALIVE | eflag::NOT_AN_ENEMY;
+    if (k.kind == EnemyKind::PlateLordBall) {
+      p.bite_damage = def.shot_attack;
+      p.contact_damage = 1;
+      p.element = def.shot_element;
+      p.half_w = def.shot_w;
+      p.half_h = def.shot_h;
+      p.hitbox_state = 1;
+    } else if (k.kind == EnemyKind::PlateLordChain) {
+      p.hitbox_state = 0;
+    }
+    out.push_back(p);
+  }
+  return out;
 }
 
 }  // namespace rq

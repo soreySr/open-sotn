@@ -1504,6 +1504,16 @@ void draw_ctulhu_burn(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
 }
 
+// A thick straight stroke between two screen points (stand-in shapes for
+// the pieces the original draws as stretched quads from its texture pages).
+void stroke(Framebuffer& fb, int x0, int y0, int x1, int y1, int width, uint32_t color) {
+  const int steps = std::max({std::abs(x1 - x0), std::abs(y1 - y0), 1});
+  for (int k = 0; k <= steps; ++k) {
+    const int x = x0 + (x1 - x0) * k / steps, y = y0 + (y1 - y0) * k / steps;
+    fb.fill_rect(x - width / 2, y - width / 2, width, width, color);
+  }
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.gone) return;
   if (e.kind == EnemyKind::Ctulhu && e.art > 0 && e.frame == 0) return draw_ctulhu_burn(fb, e, cam_x, cam_y);
@@ -1543,6 +1553,26 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       if (set->has_frame(leg)) draw_sprite(fb, g_sprite_bank->palettes, *set, leg, sx, sy, d);
     }
     return;
+  }
+  // Plate Lord's legs, forearm and chain.
+  // TODO(verify): the original draws these as textured quads from its
+  // stage's texture page; until those pages are imported they are plain
+  // shapes, sized as the original's.
+  if (e.kind == EnemyKind::PlateLordFoot && e.step != 0) {
+    const int hx = e.death_x - cam_x, hy = e.death_y - cam_y;
+    const int kx = fx_floor(e.aux_x) - cam_x, ky = fx_floor(e.aux_y) - cam_y;
+    stroke(fb, hx, hy, kx, ky, 8, rgb(150, 150, 165));
+    stroke(fb, kx, ky, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, 7, rgb(130, 130, 145));
+  }
+  if (e.kind == EnemyKind::PlateLordArm && e.step != 0) {
+    const auto& t = e.joint.trail;
+    stroke(fb, t[0] - cam_x, t[1] - cam_y, t[2] - cam_x, t[3] - cam_y, 4, rgb(150, 150, 165));
+    stroke(fb, t[4] - cam_x, t[5] - cam_y, t[6] - cam_x, t[7] - cam_y, 8, rgb(130, 130, 145));
+  }
+  if (e.kind == EnemyKind::PlateLordChain && e.step != 0) {
+    for (int i = 0; i < 10; ++i)
+      fb.fill_rect((e.joint.trail[size_t(i * 2)] >> 8) - 3 - cam_x, (e.joint.trail[size_t(i * 2 + 1)] >> 8) - 3 - cam_y,
+                   6, 6, rgb(110, 110, 120));
   }
   if (e.kind == EnemyKind::DiploDrool) {
     // A streak from its top (anchor) to the drop, added in: (64, 64, 255)

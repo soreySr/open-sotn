@@ -1103,6 +1103,14 @@ void Game::spawn_object(int i) {
     }
   }
   else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::PlateLord) {
+    // Plate Lord and its legs, arm, armour, chain and ball, sharing a tag.
+    for (Enemy& part : make_plate_lord(def->second, o.x, o.y, ++tags_, o.params)) {
+      part.object = i;
+      enemies_.push_back(part);
+    }
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
     // The owl comes with its knight and his sword: three that work together.
     const EnemyDefs builtin = builtin_enemy_defs();

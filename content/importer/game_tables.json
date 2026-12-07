@@ -1135,6 +1135,18 @@
    "type": "s16",
    "count": 6
   },
+  "enemy.plate_lord_floor": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8080,
+   "type": "s16",
+   "count": 4
+  },
+  "enemy.plate_lord_legs": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 8064,
+   "type": "s16",
+   "count": 8
+  },
   "enemy.prize1": {
    "file": "BOSS/MAR/MAR.BIN",
    "offset": 3436,

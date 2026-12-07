@@ -105,10 +105,13 @@ the core tests guard the importer's output. A developer cache:
     feet, four legs and seven tail pieces sharing a tag; the head's
     fireball is the `shot` entry, the feet the `big_shot` one and the tail
     the new `part` one; its back is a one-way ledge that carries Alucard,
-    added in `Game` after the mechanisms' solids). `play_frames` plays the
-    16-bit animations the original runs through UpdateAnim. Still to do:
-    Plate Lord. Each gets its `enemies.json` entry with its
-    behaviour. TODO(verify) against the original: the skeleton's thrown
+    added in `Game` after the mechanisms' solids) and the Plate Lord
+    (`make_plate_lord`: the body, two feet, its arm, four armour pieces,
+    the chain and the ball sharing a tag; the ball is the `shot` entry;
+    its stride and floor offsets are the `enemy.plate_lord_legs` and
+    `enemy.plate_lord_floor` tables). `play_frames` plays the 16-bit
+    animations the original runs through UpdateAnim. Each gets its
+    `enemies.json` entry with its behaviour. TODO(verify) against the original: the skeleton's thrown
     bone starts 8 px in front of it, the original's 8 px behind (the
     slinger follows the original); a skelerang beaten in front of Alucard
     and its eight pieces; the limit of four ghosts at once; Flea Man
@@ -126,7 +129,12 @@ the core tests guard the importer's output. A developer cache:
     Diplocephalus's ride (Alucard can be knocked off its back by its own
     touch boxes), the fireball's glowing trail (not drawn), the camera
     shake its stomps and bursts use (ours is the long one), and its feet
-    left hanging mid-step when it dies (as the original's code reads).
+    left hanging mid-step when it dies (as the original's code reads);
+    the Plate Lord's legs, forearm and chain links (textured quads in the
+    original, drawn here as lines and boxes), the order its arm's three
+    rotations are applied in (the PSX's rotation matrix order is assumed),
+    which part a hit lands on (ours: only the body and the ball's touch),
+    and the ball touching Alucard as it lies where the room puts it.
   - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

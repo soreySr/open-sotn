@@ -18,6 +18,7 @@
   "marionette": {"id": "0x031", "behavior": "marionette"},
   "stone_rose": {"id": "0x055", "behavior": "stone_rose", "shot": "0x056", "big_shot": "0x057"},
   "ctulhu": {"id": "0x0E9", "behavior": "ctulhu", "shot": "0x0EA", "big_shot": "0x0EB"},
+  "plate_lord": {"id": "0x061", "behavior": "plate_lord", "shot": "0x062"},
   "diplocephalus": {"id": "0x010", "behavior": "diplocephalus", "shot": "0x013", "big_shot": "0x011", "part": "0x012"},
   "blood_skeleton": {"id": "0x046", "behavior": "blood_skeleton"},
   "bloody_zombie": {"id": "0x00D", "behavior": "bloody_zombie"},

@@ -123,6 +123,12 @@ enum class EnemyKind : uint8_t {
   DiploTail,       // one of the seven pieces of its tail (the last its head)
   DiploFireball,   // the head's fireball: shoots out, slows, then homes on Alucard
   DiploDrool,      // a drop of drool falling from its jaws
+  PlateLord,       // an armoured knight on jointed legs: steps at Alucard, whirls and slams a ball and chain
+  PlateLordFoot,   // one of its feet (its leg is drawn from it)
+  PlateLordArm,    // its arm, from shoulder to mace hand
+  PlateLordPiece,  // its helm, shoulder plate or gauntlet plates
+  PlateLordChain,  // its chain (ten links)
+  PlateLordBall,   // the ball on the chain
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -370,6 +376,9 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y);
 std::vector<Enemy> make_diplocephalus(const EnemyDef& def, int x, int y, int tag);
 // Its back can be stood on (the original's torso entity) while it stands.
 bool diplocephalus_rideable(const Enemy& e);
+
+// A Plate Lord and its nine parts, sharing `tag`, in the order they update.
+std::vector<Enemy> make_plate_lord(const EnemyDef& def, int x, int y, int tag, int params);
 
 // Hearts, money and other prizes (item < 0x80), or equipment (item - 0x80:
 // a hand item, or from 169 on armour and accessories), dropping from (x, y)
