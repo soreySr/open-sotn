@@ -182,9 +182,18 @@ the core tests guard the importer's output. A developer cache:
     Beaten, it fades with sixteen small explosions. TODO(verify): the
     original also spins against spells (PLAYER_STATUS_SPELLCAST); ours only
     reacts to sub-weapon throws.
-  - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton
-  Ape, Bone Musket, Sword Lord, Bone Archer, Skeleton,
-  Wereskeleton, the chairs, the mist door, the stage-name popup and its
-  secrets (`id_*` objects) have no behaviours yet.
+  - The Bone Archer (kinds BoneArcher, BoneArcherArrow, BoneArcherPiece;
+    `bone_archer.*` tables from NO1.BIN): waits until Alucard is within
+    128 px, then shoots every 64 frames in turn crouching, kneeling and
+    standing; backs off when he is within 96 px and closes in past 128,
+    hopping up ledges, and shoots twice at the edge of its floor. Its
+    arrows stick in Alucard for 32 frames and snap in two when struck.
+    Beaten, it bursts into eight bones.
+  - The Skeleton already works here (it is the same bone thrower as in
+    the entrance).
+  - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton Ape, Bone
+    Musket, Sword Lord, Wereskeleton, the chairs, the mist door, the
+    stage-name popup and its secrets (`id_*` objects) have no behaviours
+    yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

@@ -141,6 +141,9 @@ enum class EnemyKind : uint8_t {
   SpearGuard,      // a skeleton with a spear: paces, keeps its distance, jabs, lunges, spins to block, throws the spear
   SpearGuardBlock, // the spear guard's spear: its reach, following his picture (struck only while he spins)
   ThrownSpear,     // the spear guard's thrown spear: flies out, dipping (params 1: the guard has a spare)
+  BoneArcher,      // a skeleton archer: keeps its distance, hops ledges, shoots crouching, kneeling or standing
+  BoneArcherArrow, // its arrow: flies straight; sticks in Alucard a moment; struck, it snaps in two (params 1, 2: the halves)
+  BoneArcherPiece, // a piece of a beaten bone archer, flung up, bursting when it lands
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

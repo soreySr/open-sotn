@@ -1277,6 +1277,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
             def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche ||
+            def->second.behavior == EnemyKind::BoneArcher ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.

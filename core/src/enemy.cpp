@@ -125,6 +125,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SpearGuard: return "spear_guard";
     case EnemyKind::SpearGuardBlock: return "spear_guard_block";
     case EnemyKind::ThrownSpear: return "thrown_spear";
+    case EnemyKind::BoneArcher: return "bone_archer";
+    case EnemyKind::BoneArcherArrow: return "bone_archer_arrow";
+    case EnemyKind::BoneArcherPiece: return "bone_archer_piece";
   }
   return "?";
 }
@@ -145,7 +148,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
                                               EnemyKind::Waterfall, EnemyKind::MedusaHead,
-                                              EnemyKind::SpearGuard};
+                                              EnemyKind::SpearGuard, EnemyKind::BoneArcher};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -211,6 +214,10 @@ EnemyDefs builtin_enemy_defs() {
   d["silt_leech"].flags = eflag::DROP_A | eflag::COUNTS_KILL;
   add("medusa_head", EnemyKind::MedusaHead, 12, 12, 8, 8);
   add("medusa_head_yellow", EnemyKind::MedusaHead, 12, 12, 8, 8);
+  add("bone_archer", EnemyKind::BoneArcher, 16, 8, 8, 22);
+  d["bone_archer"].shot_attack = 10;
+  d["bone_archer"].shot_w = 8;
+  d["bone_archer"].shot_h = 2;
   add("spear_guard", EnemyKind::SpearGuard, 20, 10, 8, 22);
   d["spear_guard"].shot_attack = 14;
   d["spear_guard"].big_shot_attack = 18;
@@ -8478,6 +8485,270 @@ void update_thrown_spear(Enemy& e, EnemyContext& c) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Bone Archer (decomp: st/e_bone_archer.h, EntityBoneArcher and its arrow).
+// It waits, turned to Alucard, until he is within 128 px; then it kneels
+// and every 64 frames shoots, in turn, a crouching shot, a kneeling shot
+// and a standing one (rising first if it was down; it crouches again
+// after); if he comes within 96 px it stands and backs off at 0.75 px a
+// frame until he is past 128, closes in again inside 64, hopping up onto a
+// ledge it walks into, and keeps shooting by the same turn every 64 frames
+// (at the edge of its floor, a double shot instead). Its box is tall when
+// it stands, low and wide when it kneels. Beaten, it bursts into eight
+// bones flung up and back.
+//
+// The arrow flies at 4 px a frame. Into Alucard, it stays stuck in him for
+// 32 frames; struck, it snaps into two halves that tumble away.
+
+const GameTable<uint8_t> kArcherWalk("bone_archer.walk", 10);
+const GameTable<uint8_t> kArcherRise("bone_archer.rise", 8);
+const GameTable<uint8_t> kArcherKneel("bone_archer.kneel", 8);
+const GameTable<uint8_t> kArcherShotLow("bone_archer.shot_low", 44);
+const GameTable<uint8_t> kArcherShotKneel("bone_archer.shot_kneel", 36);
+const GameTable<uint8_t> kArcherShotTwice("bone_archer.shot_twice", 68);
+const GameTable<uint8_t> kArcherShotHigh("bone_archer.shot_high", 44);
+// Per shot (crouching, kneeling, standing, twice), 12 bytes: the frame each
+// arrow leaves on (two for the double), and the arrow's offset (s16 x, y).
+const GameTable<uint8_t> kArcherShots("bone_archer.shots", 48);
+const GameTable<int32_t> kArcherBoneVx("bone_archer.bone_vx", 8);
+const GameTable<int32_t> kArcherBoneVy("bone_archer.bone_vy", 8);
+const GameTable<uint8_t> kArcherBoneLife("bone_archer.bone_life", 8);
+
+namespace archer {
+enum Step { SETUP, LAND, WAIT, AIM, ADVANCE, RETREAT, HOP, SHOOT_LOW, SHOOT_KNEEL, SHOOT_HIGH, SHOOT_TWICE, BREAK, UNUSED, RISE, KNEEL };
+constexpr int16_t kLand[] = {0, 16, 0, 4, 8, -4, -16, 0};
+constexpr int16_t kFeet[] = {0, 16, 12, 0};
+constexpr int16_t kWall[] = {-12, 16, 0, -16};
+constexpr int kShotWait = 0x40;
+
+const uint8_t* shot_anim(int which) {
+  switch (which) {
+    case 0: return kArcherShotLow;
+    case 1: return kArcherShotKneel;
+    case 2: return kArcherShotHigh;
+    default: return kArcherShotTwice;
+  }
+}
+int shot_byte(int which, int k) { return kArcherShots[size_t(which * 12 + k)]; }
+int shot_word(int which, int k) { return int16_t(shot_byte(which, k) | shot_byte(which, k + 1) << 8); }
+
+// Standing pictures (11-14, and the standing shot's from 33) have the tall box.
+bool standing(const Enemy& e) { return (e.frame > 10 && e.frame < 15) || e.frame > 32; }
+void fit_box(Enemy& e) {
+  if (standing(e)) { e.off_back = 4; e.off_y = -7; e.half_w = 8; e.half_h = 22; }
+  else { e.off_back = 0; e.off_y = 1; e.half_w = 17; e.half_h = 14; }
+}
+
+// The next shot in its turn (crouching, kneeling, standing).
+int next_shot(Enemy& e) {
+  const int s = SHOOT_LOW + e.crawl;
+  e.crawl = e.crawl >= 2 ? 0 : e.crawl + 1;
+  return s;
+}
+
+void loose(Enemy& e, EnemyContext& c, int which) {
+  c.sfx_at(sfx::ARROW_SHOT_C, px(e) - c.cam_x, py(e) - c.cam_y);
+  Enemy a = child(e, EnemyKind::BoneArcherArrow);
+  a.anim_set = e.anim_set;
+  a.palette = e.palette;
+  a.hitbox_state = 3;
+  a.x += fx_from_int(shot_word(which, 6));  // the same offset either way it faces, as the original
+  a.y += fx_from_int(shot_word(which, 8));
+  a.contact_damage = e.bite_damage;
+  a.element = e.spin;
+  a.half_w = e.sub >> 8;
+  a.half_h = e.sub & 0xFF;
+  a.max_hp = a.hp = 1;
+  a.flags = eflag::DESTROY_OFF;
+  spawn(c, a);
+}
+}  // namespace archer
+
+void update_bone_archer(Enemy& e, EnemyContext& c) {
+  using namespace archer;
+  if (!kArcherWalk.loaded()) return;
+  if (e.defeated && e.step != BREAK) { e.hitbox_state = 0; set_step(e, BREAK); }
+  const auto sound = [&](int id) { c.sfx_at(id, px(e) - c.cam_x, py(e) - c.cam_y); };
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x6C);
+      e.anim_set = in ? in->at(0) : OVL | 7;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = in ? in->at(1) : 1;
+      face_player(e, c);
+      e.step = LAND;
+      break;
+    }
+    case LAND:
+      if (collision3(e, c, kLand) & 1) e.step = WAIT;
+      break;
+    case WAIT:
+      face_player(e, c);
+      if (dist_x(e, c) < 0x80) set_step(e, AIM);
+      break;
+    case AIM:
+      if (!e.step_s) { e.timer = kShotWait; e.step_s = 1; }
+      e.frame = 1;
+      face_player(e, c);
+      if (dist_x(e, c) < 0x60) set_step(e, RISE);
+      if (!--e.timer) set_step(e, next_shot(e));
+      break;
+    case RISE:
+      if (!animate(e, kArcherRise)) set_step(e, RETREAT);
+      break;
+    case KNEEL:
+      if (!animate(e, kArcherKneel)) set_step(e, AIM);
+      break;
+    case ADVANCE:
+    case RETREAT: {
+      if (!e.step_s) { e.timer2 = kShotWait; e.step_s = 1; }
+      if (!animate(e, kArcherWalk)) face_player(e, c);
+      const int ground = collision2(e, c, kFeet);
+      e.vx = (e.flip ? FX(0.75) : FX(-0.75)) * (e.step == RETREAT ? -1 : 1);
+      int then = 0;
+      if (e.step == ADVANCE) {
+        if (dist_x(e, c) < 0x40) set_step(e, RETREAT);
+        if ((ground & 0x80) && (collision_wall(e, c, kWall, 2) & 2)) set_step(e, HOP);
+      } else {
+        if (dist_x(e, c) > 0x80) set_step(e, ADVANCE);
+        if (ground & 0x80) {  // at the edge: kneel and shoot twice
+          e.frame = 1;
+          e.timer2 = 1;
+          then = SHOOT_TWICE;
+        }
+      }
+      if (!--e.timer2) {
+        const int turn = next_shot(e);  // the turn moves on even for the double shot
+        set_step(e, then ? then : turn);
+      }
+      break;
+    }
+    case HOP:
+      if (!e.step_s) {
+        e.vx = e.flip ? FX(1) : FX(-1);
+        e.vy = FX(-4);
+        e.step_s = 1;
+        e.frame = 14;
+      }
+      if (collision3(e, c, kLand) & 1) set_step(e, ADVANCE);
+      break;
+    case SHOOT_LOW:
+    case SHOOT_KNEEL:
+    case SHOOT_HIGH:
+    case SHOOT_TWICE: {
+      const int which = e.step - SHOOT_LOW;
+      if (e.step_s == 0) {
+        // The standing shot rises first from a kneel; the others kneel
+        // first from standing.
+        const bool up = e.half_h == 22;
+        e.step_s = e.step == SHOOT_HIGH ? (up ? 3 : 2) : (up ? 1 : 3);
+        break;
+      }
+      if (e.step_s == 1) { if (!animate(e, kArcherKneel)) set_sub(e, 3); break; }
+      if (e.step_s == 2) { if (!animate(e, kArcherRise)) set_sub(e, 3); break; }
+      static constexpr int kCreakPose[4] = {5, 1, 4, 2};
+      if (!e.pose_timer && e.pose == kCreakPose[which]) sound(sfx::BONE_CREAK);
+      if (!animate(e, shot_anim(which))) {
+        face_player(e, c);
+        e.timer = kShotWait;
+        set_step(e, e.step == SHOOT_HIGH ? KNEEL : AIM);
+      } else if (!e.pose_timer) {
+        if (e.frame == shot_byte(which, 4)) loose(e, c, which);
+        else if (e.frame == shot_byte(which, 5)) loose(e, c, 0);  // the double's second arrow
+      }
+      break;
+    }
+    case BREAK: {
+      const bool right = side(e, c) & 1;
+      for (int i = 0; i < 8; ++i) {
+        Enemy b = child(e, EnemyKind::BoneArcherPiece);
+        b.anim_set = e.anim_set;
+        b.palette = e.palette;
+        b.params = i + 1;
+        b.vx = right ? kArcherBoneVx[size_t(i)] : -kArcherBoneVx[size_t(i)];
+        b.vy = kArcherBoneVy[size_t(i)];
+        b.timer = kArcherBoneLife[size_t(i)];
+        spawn(c, b);
+      }
+      sound(sfx::SKELETON_DEATH_B);
+      Enemy x = child(e, EnemyKind::Explosion);
+      x.params = 2;
+      spawn(c, x);
+      e.gone = true;
+      return;
+    }
+  }
+  fit_box(e);
+}
+
+void update_archer_piece(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.hitbox_state = 0;
+    e.frame = e.params + 24;
+    e.flags = eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+    e.step = 1;
+    return;
+  }
+  move(e);
+  e.vy += FX(0.25);
+  if (!--e.timer) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 0;
+    spawn(c, x);
+    e.gone = true;
+  }
+}
+
+void update_archer_arrow(Enemy& e, EnemyContext& c) {
+  switch (e.step) {
+    case 0:
+      e.frame = 22;
+      e.vx = e.flip ? FX(4) : FX(-4);
+      if (e.params) {  // a snapped half
+        e.hitbox_state = 0;
+        e.frame += e.params;
+        e.vx = e.params == 1 ? FX(-0.5) : FX(0.5);
+        if (e.flip) e.vx = -e.vx;
+        e.flags = eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+        e.step = 3;
+        break;
+      }
+      e.step = 1;
+      [[fallthrough]];
+    case 1:
+      move(e);
+      if (e.defeated) {
+        for (int i = 0; i < 2; ++i) {
+          Enemy h = child(e, EnemyKind::BoneArcherArrow);
+          h.anim_set = e.anim_set;
+          h.palette = e.palette;
+          h.params = i + 1;
+          spawn(c, h);
+        }
+        e.gone = true;
+        return;
+      }
+      if (e.hit_flags & 0x80) {  // into Alucard: it stays in him a while
+        e.death_x = c.player_x - px(e);
+        e.death_y = c.player_y - py(e);
+        e.timer = 0x20;
+        e.hitbox_state = 0;
+        e.step = 2;
+      }
+      break;
+    case 2:
+      set_px(e, c.player_x - e.death_x);
+      set_py(e, c.player_y - e.death_y);
+      if (!--e.timer) e.gone = true;
+      break;
+    case 3:
+      move(e);
+      e.vy += FX(0.125);
+      e.rotate += e.params == 1 ? -32 : 32;  // 2.8125 degrees a frame
+      break;
+  }
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -8569,6 +8840,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SpearGuard: update_spear_guard(*this, c); break;
     case EnemyKind::SpearGuardBlock: update_spear_block(*this, c); break;
     case EnemyKind::ThrownSpear: update_thrown_spear(*this, c); break;
+    case EnemyKind::BoneArcher: update_bone_archer(*this, c); break;
+    case EnemyKind::BoneArcherArrow: update_archer_arrow(*this, c); break;
+    case EnemyKind::BoneArcherPiece: update_archer_piece(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -8644,6 +8918,11 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
     case EnemyKind::OuijaTable:                       // its vase and beaker
     case EnemyKind::Slinger:
       e.bite_damage = def.shot_attack;                // the rib
+      e.spin = def.shot_element;
+      e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::BoneArcher:
+      e.bite_damage = def.shot_attack;                // the arrow
       e.spin = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
       break;

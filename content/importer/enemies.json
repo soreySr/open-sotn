@@ -31,6 +31,7 @@
   "blade": {"id": "0x0BE", "behavior": "blade", "shot": "0x0BF", "big_shot": "0x0C0"},
   "medusa_head": {"id": "0x12F", "behavior": "medusa_head"},
   "medusa_head_yellow": {"id": "0x130", "behavior": "medusa_head"},
+  "bone_archer": {"id": "0x06C", "behavior": "bone_archer", "shot": "0x06D"},
   "spear_guard": {"id": "0x05D", "behavior": "spear_guard", "shot": "0x05E", "big_shot": "0x05F", "part": "0x060"}
  }
 }
