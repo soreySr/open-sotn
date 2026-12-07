@@ -96,7 +96,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_lift", Kind::OwLift}, {"ow_lift_door", Kind::OwLiftDoor}, {"ow_lift_lever", Kind::OwLiftLever},
       {"ow_lift_gear", Kind::OwLiftGear}, {"mist_door", Kind::MistDoor},
       {"ow_wall", Kind::OwWall}, {"ow_secret_lift", Kind::OwSecretLift},
-      {"chair", Kind::Chair}, {"ow_furniture", Kind::OwFurniture},
+      {"chair", Kind::Chair}, {"ow_furniture", Kind::OwFurniture}, {"ow_tower_tiles", Kind::OwTowerTiles},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -475,6 +475,9 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       }
       m.hit_state = 2;
       room.apply_swap("stair_intact");
+      break;
+    case Kind::OwTowerTiles:
+      room.apply_swap("ow_tower_shut");
       break;
     case Kind::OwFurniture:
       // A picture of the stage's set 8 by its parameter, at its own depth
@@ -1055,6 +1058,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         break;
       }
       case Kind::OwFurniture:
+      case Kind::OwTowerTiles:
         break;
       case Kind::MistDoor:
         if (hit) {

@@ -249,6 +249,11 @@ the core tests guard the importer's output. A developer cache:
     room (`ow_furniture`) take their depth and shade from
     `no1.furniture_*`, but their pictures (set 8) don't import right yet,
     so they draw as boxes.
+  - The tower's bottom-left wall (`ow_tower_tiles`, room 13) puts in its
+    shut tiles (`ow_tower_shut`): the floor switch that would open it
+    (object 0x2C) isn't placed in this version's rooms.
+  - Waiting for the Doppelganger boss: its room's objects (room 11: 0x37
+    and its parts, 0x57 the falling blocks).
   - Not moving yet: the weather, the birds, the spyglass and the
     background blocks (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;

@@ -161,6 +161,10 @@ struct Mechanism {
     // A chair Alucard can sit in (decomp: st/e_chair.h), and the Outer
     // Wall's tables and chairs drawn by the save room (st/no1/unk_39028.c).
     Chair, OwFurniture,
+    // A stretch of the Outer Wall's tower wall (st/no1/unk_3FA34.c) that a
+    // floor switch would open; that switch isn't placed in this version's
+    // rooms, so it puts its shut tiles in.
+    OwTowerTiles,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
