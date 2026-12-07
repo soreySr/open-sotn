@@ -22,7 +22,8 @@
   },
   "flags": 6144,
   "element": 1024,
-  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). Weak to fire and holy (0x8000 | 0x1000), resists water (0x400); its touch and hook are water (0x400). flags 6144 = may drop (0x800) | counts as a kill (0x1000), and it stays when off screen."
+  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). Weak to fire and holy (0x8000 | 0x1000), resists water (0x400); its touch and hook are water (0x400). flags 6144 = may drop (0x800) | counts as a kill (0x1000), and it stays when off screen.",
+  "palette": 24578
  },
  "gargoyle_spout": {
   "behavior": "gargoyle_spout",
@@ -45,7 +46,8 @@
   },
   "flags": 0,
   "hitbox_state": 2,
-  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). hp 0: it can't be beaten, only broken by 10 hits that do damage. No touch damage (hitbox_state 2: it only takes hits); its jet (shot) is water (0x400), 10 damage, 6 px either side of its line. A spawn's params: 0 spouts down, 1 left, 2 right, plus 4 times a delay in frames."
+  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). hp 0: it can't be beaten, only broken by 10 hits that do damage. No touch damage (hitbox_state 2: it only takes hits); its jet (shot) is water (0x400), 10 damage, 6 px either side of its line. A spawn's params: 0 spouts down, 1 left, 2 right, plus 4 times a delay in frames.",
+  "palette": 24579
  },
  "silt_leech": {
   "behavior": "silt_leech",

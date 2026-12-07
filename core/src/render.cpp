@@ -1865,6 +1865,37 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   const bool channel = e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook ||
                        e.kind == EnemyKind::GargoyleSpout || e.kind == EnemyKind::SpoutJet ||
                        e.kind == EnemyKind::SiltLeech;
+  if (e.kind == EnemyKind::WraithHook && e.frame > 0 && enemy_set(e) && enemy_set(e)->has_frame(18)) {
+    // Its chain: links back to where it was thrown from (frame 18).
+    const SpriteSet& set = *enemy_set(e);
+    SpriteDraw d;
+    d.palette = e.palette;
+    const int x0 = fx_floor(e.aux_x), y0 = fx_floor(e.aux_y), x1 = fx_floor(e.x), y1 = fx_floor(e.y);
+    const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0)) / 4;
+    for (int k = 0; k < n; ++k)
+      draw_sprite(fb, g_sprite_bank->palettes, set, 18, x0 + (x1 - x0) * k / std::max(n, 1) - cam_x,
+                  y0 + (y1 - y0) * k / std::max(n, 1) - cam_y, d);
+  }
+  if (e.kind == EnemyKind::SpoutJet && enemy_set(e) && enemy_set(e)->has_frame(21)) {
+    // A run of falling water down its length, or a run flying sideways.
+    const SpriteSet& set = *enemy_set(e);
+    SpriteDraw d;
+    d.palette = 0x8000 | e.palette;
+    d.blend = 0x10;
+    const Rect b = e.body();
+    const int t = e.frame;
+    if (e.params == 0) {
+      for (int y = b.y; y < b.y + b.h; y += 32)
+        for (int x = b.x; x < b.x + b.w; x += 16)
+          draw_sprite(fb, g_sprite_bank->palettes, set, 1 + (t / 2 + (x >> 4)) % 8, x - cam_x, y - cam_y, d);
+    } else {
+      d.flip = e.params == 2;
+      for (int x = b.x; x < b.x + b.w; x += 32)
+        draw_sprite(fb, g_sprite_bank->palettes, set, 14 + (t / 2) % 8, (d.flip ? x + 32 : x) - cam_x,
+                    fx_floor(e.y) - cam_y, d);
+    }
+    return;
+  }
   if (channel && (e.anim_set != 0 || e.frame <= 0 || !enemy_set(e))) {
     if (e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook) draw_wraith_standin(fb, e, cam_x, cam_y);
     else draw_channel_standin(fb, e, cam_x, cam_y);

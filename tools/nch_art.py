@@ -713,6 +713,290 @@ def leech_frames():
     return frames
 
 
+# --- the Sluice Wraith ---------------------------------------------------------------
+#
+# A drowned gatekeeper: a tall, ragged shape of dark water under a hood, a
+# lantern glow where a face should be, rusted chains wound round it, the hem
+# trailing into drips. Faces left. Frames (enemy.cpp wraith::):
+#   1-6 drifting (the hem rippling, water running down it)
+#   7-8 the glow flaring (now and then)   9-12 winding up, the arm going back
+#   13-14 throwing                         15-16 flinching
+#   17 the hook                            18 a chain link
+
+WRAITH_PAL = 0x6002
+# 1 ink, 2-6 water dark..light, 7-9 rust dark..light, 10-11 glow, 12 deep
+def wraith_palette(pals):
+    pals.add(WRAITH_PAL, [(10, 14, 28), (28, 52, 90), (42, 78, 124), (62, 110, 160), (98, 152, 198),
+                          (156, 200, 232), (66, 36, 24), (116, 66, 38), (168, 106, 58), (236, 212, 128),
+                          (255, 250, 214), (14, 24, 48)])
+
+
+def wraith_frame(k, pose="drift", flare=False):
+    import math
+    f = Frame(56, 60, -28, -32)
+    cx, top = 28, 32 - 24          # entity centre at (28, 32); the hood's top 24 px above it
+    rnd = random.Random(500 + k)
+    lean = {"drift": 0, "wind": 2, "throw": -3, "flinch": 3}[pose]
+    # The robe: a column widening to a ragged hem that ripples.
+    for y in range(top + 8, 32 + 22):
+        u = (y - top - 8) / (32 + 22 - top - 8)
+        half = 6 + u * 5 + math.sin(u * 6 + k * 1.05) * 1.2
+        shift = lean * (1 - u) * 0.7 + math.sin(k * 1.05 + u * 4) * 1.5 * u
+        for x in range(int(cx + shift - half), int(cx + shift + half) + 1):
+            edge = abs(x - (cx + shift)) / max(half, 1)
+            idx = 3 if edge < 0.45 else 2
+            if x < cx + shift - half * 0.3 and y < 32 + 10:
+                idx = 4  # the lit side
+            f.put(x, y, idx)
+        # Rags: points hanging off the hem.
+    for j in range(6):
+        hx = cx - 10 + j * 4 + int(math.sin(k * 1.05 + j) * 1.5)
+        for d in range(rnd.randint(3, 7)):
+            f.put(hx, 32 + 21 + d, 2 if d < 3 else 12)
+    # Water running down the robe: light streaks that move with the frame.
+    for j in range(5):
+        sx = cx - 6 + j * 3
+        for d in range(5):
+            y = top + 12 + ((j * 9 + k * 4 + d) % 34)
+            if f.get(sx, y):
+                f.put(sx, y, 5 if d < 3 else 4)
+    # Drips under the hem.
+    for j in range(3):
+        dx = cx - 7 + j * 7
+        dy = 32 + 23 + (k * 3 + j * 5) % 7
+        f.put(dx, dy, 5)
+    # The hood and its opening, lit from within.
+    for y in range(top, top + 14):
+        for x in range(cx - 8, cx + 9):
+            d = ((x - cx - lean * 0.5) / 7.5) ** 2 + ((y - top - 8) / 8.5) ** 2
+            if d <= 1:
+                f.put(x, y, 3 if x < cx - 2 and y < top + 7 else 2)
+    gx, gy = cx - 3 + int(lean * 0.4), top + 8
+    glow = 1.6 if flare else 1.0
+    for y in range(gy - 4, gy + 5):
+        for x in range(gx - 4, gx + 4):
+            d = ((x - gx) / 3.4) ** 2 + ((y - gy) / 4.0) ** 2
+            if d <= 1:
+                f.put(x, y, 12)
+            if d <= 0.45 * glow:
+                f.put(x, y, 10)
+            if d <= 0.12 * glow:
+                f.put(x, y, 11)
+    # Chains wound round it: two bands of rusted links.
+    for band, (y0, slope) in enumerate(((top + 18, 0.35), (top + 30, -0.3))):
+        for x in range(cx - 9, cx + 10):
+            y = int(y0 + (x - cx) * slope)
+            if f.get(x, y) and f.get(x, y) != 12:
+                f.put(x, y, 8 if (x + band) % 3 else 9)
+                f.put(x, y + 1, 7)
+    # The arm on the facing (left) side, by pose.
+    arm = {"drift": [(-6, 10), (-9, 16), (-10, 22)], "wind": [(-5, 10), (-2, 4), (2, -2)],
+           "throw": [(-6, 10), (-14, 9), (-20, 8)], "flinch": [(-5, 10), (-7, 15), (-6, 20)]}[pose]
+    if pose == "wind":
+        arm = [(-5, 10), (-2 + k % 4, 6 - k % 4 * 2), (2 + k % 4, 0 - k % 4 * 2)]
+    pts = spine([(cx + ax, top + ay) for ax, ay in arm], 7)
+    for i, (px, py) in enumerate(pts):
+        shade_disc(f, px, py, 2.2 - i * 0.15, (2, 3, 4, 5))
+    hx, hy = pts[-1]
+    if pose in ("wind", "throw"):  # the hook in its hand
+        for d in range(-2, 3):
+            f.put(int(hx) + d, int(hy) - 2, 9)
+        f.put(int(hx) - 2, int(hy) - 1, 8)
+        f.put(int(hx) + 2, int(hy) + 0, 8)
+    outline(f, 1)
+    if flare:  # the glow spilling onto the hood's rim
+        for x in range(gx - 4, gx + 4):
+            if f.get(x, gy - 5) in (2, 3):
+                f.put(x, gy - 5, 5)
+    return f
+
+
+def wraith_frames():
+    frames = [wraith_frame(k) for k in range(6)]
+    frames += [wraith_frame(1, flare=True), wraith_frame(2, flare=True)]
+    frames += [wraith_frame(k, "wind") for k in range(4)]
+    frames += [wraith_frame(0, "throw"), wraith_frame(3, "throw")]
+    frames += [wraith_frame(0, "flinch"), wraith_frame(3, "flinch")]
+    hook = Frame(14, 14, -7, -7)
+    for (x, y) in [(3, 2), (4, 2), (5, 3), (6, 4), (6, 5), (6, 6), (6, 7), (6, 8), (5, 9), (4, 10), (3, 10), (2, 9),
+                   (2, 8), (7, 3), (8, 2), (9, 2), (10, 3), (6, 9)]:
+        hook.put(x, y, 9 if y < 6 else 8)
+    for (x, y) in [(1, 7), (1, 8), (2, 7)]:
+        hook.put(x, y, 9)  # the barb
+    outline(hook, 1)
+    frames.append(hook)
+    link = Frame(4, 4, -2, -2)
+    for (x, y) in [(1, 0), (2, 0), (0, 1), (3, 1), (0, 2), (3, 2), (1, 3), (2, 3)]:
+        link.put(x, y, 8 if y < 2 else 7)
+    frames.append(link)
+    return frames
+
+
+# --- the Gargoyle Spout ---------------------------------------------------------------
+#
+# A stone head set in the wall, its jaw open, water running from it. Drawn
+# facing left (out of a wall on the right; the game flips it for the other
+# wall) and, turned a quarter, facing down out of a ceiling. Frames
+# (enemy.cpp spout::), facing left then the same again facing down from 21:
+#   1-4 quiet, a drip falling     5-6 the warning: water welling, eyes lit
+#   7-8 spouting                  11-18 the same, cracked    19 broken
+
+SPOUT_PAL = 0x6003
+# 1 ink, 2-6 stone dark..light, 7 socket, 8-9 eye glow, 10-12 water, 13 moss
+def spout_palette(pals):
+    pals.add(SPOUT_PAL, [(16, 16, 24), (48, 52, 66), (72, 78, 96), (100, 106, 124), (132, 138, 154),
+                         (170, 176, 188), (24, 24, 34), (120, 170, 210), (210, 236, 250), (52, 100, 150),
+                         (110, 166, 212), (210, 236, 250), (60, 96, 58)])
+
+
+def spout_head(state, k, cracked=False, broken=False, water=True):
+    """state: 'quiet', 'warn' or 'jet'. 24 x 24, the head's centre at (12, 12)."""
+    f = Frame(24, 24, -12, -12)
+    # The mount: a carved block behind the head, flush with the wall (right).
+    for y in range(2, 22):
+        for x in range(14, 22):
+            f.put(x, y, 4 if y in (2, 3) else 3 if x < 20 else 2)
+    if broken:
+        for y in range(6, 18):
+            for x in range(8, 16):
+                if (x + y * 3) % 5 or x > 10:
+                    f.put(x, y, 2 if x < 11 else 3)
+        for x, y in ((9, 9), (10, 13), (12, 16)):
+            f.put(x, y, 1)
+        outline(f, 1)
+        return f
+    jaw = {"quiet": 1, "warn": 2, "jet": 4}[state]
+    # The skull: brow, snout and lower jaw, lit from the upper left.
+    shape = []
+    for y in range(4, 20):
+        for x in range(3, 16):
+            brow = y < 8 and x > 4
+            snout = 8 <= y < 12 and x >= 3
+            jawb = 12 + jaw <= y < 16 + jaw and x >= 5
+            cheek = y < 18 and x >= 9
+            if brow or snout or jawb or cheek:
+                shape.append((x, y))
+    for x, y in shape:
+        c = 4
+        if y < 6 or x < 5:
+            c = 5
+        if x > 12 or y > 15 + jaw:
+            c = 3
+        f.put(x, y, c)
+    # The mouth between snout and jaw.
+    for y in range(12, 12 + jaw):
+        for x in range(3, 12):
+            f.put(x, y, 7)
+    for x in (4, 6, 8):
+        f.put(x, 12, 6)       # upper fangs
+        if jaw > 1:
+            f.put(x + 1, 11 + jaw, 6)  # lower fangs
+    # Brow ridge and the eye socket.
+    for x in range(4, 12):
+        f.put(x, 7, 2)
+    for x, y in ((7, 8), (8, 8), (9, 8), (8, 9)):
+        f.put(x, y, 7)
+    if state == "warn":
+        f.put(8, 8, 9)
+        f.put(7, 8, 8)
+    # A horn swept back, a nostril, moss in the crevices.
+    for i, (x, y) in enumerate(((11, 3), (12, 2), (13, 2), (14, 1), (15, 1))):
+        f.put(x, y, 5 if i < 2 else 4)
+    f.put(4, 9, 2)
+    for x, y in ((13, 17), (14, 18), (10, 18)):
+        f.put(x, y, 13)
+    # Water: a drip falling, welling, or the jet's start.
+    if not water:
+        pass
+    elif state == "quiet":
+        f.put(3, 13, 11)
+        f.put(2, 14 + k * 2, 11)
+        f.put(2, 15 + k * 2, 10)
+    elif state == "warn":
+        for y in range(13, 20):
+            f.put(2, y, 11 if (y + k) % 3 else 12)
+        f.put(1, 18, 11)
+    else:
+        for y in range(12, 12 + jaw):
+            for x in range(0, 4):
+                f.put(x, y, 12 if (x + y + k) % 3 == 0 else 11)
+    if cracked:
+        for x, y in ((6, 5), (7, 6), (7, 7), (8, 10), (9, 11), (9, 14), (10, 15), (12, 6), (13, 7)):
+            if f.get(x, y) not in (0, 7):
+                f.put(x, y, 1)
+    outline(f, 1)
+    return f
+
+
+def turned_down(f):
+    """A quarter turn: what faced left now faces down (its top, lit, goes left)."""
+    g = Frame(f.h, f.w, -f.h // 2, -f.w // 2)
+    for y in range(f.h):
+        for x in range(f.w):
+            g.put(y, f.w - 1 - x, f.idx[y * f.w + x])
+    return g
+
+
+def spout_frames():
+    def set_for(cracked, water=True):
+        out = [spout_head("quiet", k, cracked, water=water) for k in range(4)]
+        out += [spout_head("warn", k, cracked, water=water) for k in range(2)]
+        out += [spout_head("jet", k, cracked) for k in range(2)]
+        return out
+
+    def falling(f, state, k):
+        """Facing down: the drip and the welling fall straight down from the mouth."""
+        g = Frame(f.w, f.h + 8, f.x, f.y)
+        g.idx[:len(f.idx)] = list(f.idx)
+        if state == "quiet":
+            g.put(13, 21 + k * 2, 11)
+            g.put(13, 22 + k * 2, 10)
+        elif state == "warn":
+            for y in range(21, 31):
+                g.put(13, y, 11 if (y + k) % 3 else 12)
+        return g
+
+    side = set_for(False) + [None, None] + set_for(True) + [spout_head("quiet", 0, broken=True)]
+    while len(side) < 20:
+        side.append(None)
+    dry = set_for(False, False) + [None, None] + set_for(True, False) + [spout_head("quiet", 0, broken=True)]
+    down = []
+    for i, f in enumerate(dry):
+        if f is None:
+            down.append(None)
+            continue
+        t = turned_down(f)
+        n = i % 10
+        down.append(falling(t, "quiet" if n < 4 else "warn" if n < 6 else "jet", n % 4 if n < 4 else n % 2))
+    while len(down) < 20:
+        down.append(None)
+    return side + down
+
+
+def jet_frames():
+    """For waterfall sets: frames 14-21, a 32 x 12 run of water flying left
+    (a spout's sideways jet), each 4 px further on."""
+    rnd = random.Random(7)
+    rows = []
+    for y in range(12):
+        row = [3 if 2 < y < 9 else 2] * 32
+        for _ in range(2):
+            s, n = rnd.randrange(32), rnd.randint(4, 10)
+            for i in range(n):
+                row[(s + i) % 32] = 5 if 3 < y < 8 else 4
+        rows.append(row)
+    out = []
+    for k in range(8):
+        f = Frame(32, 12, 0, -6)
+        for y in range(12):
+            if y in (0, 11) and k % 2:
+                continue
+            for x in range(32):
+                f.put(x, y, rows[y][(x + k * 4) % 32])
+        out.append(f)
+    return out
+
+
 # --- PNG previews ----------------------------------------------------------------
 
 def write_png(path, pic, scale=2):
@@ -772,9 +1056,13 @@ def build_sprites():
     os.makedirs(out, exist_ok=True)
     pals = Palettes()
     waterfall_palette(pals)
-    write_sprites(os.path.join(out, "nch_waterfall.isprites"), waterfall_frames())
+    write_sprites(os.path.join(out, "nch_waterfall.isprites"), waterfall_frames() + jet_frames())
     leech_palette(pals)
     write_sprites(os.path.join(out, "silt_leech.isprites"), leech_frames())
+    wraith_palette(pals)
+    write_sprites(os.path.join(out, "sluice_wraith.isprites"), wraith_frames())
+    spout_palette(pals)
+    write_sprites(os.path.join(out, "gargoyle_spout.isprites"), spout_frames())
     pals.write(os.path.join(out, "northern_channel.palettes"))
     return pals
 
@@ -794,7 +1082,9 @@ def main():
         keep = [p for k, p in zip(ts.index, ts.pics) if k[0] != "bg" and (k[0] != "wall" or k[4] in (0, 1, 3, 5, 15))]
         write_png(os.path.join(out, "nch_tiles.png"), sheet(keep), 3)
         pals = build_sprites()
-        for name, pal, frames in (("silt_leech", LEECH_PAL, leech_frames()),):
+        for name, pal, frames in (("silt_leech", LEECH_PAL, leech_frames()),
+                                  ("sluice_wraith", WRAITH_PAL, wraith_frames()),
+                                  ("gargoyle_spout", SPOUT_PAL, [f for f in spout_frames() if f])):
             write_png(os.path.join(out, name + ".png"), frame_sheet(frames, pals.table[pal]), 4)
 
 

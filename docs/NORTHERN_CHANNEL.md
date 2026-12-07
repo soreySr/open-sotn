@@ -205,7 +205,12 @@ all four together in the lock tower, the lower conduit and the reservoir.
   the Holy Symbol. Done: a stage with no water table of its own (a pack's)
   takes its water from the `~` tiles, for that rule, his splash and the
   mermen's surface.
-- **Enemy art** (the wraith, spout and leech are stand-in shapes; the mermen
-  are the disc's, placed as in the merman's table), **items, a save room**, the music (none yet), and the stage on
+- **Enemy art**: first pass done (2026-12-07), original pixel art drawn by
+  `tools/nch_art.py`: the leech (24 frames), the wraith (16 frames, its hook
+  and chain), the spout (sideways and downward, cracked and broken; its jet
+  from the waterfall's set). Each behaviour picks frames by step and adds
+  idle variety (the leech's mouth working, the wraith's glow flaring). The
+  mermen are the disc's. Polish still to do: more shading and detail on the
+  wraith, a death animation for each, the sideways jet's end against walls., **items, a save room**, the music (none yet), and the stage on
   the map screen. Its map squares are its own; room 01 shares square (1, 44)
   with the Castle Entrance's underground passage (no3_18) on the castle map.

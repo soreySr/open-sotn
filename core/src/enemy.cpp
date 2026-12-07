@@ -7713,6 +7713,24 @@ fx toward(int from, int to, fx most) {
   const fx d = fx_from_int(to - from) / 24;  // eases in as it arrives
   return std::clamp(d, -most, most);
 }
+
+// Its pictures (a pack's set named after its definition; tools/nch_art.py):
+// which frame each step shows. Only what is drawn.
+enum Frames { DRIFT_F = 1, FLARE_F = 7, WIND_F = 9, THROW_F = 13, FLINCH_F = 15, HOOK_F = 17 };
+void look(Enemy& e) {
+  const int t = int(e.age);
+  if (e.timer2 > 0) { e.frame = FLINCH_F + (t / 4) % 2; return; }
+  switch (e.step) {
+    case WIND_UP: e.frame = WIND_F + std::min(3, (kWindUp - e.timer) / 8); break;
+    case THROWN:
+      if (e.timer > kReach / 4 * 2 + 24 - 16) { e.frame = THROW_F + (t / 8) % 2; break; }
+      [[fallthrough]];
+    default:
+      // Drifts, the hem rippling; every few seconds the glow flares.
+      e.frame = (t + fx_floor(e.x) * 5) % 240 < 12 ? FLARE_F + (t / 6) % 2 : DRIFT_F + (t / 8) % 6;
+      break;
+  }
+}
 }  // namespace wraith
 
 void update_sluice_wraith(Enemy& e, EnemyContext& c) {
@@ -7778,6 +7796,9 @@ void update_sluice_wraith(Enemy& e, EnemyContext& c) {
         hook.hitbox_state = 3;
         hook.flags = eflag::NOT_AN_ENEMY;
         hook.tag = e.tag;
+        hook.def_name = e.def_name;  // drawn from the wraith's pictures
+        hook.palette = e.palette;
+        hook.frame = HOOK_F;
         spawn(c, hook);
         c.sfx_at(sfx::THROW_WEAPON_SWISHES, px(e) - c.cam_x, py(e) - c.cam_y);
       }
@@ -7790,6 +7811,7 @@ void update_sluice_wraith(Enemy& e, EnemyContext& c) {
       set_step(e, DRIFT);
       break;
   }
+  look(e);
 }
 
 // The hook: out in a straight line until it has flown its reach, caught
@@ -7843,6 +7865,23 @@ int reach(const EnemyContext& c, int dir_x, int dir_y, int mouth_x, int mouth_y)
   while (n < kLongest && !(col(c, mouth_x + dir_x * n, mouth_y + dir_y * n).effects & (dir_y ? fx_bits::SOLID : fx_bits::SIDE)))
     n += 4;
   return n;
+}
+
+// Its pictures (a pack's set named after its definition; tools/nch_art.py):
+// facing sideways from frame 1, down from 21; cracked 10 further on. Its
+// jet draws from the waterfall's pictures. Only what is drawn.
+enum Frames { QUIET_F = 1, WARN_F = 5, JET_F = 7, CRACKED = 10, BROKEN_F = 19, DOWN_SET = 20 };
+void look(Enemy& e) {
+  const int t = int(e.age);
+  const int base = ((e.params & 3) == DOWN ? DOWN_SET : 0);
+  const int cracked = e.aux_state >= kCrackAt ? CRACKED : 0;
+  switch (e.step) {
+    case QUIET: e.frame = base + cracked + QUIET_F + (t / 12) % 4; break;
+    case WARN: e.frame = base + cracked + WARN_F + (t / 4) % 2; break;
+    case JET: e.frame = base + cracked + JET_F + (t / 3) % 2; break;
+    case BROKEN: e.frame = base + BROKEN_F; break;
+    default: break;
+  }
 }
 }  // namespace spout
 
@@ -7900,6 +7939,8 @@ void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
         jet.timer = kJet;
         jet.aux_x = e.x;  // whose jet it is
         jet.aux_y = e.y;
+        jet.def_name = "nch_waterfall";  // drawn from the waterfall's pictures, when a pack has them
+        jet.palette = 0x6000;
         spawn(c, jet);
         c.sfx_at(sfx::WATER_SPLASH_MOVE, px(e) - c.cam_x, py(e) - c.cam_y);
       }
@@ -7914,11 +7955,13 @@ void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
     case BROKEN:
       break;
   }
+  look(e);
 }
 
 // The jet lasts its time and is gone. The game pushes Alucard along it
 // (Game's blow: the knockback goes the way the water runs).
 void update_spout_jet(Enemy& e) {
+  ++e.frame;  // its pictures' clock
   if (--e.timer <= 0) e.gone = true;
 }
 
