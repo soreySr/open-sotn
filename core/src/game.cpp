@@ -873,6 +873,14 @@ void Game::update_entities() {
   if (water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size()) {
     c.water_top = sd->second.water[size_t(water_index_)][3];
     c.water_bottom = sd->second.water[size_t(water_index_)][4];
+  } else if (sd == stage_data_.end() || sd->second.water.empty()) {
+    // A pack's own stage: its water tiles. The surface is the highest one's
+    // top, the bottom the room's (the mermen swim between them).
+    for (int y = 8; y < room_.pixel_height(); y += 16) {
+      bool found = false;
+      for (int x = 8; x < room_.pixel_width() && !found; x += 16) found = water_tile(x, y);
+      if (found) { c.water_top = y - 8; c.water_bottom = room_.pixel_height(); break; }
+    }
   }
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
@@ -1725,6 +1733,12 @@ void Game::step_menu(uint16_t held) {
   }
 }
 
+// A water tile (a pack's '~') at a room pixel.
+bool Game::water_tile(int x, int y) const {
+  if (x < 0 || y < 0 || x >= room_.pixel_width() || y >= room_.pixel_height()) return false;
+  return classify(room_, x, y).effects & fx_bits::WATER;
+}
+
 // Alucard and the water (the original's EntityAlucardWaterEffect): how
 // deep he is below the room's water surface (measured from 25 px below his
 // centre, 5 as a bat or mist), and whether he is under it (deeper than 16
@@ -1739,16 +1753,28 @@ void Game::update_water() {
   if (water_pain_) --water_pain_;
   if (wade_timer_) --wade_timer_;
   const auto sd = stage_data_.find(room_.stage);
-  if (water_index_ < 0 || sd == stage_data_.end() || size_t(water_index_) >= sd->second.water.size()) return;
-  const std::array<int, 8>& w = sd->second.water[size_t(water_index_)];
+  const bool table = water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size();
   const int px = fx_floor(player_.x);
   const PlayerState st = player_.state;
   const bool small = st == PlayerState::Bat || st == PlayerState::Mist;
   const bool wolf = st == PlayerState::Wolf;
   const bool crouch = st == PlayerState::Crouch || (wolf && player_.sub == sub::WOLF_CROUCH);
   const int py = fx_floor(player_.y) + (small ? 5 : 25);
-  if (px < w[0] || px >= w[0] + w[1] || py <= w[3] || py >= w[4]) return;
-  const int depth = py - w[3];
+  // The surface: the stage's water table, or else (a room of a pack's own
+  // stage) the top of the water tiles over the point it is measured from.
+  int surface = 0;
+  if (table) {
+    const std::array<int, 8>& w = sd->second.water[size_t(water_index_)];
+    if (px < w[0] || px >= w[0] + w[1] || py <= w[3] || py >= w[4]) return;
+    surface = w[3];
+  } else {
+    // Only a stage with no water table of its own (the disc's stages keep
+    // the original's rule: no water effect in the room, no water).
+    if ((sd != stage_data_.end() && !sd->second.water.empty()) || !water_tile(px, py)) return;
+    surface = py - (py & 15);
+    while (surface > 0 && water_tile(px, surface - 1)) surface -= 16;
+  }
+  const int depth = py - surface;
   player_.water_depth = depth;
   const int limit = crouch ? (wolf ? 4 : 8) : small ? 6 : wolf ? 8 : 16;
   const int full = crouch ? (wolf ? 10 : 20) : small ? 12 : wolf ? 20 : 40;  // sp4A: wading depth
@@ -1761,7 +1787,7 @@ void Game::update_water() {
   // TODO(verify): that Alucard's splash is the merman's spray (EntitySplashWater) at his feet.
   if (!depth_before && !small && player_.vy > 0) {
     play_sfx(SFX_WATER_SPLASH, 0x7F, water_pan(px - cam_x_));
-    enemies_.push_back(make_water_splash(px, w[3], 0x94));
+    enemies_.push_back(make_water_splash(px, surface, 0x94));
   }
   if (!small && depth <= full && player_.vx != 0 && !wade_timer_) {
     play_sfx(SFX_WATER_WADE, 0x7F, water_pan(px - cam_x_));

@@ -575,6 +575,7 @@ class Game {
   void update_entities();
   void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);
   void update_water();
+  bool water_tile(int x, int y) const;
   void step_menu(uint16_t held);
   void show_notice(const std::string& text) { notice_.text = text; notice_.timer = 0x130; }
   int rand8() { return int(next_random() >> 8) & 0xFF; }  // the original's rand() & 0xFF

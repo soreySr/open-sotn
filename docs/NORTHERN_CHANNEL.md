@@ -58,7 +58,7 @@ draws the plans running east and turns them round (`mirror`).
 | nch_10 | Long Channel | arches | East along the channel, pits into the water |
 | nch_11 | Channel's End | wall | Dead end at the west end for now: the way on is left for later |
 
-## Enemies (the three new ones are built as stand-in shapes; the merman isn't placed yet)
+## Enemies (all four placed; the three new ones drawn as stand-in shapes)
 
 Four enemies: the original game's merman and three of the stage's own, to
 be made new (their art generated, their behaviour written for this
@@ -77,10 +77,10 @@ it is placed by where the water is.
 
 | Room | Where |
 | --- | --- |
-| nch_03 Cistern | two in the flooded bottom: (8, 31) and (24, 31) |
-| nch_06 Drowned Passage | one at (30, 6), between the pillars |
-| nch_09 Reservoir | three along the surface: (10, 33), (24, 33), (38, 33) |
-| nch_08 Lower Conduit | one in the sunken middle at (32, 10) |
+| nch_03 Cistern | two in the flooded bottom, under the ledges they leap for: (7, 40) and (15, 36) |
+| nch_06 Drowned Passage | one at (30, 9), between the pillars |
+| nch_09 Reservoir | three under the surface: (10, 38), (21, 40), (38, 38) |
+| nch_08 Lower Conduit | one in the sunken middle at (32, 12) |
 
 ### Sluice Wraith
 
@@ -148,7 +148,8 @@ mouth. Part of the room more than a creature.
 left, 2 right, plus 4 times a delay in frames). Wall spouts sit one tile
 higher than first planned, at sword and chest height over their ledges.
 Tested: jets on their beat, the warning trickle, the push off a ledge, 10
-hits break it for the visit. Not done: the heart drop, the fed waterfall.
+hits break it for the visit. A broken spout drops a heart one time in four. Not done: the fed
+waterfall.
 
 ### Silt Leech
 
@@ -174,8 +175,9 @@ segmented, a round mouth of small teeth. The stage's common enemy.
 | nch_06 Drowned Passage | three in the water: (16, 9), (22, 9), (40, 9) |
 
 **Built (2026-12-07)** as `silt_leech`. Tested: hangs, drops when Alucard
-passes under, crawls after him, bites, burrows after about 3 seconds. The
-swimming darts are written but not yet traced in play.
+passes under, crawls after him, bites, burrows after about 3 seconds. In the
+Drowned Passage the leeches dart through the water after him, bite, and
+stay in the water.
 
 ### Spread through the level
 
@@ -193,8 +195,10 @@ all four together in the lock tower, the lower conduit and the reservoir.
   cistern, the reservoir), and other details.
 - **Under water.** The `~` tiles are water to look at only: Alucard walks
   through them. Decided (2026-12-07): deep water hurts until Alucard has
-  the relic (as the original's Holy Symbol rule); the `~` tiles still need
-  wiring into that rule (the engine applies it to the stage water tables).
-- **Enemies** (the wraith, spout and leech are built; the merman isn't placed), **items, a save room**, the music (none yet), and the stage on
+  the Holy Symbol. Done: a stage with no water table of its own (a pack's)
+  takes its water from the `~` tiles, for that rule, his splash and the
+  mermen's surface.
+- **Enemy art** (the wraith, spout and leech are stand-in shapes; the mermen
+  are the disc's, placed as in the merman's table), **items, a save room**, the music (none yet), and the stage on
   the map screen. Its map squares are its own; room 01 shares square (1, 44)
   with the Castle Entrance's underground passage (no3_18) on the castle map.

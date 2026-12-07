@@ -7831,6 +7831,7 @@ enum Facing { DOWN = 0, LEFT = 1, RIGHT = 2 };
 constexpr int kQuiet = 90, kWarn = 30, kJet = 90;  // frames: 2 s between jets (the last half a warning), 1.5 s on
 constexpr int kBreakAt = 10, kCrackAt = 5;
 constexpr int kLongest = 512;                       // px a jet can reach
+constexpr int kHeartChance = 64;                    // out of 256: a heart when it breaks
 
 // The jet's length from the mouth to the first wall or floor in its way.
 int reach(const EnemyContext& c, int dir_x, int dir_y, int mouth_x, int mouth_y) {
@@ -7859,6 +7860,7 @@ void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
       Enemy puff = child(e, EnemyKind::Explosion);
       puff.params = 1;
       spawn(c, puff);
+      if (c.rnd() < kHeartChance) spawn(c, make_drop(prize::SMALL_HEART, px(e), py(e)));
       set_step(e, BROKEN);
       return;
     }
