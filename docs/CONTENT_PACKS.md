@@ -246,6 +246,10 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
   feet and **`part`** (`{"attack", "element", "hitbox"}`) its tail.
 - `plate_lord`: **`shot`** is its ball (its full attack, reached as it
   whirls and when it slams down).
+- `skeleton_ape`: **`shot`** is its barrel, with an optional **`hp`** (the
+  hits it takes to burst; at least 1), and **`part`** its punch.
+- `bone_archer`, `bone_musket`, `axe_knight_blue`: **`shot`** is the arrow,
+  the musket's shot and the axe (thrown or held).
 - **`defense`**, **`weak`**, **`strong`**, **`immune`** and **`absorb`**
   (element bits) shape the damage it takes (the original's DealDamage).
 - **`level`** and **`exp`**: the experience it gives (less for an enemy

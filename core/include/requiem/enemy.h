@@ -149,6 +149,10 @@ enum class EnemyKind : uint8_t {
   AxeKnightBlue,   // the Outer Wall's axe knight: also charges and lobs axes up at a ledge; loses its helm when hurt
   AxeKnightReach,  // its axe in hand: a hitbox following its picture (can't be struck)
   FireFlash,       // a flash of fire (DRA set 8, scaled up), as an axe knight bursts
+  SkeletonApe,     // walks at Alucard, punches ahead or kicks behind; (params 1, 2) carries a barrel to hurl
+  ApePunch,        // the ape's reach: a hitbox following its punch
+  ApeBarrel,       // its barrel: carried overhead, then hurled rolling and bouncing; bursts into staves
+  BarrelPiece,     // a stave of a burst barrel, bouncing until it breaks
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -197,6 +201,7 @@ struct EnemyDef {
   std::string title;
   // A shot it fires (the mermen's): attack, element and hitbox.
   int shot_attack = 0, shot_element = 0, shot_w = 6, shot_h = 3;
+  int shot_hp = 1;  // when it can be struck down (the skeleton ape's barrel)
   // A second, bigger shot (the twin flyer's when enraged).
   int big_shot_attack = 0, big_shot_element = 0, big_shot_w = 10, big_shot_h = 10;
   // A part of its body with its own stats (Diplocephalus's tail).

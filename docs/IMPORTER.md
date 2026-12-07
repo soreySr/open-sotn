@@ -205,9 +205,15 @@ the core tests guard the importer's output. A developer cache:
     a flash of fire and a glow. TODO(verify): the glow's picture (page
     0x1A, palette 0x19D) isn't cut yet, a soft disc stands in, and the
     original's change of the glow's blend at its last stage isn't copied.
+  - The Skeleton Ape (kinds SkeletonApe, ApePunch, ApeBarrel, BarrelPiece;
+    `skeleton_ape.*` tables from NO1.BIN): walks at Alucard, punches ahead
+    or kicks behind; with a barrel (params 1) it carries it until he is
+    near, params 2 at once, and hurls it rolling and bouncing until it
+    bursts into four staves. Shot entries in `enemies.json` now carry the
+    shot's `hp` (the barrel's).
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
-  - Not moving yet: Armor Lord, Skeleton Ape, Sword Lord, Wereskeleton, the chairs, the mist door, the
+  - Not moving yet: Armor Lord, Sword Lord, Wereskeleton, the chairs, the mist door, the
     stage-name popup and its secrets (`id_*` objects) have no behaviours
     yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;

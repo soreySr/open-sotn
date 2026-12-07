@@ -2065,6 +2065,108 @@
    "type": "u16",
    "count": 8
   },
+  "skeleton_ape.barrel_roll": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13092,
+   "type": "u8",
+   "count": 8
+  },
+  "skeleton_ape.barrel_sparks": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13116,
+   "type": "s16",
+   "count": 8
+  },
+  "skeleton_ape.burst_x": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12872,
+   "type": "s16",
+   "count": 8
+  },
+  "skeleton_ape.burst_y": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12888,
+   "type": "s16",
+   "count": 8
+  },
+  "skeleton_ape.die": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12996,
+   "type": "u8",
+   "count": 36
+  },
+  "skeleton_ape.get_up": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13032,
+   "type": "u8",
+   "count": 20
+  },
+  "skeleton_ape.kick": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12948,
+   "type": "u8",
+   "count": 8
+  },
+  "skeleton_ape.carry": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12956,
+   "type": "u8",
+   "count": 22
+  },
+  "skeleton_ape.punch": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12928,
+   "type": "u8",
+   "count": 18
+  },
+  "skeleton_ape.punch_offsets": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13052,
+   "type": "s16",
+   "count": 10
+  },
+  "skeleton_ape.punch_sizes": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13072,
+   "type": "s16",
+   "count": 10
+  },
+  "skeleton_ape.stave_frame": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13164,
+   "type": "u16",
+   "count": 4
+  },
+  "skeleton_ape.stave_life": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13172,
+   "type": "s16",
+   "count": 4
+  },
+  "skeleton_ape.stave_vx": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13132,
+   "type": "s32",
+   "count": 4
+  },
+  "skeleton_ape.stave_vy": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 13148,
+   "type": "s32",
+   "count": 4
+  },
+  "skeleton_ape.throw": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12980,
+   "type": "u8",
+   "count": 14
+  },
+  "skeleton_ape.walk": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 12904,
+   "type": "u8",
+   "count": 24
+  },
   "spear_guard.blast_times": {
    "file": "ST/NO1/NO1.BIN",
    "offset": 12052,

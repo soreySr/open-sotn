@@ -88,7 +88,7 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
       if (!def.has(k)) continue;
       const uint32_t s = entry(def[k]);
       JsonOut shot = JsonOut::record();
-      shot.add("attack", JsonOut::of(s16(s + 6))).add("element", JsonOut::of(u16(s + 8))).add("hitbox", box(s));
+      shot.add("hp", JsonOut::of(s16(s + 4))).add("attack", JsonOut::of(s16(s + 6))).add("element", JsonOut::of(u16(s + 8))).add("hitbox", box(s));
       d.add(k, std::move(shot));
     }
     all.add(name, std::move(d));

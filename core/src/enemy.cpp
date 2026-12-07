@@ -133,6 +133,10 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::AxeKnightBlue: return "axe_knight_blue";
     case EnemyKind::AxeKnightReach: return "axe_knight_reach";
     case EnemyKind::FireFlash: return "fire_flash";
+    case EnemyKind::SkeletonApe: return "skeleton_ape";
+    case EnemyKind::ApePunch: return "ape_punch";
+    case EnemyKind::ApeBarrel: return "ape_barrel";
+    case EnemyKind::BarrelPiece: return "barrel_piece";
   }
   return "?";
 }
@@ -154,7 +158,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
                                               EnemyKind::Waterfall, EnemyKind::MedusaHead,
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
-                                              EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue};
+                                              EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue,
+                                              EnemyKind::SkeletonApe};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -226,6 +231,11 @@ EnemyDefs builtin_enemy_defs() {
   d["bone_archer"].shot_h = 2;
   add("axe_knight_blue", EnemyKind::AxeKnightBlue, 32, 6, 8, 26);
   d["axe_knight_blue"].shot_attack = 8;
+  add("skeleton_ape", EnemyKind::SkeletonApe, 40, 10, 12, 20);
+  d["skeleton_ape"].shot_attack = 14;  // its barrel
+  d["skeleton_ape"].shot_w = d["skeleton_ape"].shot_h = 10;
+  d["skeleton_ape"].shot_hp = 10;
+  d["skeleton_ape"].part_attack = 12;  // its punch
   add("bone_musket", EnemyKind::BoneMusket, 12, 8, 8, 15);
   d["bone_musket"].shot_attack = 12;
   add("spear_guard", EnemyKind::SpearGuard, 20, 10, 8, 22);
@@ -336,14 +346,15 @@ bool add_enemy_defs(const Json& j, EnemyDefs& defs, std::string& error) {
       return true;
     };
     if (v.has("hitbox") && !box(v["hitbox"], d.half_w, d.half_h)) return false;
-    auto shot = [&](const char* key, int& atk, int& el, int& w, int& h) {
+    auto shot = [&](const char* key, int& atk, int& el, int& w, int& h, int* hp = nullptr) {
       if (!v.has(key)) return true;
       const Json& s = v[key];
       if (!s.is_object()) { error = "enemy '" + name + "': \"" + key + "\" must be an object"; return false; }
       if (!num(s, "attack", atk, 0, 9999) || !num(s, "element", el, 0, 65535)) return false;
+      if (hp && s.has("hp") && !num(s, "hp", *hp, 0, 32767)) return false;
       return !s.has("hitbox") || box(s["hitbox"], w, h);
     };
-    if (!shot("shot", d.shot_attack, d.shot_element, d.shot_w, d.shot_h) ||
+    if (!shot("shot", d.shot_attack, d.shot_element, d.shot_w, d.shot_h, &d.shot_hp) ||
         !shot("big_shot", d.big_shot_attack, d.big_shot_element, d.big_shot_w, d.big_shot_h) ||
         !shot("part", d.part_attack, d.part_element, d.part_w, d.part_h))
       return false;
@@ -9324,6 +9335,270 @@ void update_fire_flash(Enemy& e) {
   if (!animate(e, kFireFlash)) e.gone = true;
 }
 
+// ---------------------------------------------------------------------------
+// Skeleton Ape (decomp: st/e_skeleton_ape.h). It lands, gets up, and walks
+// at Alucard at 1/4 px a frame; within 34 px ahead it punches, within 28
+// px behind it kicks back. One placed with a barrel (params 1) carries it
+// overhead until he is within 96 px across and 80 up or down, then hurls
+// it; params 2 hurls at once. The barrel rolls out at 2 px a frame,
+// bouncing (each landing halves its rise), sheds sparks every 8 frames, and
+// bursts into four staves at a wall or on its third landing (the first,
+// for an ape that hurls at once), or when struck. Beaten, the ape shakes,
+// crumbles with a burst at each picture from its 29th, and blows up.
+
+const GameTable<int16_t> kApeBurstX("skeleton_ape.burst_x", 8);
+const GameTable<int16_t> kApeBurstY("skeleton_ape.burst_y", 8);
+const GameTable<uint8_t> kApeWalk("skeleton_ape.walk", 24);
+const GameTable<uint8_t> kApePunch("skeleton_ape.punch", 18);
+const GameTable<uint8_t> kApeKick("skeleton_ape.kick", 8);
+const GameTable<uint8_t> kApeCarry("skeleton_ape.carry", 22);
+const GameTable<uint8_t> kApeThrow("skeleton_ape.throw", 14);
+const GameTable<uint8_t> kApeDie("skeleton_ape.die", 36);
+const GameTable<uint8_t> kApeGetUp("skeleton_ape.get_up", 20);
+// The punch's box by picture (9 to 13): offsets, then half sizes.
+const GameTable<int16_t> kApePunchOffsets("skeleton_ape.punch_offsets", 10);
+const GameTable<int16_t> kApePunchSizes("skeleton_ape.punch_sizes", 10);
+const GameTable<uint8_t> kBarrelRoll("skeleton_ape.barrel_roll", 8);
+const GameTable<int16_t> kBarrelSparks("skeleton_ape.barrel_sparks", 8);
+const GameTable<int32_t> kStaveVx("skeleton_ape.stave_vx", 4);
+const GameTable<int32_t> kStaveVy("skeleton_ape.stave_vy", 4);
+const GameTable<uint16_t> kStaveFrame("skeleton_ape.stave_frame", 4);
+const GameTable<int16_t> kStaveLife("skeleton_ape.stave_life", 4);
+
+namespace ape {
+enum Step { INIT, LAND, WALK, UNUSED, PUNCH, KICK, HURL, DIE };
+constexpr int16_t kLand[] = {0, 24, 0, 4, 8, -4, -16, 0};
+constexpr int16_t kFeet[] = {0, 24, 8, 0};
+constexpr int16_t kBarrelLand[] = {0, 16, 0, 4, 8, -4, -16, 0};
+// Each stave's feet: its picture's depth below its middle.
+constexpr int16_t kStaveFeet[4][8] = {{0, 4, 0, 4, 8, -4, -16, 0}, {0, 12, 0, 4, 8, -4, -16, 0},
+                                      {0, 8, 0, 4, 8, -4, -16, 0}, {0, 16, 0, 4, 8, -4, -16, 0}};
+
+Enemy* barrel_of(EnemyContext& c, const Enemy& e) {
+  Enemy* b = partner(c, e, EnemyKind::ApeBarrel);
+  return b && b->step < 4 ? b : nullptr;  // a bursting one is let go
+}
+
+// Overhead, 10 px toward its back... as the original holds it.
+void hold(Enemy& b, const Enemy& ape) {
+  set_py(b, py(ape) - 28);
+  set_px(b, px(ape) + (b.flip ? -10 : 10));
+}
+
+bool wall_ahead(const Enemy& e, EnemyContext& c, int dy) {
+  const int x = px(e) + (e.flip ? 16 : -16);
+  return col(c, x, py(e) + dy).effects & fx_bits::SIDE;
+}
+}  // namespace ape
+
+void update_skeleton_ape(Enemy& e, EnemyContext& c) {
+  using namespace ape;
+  if (!kApeWalk.loaded()) return;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (e.defeated && e.step != DIE) { e.timer = 0; e.step = DIE; }
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0x53);
+      if (in) { e.anim_set = in->at(0); e.palette = in->at(3); e.frame = in->at(1); }
+      face_player(e, c);
+      Enemy punch = child(e, EnemyKind::ApePunch);
+      punch.tag = e.tag;
+      punch.contact_damage = e.alpha;
+      punch.element = e.spin;
+      punch.flags = 0;
+      spawn(c, punch);
+      if (e.params) {
+        Enemy b = child(e, EnemyKind::ApeBarrel);
+        b.tag = e.tag;
+        b.anim_set = e.anim_set;
+        b.palette = e.palette;
+        const auto* bin = c.init_for(0x54);
+        if (bin) { b.anim_set = bin->at(0); b.palette = bin->at(3); }
+        b.frame = bin ? bin->at(1) : 0x28;
+        b.z = e.z - 1;
+        b.contact_damage = e.bite_damage;
+        b.element = e.cycle;
+        b.half_w = e.sub >> 8;
+        b.half_h = e.sub & 0xFF;
+        b.max_hp = b.hp = std::max(1, e.death_x);
+        b.hitbox_state = 3;
+        b.flags = 0;
+        if (e.params == 2) { b.params = 1; e.hitbox_state = 0; }
+        spawn(c, b);
+        e.frame = 0xF;
+      }
+      e.step = LAND;
+      break;
+    }
+    case LAND:
+      if (e.step_s) {
+        if (!animate(e, kApeGetUp)) set_step(e, WALK);
+      } else if (collision3(e, c, kLand) & 1) {
+        if (e.params) set_step(e, WALK);
+        else { e.step_s = 1; e.pose = e.pose_timer = 0; }
+      }
+      break;
+    case WALK: {
+      const int d = dist_x(e, c);
+      if (e.params) {
+        animate(e, kApeCarry);
+        Enemy* b = barrel_of(c, e);
+        if (!b) { e.params = 0; break; }
+        if ((d < 0x60 && dist_y(e, c) < 0x50) || e.params == 2) {
+          set_step(e, HURL);
+          b->step = 2;
+          b->timer = 4;
+          if (e.params == 2) e.hitbox_state = 3;
+          return;
+        }
+      } else {
+        animate(e, kApeWalk);
+        const bool facing_him = e.flip != bool(side(e, c) & 1);
+        if (facing_him ? d < 0x22 : d < 0x1C) { set_step(e, facing_him ? PUNCH : KICK); break; }
+      }
+      e.vx = e.flip ? FX(0.25) : FX(-0.25);
+      if ((collision2(e, c, kFeet) & 0x60) == 0x60) e.x -= e.vx;
+      break;
+    }
+    case PUNCH: {
+      const int r = animate(e, kApePunch);
+      if (!r) set_step(e, WALK);
+      else if ((r & 0x80) && e.pose == 3) c.sfx_at(sfx::WEAPON_STAB_A, sx, sy);
+      break;
+    }
+    case KICK: {
+      const int r = animate(e, kApeKick);
+      if (!r) set_step(e, WALK);
+      else if ((r & 0x80) && e.pose == 2) c.sfx_at(sfx::BONE_THROW, sx, sy);
+      break;
+    }
+    case HURL:
+      if (!animate(e, kApeThrow)) { set_step(e, WALK); e.params = 0; }
+      break;
+    case DIE: {
+      const int r = animate(e, kApeDie);
+      if (!r) return pop(e, c, 2, sfx::FM_THUNDER_EXPLODE);
+      if ((r & 0x80) && e.frame > 28 && e.timer < 8) {
+        c.sfx_at(sfx::EXPLODE_B, sx, sy);
+        Enemy x = child(e, EnemyKind::Explosion);
+        set_py(x, py(e) + kApeBurstY[size_t(e.timer)]);
+        set_px(x, px(e) + (e.flip ? -1 : 1) * kApeBurstX[size_t(e.timer)]);
+        spawn(c, x);
+        ++e.timer;
+      }
+      break;
+    }
+  }
+}
+
+void update_ape_punch(Enemy& e, EnemyContext& c) {
+  const Enemy* ape = partner(c, e, EnemyKind::SkeletonApe);
+  if (!ape) { e.gone = true; return; }
+  e.step = 1;
+  int k = ape->frame - 9;
+  if (k < 0 || k > 4) k = 0;
+  e.off_back = kApePunchOffsets[size_t(k * 2)];
+  e.off_y = kApePunchOffsets[size_t(k * 2 + 1)];
+  e.half_w = kApePunchSizes[size_t(k * 2)];
+  e.half_h = kApePunchSizes[size_t(k * 2 + 1)];
+  e.flip = ape->flip;
+  e.hitbox_state = ape->defeated ? 0 : ape->hitbox_state & 1;
+  e.max_hp = e.hp = 0;
+  e.x = ape->x;
+  e.y = ape->y;
+}
+
+void update_ape_barrel(Enemy& e, EnemyContext& c) {
+  using namespace ape;
+  Enemy* ape = partner(c, e, EnemyKind::SkeletonApe);
+  if (e.defeated && e.step != 4) set_step(e, 4);
+  if (e.step < 3) {
+    if (ape && ape->step == DIE) set_step(e, 4);
+    else if (!ape) { e.gone = true; return; }
+  }
+  switch (e.step) {
+    case 0:
+      e.flip = ape->flip;
+      hold(e, *ape);
+      e.step = 1;
+      break;
+    case 1:
+      hold(e, *ape);
+      break;
+    case 2:
+      if (e.timer) { --e.timer; hold(e, *ape); return; }
+      e.vy = FX(-4);
+      e.vx = e.flip ? FX(2) : FX(-2);
+      e.attack_timer = e.params ? 3 : 0;  // landings so far
+      e.timer = 0;
+      e.flags = eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+      e.step = 3;
+      break;
+    case 3: {
+      animate(e, kBarrelRoll);
+      e.rotate -= 64;
+      fx fall = e.vy;
+      if ((collision3(e, c, kBarrelLand) & 1) && fall > 0) {
+        fall /= 2;
+        if (fall < FX(0.5)) fall = 0;
+        e.vy = -fall;
+        if (++e.attack_timer >= 3) { set_step(e, 4); return; }
+      }
+      e.vx = e.flip ? FX(2) : FX(-2);
+      if (!(e.timer & 7)) {
+        Enemy x = child(e, EnemyKind::Explosion);
+        const int r = c.rnd() & 7;
+        set_px(x, px(e) + kBarrelSparks[size_t(r)]);
+        set_py(x, py(e) + kBarrelSparks[size_t((r - 4) & 7)]);
+        spawn(c, x);
+      }
+      ++e.timer;
+      if (!e.params && wall_ahead(e, c, 8)) set_step(e, 4);
+      break;
+    }
+    case 4:
+      if (e.step_s) return pop(e, c, 3, sfx::FM_EXPLODE_A);
+      e.hitbox_state = 0;
+      for (int i = 0; i < 4; ++i) {
+        Enemy s = child(e, EnemyKind::BarrelPiece);
+        s.anim_set = e.anim_set;
+        s.palette = e.palette;
+        s.params = i;
+        s.flip = e.flip;
+        s.vx = e.vx;
+        spawn(c, s);
+      }
+      e.step_s = 1;
+      break;
+  }
+}
+
+void update_barrel_piece(Enemy& e, EnemyContext& c) {
+  using namespace ape;
+  const int i = std::clamp(e.params, 0, 3);
+  if (e.step == 0) {
+    e.hitbox_state = 0;
+    e.flags = eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+    e.aux_vx = (e.flip ? -kStaveVx[size_t(i)] : kStaveVx[size_t(i)]) + e.vx;
+    e.vy = kStaveVy[size_t(i)];
+    e.frame = kStaveFrame[size_t(i)];
+    e.timer = kStaveLife[size_t(i)];
+    e.step = 1;
+    return;
+  }
+  e.vx = e.aux_vx;
+  fx fall = e.vy;
+  if (collision3(e, c, kStaveFeet[i]) & 1) {
+    if (fall <= 0) return pop(e, c, 0, sfx::EXPLODE_B);
+    fall /= 2;
+    e.aux_vx /= 2;
+    if (fall < 0x4000) { fall = 0; e.aux_vx = 0; }
+    e.vy = -fall;
+    e.vx = e.aux_vx;
+  }
+  if (wall_ahead(e, c, 0) || !--e.timer) return pop(e, c, 0, sfx::EXPLODE_B);
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -9423,6 +9698,10 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::AxeKnightBlue: update_blue_axe_knight(*this, c); break;
     case EnemyKind::AxeKnightReach: update_axe_reach(*this, c); break;
     case EnemyKind::FireFlash: update_fire_flash(*this); break;
+    case EnemyKind::SkeletonApe: update_skeleton_ape(*this, c); break;
+    case EnemyKind::ApePunch: update_ape_punch(*this, c); break;
+    case EnemyKind::ApeBarrel: update_ape_barrel(*this, c); break;
+    case EnemyKind::BarrelPiece: update_barrel_piece(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -9501,6 +9780,14 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.bite_damage = def.shot_attack;                // the rib
       e.spin = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::SkeletonApe:
+      e.bite_damage = def.shot_attack;                // the barrel
+      e.cycle = def.shot_element;
+      e.sub = (def.shot_w << 8) | def.shot_h;
+      e.death_x = def.shot_hp;
+      e.alpha = def.part_attack;                      // the punch
+      e.spin = def.part_element;
       break;
     case EnemyKind::BoneMusket:                       // its shot
     case EnemyKind::BoneArcher:

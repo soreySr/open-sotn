@@ -1302,6 +1302,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
             def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche ||
             def->second.behavior == EnemyKind::BoneArcher || def->second.behavior == EnemyKind::BoneMusket ||
+            def->second.behavior == EnemyKind::SkeletonApe ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
@@ -1315,6 +1316,7 @@ void Game::spawn_object(int i) {
         e.item = -1;
       if (e.kind == EnemyKind::OuijaTable) e.tag = ++tags_;  // its vase and beaker find it by this
       if (e.kind == EnemyKind::BoneMusket) e.tag = ++tags_;  // its file of three find each other by this
+      if (e.kind == EnemyKind::SkeletonApe) e.tag = ++tags_;  // its punch and barrel find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
         // body does (the original's limbs all take Blade's attack).
