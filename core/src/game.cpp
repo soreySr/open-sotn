@@ -844,6 +844,9 @@ void Game::update_entities() {
   c.player_x = fx_floor(player_.x);
   c.player_y = fx_floor(player_.y);
   c.player_facing_left = player_.facing_left;
+  c.player_dead = status_.hp <= 0;
+  c.bound_left = cam_bounds_[2] > 0 ? cam_bounds_[0] : 0;
+  c.bound_right = cam_bounds_[2] > 0 ? cam_bounds_[2] : room_.pixel_width();
   c.cam_x = cam_x_;
   c.cam_y = cam_y_;
   c.timer = frame_;
@@ -1125,6 +1128,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::Merman2 || def->second.behavior == EnemyKind::Skeleton ||
             def->second.behavior == EnemyKind::Slinger || def->second.behavior == EnemyKind::FleaMan ||
             def->second.behavior == EnemyKind::OuijaTable || def->second.behavior == EnemyKind::Marionette ||
+            def->second.behavior == EnemyKind::Ctulhu ||
             def->second.behavior == EnemyKind::BloodSkeleton || def->second.behavior == EnemyKind::BloodyZombie ||
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||

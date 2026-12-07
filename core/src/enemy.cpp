@@ -100,6 +100,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::RoseSeed: return "rose_seed";
     case EnemyKind::RoseSpore: return "rose_spore";
     case EnemyKind::RoseBurst: return "rose_burst";
+    case EnemyKind::Ctulhu: return "ctulhu";
+    case EnemyKind::CtulhuFireball: return "ctulhu_fireball";
+    case EnemyKind::CtulhuShockwave: return "ctulhu_shockwave";
   }
   return "?";
 }
@@ -115,7 +118,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
                                               EnemyKind::Blade, EnemyKind::Slinger,
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
-                                              EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose};
+                                              EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
+                                              EnemyKind::Ctulhu};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -159,6 +163,9 @@ EnemyDefs builtin_enemy_defs() {
   add("stone_rose", EnemyKind::StoneRose, 60, 12, 4, 4);
   d["stone_rose"].shot_attack = 5;
   d["stone_rose"].big_shot_attack = 6;
+  add("ctulhu", EnemyKind::Ctulhu, 200, 24, 19, 38);
+  d["ctulhu"].shot_attack = 38;
+  d["ctulhu"].big_shot_attack = 48;
   add("blood_skeleton", EnemyKind::BloodSkeleton, 9, 8, 6, 22);
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
@@ -2777,6 +2784,368 @@ void update_rose_burst(Enemy& e) {
     e.vy = e.ay;
     e.z = ZCENTER + 0x20;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Ctulhu (decomp: src/st/e_ctulhu.h). A winged demon. Landed, it breathes
+// and looks about (turning round halfway through each 64 frames); seeing
+// Alucard within 72 px ahead it hops after him, otherwise it takes off,
+// cruises 32 px up for 128 frames (turning at ledges) and lands. Hopping
+// it keeps a count: every third hop it spits one fireball aimed at him
+// (within 56 degrees up or down), the hop after that three in a fan, and
+// every third fan (or at once past x 1024) an ice wave along the floor.
+// It turns back 128 px short of the camera's limits. Alucard fallen, it
+// lands and laughs until he is back. Beaten, its picture burns away from
+// the feet up amid explosions.
+//
+// It keeps: timer; anchor the height it cruises at, then the burn line;
+// cycle the hops left before it spits; turn the fans thrown; art the
+// picture burning.
+
+const GameTable<int16_t> kCtulhuCruise("enemy.ctulhu_cruise", 4);
+const GameTable<int16_t> kCtulhuFeet("enemy.ctulhu_feet", 8);
+const GameTable<uint8_t> kCtulhuShockwave("enemy.ctulhu_shockwave", 44);
+const GameTable<uint8_t> kCtulhuBreathe("enemy.ctulhu_breathe", 14);
+const GameTable<uint8_t> kCtulhuGloat("enemy.ctulhu_gloat", 16);
+const GameTable<uint8_t> kCtulhuCackle("enemy.ctulhu_cackle", 6);
+const GameTable<uint8_t> kCtulhuFlap("enemy.ctulhu_flap", 10);
+const GameTable<uint8_t> kCtulhuSpitOne("enemy.ctulhu_spit_one", 32);
+const GameTable<uint8_t> kCtulhuTakeOff("enemy.ctulhu_take_off", 14);
+const GameTable<uint8_t> kCtulhuSpitThree("enemy.ctulhu_spit_three", 60);
+const GameTable<uint8_t> kCtulhuFireballAnim("enemy.ctulhu_fireball", 12);
+const GameTable<uint8_t> kCtulhuLand("enemy.ctulhu_land", 24);
+const GameTable<int16_t> kCtulhuSpread("enemy.ctulhu_spread", 3);
+
+namespace ctulhu {
+enum Step { SETUP, SETTLE, WATCH, FLY, HOP = 5, FAN, SPIT, ICE_WAVE, GLOAT, BURN };
+
+// Its shots: a fireball turned `angle` from straight ahead, or the ice wave.
+void shoot(Enemy& e, EnemyContext& c, int angle, int dy, int z) {
+  Enemy f = child(e, EnemyKind::CtulhuFireball);
+  set_px(f, px(e) + (e.flip ? 0x10 : -0x10));
+  set_py(f, py(e) + dy);
+  f.rotate = angle;
+  f.z = z;
+  f.contact_damage = e.bite_damage;
+  f.element = e.spin;
+  f.half_w = e.sub ? e.sub >> 8 : 6;
+  f.half_h = e.sub ? e.sub & 0xFF : 6;
+  f.hitbox_state = 3;
+  f.max_hp = f.hp = 1;
+  f.flags = eflag::DESTROY_OFF;
+  spawn(c, f);
+}
+
+void ice_wave(Enemy& e, EnemyContext& c) {
+  Enemy w = child(e, EnemyKind::CtulhuShockwave);
+  set_px(w, px(e) + (e.flip ? 0x20 : -0x20));
+  w.z = e.z + 1;
+  w.contact_damage = e.attack_timer;
+  w.element = e.timer2;
+  w.half_w = e.death_y ? e.death_y >> 8 : 13;
+  w.half_h = e.death_y ? e.death_y & 0xFF : 44;
+  w.off_back = 7;
+  w.hitbox_state = 1;  // can't be struck
+  w.flags = 0;
+  spawn(c, w);
+}
+
+// Landing from a hop or a flight: down onto the floor with a thud.
+bool touch_down(Enemy& e, EnemyContext& c) {
+  e.frame = 6;
+  if (!(collision3(e, c, kCtulhuFeet) & 1)) return false;
+  c.sfx_at(sfx::EXPLODE_B, px(e) - c.cam_x, py(e) - c.cam_y);
+  return true;
+}
+
+// After a hop lands: where to turn, and what comes next.
+void after_hop(Enemy& e, EnemyContext& c) {
+  if (dist_x(e, c) > 0x40) face_player(e, c);
+  set_sub(e, 0);
+  const int x = px(e);
+  if (e.cycle == 1) {
+    set_step(e, FAN);
+    if (x > 0x400) {  // chased far enough: the ice wave, facing back
+      e.flip = true;
+      e.turn = 3;
+    }
+    if (++e.turn > 2) {
+      e.turn = 0;
+      set_step(e, ICE_WAVE);
+    }
+  } else if (e.flip && x > c.bound_right - 0x80) {
+    e.flip = false;
+  } else if (!e.flip && x < c.bound_left + 0x80) {
+    e.flip = true;
+  }
+}
+
+void hop(Enemy& e, EnemyContext& c) {
+  switch (e.step_s) {
+    case 0:
+      e.vx = e.flip ? FX(1.5) : -FX(1.5);
+      e.vy = -FX(4);
+      e.frame = 21;
+      e.step_s = 1;
+      [[fallthrough]];
+    case 1:
+      move(e);
+      e.vy += FX(3.0 / 16);
+      if (e.vy > 0) {
+        e.step_s = 2;
+        if (e.cycle == 0) {  // the top of every third hop: a fireball
+          e.cycle = 2;
+          set_step(e, SPIT);
+        } else {
+          --e.cycle;
+        }
+      }
+      break;
+    case 2:
+      if (touch_down(e, c)) set_sub(e, 3);
+      break;
+    default:
+      if (!animate(e, kCtulhuLand)) after_hop(e, c);
+      break;
+  }
+}
+
+void fly(Enemy& e, EnemyContext& c) {
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  auto flap = [&] {
+    animate(e, kCtulhuFlap);
+    if (e.pose_timer == 0 && e.pose == 3) c.sfx_at(sfx::WING_FLAP_A, sx, sy);
+  };
+  switch (e.step_s) {
+    case 0:
+      if (!animate(e, kCtulhuTakeOff)) {
+        e.anchor = py(e) - 0x20;
+        set_sub(e, 1);
+      }
+      break;
+    case 1:
+      e.vx = 0;
+      e.vy = -FX(4);
+      e.frame = 21;
+      e.step_s = 2;
+      [[fallthrough]];
+    case 2:  // the leap up, until it passes its height or starts to drop
+      move(e);
+      e.vy += FX(3.0 / 16);
+      if (py(e) <= e.anchor || e.vy > 0) e.step_s = 3;
+      break;
+    case 3: {  // settling onto its height a pixel a frame
+      flap();
+      const int off = py(e) - e.anchor;
+      if (off == 0) {
+        e.timer = 0x80;
+        e.vy = 0;
+        e.step_s = 4;
+      } else {
+        set_py(e, py(e) + (off < 0 ? 1 : -1));
+      }
+      break;
+    }
+    case 4: {  // cruising, turning at a ledge, until time is up over a floor
+      flap();
+      const int under = collision2(e, c, kCtulhuCruise);
+      if (under & 0x80) e.flip = !e.flip;
+      e.vx = e.flip ? FX(0.75) : -FX(0.75);
+      if (e.timer) --e.timer;
+      else if (under == 1) set_sub(e, 5);
+      break;
+    }
+    case 5:
+      if (touch_down(e, c)) set_sub(e, 6);
+      break;
+    default:
+      if (!animate(e, kCtulhuLand)) set_step(e, WATCH);
+      break;
+  }
+}
+
+// Beaten: its last picture (art) stays where it fell and burns away from a
+// line rising from below its feet to above its head (anchor, 0x28 to -0x28
+// from its position, 2 px every other frame), big explosions bursting along
+// it, then a moment more and it is gone.
+void burn(Enemy& e, EnemyContext& c) {
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (e.step_s == 0) {
+    if (e.frame > 8 && e.frame < 19) e.frame = 20;
+    e.art = e.frame;
+    e.frame = 0;
+    const auto* in = c.init_for(0xE9);
+    e.palette = in ? in->at(3) : 0;
+    e.flash = 0;
+    e.step_s = 1;
+    return;
+  }
+  if (e.step_s == 1) {
+    e.anchor = 0x28;
+    e.timer = 0x10;
+    e.step_s = 2;
+  }
+  if (e.step_s == 3) {
+    if (--e.timer == 0) e.gone = true;
+    return;
+  }
+  if ((c.timer & 7) == 0) c.sfx_at(sfx::FM_EXPLODE_B, sx, sy);
+  const int across = c.rnd() & 0x3F;
+  if ((c.timer & 0xF) == 0) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    set_px(x, px(e) - 0x20 + across);
+    set_py(x, py(e) + 0x28 + e.anchor - 0x30);
+    x.params = 3;
+    spawn(c, x);
+  }
+  if (--e.timer == 0) {
+    e.timer = 2;
+    e.anchor -= 2;
+    if (e.anchor < -0x28) {
+      e.timer = 0x40;
+      e.step_s = 3;
+    }
+  }
+}
+}  // namespace ctulhu
+
+void update_ctulhu(Enemy& e, EnemyContext& c) {
+  using namespace ctulhu;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (c.player_dead && e.step < GLOAT) set_step(e, GLOAT);
+  if (e.defeated && e.step < BURN) {
+    e.hitbox_state = 0;
+    c.sfx_at(sfx::CTULHU_DEATH, sx, sy);
+    set_step(e, BURN);
+  }
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0xE9);
+      e.anim_set = in ? in->at(0) : OVL | 14;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = 1;
+      e.step = SETTLE;
+      [[fallthrough]];
+    }
+    case SETTLE:
+      if (collision3(e, c, kCtulhuFeet) & 1) {
+        face_player(e, c);
+        set_step(e, WATCH);
+      }
+      break;
+    case WATCH:
+      if (e.step_s == 0) {
+        e.timer = 0x40;
+        e.step_s = 1;
+      }
+      animate(e, kCtulhuBreathe);
+      if (e.timer == 0x20) e.flip = !e.flip;  // a look the other way
+      if (e.flip == !(side(e, c) & 1) && dist_x(e, c) < 0x48) set_step(e, HOP);
+      if (--e.timer == 0) set_step(e, FLY);
+      break;
+    case FLY:
+      fly(e, c);
+      break;
+    case HOP:
+      hop(e, c);
+      break;
+    case SPIT:
+      if (!animate(e, kCtulhuSpitOne)) {
+        set_step(e, HOP);
+        e.step_s = 2;
+      }
+      if (e.pose == 8 && e.pose_timer == 0) {
+        // Aimed at him, measured from straight ahead and held to 56 degrees.
+        const int ahead = (c.player_x - px(e)) * (e.flip ? 1 : -1);
+        const int up = iatan2(py(e) - c.player_y, ahead);
+        const int angle = std::clamp(up > 0x800 ? up - 0x1000 : up, -0x280, 0x280);
+        if (dist_y(e, c) < 0x60) {
+          c.sfx_at(sfx::FM_EXPLODE_SWISHES, sx, sy);
+          shoot(e, c, angle, -0x16, e.z + 1);
+        }
+      }
+      break;
+    case FAN:
+      if (!animate(e, kCtulhuSpitThree)) set_step(e, HOP);
+      if (dist_y(e, c) < 0x60 && e.frame == 0x24 && e.pose_timer == 0) {
+        c.sfx_at(sfx::FM_EXPLODE_SWISHES, sx, sy);
+        for (int k = 0; k < 3; ++k) shoot(e, c, kCtulhuSpread[size_t(k)], -0x14, e.z);
+      }
+      break;
+    case ICE_WAVE:
+      if (!animate(e, kCtulhuShockwave)) set_step(e, WATCH);
+      if (dist_y(e, c) < 0x60 && e.pose == 9 && e.pose_timer == 0) {
+        c.sfx_at(sfx::CTULHU_LAUGH, sx, sy);
+        c.sfx_at(sfx::FM_THUNDER_EXPLODE, sx, sy);
+        ice_wave(e, c);
+      }
+      break;
+    case GLOAT:
+      if (e.step_s == 0) {
+        if (collision3(e, c, kCtulhuFeet) & 1) {
+          c.sfx_at(sfx::CTULHU_LAUGH, sx, sy);
+          e.step_s = 1;
+        }
+      } else if (e.step_s == 1) {
+        if (!animate(e, kCtulhuGloat)) set_sub(e, 2);
+      } else {
+        if ((c.timer & 0xF) == 0) c.sfx_at(sfx::CTULHU_ROAR, sx, sy);
+        animate(e, kCtulhuCackle);
+        if (!c.player_dead) set_step(e, WATCH);
+      }
+      break;
+    case BURN:
+      burn(e, c);
+      break;
+  }
+  // Crouched to throw (pictures 11-14) it is lower and squatter.
+  const bool crouched = e.frame >= 11 && e.frame < 15;
+  e.off_back = crouched ? -18 : -1;
+  e.off_y = crouched ? 17 : 1;
+  e.half_w = crouched ? 22 : 19;
+  e.half_h = crouched ? 22 : 38;
+}
+
+// Ctulhu's fireball: 3 px a frame along its angle, turned to face its way.
+// TODO(verify): the original also draws a blinking glow around it.
+void update_ctulhu_fireball(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    const auto* in = c.init_for(0xEA);
+    e.anim_set = in ? in->at(0) : OVL | 14;
+    e.palette = in ? in->at(3) : 0;
+    const int heading = e.flip ? -e.rotate : e.rotate + 0x800;
+    e.vx = icos(heading) * 48;
+    e.vy = isin(heading) * 48;
+    e.step = 1;
+  }
+  animate(e, kCtulhuFireballAnim);
+  move(e);
+  if (e.defeated) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 2;
+    spawn(c, x);
+    e.gone = true;
+  }
+}
+
+// The ice wave: 4 px a frame along the floor, flickering, until it leaves
+// the screen well behind.
+// TODO(verify): the original trails ice rising behind it and a shimmer.
+void update_ctulhu_shockwave(Enemy& e, EnemyContext& c) {
+  const auto* in = c.init_for(0xEB);
+  const int pal = in ? in->at(3) : 0;
+  e.palette = pal + (c.timer & 1 ? 0 : 1);
+  if (e.step == 0) {
+    e.anim_set = in ? in->at(0) : OVL | 14;
+    e.frame = 44;
+    e.blend = blend_mode::ADD;
+    e.step = 1;
+  }
+  e.vx = e.flip ? FX(4) : -FX(4);
+  move(e);
+  e.scale_y = (c.timer & 1) ? 264 : 248;
+  const int sx = px(e) - c.cam_x;
+  if (e.vx > 0 ? sx > 384 : sx < -128) e.gone = true;
 }
 
 // Little dust clouds kicked up along the floor: `count` puffs from (dx, dy),
@@ -5648,6 +6017,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::RoseSeed: update_rose_seed(*this, c); break;
     case EnemyKind::RoseSpore: update_rose_spore(*this, c); break;
     case EnemyKind::RoseBurst: update_rose_burst(*this); break;
+    case EnemyKind::Ctulhu: update_ctulhu(*this, c); break;
+    case EnemyKind::CtulhuFireball: update_ctulhu_fireball(*this, c); break;
+    case EnemyKind::CtulhuShockwave: update_ctulhu_shockwave(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -5712,6 +6084,7 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.sub = (def.shot_w << 8) | def.shot_h;
       break;
     case EnemyKind::StoneRose:
+    case EnemyKind::Ctulhu:
       e.attack_timer = def.big_shot_attack;           // the sprayed seeds
       e.timer2 = def.big_shot_element;
       e.death_y = (def.big_shot_w << 8) | def.big_shot_h;

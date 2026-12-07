@@ -114,6 +114,9 @@ enum class EnemyKind : uint8_t {
   RoseSeed,        // the stone rose's bouncing seed
   RoseSpore,       // one of the seeds it sprays once opened, drifting in a wave
   RoseBurst,       // an explosion thrown out sideways when a stone rose dies
+  Ctulhu,          // a winged demon: breathes, looks about, hops after Alucard spitting fireballs, flies, sends an ice wave
+  CtulhuFireball,  // its fireball (hurts on contact; a hit destroys it)
+  CtulhuShockwave, // its ice wave racing along the floor (can't be struck)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -207,6 +210,10 @@ struct EnemyContext {
   // surface and bottom, room y.
   int water_top = 440, water_bottom = 512;
   bool player_facing_left = false;  // which way Alucard faces (the bloody zombie checks)
+  bool player_dead = false;         // Alucard has fallen (the original's PLAYER_STATUS_DEAD)
+  // The camera's limits across (the original's g_Tilemap.x and width): the
+  // room, or the area a camera lock holds it to.
+  int bound_left = 0, bound_right = 0;
   // The stage's entity set-ups (the original's EInit table, from
   // import_stage_data.cpp): animation set, first frame, unk5A,
   // palette, enemy id. An enemy takes its pictures and palette from the

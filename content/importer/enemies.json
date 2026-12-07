@@ -17,6 +17,7 @@
   "ouija_table": {"id": "0x0C1", "behavior": "ouija_table", "shot": "0x0C2"},
   "marionette": {"id": "0x031", "behavior": "marionette"},
   "stone_rose": {"id": "0x055", "behavior": "stone_rose", "shot": "0x056", "big_shot": "0x057"},
+  "ctulhu": {"id": "0x0E9", "behavior": "ctulhu", "shot": "0x0EA", "big_shot": "0x0EB"},
   "blood_skeleton": {"id": "0x046", "behavior": "blood_skeleton"},
   "bloody_zombie": {"id": "0x00D", "behavior": "bloody_zombie"},
   "axe_knight": {"id": "0x0F6", "behavior": "axe_knight", "shot": "0x18F"},

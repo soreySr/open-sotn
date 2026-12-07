@@ -301,6 +301,84 @@
    "type": "u32",
    "count": 9
   },
+  "enemy.ctulhu_breathe": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9104,
+   "type": "u8",
+   "count": 14
+  },
+  "enemy.ctulhu_cackle": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9136,
+   "type": "u8",
+   "count": 6
+  },
+  "enemy.ctulhu_cruise": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9036,
+   "type": "s16",
+   "count": 4
+  },
+  "enemy.ctulhu_feet": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9044,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.ctulhu_fireball": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9264,
+   "type": "u8",
+   "count": 12
+  },
+  "enemy.ctulhu_flap": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9144,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.ctulhu_gloat": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9120,
+   "type": "u8",
+   "count": 16
+  },
+  "enemy.ctulhu_land": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9276,
+   "type": "u8",
+   "count": 24
+  },
+  "enemy.ctulhu_shockwave": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9060,
+   "type": "u8",
+   "count": 44
+  },
+  "enemy.ctulhu_spit_one": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9156,
+   "type": "u8",
+   "count": 32
+  },
+  "enemy.ctulhu_spit_three": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9204,
+   "type": "u8",
+   "count": 60
+  },
+  "enemy.ctulhu_spread": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9300,
+   "type": "s16",
+   "count": 3
+  },
+  "enemy.ctulhu_take_off": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 9188,
+   "type": "u8",
+   "count": 14
+  },
   "enemy.explode_big": {
    "file": "BOSS/MAR/MAR.BIN",
    "offset": 4108,

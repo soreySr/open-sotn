@@ -1474,8 +1474,39 @@ void draw_knight_melt(Framebuffer& fb, const SpriteSet& set, const Enemy& e, int
   }
 }
 
+// Ctulhu burning away (enemy.cpp, ctulhu::burn): its last picture, gone
+// below the rising line and darkening over the 40 px above it.
+// TODO(verify): the original eats the picture away with rising smoke drawn
+// into a copy of it; this shades it by distance from the line instead.
+void draw_ctulhu_burn(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  constexpr int W = 64, H = 112, OX = 32, OY = 72, FADE = 40;
+  const int left = fx_floor(e.x) - OX - cam_x, top = fx_floor(e.y) - OY - cam_y;
+  const int line = OY + e.anchor + 4;  // rows from the picture's top
+  const SpriteSet* set = enemy_set(e);
+  if (!set || !set->has_frame(e.art)) {  // stand-in: what is left above the line
+    const int keep = std::clamp(line - FADE / 2, 0, H);
+    fb.fill_rect(left + 12, top + 24, W - 24, std::max(0, keep - 24), rgb(140, 150, 170));
+    return;
+  }
+  Framebuffer pic(W, H);
+  pic.clear(0);
+  SpriteDraw d;
+  d.palette = e.palette;
+  d.flip = e.flip;
+  draw_sprite(pic, g_sprite_bank->palettes, *set, e.art, OX, OY, d);
+  for (int r = 0; r < std::min(line, H); ++r) {
+    const int keep = std::min(FADE, line - r);  // of FADE
+    for (int x = 0; x < W; ++x) {
+      const uint32_t c = pic.get(x, r);
+      if (!(c >> 24)) continue;
+      fb.put(left + x, top + r, rgb(red(c) * keep / FADE, green(c) * keep / FADE, blue(c) * keep / FADE));
+    }
+  }
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.gone) return;
+  if (e.kind == EnemyKind::Ctulhu && e.art > 0 && e.frame == 0) return draw_ctulhu_burn(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::OwlKnight && e.art > 0 && e.frame == 0) {
     if (const SpriteSet* set = enemy_set(e)) {
       draw_knight_melt(fb, *set, e, cam_x, cam_y);

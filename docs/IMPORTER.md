@@ -98,9 +98,11 @@ the core tests guard the importer's output. A developer cache:
     Table (`update_ouija_table`, with its vase, beaker and chair sharing its
     tag), the Marionette (`update_marionette`) and the Stone Rose (twelve
     `stone_rose` parts sharing a tag, root first; its seeds come from the
-    `shot` and `big_shot` entries). `play_frames` plays the 16-bit
-    animations the original runs through UpdateAnim. Still to do: Plate Lord,
-    Diplocephalus, Ctulhu. Each gets its `enemies.json` entry with its
+    `shot` and `big_shot` entries) and Ctulhu (`update_ctulhu`; its fireball
+    is the `shot` entry and its ice wave the `big_shot` one; it turns at the
+    camera's limits, `bound_left`/`bound_right`, and gloats while
+    `player_dead`). `play_frames` plays the 16-bit animations the original
+    runs through UpdateAnim. Still to do: Plate Lord, Diplocephalus. Each gets its `enemies.json` entry with its
     behaviour. TODO(verify) against the original: the skeleton's thrown
     bone starts 8 px in front of it, the original's 8 px behind (the
     slinger follows the original); a skelerang beaten in front of Alucard
@@ -112,7 +114,10 @@ the core tests guard the importer's output. A developer cache:
     falls apart (the US game reads it from past the end of a table); the
     stone rose's white flash at its root, its bounced seed's blinking, its
     C-library rand() rolls (ours are the game's Random()), and the one
-    explosion sound standing for its twelve parts.
+    explosion sound standing for its twelve parts; Ctulhu's fireball glow,
+    the ice its wave trails and its shimmer, its burn (its last picture is
+    cut off and shaded along the rising line, where the original breaks it
+    into strips of polygons), and `player_dead` taken from hp <= 0.
   - Its stage-name popup has no picture yet (nz0's comes from `rects`).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
