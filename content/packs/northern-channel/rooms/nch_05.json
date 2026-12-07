@@ -56,5 +56,41 @@
   "################",
   "################",
   "################"
+ ],
+ "enemies": [
+  {
+   "kind": "gargoyle_spout",
+   "x": 40,
+   "y": 280,
+   "params": 2
+  },
+  {
+   "kind": "gargoyle_spout",
+   "x": 40,
+   "y": 536,
+   "params": 2
+  },
+  {
+   "kind": "gargoyle_spout",
+   "x": 216,
+   "y": 216,
+   "params": 421
+  },
+  {
+   "kind": "gargoyle_spout",
+   "x": 216,
+   "y": 472,
+   "params": 421
+  },
+  {
+   "kind": "silt_leech",
+   "x": 88,
+   "y": 344
+  },
+  {
+   "kind": "silt_leech",
+   "x": 88,
+   "y": 600
+  }
  ]
 }

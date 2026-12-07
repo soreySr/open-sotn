@@ -296,7 +296,9 @@ void Game::spawn_room_enemies() {
   enemies_.clear();
   for (const Room::EnemySpawn& sp : room_.enemies) {
     const auto it = enemy_defs_.find(sp.kind);
-    if (it != enemy_defs_.end()) enemies_.push_back(make_enemy(it->second, sp.x, sp.y));
+    if (it == enemy_defs_.end()) continue;
+    enemies_.push_back(make_enemy(it->second, sp.x, sp.y));
+    enemies_.back().params = sp.params;
   }
 }
 
@@ -764,7 +766,10 @@ void Game::resolve_combat() {
     if (share.blocked()) { block(e); return; }
     // The wraith's hook pulls him toward the wraith: knocked back the
     // other way (the wraith is where the hook was thrown from).
-    const bool from_right = e.kind == EnemyKind::WraithHook ? fx_floor(e.aux_x) < px : fx_floor(e.x) > px;
+    // A spout's sideways jet pushes him the way its water runs.
+    bool from_right = fx_floor(e.x) > px;
+    if (e.kind == EnemyKind::WraithHook) from_right = fx_floor(e.aux_x) < px;
+    if (e.kind == EnemyKind::SpoutJet && e.params) from_right = e.params == 1;
     if (share.body > 0) player_takes_hit(damage, e.element, from_right);
   };
   for (size_t k = 0; k < enemies_.size(); ++k) {

@@ -132,6 +132,9 @@ enum class EnemyKind : uint8_t {
   // The Northern Channel's own (an original stage; docs/NORTHERN_CHANNEL.md).
   SluiceWraith,    // floats through walls after Alucard, keeps its distance, throws a chain hook
   WraithHook,      // its hook: flies out, pulls Alucard toward the wraith if it catches him, reels back
+  GargoyleSpout,   // a stone head in a wall or ceiling: jets water on a rhythm; breaks after 10 hits
+  SpoutJet,        // its jet: from the mouth to the next wall, hurts and pushes along it
+  SiltLeech,       // hangs under ledges and drops on Alucard, wriggles after him; darts about in water
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

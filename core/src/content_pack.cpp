@@ -152,7 +152,10 @@ bool room_json_to_text(const Json& j, std::string& out, std::string& error) {
       const std::string kind = e["kind"].as_string();
       if (!valid_content_id(kind) || !is_int(e["x"]) || !is_int(e["y"]))
         return fail(error, "each enemy needs \"kind\", \"x\" and \"y\"");
-      t += "enemy " + kind + " " + std::to_string(int(e["x"].n)) + " " + std::to_string(int(e["y"].n)) + "\n";
+      if (e.has("params") && !is_int(e["params"])) return fail(error, "an enemy's \"params\" must be a number");
+      t += "enemy " + kind + " " + std::to_string(int(e["x"].n)) + " " + std::to_string(int(e["y"].n));
+      if (e.has("params")) t += " " + std::to_string(int(e["params"].n));
+      t += "\n";
     }
   }
   if (j.has("objects")) {

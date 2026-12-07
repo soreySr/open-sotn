@@ -58,7 +58,7 @@ draws the plans running east and turns them round (`mirror`).
 | nch_10 | Long Channel | arches | East along the channel, pits into the water |
 | nch_11 | Channel's End | wall | Dead end at the west end for now: the way on is left for later |
 
-## Enemies (the Sluice Wraith is built; the others are design only)
+## Enemies (the three new ones are built as stand-in shapes; the merman isn't placed yet)
 
 Four enemies: the original game's merman and three of the stage's own, to
 be made new (their art generated, their behaviour written for this
@@ -144,6 +144,12 @@ mouth. Part of the room more than a creature.
 | nch_05 Lock Tower | in the walls by the ledges: left wall (1, 18) and (1, 34), right wall (14, 14) and (14, 30) | sideways |
 | nch_03 Cistern | one in the left wall at (0, 16), over the ledges | sideways |
 
+**Built (2026-12-07)** as `gargoyle_spout` (a spawn's `params`: 0 down, 1
+left, 2 right, plus 4 times a delay in frames). Wall spouts sit one tile
+higher than first planned, at sword and chest height over their ledges.
+Tested: jets on their beat, the warning trickle, the push off a ledge, 10
+hits break it for the visit. Not done: the heart drop, the fed waterfall.
+
 ### Silt Leech
 
 A pale, eel-like crawler the length of Alucard's forearm, slick and
@@ -167,6 +173,10 @@ segmented, a round mouth of small teeth. The stage's common enemy.
 | nch_09 Reservoir | under ledges: (11, 19), (27, 19), (11, 26); two in the water at (16, 38) and (34, 38) |
 | nch_06 Drowned Passage | three in the water: (16, 9), (22, 9), (40, 9) |
 
+**Built (2026-12-07)** as `silt_leech`. Tested: hangs, drops when Alucard
+passes under, crawls after him, bites, burrows after about 3 seconds. The
+swimming darts are written but not yet traced in play.
+
 ### Spread through the level
 
 The first rooms stay quiet (the sluice gate has nothing), then each kind
@@ -182,8 +192,9 @@ all four together in the lock tower, the lower conduit and the reservoir.
 - **Waterfalls** in front of and behind the rooms (the falls gallery, the
   cistern, the reservoir), and other details.
 - **Under water.** The `~` tiles are water to look at only: Alucard walks
-  through them. Swimming or walking under water (as in Aria of Sorrow), and
-  whether the original's deep-water rule applies, are still to decide.
-- **Enemies** (designed above; only the Sluice Wraith is built), **items, a save room**, the music (none yet), and the stage on
+  through them. Decided (2026-12-07): deep water hurts until Alucard has
+  the relic (as the original's Holy Symbol rule); the `~` tiles still need
+  wiring into that rule (the engine applies it to the stage water tables).
+- **Enemies** (the wraith, spout and leech are built; the merman isn't placed), **items, a save room**, the music (none yet), and the stage on
   the map screen. Its map squares are its own; room 01 shares square (1, 44)
   with the Castle Entrance's underground passage (no3_18) on the castle map.

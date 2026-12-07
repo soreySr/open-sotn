@@ -1462,6 +1462,44 @@ void draw_wraith_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) 
   const int face_x = e.flip ? b.x + b.w - 7 : b.x + 1;
   fb.fill_rect(face_x - cam_x, b.y + 4 - cam_y, 6, 6, rgb(200, 230, 255));
 }
+
+// The Gargoyle Spout and its jet, and the Silt Leech (original enemies; no
+// pictures yet): stand-in shapes. The spout a grey stone square with a dark
+// mouth on the side it spouts from, a crack across it once it has taken
+// half its hits, darker and mouthless when broken; before a jet a thin
+// trickle runs from the mouth (step 2: the warning). The jet a pale blue
+// bar. The leech a short pale bar, flattening as it burrows.
+void draw_channel_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const bool lit = e.flash & 1;
+  if (e.kind == EnemyKind::SpoutJet) {
+    const Rect b = e.body();
+    fb.fill_rect(b.x - cam_x, b.y - cam_y, b.w, b.h, rgb(150, 200, 240));
+    return;
+  }
+  if (e.kind == EnemyKind::SiltLeech) {
+    const Rect b = e.body();
+    if (b.empty()) return;
+    fb.fill_rect(b.x - cam_x, b.y - cam_y, b.w, b.h, lit ? rgb(255, 255, 255) : rgb(215, 200, 170));
+    const int mouth_x = e.flip ? b.x + b.w - 3 : b.x + 1;
+    fb.fill_rect(mouth_x - cam_x, b.y + b.h / 2 - 1 - cam_y, 2, 2, rgb(120, 40, 40));
+    return;
+  }
+  const int facing = e.params & 3;
+  const int dx = facing == 1 ? -1 : facing == 2 ? 1 : 0, dy = facing == 0 ? 1 : 0;
+  const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
+  const bool broken = e.step == 4;
+  fb.fill_rect(x - 8, y - 8, 16, 16, lit ? rgb(255, 255, 255) : broken ? rgb(70, 70, 75) : rgb(130, 130, 140));
+  if (e.aux_state >= 5 || broken)
+    for (int k = 0; k < 12; ++k) fb.fill_rect(x - 6 + k, y - 5 + k * 3 / 4, 1, 1, rgb(30, 30, 35));
+  if (broken) return;
+  fb.fill_rect(x + dx * 6 - 2, y + dy * 6 - 2, 4, 4, rgb(20, 20, 30));
+  if (e.step == 2) {  // the warning trickle, as long as the jet will be
+    const int len = std::max(e.anchor, 8);
+    const int mx = x + dx * 9, my = y + dy * 9;
+    if (dx) fb.fill_rect(dx < 0 ? mx - len : mx, my - 1, len, 2, rgb(150, 200, 240));
+    else fb.fill_rect(mx - 1, my, 2, len, rgb(150, 200, 240));
+  }
+}
 }  // namespace
 
 namespace {
@@ -1784,6 +1822,10 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
   if (e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook) {
     draw_wraith_standin(fb, e, cam_x, cam_y);
+    return;
+  }
+  if (e.kind == EnemyKind::GargoyleSpout || e.kind == EnemyKind::SpoutJet || e.kind == EnemyKind::SiltLeech) {
+    draw_channel_standin(fb, e, cam_x, cam_y);
     return;
   }
   const SpriteSet* set = enemy_set(e);

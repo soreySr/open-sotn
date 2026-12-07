@@ -117,6 +117,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::PlateLordBall: return "plate_lord_ball";
     case EnemyKind::SluiceWraith: return "sluice_wraith";
     case EnemyKind::WraithHook: return "wraith_hook";
+    case EnemyKind::GargoyleSpout: return "gargoyle_spout";
+    case EnemyKind::SpoutJet: return "spout_jet";
+    case EnemyKind::SiltLeech: return "silt_leech";
   }
   return "?";
 }
@@ -134,7 +137,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
-                                              EnemyKind::PlateLord, EnemyKind::SluiceWraith};
+                                              EnemyKind::PlateLord, EnemyKind::SluiceWraith,
+                                              EnemyKind::GargoyleSpout, EnemyKind::SiltLeech};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -190,6 +194,14 @@ EnemyDefs builtin_enemy_defs() {
   d["sluice_wraith"].shot_attack = 12;
   d["sluice_wraith"].shot_w = d["sluice_wraith"].shot_h = 5;
   d["sluice_wraith"].flags = eflag::DROP_B | eflag::COUNTS_KILL;
+  add("gargoyle_spout", EnemyKind::GargoyleSpout, 0, 0, 8, 8);  // can't be beaten, only broken
+  d["gargoyle_spout"].shot_attack = 10;
+  d["gargoyle_spout"].shot_w = d["gargoyle_spout"].shot_h = 6;
+  d["gargoyle_spout"].exp = 0;
+  d["gargoyle_spout"].flags = 0;
+  d["gargoyle_spout"].hitbox_state = 2;
+  add("silt_leech", EnemyKind::SiltLeech, 8, 8, 8, 4);
+  d["silt_leech"].flags = eflag::DROP_A | eflag::COUNTS_KILL;
   add("plate_lord", EnemyKind::PlateLord, 90, 18, 12, 20);
   d["plate_lord"].shot_attack = 35;
   d["plate_lord"].shot_w = d["plate_lord"].shot_h = 8;
@@ -7802,6 +7814,213 @@ void update_wraith_hook(Enemy& e, EnemyContext&) {
   e.y += fx(int64_t(kHookBack) * isin(angle) >> 12);
 }
 
+namespace {
+
+// ---------------------------------------------------------------------------
+// Gargoyle Spout (the Northern Channel's; original, see
+// docs/NORTHERN_CHANNEL.md). A stone head set in a ceiling or wall. Its
+// spawn's params: bits 0-1 which way it spouts (0 down, 1 left, 2 right),
+// the rest a delay in frames before its first jet, so a room's spouts can
+// run out of step. It runs on a fixed beat: quiet, a thickening trickle as
+// a warning, then the jet. It can't be beaten: every hit that does damage
+// counts, it cracks at half and goes silent for good at kBreakAt.
+
+namespace spout {
+enum Step { SETUP, QUIET, WARN, JET, BROKEN };
+enum Facing { DOWN = 0, LEFT = 1, RIGHT = 2 };
+constexpr int kQuiet = 90, kWarn = 30, kJet = 90;  // frames: 2 s between jets (the last half a warning), 1.5 s on
+constexpr int kBreakAt = 10, kCrackAt = 5;
+constexpr int kLongest = 512;                       // px a jet can reach
+
+// The jet's length from the mouth to the first wall or floor in its way.
+int reach(const EnemyContext& c, int dir_x, int dir_y, int mouth_x, int mouth_y) {
+  if (!c.room) return 0;
+  int n = 0;
+  while (n < kLongest && !(col(c, mouth_x + dir_x * n, mouth_y + dir_y * n).effects & (dir_y ? fx_bits::SOLID : fx_bits::SIDE)))
+    n += 4;
+  return n;
+}
+}  // namespace spout
+
+void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
+  using namespace spout;
+  const int facing = e.params & 3;
+  const int dir_x = facing == LEFT ? -1 : facing == RIGHT ? 1 : 0, dir_y = facing == DOWN ? 1 : 0;
+  // aux_state counts the hits that did damage.
+  if (e.step != BROKEN && (e.hit_flags & 3)) {
+    ++e.aux_state;
+    c.sfx_at(e.aux_state >= kBreakAt ? sfx::WALL_DEBRIS_A : sfx::STONE_MOVE_A, px(e) - c.cam_x, py(e) - c.cam_y);
+    if (e.aux_state >= kBreakAt) {
+      // Silent for good: its jet stops and it can't be struck again.
+      if (c.everyone)
+        for (Enemy& j : *c.everyone)
+          if (j.kind == EnemyKind::SpoutJet && j.aux_x == e.x && j.aux_y == e.y) j.gone = true;
+      e.hitbox_state = 0;
+      Enemy puff = child(e, EnemyKind::Explosion);
+      puff.params = 1;
+      spawn(c, puff);
+      set_step(e, BROKEN);
+      return;
+    }
+  }
+  const int mouth_x = px(e) + dir_x * (e.half_w + 1), mouth_y = py(e) + dir_y * (e.half_h + 1);
+  switch (e.step) {
+    case SETUP:
+      e.hitbox_state = 2;  // takes hits, no touch damage
+      e.flip = facing == RIGHT;
+      e.timer = kQuiet + (e.params >> 2);
+      e.anchor = reach(c, dir_x, dir_y, mouth_x, mouth_y);
+      set_step(e, QUIET);
+      break;
+    case QUIET:
+      if (--e.timer <= kWarn) set_step(e, WARN);
+      break;
+    case WARN:
+      if (--e.timer > 0) break;
+      {
+        // One box from the mouth along the jet, its width the def's shot size.
+        const int len = std::max(e.anchor, 8);
+        const int thick = e.sub ? (e.sub & 0xFF) : 6;
+        Enemy jet = child(e, EnemyKind::SpoutJet);
+        jet.flags = eflag::NOT_AN_ENEMY;
+        jet.params = facing;
+        jet.flip = facing == RIGHT;
+        jet.x = fx_from_int(mouth_x + dir_x * len / 2);
+        jet.y = fx_from_int(mouth_y + dir_y * len / 2);
+        jet.half_w = dir_x ? len / 2 : thick;
+        jet.half_h = dir_x ? thick : len / 2;
+        jet.contact_damage = e.bite_damage;
+        jet.element = e.spin;
+        jet.hitbox_state = 1;
+        jet.timer = kJet;
+        jet.aux_x = e.x;  // whose jet it is
+        jet.aux_y = e.y;
+        spawn(c, jet);
+        c.sfx_at(sfx::WATER_SPLASH_MOVE, px(e) - c.cam_x, py(e) - c.cam_y);
+      }
+      e.timer = kJet;
+      set_step(e, JET);
+      break;
+    case JET:
+      if (--e.timer > 0) break;
+      e.timer = kQuiet;
+      set_step(e, QUIET);
+      break;
+    case BROKEN:
+      break;
+  }
+}
+
+// The jet lasts its time and is gone. The game pushes Alucard along it
+// (Game's blow: the knockback goes the way the water runs).
+void update_spout_jet(Enemy& e) {
+  if (--e.timer <= 0) e.gone = true;
+}
+
+// ---------------------------------------------------------------------------
+// Silt Leech (the Northern Channel's; original, see
+// docs/NORTHERN_CHANNEL.md). Out of water it clings under a ledge or
+// ceiling and lets go when Alucard passes beneath, then wriggles toward
+// him on the ground for a while and burrows away. In water it swims in
+// darts at him: a push, a glide that slows, a pause to turn, again.
+
+namespace leech {
+enum Step { SETUP, HANG, DROP, CRAWL, BURROW, SWIM };
+constexpr int kUnder = 20;                 // px across: Alucard is beneath it
+constexpr int kBelow = 176;                // px down it looks
+constexpr int kCrawlFor = 200, kBurrow = 24;
+constexpr fx kCrawl = FX(0.75);
+constexpr int kDartEvery = 48;             // frames between darts
+constexpr fx kDart = FX(2.5);
+const int16_t kFloor[] = {0, 4, 0, 0, 0, 0, 0, 0};
+const int16_t kWalk[] = {0, 4, 8, -8};  // the floor ahead probed 3 px down: ledges are thin
+
+bool wet(const EnemyContext& c, int x, int y) { return col(c, x, y).effects & fx_bits::WATER; }
+}  // namespace leech
+
+void update_silt_leech(Enemy& e, EnemyContext& c) {
+  using namespace leech;
+  if (e.defeated) {
+    pop(e, c, 1, sfx::EXPLODE_SMALL);
+    return;
+  }
+  switch (e.step) {
+    case SETUP:
+      if (wet(c, px(e), py(e))) {
+        e.timer = kDartEvery / 2;
+        set_step(e, SWIM);
+        break;
+      }
+      // Up against what is over it: the underside of the ledge.
+      for (int up = 0; up < 16; ++up)
+        if (col(c, px(e), py(e) - e.half_h - 1).effects & (fx_bits::SOLID | fx_bits::SIDE)) break;
+        else set_py(e, py(e) - 1);
+      set_step(e, HANG);
+      break;
+    case HANG: {
+      const int below = c.player_y - py(e);
+      if (dist_x(e, c) < kUnder && below > 0 && below < kBelow && !c.player_dead) {
+        e.vx = 0;
+        e.vy = 0;
+        set_step(e, DROP);
+      }
+      break;
+    }
+    case DROP:
+      if (collision3(e, c, kFloor) & 1) {
+        face_player(e, c);
+        e.timer = kCrawlFor;
+        set_step(e, CRAWL);
+      } else if (wet(c, px(e), py(e))) {  // into the water: it swims from here
+        e.vy /= 2;
+        e.timer = kDartEvery / 2;
+        set_step(e, SWIM);
+      }
+      break;
+    case CRAWL: {
+      if (std::abs(c.player_x - px(e)) > 4) face_player(e, c);
+      e.vx = e.flip ? kCrawl : -kCrawl;
+      if (collision2(e, c, kWalk) == 0) {  // walked off: falls again
+        e.vy = 0;
+        set_step(e, DROP);
+        break;
+      }
+      if (--e.timer <= 0) {
+        e.hitbox_state = 0;
+        e.timer = kBurrow;
+        set_step(e, BURROW);
+      }
+      break;
+    }
+    case BURROW:
+      // Sinks out of sight into the silt.
+      if (e.half_h > 0 && (e.timer & 3) == 0) { --e.half_h; set_py(e, py(e) + 1); }
+      if (--e.timer <= 0) e.gone = true;
+      break;
+    case SWIM: {
+      if (--e.timer <= 0) {
+        face_player(e, c);
+        const int angle = iatan2(c.player_y - py(e), c.player_x - px(e));
+        e.vx = fx(int64_t(kDart) * icos(angle) >> 12);
+        e.vy = fx(int64_t(kDart) * isin(angle) >> 12);
+        e.timer = kDartEvery;
+        c.sfx_at(sfx::WATER_BUBBLE, px(e) - c.cam_x, py(e) - c.cam_y);
+      }
+      // Glides to a stop; never leaves the water, nor goes through walls.
+      e.vx -= e.vx / 16;
+      e.vy -= e.vy / 16;
+      const int nx = fx_floor(e.x + e.vx), ny = fx_floor(e.y + e.vy);
+      const uint32_t block = fx_bits::SOLID | fx_bits::SIDE;
+      if (!wet(c, nx, py(e)) || (col(c, nx + (e.vx < 0 ? -e.half_w : e.half_w), py(e)).effects & block)) e.vx = 0;
+      if (!wet(c, px(e), ny) || (col(c, px(e), ny + (e.vy < 0 ? -e.half_h : e.half_h)).effects & block)) e.vy = 0;
+      move(e);
+      break;
+    }
+  }
+}
+
+}  // namespace
+
 void Enemy::update(EnemyContext& c) {
   ++age;
   switch (kind) {
@@ -7883,6 +8102,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::PlateLordBall: update_plate_lord_ball(*this, c); break;
     case EnemyKind::SluiceWraith: update_sluice_wraith(*this, c); break;
     case EnemyKind::WraithHook: update_wraith_hook(*this, c); break;
+    case EnemyKind::GargoyleSpout: update_gargoyle_spout(*this, c); break;
+    case EnemyKind::SpoutJet: update_spout_jet(*this); break;
+    case EnemyKind::SiltLeech: update_silt_leech(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -7953,6 +8175,7 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.death_y = (def.big_shot_w << 8) | def.big_shot_h;
       [[fallthrough]];
     case EnemyKind::SluiceWraith:                     // its hook
+    case EnemyKind::GargoyleSpout:                    // its jet
     case EnemyKind::OuijaTable:                       // its vase and beaker
     case EnemyKind::Slinger:
       e.bite_damage = def.shot_attack;                // the rib

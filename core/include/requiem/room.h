@@ -78,7 +78,7 @@ struct Room {
 
   // Enemies placed in the room: a kind name (see enemy.h) and where its
   // feet rest, in room pixels.
-  struct EnemySpawn { std::string kind; int x = 0, y = 0; };
+  struct EnemySpawn { std::string kind; int x = 0, y = 0, params = 0; };  // params: the behaviour's own (a spout's facing and delay)
   std::vector<EnemySpawn> enemies;
 
   // Objects the original places in the room (candles, doors, background

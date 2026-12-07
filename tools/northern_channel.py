@@ -32,7 +32,7 @@ class Room:
         self.doors = []  # (side, first tile, last tile)
         self.spawn = None
         self.backdrop = "wall"  # or "arches": a room with depth
-        self.enemies = []       # (definition, tile x, tile y), placed after mirror()
+        self.enemies = []       # (definition, tile x, tile y, params or None), placed after mirror()
 
     def box(self, x0, y0, x1, y1, c="."):
         """Fills tiles x0..x1, y0..y1 (inclusive) with c."""
@@ -73,7 +73,8 @@ class Room:
         out = {"id": self.id, "stage": "nch", "name": self.name, "map": self.map, "backdrop": self.backdrop,
                "grid": rows}
         if self.enemies:  # at the middle of their tile (a floater's centre)
-            out["enemies"] = [{"kind": k, "x": x * 16 + 8, "y": y * 16 + 8} for k, x, y in self.enemies]
+            out["enemies"] = [{"kind": k, "x": x * 16 + 8, "y": y * 16 + 8, **({"params": p} if p is not None else {})}
+                              for k, x, y, p in self.enemies]
         return out
 
 
@@ -275,20 +276,47 @@ def mirror(rooms):
         r.map[0] = 3 - r.map[0] - r.w // SQ
 
 
-# The enemies built so far, by room, in the rooms' tiles as they are after
-# mirror() (docs/NORTHERN_CHANNEL.md lists the rest, still to be built).
+# A gargoyle spout's params: which way it spouts (0 down, 1 left, 2 right)
+# plus 4 times its delay in frames before its first jet.
+DOWN, LEFT, RIGHT = 0, 1, 2
+
+
+def spout(x, y, facing, delay=0):
+    return ("gargoyle_spout", x, y, facing + 4 * delay)
+
+
+def leech(x, y):
+    return ("silt_leech", x, y)
+
+
+# The enemies, by room, in the rooms' tiles as they are after mirror()
+# (docs/NORTHERN_CHANNEL.md). The merman isn't placed yet. A spout sits in
+# the open tile against its wall or ceiling; one in a wall sits 3 tiles over
+# the ledge it guards, at the height of Alucard's sword (and of his chest).
 ENEMIES = {
+    "nch_01": [leech(4, 11), leech(10, 15), leech(4, 27), leech(10, 31)],
     "nch_02": [("sluice_wraith", 60, 7), ("sluice_wraith", 24, 7)],
+    "nch_03": [spout(1, 17, RIGHT)],
+    "nch_04": [spout(13, 3, DOWN, 0), spout(19, 3, DOWN, 30), spout(26, 3, DOWN, 60), spout(33, 3, DOWN, 90)],
+    "nch_05": [spout(2, 17, RIGHT, 0), spout(2, 33, RIGHT, 0), spout(13, 13, LEFT, 105), spout(13, 29, LEFT, 105),
+               leech(5, 21), leech(5, 37)],
+    "nch_06": [leech(16, 9), leech(22, 9), leech(40, 9)],
     "nch_07": [("sluice_wraith", 32, 6)],
+    "nch_08": [leech(20, 11), leech(28, 11), leech(44, 11), leech(37, 9), leech(38, 9)],
+    "nch_09": [leech(11, 19), leech(27, 19), leech(11, 26), leech(16, 38), leech(34, 38)],
     "nch_10": [("sluice_wraith", 73, 7), ("sluice_wraith", 41, 7), ("sluice_wraith", 25, 7)],
 }
 
 
 def place_enemies(rooms):
     for r in rooms:
-        for k, x, y in ENEMIES.get(r.id, []):
+        for k, x, y, *params in ENEMIES.get(r.id, []):
             assert r.g[y][x] != "#", f"{r.id}: {k} at ({x}, {y}) is in a wall"
-            r.enemies.append((k, x, y))
+            if k == "gargoyle_spout":
+                facing = params[0] & 3
+                bx, by = {DOWN: (x, y - 1), LEFT: (x + 1, y), RIGHT: (x - 1, y)}[facing]
+                assert r.g[by][bx] == "#", f"{r.id}: spout at ({x}, {y}) has no wall behind it"
+            r.enemies.append((k, x, y, params[0] if params else None))
 
 
 def check(rooms):

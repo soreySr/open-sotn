@@ -158,16 +158,16 @@ bool parse_room_text(std::string_view text, Room& out, std::string& error) {
         continue;
       }
       if (line.substr(0, 6) == "enemy ") {
-        // enemy KIND X Y
+        // enemy KIND X Y [PARAMS]
         std::string_view rest = line.substr(6);
         const size_t sp = rest.find(' ');
         Room::EnemySpawn e;
         e.kind = std::string(rest.substr(0, sp));
         bool ok = sp != std::string_view::npos && !e.kind.empty();
-        int nums[2] = {0, 0}, n = 0;
+        int nums[3] = {0, 0, 0}, n = 0;
         if (ok) {
           rest = rest.substr(sp);
-          while (!rest.empty() && n < 2) {
+          while (!rest.empty() && n < 3) {
             while (!rest.empty() && rest[0] == ' ') rest.remove_prefix(1);
             bool neg = false;
             if (!rest.empty() && rest[0] == '-') { neg = true; rest.remove_prefix(1); }
@@ -177,12 +177,13 @@ bool parse_room_text(std::string_view text, Room& out, std::string& error) {
             nums[n++] = neg ? -v : v;
           }
         }
-        if (!ok || n != 2) {
-          error = "line " + std::to_string(line_no) + ": expected 'enemy KIND X Y'";
+        if (!ok || n < 2) {
+          error = "line " + std::to_string(line_no) + ": expected 'enemy KIND X Y [PARAMS]'";
           return false;
         }
         e.x = nums[0];
         e.y = nums[1];
+        e.params = nums[2];
         room.enemies.push_back(e);
         continue;
       }
