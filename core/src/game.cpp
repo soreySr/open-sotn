@@ -95,6 +95,7 @@ void Game::check_room_exit() {
     transition_.dx = dx;
     transition_.dy = dy;
     transition_.link = link;
+    transition_.dir_y = dir_y;
   };
   if (room_.has_map) {
     const int ox = room_.map_x * 256, oy = room_.map_y * 256;
@@ -177,15 +178,16 @@ void Game::enter_teleport(int next, int x, int y) {
 // Into the room on the far side of the edge the player crossed: the player
 // keeps the same state and speed, moved by the rooms' offset on the map, and
 // the camera with them.
-void Game::enter_linked_room(int next, int dx, int dy) {
+void Game::enter_linked_room(int next, int dx, int dy, int dir_y) {
   // Up or down, the original also moves the player clear of the edge they
-  // came in by (func_800F0CD8): through the top, they land 48 px further up
+  // came in by (func_800F0CD8), going by the edge crossed and not by the map
+  // offset (a room beside this one can sit higher or lower): through the top, they land 48 px further up
   // the new room than the map offset alone puts them, above its bottom exit;
   // through the bottom, they land the bottom margin further down, below its
   // top exit. Without this they would cross straight back.
   int extra_y = 0;
-  if (dy < 0) extra_y = -48;
-  else if (dy > 0) {
+  if (dir_y < 0) extra_y = -48;
+  else if (dir_y > 0) {
     const bool floats = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist;
     extra_y = (player_.contact.ground || floats) ? 48 : 24;
   }
@@ -230,7 +232,7 @@ void Game::step_room_transition() {
       if (t.fade < 0xFF) return;
       if (t.teleport) enter_teleport(t.target, t.tx, t.ty);
       else if (t.link) link_to_room(t.target);
-      else enter_linked_room(t.target, t.dx, t.dy);
+      else enter_linked_room(t.target, t.dx, t.dy, t.dir_y);
       update_camera(snap_camera_);
       snap_camera_ = false;
       bg_blocks_.update(scenery_x(), view_extra());  // makers place what's already on screen

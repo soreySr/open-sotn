@@ -634,6 +634,7 @@ class Game {
     int timer = 0;    // frames left in BLACK
     int target = -1;  // the room being entered
     int dx = 0, dy = 0;  // map offset from the old room to the new one (px)
+    int dir_y = 0;       // -1 out through the top, 1 through the bottom, 0 left or right
     bool link = false;   // a hand-picked link (Room::exit_right): start at the new room's spawn point
     bool teleport = false;  // into another stage (StageTeleport): Alucard at tx, ty there
     int tx = 0, ty = 0;
@@ -643,7 +644,7 @@ class Game {
   const StageTeleport* teleport_at(int wx, int wy, bool boss = false) const;
   void enter_teleport(int next, int x, int y);
   void step_room_transition();
-  void enter_linked_room(int next, int dx, int dy);
+  void enter_linked_room(int next, int dx, int dy, int dir_y);
   int view_w_ = view_width_for(DEFAULT_ASPECT);
   uint32_t rng_ = 0x2545F491u;
   uint16_t prev_held_ = 0;
