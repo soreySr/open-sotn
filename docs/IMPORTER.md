@@ -254,7 +254,10 @@ the core tests guard the importer's output. A developer cache:
     (object 0x2C) isn't placed in this version's rooms.
   - Waiting for the Doppelganger boss: its room's objects (room 11: 0x37
     and its parts, 0x57 the falling blocks).
-  - Not moving yet: the weather, the birds, the spyglass and the
-    background blocks (`id_*` objects) have no behaviours yet.
+  - The background blocks (`outer_bg_block`) take their picture set,
+    depth, palette, blend and animation from `no1.bg_blocks` and
+    `no1.bg_block_anims`.
+  - Not moving yet: the weather, the birds, the spyglass and the mouse
+    (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

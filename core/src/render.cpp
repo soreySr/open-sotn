@@ -1219,6 +1219,25 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
         draw_standin(fb, sx - 16, sy - m.solid_h, 32, m.solid_h * 2, Standin::Platform, "lift");
       }
       break;
+    case K::OwBgBlock: {
+      // Row 6 (the dark bricks) also darkens a 48 x 80 box behind itself.
+      if (m.params == 6)
+        for (int y = sy - 0x28; y < sy + 0x28; ++y)
+          for (int x = sx - 0x30; x < sx; ++x) {
+            if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
+            const uint32_t c = fb.get(x, y);
+            fb.put(x, y, rgb(uint8_t((red(c) + 16) / 2), uint8_t((green(c) + 16) / 2), uint8_t((blue(c) + 16) / 2)));
+          }
+      const std::string name = (m.set & 0x8000) ? g_sprite_stage + "_ovl" + std::to_string(m.set & 0x7FFF)
+                                                : "dra" + std::to_string(m.set);
+      const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(name) : nullptr;
+      if (set && m.frame && set->has_frame(m.frame)) {
+        d.palette = m.palette;
+        d.blend = m.blend;
+        draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, d);
+      }
+      break;
+    }
     case K::OwFurniture:
       // TODO(verify): its pictures are the stage's set 8 by the decomp's
       // numbers, but that set as imported shows other things; a box for now.

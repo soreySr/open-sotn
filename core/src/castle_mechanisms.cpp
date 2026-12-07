@@ -22,6 +22,17 @@ constexpr int kItemDrop = 0x80;          // make_drop: equipment from 0x80
 constexpr int ITEM_POT_ROAST = 0x43, ITEM_TURKEY = 0x45;
 constexpr int kSpecks = 64;              // each door's prims
 
+// The Outer Wall's background blocks: 12 rows of 10 halfwords (picture
+// set, depth, an unused byte pair, palette, draw flags, blend, flags,
+// where its animation is), and the animations they point into.
+const GameTable<uint16_t> kOwBgRows("no1.bg_blocks", 120);
+const GameTable<uint8_t> kOwBgAnims("no1.bg_block_anims", 52);
+constexpr int kOwBgRow = 10;
+uint32_t ow_bg_anim_at(int row) {
+  auto ptr = [](int r) { return uint32_t(kOwBgRows[size_t(r * kOwBgRow + 8)]) | uint32_t(kOwBgRows[size_t(r * kOwBgRow + 9)]) << 16; };
+  return ptr(row) - ptr(0);
+}
+
 // The Outer Wall's furniture pictures: each one's depth and shade.
 const GameTable<uint16_t> kFurnitureZ("no1.furniture_z", 10);
 const GameTable<uint16_t> kFurnitureShade("no1.furniture_shade", 10);
@@ -97,6 +108,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_lift_gear", Kind::OwLiftGear}, {"mist_door", Kind::MistDoor},
       {"ow_wall", Kind::OwWall}, {"ow_secret_lift", Kind::OwSecretLift},
       {"chair", Kind::Chair}, {"ow_furniture", Kind::OwFurniture}, {"ow_tower_tiles", Kind::OwTowerTiles},
+      {"outer_bg_block", Kind::OwBgBlock},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -479,6 +491,17 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     case Kind::OwTowerTiles:
       room.apply_swap("ow_tower_shut");
       break;
+    case Kind::OwBgBlock: {
+      const int row = std::clamp(m.params, 0, 11);
+      m.params = row;
+      m.set = kOwBgRows[size_t(row * kOwBgRow)];
+      m.z = kOwBgRows[size_t(row * kOwBgRow + 1)];
+      m.palette = kOwBgRows[size_t(row * kOwBgRow + 3)];
+      m.blend = kOwBgRows[size_t(row * kOwBgRow + 5)];
+      m.frame = 0;
+      m.pose = m.pose_timer = 0;
+      break;
+    }
     case Kind::OwFurniture:
       // A picture of the stage's set 8 by its parameter, at its own depth
       // and shade.
@@ -1060,6 +1083,11 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwFurniture:
       case Kind::OwTowerTiles:
         break;
+      case Kind::OwBgBlock: {
+        const uint32_t at = ow_bg_anim_at(m.params);
+        if (at < kOwBgAnims.size()) animate(m, kOwBgAnims.data() + at);
+        break;
+      }
       case Kind::MistDoor:
         if (hit) {
           message = 1;

@@ -165,6 +165,10 @@ struct Mechanism {
     // floor switch would open; that switch isn't placed in this version's
     // rooms, so it puts its shut tiles in.
     OwTowerTiles,
+    // The Outer Wall's pictures over the background (st/no1/e_room_bg.c):
+    // the hanging skeleton, stone tiles, rain on the walls, the mist door's
+    // grille and the like, each row of the stage's table by its parameter.
+    OwBgBlock,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -197,6 +201,7 @@ struct Mechanism {
   int slot = -1;                // the room object's slot (a floor button drives the spikes in the next)
   int rest_y = 0;               // where it rests (room px)
   bool down = false;            // the floor spikes lowered
+  int set = 0, palette = 0, blend = 0;  // a background block's picture set (0x8000 | n the stage's, n DRA's), palette, blend
   int pic = 0;                  // a frame of <stage>_lab (the laboratory's pictures), drawn with its own palette
   int pic_dx = 0, pic_dy = 0;   // where its picture's corner is (0, 0: centred)
   bool pic_set = false;         // pic_dx/pic_dy given
