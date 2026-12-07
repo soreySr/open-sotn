@@ -1015,6 +1015,7 @@ void Game::update_entities() {
 bool* Game::stage_name_flag() {
   if (room_.stage == "nz0") return &castle_flags_.lab_name;
   if (room_.stage == "no0") return &castle_flags_.no0_name;
+  if (room_.stage == "no1") return &castle_flags_.no1_name;
   return nullptr;
 }
 
@@ -1408,7 +1409,7 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "stage_name_popup") {
-    // Shown once: the stage's flag (the laboratory's and Marble Gallery's).
+    // Shown once: the stage's flag (the laboratory's, Marble Gallery's and the Outer Wall's).
     const bool* shown = stage_name_flag();
     if (shown && !*shown && !stage_name_.active()) stage_name_.start();
   }

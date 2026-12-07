@@ -18,6 +18,8 @@
  "stages": {
   "no1": {
    "_about": "Outer Wall: overlay sets 3 Axe Knight (blue), 5 Skeleton, 6 Wereskeleton, 7 Bone Archer, 9 Bone Musket, 10 Sword Lord, 11 Armor Lord, 12 Spear Guard, 14 Skeleton Ape, 15 Medusa Head; 1, 4, 8 and 13 the stage's own objects. Page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1: most enemies stand in the tower (room 13, bank 2); the Armor Lord's room is room 4 (bank 3).",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
+   "rect_banks": {"stage_name": 5},
    "sets": {"1": [2, "0x0"], "3": [2, "0x48"], "4": [2, "0x4A"], "5": [2, "0x4D"], "6": [2, "0x4E"], "7": [2, "0x4B"], "8": [2, "0x48"], "9": [2, "0x4C"], "10": [2, "0x50"], "11": [3, "0x52"], "12": [2, "0x53"], "13": [2, "0x50"], "14": [2, "0x4F"], "15": [2, "0x56"]}
   },
   "cen": {

@@ -116,12 +116,14 @@ struct CastleFlags {
   bool no4_open = false;      // NO4_OPEN: Marble Gallery's floor switch has opened the way to the Underground Caverns
   bool cen_open = false;      // CEN_OPEN: the clock room's stone floor has opened the way down to the Center
   bool no0_name = false;      // NO0_STAGE_FLAG: Marble Gallery's name banner has been shown
+  bool no1_name = false;      // NO1_STAGE_FLAG: the Outer Wall's name banner has been shown
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
-           uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20;
+           uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20 |
+           uint32_t(no1_name) << 21;
   }
 };
 
