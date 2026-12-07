@@ -183,6 +183,10 @@ struct Mechanism {
     // (st/no1/unk_3A290.c).
     OwSpyglass,
     OwFish,
+    // The Outer Wall's sky where the wall opens onto it, and its weather:
+    // rain, a clear night or fog (st/no1/unk_36490.c). Pictures only.
+    OwSky,
+    OwWeather,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -315,11 +319,28 @@ class Mechanisms {
     bool clear = false;   // clear weather (the sea's colours, the ship's reflection)
   } spyglass;
   bool hide_player = false, no_pause = false;
+  // The Outer Wall's weather (one per room, whichever object comes first):
+  // which (-1 none here; 0 rain, 1 clear, 2 fog), where the open sky is
+  // on the original's screen, the rain's streaks and the fog's drift. It
+  // only makes pictures, so it has its own random numbers and leaves the
+  // game's alone.
+  struct Weather {
+    struct Streak { fx x = 0, y = 0, vx = 0, vy = 0; int dx = 0, dy = 0; };
+    int kind = -1;
+    int sky_lo = 0x7000, sky_hi = 0xFF;
+    int cam_y = 0;  // the camera's y this frame (the fog drifts with it)
+    std::vector<Streak> rain;
+    int fog_x[5] = {}, fog_y[5] = {};
+    int tick = 0;
+    uint32_t seed = 0x2545F491u;
+    int next() { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0x7FFF; }
+  } weather;
   void clear() {
     list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
     pad_active = hush = false;
     spyglass = SpyglassView{};
     hide_player = no_pause = false;
+    weather = Weather{};
     flash = 0;
   }
   // A room object, if it's one of these: true when it was taken.
@@ -349,6 +370,7 @@ class Mechanisms {
   void spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f);
   void update_outer_wall_ambient(Mechanism& m, bool touched, Player& p, int cam_y, CastleFlags& f,
                                  const std::function<int()>& random, std::vector<Mechanism>& made);
+  void update_weather(Mechanism& m);
   void update_spyglass(Mechanism& m, bool touched, const Player& p, const CastleFlags& f,
                        const std::function<int()>& random, std::vector<Mechanism>& made);
   // The clock room's piece of a kind and number, from the same object.

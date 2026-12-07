@@ -266,7 +266,12 @@ the core tests guard the importer's output. A developer cache:
   - The spyglass (`ow_spyglass`) and the fish seen through it
     (`no1.spyglass_fish`, `no1.fish_delays`, `no1.fish_leaps`). Its view
     of the sea is drawn with simple shapes for now.
-  - Not moving yet: the weather
-    (`id_*` objects) have no behaviours yet.
+  - The sky and weather (`ow_sky`, `ow_weather`): where the open sky
+    shows comes from `no1.sky_spans`; the rain's slant and length from
+    `no1.rain_angles` and `no1.rain_lengths`. The weather (castle flag
+    `no1_weather`: rain, clear or fog) is picked again from
+    `game.no1_weathers` on every change of stage once it has been seen.
+    Drawn with simple shapes for now; the rain and fog use their own
+    random numbers, so they never touch the game's.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

@@ -1202,6 +1202,61 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
 // behind it (set 1, added over what is behind), and the chips and stones
 // (small squares; TODO(verify): their pictures). Without the pictures: a
 // box per crack, a platform.
+// The Outer Wall's sky and weather, on the original's screen (simple
+// shapes for now): where the wall opens, a glow above the sea's horizon
+// and the sea; the rain's streaks; the fog's drifting veils.
+void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
+  if (!g_mechs) return;
+  const Mechanisms::Weather& w = g_mechs->weather;
+  if (w.kind < 0) return;
+  const int off = g_screen_off;
+  const int lo = w.sky_lo, hi = std::min(w.sky_hi, 0xFF);
+  auto band = [&](int y0, int y1, uint32_t c) {
+    if (lo < 0x100 && hi > lo) fb.fill_rect(off + lo, y0, hi - lo + 1, y1 - y0, c);
+  };
+  if (m.kind == Mechanism::Kind::OwSky) {
+    if (w.kind == 1) {
+      band(0x14, 0x4F, rgb(28, 30, 70));  // the clear night's glow, high up
+    } else {
+      band(0x8E, 0xB4, rgb(40, 24, 80));
+      band(0xB4, 0xBC, rgb(48, 8, 136));  // the horizon
+    }
+    band(0xB5, 0xE3, rgb(14, 22, 60));    // the sea
+    return;
+  }
+  if (w.kind == 0) {  // the streaks moved this frame, inside the open sky
+    for (size_t i = size_t(w.tick & 3); i < w.rain.size(); i += 4) {
+      const Mechanisms::Weather::Streak& s = w.rain[i];
+      const int x0 = fx_floor(s.x), y0 = fx_floor(s.y), x1 = x0 + s.dx, y1 = y0 + s.dy;
+      if (x0 < lo || x1 > hi || y0 > 0x100) continue;
+      const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+      for (int k = 0; k <= n; ++k) {
+        const int x = off + x0 + (n ? (x1 - x0) * k / n : 0), y = y0 + (n ? (y1 - y0) * k / n : 0);
+        if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
+        const int b = 8 + (0x4F - 8) * k / std::max(n, 1);
+        fb.put(x, y, rgb(uint8_t(b), uint8_t(b), 0x4F));
+      }
+    }
+    return;
+  }
+  if (w.kind == 2) {  // veils of fog, a 4 x 9 grid swaying, half see-through
+    int px = -(g_mechs->cam_x * 5) / 4, py = -(w.cam_y * 5) / 4;
+    while (px < -0x90) px += 0x90;
+    while (py < -0x14A) py += 0x14A;
+    for (int i = 0; i < 36; ++i) {
+      const int a = (i >> 2) % 5;
+      const int x = off + (i & 3) * 0x90 + (isin(w.fog_x[a]) >> 9) - 8 + px;
+      const int y = (i >> 2) * 0x42 + (icos(w.fog_y[a]) >> 10) - 8 + py;
+      for (int yy = std::max(0, y); yy < std::min(fb.height(), y + 0x42); ++yy)
+        for (int xx = std::max(0, x); xx < std::min(fb.width(), x + 0x90); ++xx) {
+          const uint32_t c = fb.get(xx, yy);
+          fb.put(xx, yy, rgb(uint8_t((red(c) * 7 + 120) / 8), uint8_t((green(c) * 7 + 120) / 8),
+                             uint8_t((blue(c) * 7 + 130) / 8)));
+        }
+    }
+  }
+}
+
 void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
   using K = Mechanism::Kind;
   const SpriteSet* set1 = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
@@ -1276,6 +1331,10 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
       }
       break;
     case K::OwFish:  // drawn in the spyglass's view (draw_spyglass_view)
+      break;
+    case K::OwSky:
+    case K::OwWeather:
+      draw_outer_wall_weather(fb, m);
       break;
     case K::OwChip:
     case K::OwStone: {

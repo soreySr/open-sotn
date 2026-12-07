@@ -15,10 +15,16 @@
 // Alucard looks out to sea through it; the view draws closer, a few fish
 // leap, and it closes again. Once each time the room is entered.
 //
-// Behaviour from the decomp: st/no1/e_mouse.c, st/no1/unk_381E8.c and
-// st/no1/unk_3A290.c.
+// The weather: where the wall opens onto the sky, the sea shows and, by
+// the weather picked as the stage was entered (castle flag no1_weather),
+// rain falls, the night is clear or fog drifts by. Pictures only.
+//
+// Behaviour from the decomp: st/no1/e_mouse.c, st/no1/unk_381E8.c,
+// st/no1/unk_3A290.c and st/no1/unk_36490.c.
 // This is our own implementation of it.
 #include <algorithm>
+#include <tuple>
+#include <utility>
 
 #include "requiem/anim_pairs.h"
 #include "requiem/bg_blocks.h"
@@ -27,6 +33,7 @@
 #include "requiem/input.h"
 #include "requiem/player.h"
 #include "requiem/sfx_ids.h"
+#include "requiem/trig.h"
 
 namespace rq {
 
@@ -95,6 +102,42 @@ constexpr int kSpyglassFrame = 0x3D;
 constexpr int kSeaFar = 0xB80, kSeaNear = 0x380;
 constexpr int kLookWait = 0x80;
 
+// The open sky: for each object parameter, the stretch of the stage (x
+// from, x to) where the wall opens onto it. The rain's slant by play time
+// and its streaks' lengths.
+const GameTable<int16_t> kSkySpans("no1.sky_spans", 12);
+const GameTable<int16_t> kRainAngles("no1.rain_angles", 8);
+const GameTable<int16_t> kRainLengths("no1.rain_lengths", 8);
+constexpr int kRainStreaks = 128;
+constexpr int kRainSpeed = 0x30;
+enum Weathers { kRain = 0, kClear = 1, kFog = 2 };
+
+// The open sky's span on the original's screen (from, to) for the camera
+// at (sx, sy); "from" 0x100 or more: none on screen. Parameters 2 and 4
+// open further as the camera goes lower.
+std::pair<int, int> sky_span(int params, int sx, int sy) {
+  const int row = std::clamp(params, 0, 5) * 2;
+  int from = kSkySpans[size_t(row)] - sx, to = kSkySpans[size_t(row + 1)] - sx;
+  if (params == 4) {
+    if (sy < 0x260) from += 0x50;
+    if (sy < 0x80) from += 0x10;
+    if (sy > 0x190) to = 0x7000;
+  }
+  if (params == 2 && sy > 0x1B0) {
+    from -= 0x210;
+    to = 0x7000;
+  }
+  from = std::max(from, 0);
+  int right = 0xFF;
+  if (to + 0x20 > 0 && to < 0x100) {
+    to = std::max(to, 0);
+    if (from >= 0x100 && to < 0xE0) right = to + 0x20;
+  } else {
+    to = 0x7000;
+  }
+  return {std::min(from, to), right};
+}
+
 // Alucard standing still on the ground (the original asks for its status
 // to be exactly "on the ground, nothing else").
 bool standing_still(const Player& p) {
@@ -129,6 +172,13 @@ void Mechanisms::spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f) {
       m.y -= FX(0x16);
       m.z = kPlayerZ;
       bird_anim(m, kFlying);
+      break;
+    case Kind::OwSky:
+    case Kind::OwWeather:
+      // One of each per room is enough (rooms place several, all alike).
+      for (const Mechanism& o : list)
+        if (o.kind == m.kind && !o.gone) m.gone = true;
+      m.z = m.kind == Kind::OwSky ? 0x40 : 0x48;
       break;
     case Kind::OwSpyglass:
       m.frame = kSpyglassFrame;
@@ -176,6 +226,18 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, bool touched, Player& p
   switch (m.kind) {
     case Kind::OwSpyglass:
       update_spyglass(m, touched, p, f, random, made);
+      return;
+    case Kind::OwSky:
+      if (m.step == 1) {  // this stage visit's weather, chosen as it was entered
+        weather.kind = std::clamp(f.no1_weather & 0x7F, 0, 2);
+        f.no1_weather |= 0x80;
+        ++m.step;
+      }
+      std::tie(weather.sky_lo, weather.sky_hi) = sky_span(m.params, cam_x, cam_y);
+      weather.cam_y = cam_y;
+      return;
+    case Kind::OwWeather:
+      update_weather(m);
       return;
     case Kind::OwFish:
       switch (m.step) {
@@ -364,6 +426,59 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, bool touched, Player& p
   }
   if (m.count >= 0 && size_t(m.count) < kBirdAnims.size())
     play_frames16(m.pose, m.pose_timer, m.frame, kBirdAnims.data() + m.count);
+}
+
+void Mechanisms::update_weather(Mechanism& m) {
+  Weather& w = weather;
+  if (w.kind < 0 || w.kind == kClear) return;
+  m.z = w.kind == kFog ? 0xE0 : 0x48;
+  ++w.tick;
+  if (w.kind == kFog) {
+    if (m.step == 1) {  // five drifting phases, a fifth of a turn apart
+      constexpr int kFifths[5] = {0x1000, 0xCCC, 0x999, 0x666, 0x333};
+      for (int k = 0; k < 5; ++k) {
+        w.fog_x[k] = kFifths[k];
+        w.fog_y[k] = kFifths[(k + 2) % 5];
+      }
+      ++m.step;
+    }
+    for (int k = 0; k < 5; ++k) {
+      w.fog_x[k] += 16;
+      w.fog_y[k] += 16;
+    }
+    return;
+  }
+  // The rain's slant swings slowly with the play time's minutes.
+  const int minutes = int(play_frames / 3600 % 60);
+  const int t = std::clamp((isin(minutes * 0x42) >> 10) + 4, 0, 7);
+  const int angle = kRainAngles[size_t(t)], length = kRainLengths[size_t(t)];
+  const int dx = ((icos(angle) >> 8) * length) >> 4, dy = (-(isin(angle) >> 8) * length) >> 4;
+  const fx vx = icos(angle) * 16 * kRainSpeed, vy = -isin(angle) * 16 * kRainSpeed;
+  auto restart = [&](Weather::Streak& s) {
+    s.x = fx_from_int((w.next() & 0xFF) + (w.next() & 0x3F) + 0x10) | (s.x & 0xFFFF);
+    s.dx = dx;
+    s.dy = dy;
+    s.vx = vx;
+    s.vy = vy;
+  };
+  if (m.step == 1) {
+    w.rain.assign(kRainStreaks, Weather::Streak{});
+    for (Weather::Streak& s : w.rain) {
+      restart(s);
+      s.y = fx_from_int(w.next() & 0xFF);
+    }
+    ++m.step;
+  }
+  // A quarter of the streaks move (and show) each frame, in turn.
+  for (size_t i = size_t(w.tick & 3); i < w.rain.size(); i += 4) {
+    Weather::Streak& s = w.rain[i];
+    s.x += s.vx;
+    s.y += s.vy;
+    if (fx_floor(s.y) > 0x100) {
+      restart(s);
+      s.y -= fx_from_int(0x120);
+    }
+  }
 }
 
 void Mechanisms::update_spyglass(Mechanism& m, bool touched, const Player& p, const CastleFlags& f,

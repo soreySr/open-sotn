@@ -668,6 +668,8 @@ const GameTable<uint8_t> kBgBlockAnims("no0.bg_block_anims", 52);
 const GameTable<uint16_t> kBgBlockZ("no0.bg_block_z", 19);
 const GameTable<uint16_t> kBgBlockBlend("no0.bg_block_blend", 19);
 const GameTable<uint32_t> kBgBlockFacing("no0.bg_block_facing", 19);
+// The Outer Wall's weathers to pick from (rain, clear, fog), by chance.
+const GameTable<uint8_t> kNo1Weathers("game.no1_weathers", 16);
 const GameTable<uint32_t> kBgBlockAnimPtrs("no0.bg_block_anim_ptrs", 19);
 
 const GameTable<int> kSubweapons("game.subweapons", 9);
@@ -1066,7 +1068,13 @@ void Game::start_room_scenery() {
   subs_.clear();
   hand_items_.food.clear();
   // The trapdoor's flag lives in the stage's own code: forgotten once the stage is left.
-  if (room_.stage != flags_stage_) { castle_flags_.trapdoor = castle_flags_.no1_rising = false; flags_stage_ = room_.stage; }
+  if (room_.stage != flags_stage_) {
+    castle_flags_.trapdoor = castle_flags_.no1_rising = false;
+    flags_stage_ = room_.stage;
+    // The Outer Wall's weather is picked again on every change of stage,
+    // once it has been seen (dra/game_handlers.c, the stage loading step).
+    if (castle_flags_.no1_weather & 0x80) castle_flags_.no1_weather = 0x80 + kNo1Weathers[size_t(rand8() & 0xF)];
+  }
   sky_angle_ = 0;
   lightning_idle_ = false;
   for (const Room::Object& o : room_.objects)
