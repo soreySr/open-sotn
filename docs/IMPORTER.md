@@ -239,7 +239,12 @@ the core tests guard the importer's output. A developer cache:
     `no1.gear_*` entries in `game_tables.json`.
   - The mist door shows its message box when struck; its words are
     `no1.mist_text` (the box's size, then the text).
-  - Not moving yet: the chairs, the secret wall and lift, the weather, the birds, the spyglass and the
+  - The cracked wall in room 6 (`outer_wall_secret.cpp`, castle flag
+    `no1_wall`) and the lift behind it. Their tile swaps are `ow_wall_<n>`
+    and `ow_lift_{open,shut}` (room 6) and `ow_lift_hole_{open,shut}`
+    (room 5) in `rooms.json`; the chips' and stones' numbers are the
+    `no1.chip_*` and `no1.stone_*` tables.
+  - Not moving yet: the chairs, the weather, the birds, the spyglass and the
     background blocks (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

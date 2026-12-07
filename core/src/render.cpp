@@ -1198,6 +1198,38 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
   }
 }
 
+// The cracked wall (the stage's set 1: its cracks over the tiles), the lift
+// behind it (set 1, added over what is behind), and the chips and stones
+// (small squares; TODO(verify): their pictures). Without the pictures: a
+// box per crack, a platform.
+void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
+  using K = Mechanism::Kind;
+  const SpriteSet* set1 = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
+  SpriteDraw d;
+  switch (m.kind) {
+    case K::OwWall:
+      if (set1 && set1->has_frame(m.frame)) draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
+      else if (m.frame < 0x50) draw_standin(fb, sx, sy - 0x40, 32, 0x40, Standin::Platform, "wall " + std::to_string(m.frame - 0x4B));
+      break;
+    case K::OwSecretLift:
+      if (set1 && set1->has_frame(m.frame)) {
+        d.blend = blend_mode::ADD;
+        draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
+      } else {
+        draw_standin(fb, sx - 16, sy - m.solid_h, 32, m.solid_h * 2, Standin::Platform, "lift");
+      }
+      break;
+    case K::OwChip:
+    case K::OwStone: {
+      const int s = std::max(2, m.count);
+      fb.fill_rect(sx - s / 2, sy - s / 2, s, s, rgb(130, 120, 110));
+      break;
+    }
+    default:
+      break;
+  }
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
@@ -1223,6 +1255,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       continue;
     }
     if (m.kind == Mechanism::Kind::MistDoor) continue;  // not drawn
+    if (m.kind >= Mechanism::Kind::OwWall) {
+      draw_outer_wall_secret(fb, m, sx, sy);
+      continue;
+    }
     if (m.kind >= Mechanism::Kind::OwLift) {
       draw_outer_wall_lift(fb, m, sx, sy, cam_y);
       continue;

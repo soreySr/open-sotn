@@ -118,13 +118,16 @@ struct CastleFlags {
   bool no0_name = false;      // NO0_STAGE_FLAG: Marble Gallery's name banner has been shown
   bool no1_name = false;      // NO1_STAGE_FLAG: the Outer Wall's name banner has been shown
   bool no1_lift = false;      // NO1_ELEVATOR_ACTIVATED: the Outer Wall's lift has been set going
+  bool no1_wall = false;      // NO1_SECRET_WALL_BROKEN: the Outer Wall's cracked wall is open
+  bool no1_rising = false;    // the hidden lift has gone down and not yet come back (forgotten when the stage is left)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
            uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20 |
-           uint32_t(no1_name) << 21 | uint32_t(no1_lift) << 22;
+           uint32_t(no1_name) << 21 | uint32_t(no1_lift) << 22 | uint32_t(no1_wall) << 23 |
+           uint32_t(no1_rising) << 24;
   }
 };
 
@@ -151,6 +154,10 @@ struct Mechanism {
     // A wall that only mist passes (decomp: st/e_mist_door.h): struck, it
     // says so, once while the room is.
     MistDoor,
+    // The Outer Wall's cracked wall (decomp: st/no1/e_secrets.c): the wall,
+    // the two blocks that take its hits, the chips and stones it throws,
+    // and the lift hidden behind it.
+    OwWall, OwWallPiece, OwChip, OwStone, OwSecretLift,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -258,6 +265,9 @@ class Mechanisms {
   // the start, whichever way Alucard comes (kept across rooms; not the
   // original's).
   bool trapdoor_open = false;
+  // The Outer Wall's hidden lift was carrying Alucard on the last frame (kept
+  // across the room change, so the next room's lift picks him up).
+  bool lift_rider = false;
   // A message box asked for this frame (0: none; 1: the mist door's).
   int message = 0;
   // Things they make this frame: sounds, explosions and item drops.
@@ -288,6 +298,10 @@ class Mechanisms {
   void spawn_outer_wall(Mechanism& m, const Room::Object& o, Room& room, const CastleFlags& f);
   void update_outer_wall(Mechanism& m, bool hit, Room& room, Player& p, CastleFlags& f,
                          const std::function<int()>& random);
+  // Its cracked wall and hidden lift (outer_wall_secret.cpp).
+  void spawn_outer_wall_secret(Mechanism& m, Room& room, const Player& p, const CastleFlags& f);
+  void update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
+                                const std::function<int()>& random, std::vector<Mechanism>& made);
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);

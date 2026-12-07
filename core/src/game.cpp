@@ -1066,7 +1066,7 @@ void Game::start_room_scenery() {
   subs_.clear();
   hand_items_.food.clear();
   // The trapdoor's flag lives in the stage's own code: forgotten once the stage is left.
-  if (room_.stage != flags_stage_) { castle_flags_.trapdoor = false; flags_stage_ = room_.stage; }
+  if (room_.stage != flags_stage_) { castle_flags_.trapdoor = castle_flags_.no1_rising = false; flags_stage_ = room_.stage; }
   sky_angle_ = 0;
   lightning_idle_ = false;
   for (const Room::Object& o : room_.objects)
@@ -3214,7 +3214,7 @@ SaveData Game::make_save() const {
   s.status = status_;
   s.relics = relics_;
   s.castle = castle_flags_;
-  s.castle.trapdoor = false;
+  s.castle.trapdoor = s.castle.no1_rising = false;
   s.map = castle_map_;
   s.robbed = robbed_;
   s.castle_turned_on = castle_music_;

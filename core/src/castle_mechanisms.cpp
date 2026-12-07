@@ -91,6 +91,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"elevator", Kind::Lift}, {"elevator_stationary_unused", Kind::Lift}, {"elevator_part", Kind::LiftPiece},
       {"ow_lift", Kind::OwLift}, {"ow_lift_door", Kind::OwLiftDoor}, {"ow_lift_lever", Kind::OwLiftLever},
       {"ow_lift_gear", Kind::OwLiftGear}, {"mist_door", Kind::MistDoor},
+      {"ow_wall", Kind::OwWall}, {"ow_secret_lift", Kind::OwSecretLift},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -119,6 +120,10 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     case Kind::OwLiftLever:
     case Kind::OwLiftGear:
       spawn_outer_wall(m, o, room, f);
+      return true;
+    case Kind::OwWall:
+    case Kind::OwSecretLift:
+      spawn_outer_wall_secret(m, room, p, f);
       return true;
     case Kind::ClockRoom: {
       // The ram's head, then its hands, birdcage doors, statues, their
@@ -996,6 +1001,13 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwLiftGear:
       case Kind::OwLiftNotice:
         update_outer_wall(m, hit, room, p, f, random);
+        break;
+      case Kind::OwWall:
+      case Kind::OwWallPiece:
+      case Kind::OwChip:
+      case Kind::OwStone:
+      case Kind::OwSecretLift:
+        update_outer_wall_secret(m, hit, room, p, cam_y, f, random, made);
         break;
       case Kind::MistDoor:
         if (hit) {
