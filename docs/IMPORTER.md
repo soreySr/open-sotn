@@ -143,6 +143,7 @@ the core tests guard the importer's output. A developer cache:
     rotations are applied in (the PSX's rotation matrix order is assumed),
     which part a hit lands on (ours: only the body and the ball's touch),
     and the ball touching Alucard as it lies where the room puts it.
-  - Its stage-name popup has no picture yet (nz0's comes from `rects`).
+  - Its stage-name popup is cut like nz0's (`rects`, from graphics bank 7)
+    and shown once (castle flag NO0_STAGE_FLAG, saved).
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

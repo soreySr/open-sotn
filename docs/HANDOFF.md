@@ -56,8 +56,7 @@ DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
 3. **The clock room** is done (`castle_mechanisms.h`). Left: the map's
    secret passage drawn as the floor opens, and the Center below it.
 4. **Step 3, no0's enemies** are all done.
-5. **The stage-name popup:** Marble Gallery's has no picture yet (nz0's
-   comes from `rects`).
+5. **The stage-name popup** is done (graphics bank 7).
 
 ## Things to verify against the original game (only the owner can)
 

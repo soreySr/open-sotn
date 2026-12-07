@@ -916,6 +916,14 @@ void Game::update_entities() {
   std::erase_if(enemies_, [](const Enemy& e) { return e.gone; });
 }
 
+// The flag that keeps the current stage's name banner from showing again
+// (nullptr: a stage whose banner isn't known).
+bool* Game::stage_name_flag() {
+  if (room_.stage == "nz0") return &castle_flags_.lab_name;
+  if (room_.stage == "no0") return &castle_flags_.no0_name;
+  return nullptr;
+}
+
 // What Marble Gallery's clock room reads: the play time, the rings worn and
 // the stopwatch.
 void Game::set_clock_inputs() {
@@ -1252,8 +1260,9 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "stage_name_popup") {
-    // Shown once: the stage's flag (only the laboratory's is known so far).
-    if (room_.stage == "nz0" && !castle_flags_.lab_name && !stage_name_.active()) stage_name_.start();
+    // Shown once: the stage's flag (the laboratory's and Marble Gallery's).
+    const bool* shown = stage_name_flag();
+    if (shown && !*shown && !stage_name_.active()) stage_name_.start();
   }
   else if (o.name == "alu_water_effect") { if (water_index_ < 0) water_index_ = o.params & 0xFF; }
   else if (o.name == "zombie_spawner") { if (zombie_spawner_.object < 0) zombie_spawner_ = ZombieSpawner{i, o.y, 1, 0}; }
@@ -2053,7 +2062,7 @@ void Game::step(const InputFrame& input) {
   update_entities();
   update_relic_orbs();
   if (stage_name_.active() && stage_name_.update([this] { return int(next_random() >> 24) & 0xFF; }))
-    castle_flags_.lab_name = true;
+    if (bool* shown = stage_name_flag()) *shown = true;
   for (Prop& p : props_) {
     const uint32_t slams = p.slams;
     p.update();

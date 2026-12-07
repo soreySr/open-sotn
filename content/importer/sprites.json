@@ -19,8 +19,9 @@
   "no0": {
    "_about": "Marble Gallery: overlay sets 2 Ouija Table, 4 Skelerang, 5 Plate Lord, 6 Ghost, 7 Axe Knight, 8 Marionette, 9 Diplocephalus, 10 Slinger, 11 elevator, 12 Stone Rose, 13 fireballs and puffs, 14 Ctulhu, 15 Flea Man, 24 Skeleton; texture page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1; the Ouija Table (rooms with banks 4 and 6) and Slinger (2 and 6) are cut with bank 6, where most of their rooms are.",
    "rects": {"no4_gate": [[15, 144, 64, 72, 24, "0x3E"], [15, 216, 0, 39, 40, "0x3E"], [15, 216, 40, 39, 40, "0x3E"]],
-             "sky_strip": [[15, 192, 128, 32, 48, "0x2A"]]},
-   "rect_banks": {"no4_gate": 6, "sky_strip": 3},
+             "sky_strip": [[15, 192, 128, 32, 48, "0x2A"]],
+             "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
+   "rect_banks": {"no4_gate": 6, "sky_strip": 3, "stage_name": 7},
    "sets": {
     "1": [
      1,

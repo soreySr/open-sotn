@@ -452,6 +452,7 @@ class Game {
   Mechanisms mechanisms_;     // the room's doors, switches and the like
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
   void start_twin_fight();
+  bool* stage_name_flag();  // the current stage's name banner flag
   void set_clock_inputs();  // castle_mechanisms.h: the clock room
   void start_twin_meeting(int object);  // the first meeting (np3), from the ground boss's object
   SubweaponTable subweapon_table_;
