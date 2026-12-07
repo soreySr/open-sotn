@@ -130,6 +130,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::BoneArcherPiece: return "bone_archer_piece";
     case EnemyKind::BoneMusket: return "bone_musket";
     case EnemyKind::MusketShot: return "musket_shot";
+    case EnemyKind::AxeKnightBlue: return "axe_knight_blue";
+    case EnemyKind::AxeKnightReach: return "axe_knight_reach";
+    case EnemyKind::FireFlash: return "fire_flash";
   }
   return "?";
 }
@@ -151,7 +154,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
                                               EnemyKind::Waterfall, EnemyKind::MedusaHead,
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
-                                              EnemyKind::BoneMusket};
+                                              EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -221,6 +224,8 @@ EnemyDefs builtin_enemy_defs() {
   d["bone_archer"].shot_attack = 10;
   d["bone_archer"].shot_w = 8;
   d["bone_archer"].shot_h = 2;
+  add("axe_knight_blue", EnemyKind::AxeKnightBlue, 32, 6, 8, 26);
+  d["axe_knight_blue"].shot_attack = 8;
   add("bone_musket", EnemyKind::BoneMusket, 12, 8, 8, 15);
   d["bone_musket"].shot_attack = 12;
   add("spear_guard", EnemyKind::SpearGuard, 20, 10, 8, 22);
@@ -5793,17 +5798,26 @@ void update_knight_axe(Enemy& e, EnemyContext& c) {
     return;
   }
   if (e.step == 0) {
-    const auto* in = c.init_for(0x18F);
-    e.anim_set = in ? in->at(0) : OVL | 4;
-    e.palette = in ? in->at(3) : 0x205;
-    e.frame = in ? in->at(1) : 47;
-    e.vx = e.flip ? FX(2) : -FX(2);
-    e.vy = 0;
+    if (!e.anim_set) {  // the thrower may have set its own (the Outer Wall's)
+      const auto* in = c.init_for(0x18F);
+      e.anim_set = in ? in->at(0) : OVL | 4;
+      e.palette = in ? in->at(3) : 0x205;
+      e.frame = in ? in->at(1) : 47;
+    }
+    // params 2: lobbed up (1 px across, 4 up), falling at 1/8 a frame.
+    const fx speed = e.params == 2 ? FX(1) : FX(2);
+    e.vx = e.flip ? speed : -speed;
+    e.vy = e.params == 2 ? FX(-4) : 0;
     e.timer = -0x40;
-    e.step = 1;
+    e.step = e.params == 2 ? 2 : 1;
     return;
   }
   e.rotate = (e.rotate + (e.params ? 0x80 : -0x80)) & 0xFFF;
+  if (e.step == 2) {
+    e.vy += FX(0.125);
+    move(e);
+    return;
+  }
   if (e.timer >= 0 && e.timer < 0x20) e.vx += e.flip ? -FX(0.125) : FX(0.125);
   ++e.timer;
   move(e);
@@ -8976,6 +8990,340 @@ void update_musket_shot(Enemy& e, EnemyContext& c) {
   if (!animate(e, kMusketFlash)) e.gone = true;
 }
 
+// ---------------------------------------------------------------------------
+// The Outer Wall's axe knight (decomp: st/e_blue_axe_knight.h,
+// EntityAxeKnightBlue). Like the Castle Entrance's it steps toward Alucard
+// (0.3125 px a frame, swaying with its stride) until within 96 px and backs
+// off (0.375) until past 80, but its attacks differ. Level with him (within
+// 32 px up or down) its timer falls 3 a frame; run out, it throws standing
+// (4 in 8), ducking (3 in 8), or charges (1 in 8): it holds still 32
+// frames, then rushes at 2.5 px a frame swinging for up to 64 frames or
+// until within 32 px of him, and ends with a slice as it slows by 1/4 a
+// frame. Not level with him, its timer falls 1 a frame and it lobs an axe up
+// in an arc. It draws helmeted until its hit points fall under 8; then it
+// shows its other pictures (23 on) and a burst marks the lost helm. Its axe
+// in hand is a hitbox of its own following the picture. Beaten, it bursts
+// every 8 frames and slumps; then by a coin toss either its armour falls to
+// pieces as the Castle Entrance's does, or it goes up in a flash of fire,
+// a swelling glow and a run of explosions.
+
+const int16_t kBlueKnightMove[] = {0, 32, 8, 0};
+const GameTable<int16_t> kBlueKnightGround("axe_knight_blue.ground", 8);
+const GameTable<int16_t> kBlueKnightBursts("axe_knight_blue.bursts", 16);
+const GameTable<uint8_t> kBlueKnightWalkHelm("axe_knight_blue.walk_helm", 14);
+const GameTable<uint8_t> kBlueKnightStandHelm("axe_knight_blue.stand_helm", 22);
+const GameTable<uint8_t> kBlueKnightDuckHelm("axe_knight_blue.duck_helm", 18);
+const GameTable<uint8_t> kBlueKnightSwingHelm("axe_knight_blue.swing_helm", 10);
+const GameTable<uint8_t> kBlueKnightSliceHelm("axe_knight_blue.slice_helm", 16);
+const GameTable<uint8_t> kBlueKnightWalk("axe_knight_blue.walk", 14);
+const GameTable<uint8_t> kBlueKnightDuck("axe_knight_blue.duck", 18);
+const GameTable<uint8_t> kBlueKnightSlice("axe_knight_blue.slice", 16);
+const GameTable<uint8_t> kBlueKnightStand("axe_knight_blue.stand", 22);
+const GameTable<uint8_t> kBlueKnightSwing("axe_knight_blue.swing", 10);
+const GameTable<uint8_t> kBlueKnightDie("axe_knight_blue.die", 10);
+// Boxes (offset x, y, half width, height) and which one each picture has:
+// the body's, then its axe in hand's.
+const GameTable<int8_t> kBlueKnightBoxes("axe_knight_blue.boxes", 16);
+const GameTable<uint8_t> kBlueKnightBoxOf("axe_knight_blue.box_of", 48);
+const GameTable<int8_t> kBlueKnightAxeBoxes("axe_knight_blue.axe_boxes", 56);
+const GameTable<uint8_t> kBlueKnightAxeBoxOf("axe_knight_blue.axe_box_of", 56);
+// The attack drawn when level with Alucard: Random() & 7 picks one.
+const GameTable<uint8_t> kBlueKnightAttacks("axe_knight_blue.attacks", 8);
+const GameTable<uint8_t> kFireFlash("no1.fire_flash", 14);
+
+namespace blue_knight {
+enum Step { INIT, IDLE, TOWARD, AWAY, STAND_THROW, DUCK_THROW, CHARGE, LOB, DYING };
+// Death sub-steps: the armour falling apart, or the fiery end.
+enum { PIECES = 0, PIECES_WAIT = 1, FLASH = 16, GLOW, GLOW_SWELL, GLOW_BURN, GLOW_FADE, ENDED };
+
+bool helmed(const Enemy& e) { return e.aux_state != 0; }
+const uint8_t* pick(const Enemy& e, const uint8_t* with_helm, const uint8_t* without) {
+  return helmed(e) ? with_helm : without;
+}
+
+void throw_axe(Enemy& e, EnemyContext& c, int params, int dx, int dy) {
+  c.sfx_at(sfx::AXE_KNIGHT_ATTACK, px(e) - c.cam_x, py(e) - c.cam_y);
+  c.sfx_at(sfx::WHIP_TWIRL_SWISH, px(e) - c.cam_x, py(e) - c.cam_y);
+  Enemy a = child(e, EnemyKind::KnightAxe);
+  const auto* in = c.init_for(0x07);
+  a.anim_set = in ? in->at(0) : e.anim_set;
+  a.palette = in ? in->at(3) : e.palette;
+  a.frame = in ? in->at(1) : 47;
+  a.params = params;
+  set_px(a, px(e) + (e.flip ? dx : -dx));
+  set_py(a, py(e) + dy);
+  a.contact_damage = e.bite_damage;
+  a.element = e.cycle;
+  a.half_w = e.sub ? e.sub >> 8 : 8;
+  a.half_h = e.sub ? e.sub & 0xFF : 8;
+  a.hitbox_state = 3;
+  a.max_hp = a.hp = 1;
+  a.flags = eflag::DESTROY_OFF;
+  spawn(c, a);
+}
+
+// Its throw timer, every frame it walks.
+void ready(Enemy& e, EnemyContext& c) {
+  if (dist_y(e, c) < 0x20) {
+    if (e.attack_timer > 0) { e.attack_timer -= 3; return; }
+    set_step(e, kBlueKnightAttacks[size_t(c.rnd() & 7)]);
+  } else {
+    if (e.attack_timer > 0) { --e.attack_timer; return; }
+    set_step(e, LOB);
+  }
+  e.attack_timer = 0x100;
+}
+
+void stride(Enemy& e, EnemyContext& c, bool toward) {
+  const fx pace = toward ? FX(0.3125) : FX(0.375);
+  const fx sway = toward ? FX(3.0 / 128) : FX(1.0 / 64);
+  const int out = (e.flip == toward) ? 1 : -1;  // +1: moving right
+  if (!e.step_s) { e.vx = pace * out; e.step_s = 1; }
+  if (!animate(e, pick(e, kBlueKnightWalkHelm, kBlueKnightWalk))) {
+    face_player(e, c);
+    const int again = (e.flip == toward) ? 1 : -1;
+    e.vx = pace * again;
+    if (toward && dist_x(e, c) < 96) set_step(e, AWAY);
+    if (!toward && dist_x(e, c) > 80) set_step(e, TOWARD);
+  }
+  // Poses 1 and 4 push on in its stride; the others hold it back.
+  const bool push = e.pose == 1 || e.pose == 4;
+  const int ahead = e.flip ? 1 : -1;
+  e.vx += (push == toward ? sway : -sway) * ahead;
+  if (collision2(e, c, kBlueKnightMove) & 0x60) { e.x -= e.vx; e.vx = 0; }
+  ready(e, c);
+}
+
+void after_attack(Enemy& e, EnemyContext& c) {
+  set_step(e, dist_x(e, c) > 88 ? TOWARD : AWAY);
+}
+
+void push_back_off_walls(Enemy& e, EnemyContext& c) {
+  if (collision2(e, c, kBlueKnightMove) & 0x60) { e.x -= e.vx; e.vx = 0; }
+}
+
+void burst_at(Enemy& e, EnemyContext& c, EnemyKind kind, int params, int dx, int dy) {
+  Enemy x = child(e, kind);
+  x.params = params;
+  set_px(x, px(e) + dx);
+  set_py(x, py(e) + dy);
+  spawn(c, x);
+}
+
+// After it slumps: true when it is all over.
+bool finish(Enemy& e, EnemyContext& c) {
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  switch (e.step_s) {
+    case PIECES:
+      c.sfx_at(sfx::FM_EXPLODE_B, sx, sy);
+      for (int k = 0; k < 24; ++k) {
+        Enemy p = child(e, EnemyKind::KnightPiece);
+        p.anim_set = e.anim_set;
+        p.palette = e.palette;
+        p.frame = e.frame;
+        p.params = k;
+        p.vy = FX(-1);
+        p.timer = 0x100;
+        p.z = e.z + 2;
+        spawn(c, p);
+      }
+      e.timer2 = 0;
+      e.step_s = PIECES_WAIT;
+      return false;
+    case PIECES_WAIT:
+      return ++e.timer2 > 0x100;  // the pieces have all gone by then
+    case FLASH: {
+      Enemy f = child(e, EnemyKind::FireFlash);
+      spawn(c, f);
+      c.sfx_at(sfx::FAST_STUTTER_EXPLODE, sx, sy);
+      e.step_s = GLOW;
+      return false;
+    }
+    case GLOW:
+      e.alpha = 0;    // the glow's size
+      e.pal2 = 0x80;  // and shade (0x80 as is)
+      e.spin = 1;     // shown, added in
+      e.timer2 = 0;
+      c.sfx_at(sfx::NOISE_SWEEP_DOWN_A, sx, sy);
+      e.step_s = GLOW_SWELL;
+      return false;
+    case GLOW_SWELL:
+      if (e.timer2 > 6) { e.alpha += 0xE; e.pal2 = uint8_t(e.pal2 - 4); }
+      if (++e.timer2 > 0xA) e.step_s = GLOW_BURN;
+      return false;
+    case GLOW_BURN:
+      ++e.alpha;
+      e.pal2 = uint8_t(e.pal2 - 4);
+      if (c.timer % 5 == 0)
+        burst_at(e, c, EnemyKind::IntenseExplosion, 0, (c.rnd() & 0x1F) - 0x10, (c.rnd() & 0x1F) - 0x10);
+      if (++e.timer2 > 0x26) {
+        e.timer2 = 0;
+        c.sfx_at(sfx::FAST_STUTTER_EXPLODE, sx, sy);
+        e.step_s = GLOW_FADE;
+        e.spin = 2;  // TODO(verify): the original switches the glow's blend (draw mode 0x40) here
+        e.alpha = 8;
+        e.pal2 = 0x40;
+      }
+      return false;
+    case GLOW_FADE:
+      if (c.timer % 8 == 0) burst_at(e, c, EnemyKind::Explosion, 1, (c.rnd() & 0xF) - 8, c.rnd() & 0x1F);
+      e.alpha += 0x10;
+      e.pal2 = uint8_t(e.pal2 - 3);
+      if (++e.timer2 > 0x14) { e.step_s = ENDED; return true; }
+      return false;
+  }
+  return true;
+}
+}  // namespace blue_knight
+
+void update_blue_axe_knight(Enemy& e, EnemyContext& c) {
+  using namespace blue_knight;
+  if (!kBlueKnightWalk.loaded()) return;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  // Hurt enough, the helm comes off: its other pictures from then on.
+  if (e.hp < 8 && helmed(e)) {
+    e.frame += 23;
+    e.aux_state = 0;
+    // TODO(verify): the original means two bursts here but makes them in
+    // one slot, so only the second (level with it) is seen.
+    burst_at(e, c, EnemyKind::Explosion, 2, e.flip ? 12 : -12, 0);
+  }
+  if (e.defeated && e.step != DYING) {
+    c.sfx_at(sfx::AXE_KNIGHT_DEATH, sx, sy);
+    e.hitbox_state = 0;
+    e.z -= 0x10;
+    e.timer = 65;
+    set_step(e, DYING);
+    if (c.rnd() & 1) { e.step_s = FLASH; e.timer = 0; }
+  }
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0x06);
+      e.anim_set = in ? in->at(0) : OVL | 3;
+      e.palette = (in ? in->at(3) : 0x200) + (e.params ? 2 : 0);
+      e.frame = in ? in->at(1) : 1;
+      e.z = ZCENTER - 0xC;
+      face_player(e, c);
+      e.aux_state = 1;
+      e.attack_timer = 512;
+      e.step = IDLE;
+      break;
+    }
+    case IDLE:
+      if (collision3(e, c, kBlueKnightGround) & 1) { face_player(e, c); set_step(e, TOWARD); }
+      break;
+    case TOWARD:
+    case AWAY:
+      stride(e, c, e.step == TOWARD);
+      break;
+    case STAND_THROW:
+    case LOB: {
+      const int r = animate(e, pick(e, kBlueKnightStandHelm, kBlueKnightStand));
+      if (!r) after_attack(e, c);
+      else if ((r & 0x80) && e.pose == 7) {
+        if (e.step == LOB) throw_axe(e, c, 2, 16, -40);
+        else throw_axe(e, c, 0, 8, -12);
+      }
+      break;
+    }
+    case DUCK_THROW: {
+      const int r = animate(e, pick(e, kBlueKnightDuckHelm, kBlueKnightDuck));
+      if (!r) after_attack(e, c);
+      else if ((r & 0x80) && e.pose == 6) throw_axe(e, c, 1, 8, 12);
+      break;
+    }
+    case CHARGE:
+      switch (e.step_s) {
+        case 0:  // gather itself
+          e.timer = 0x20;
+          e.frame = 4;
+          e.step_s = 1;
+          break;
+        case 1:
+          if (e.timer) { --e.timer; break; }
+          e.timer = 0x40;
+          e.vx = e.flip ? FX(2.5) : FX(-2.5);
+          e.step_s = 2;
+          break;
+        case 2:  // the rush
+          animate(e, pick(e, kBlueKnightSwingHelm, kBlueKnightSwing));
+          if (!e.timer || dist_x(e, c) < 0x20) {
+            c.sfx_at(sfx::AXE_KNIGHT_ATTACK, sx, sy);
+            e.pose = e.pose_timer = 0;
+            e.step_s = 3;
+          } else {
+            --e.timer;
+          }
+          push_back_off_walls(e, c);
+          break;
+        case 3:  // the slice, slowing
+          if (!animate(e, pick(e, kBlueKnightSliceHelm, kBlueKnightSlice))) {
+            face_player(e, c);
+            after_attack(e, c);
+          } else if (e.vx) {
+            e.vx += e.vx < 0 ? FX(0.25) : -FX(0.25);
+            push_back_off_walls(e, c);
+          }
+          break;
+      }
+      break;
+    case DYING:
+      if (e.timer) {
+        const int t = --e.timer;
+        // Every 8 frames a burst at the next of its spots. (The first, at
+        // t 64, reads past the original's eight spots and lands far off
+        // screen; none is made for it.)
+        if (!(t & 7) && (t >> 3) < 8)
+          burst_at(e, c, EnemyKind::Explosion, 2, kBlueKnightBursts[size_t((t >> 3) * 2)],
+                   kBlueKnightBursts[size_t((t >> 3) * 2 + 1)]);
+      }
+      if (!animate(e, kBlueKnightDie)) {
+        if (finish(e, c)) { e.gone = true; return; }
+        if (e.step_s < FLASH) e.frame = 0;
+      }
+      break;
+  }
+  const int b = kBlueKnightBoxOf[size_t(std::clamp(e.frame, 0, 47))];
+  e.off_back = kBlueKnightBoxes[size_t(b * 4)];
+  e.off_y = kBlueKnightBoxes[size_t(b * 4 + 1)];
+  e.half_w = kBlueKnightBoxes[size_t(b * 4 + 2)];
+  e.half_h = kBlueKnightBoxes[size_t(b * 4 + 3)];
+}
+
+// The knight's axe in hand: where the knight's picture holds it.
+void update_axe_reach(Enemy& e, EnemyContext& c) {
+  const Enemy* k = partner(c, e, EnemyKind::AxeKnightBlue);
+  if (!k) { e.gone = true; return; }
+  e.step = 1;
+  e.flip = k->flip;
+  e.x = k->x;
+  e.y = k->y;
+  e.max_hp = e.hp = 0;  // never struck down
+  const int b = kBlueKnightAxeBoxOf[size_t(std::clamp(k->frame, 0, 55))];
+  e.off_back = kBlueKnightAxeBoxes[size_t(b * 4)];
+  e.off_y = kBlueKnightAxeBoxes[size_t(b * 4 + 1)];
+  e.half_w = kBlueKnightAxeBoxes[size_t(b * 4 + 2)];
+  e.half_h = kBlueKnightAxeBoxes[size_t(b * 4 + 3)];
+}
+
+// A flash of fire (the original's InitializeUnkEntity): DRA set 8 drawn a
+// little over 1.6 times its size, a shade under full, playing once.
+void update_fire_flash(Enemy& e) {
+  if (e.step == 0) {
+    e.hitbox_state = 0;
+    e.z += 16;
+    e.opacity = 0xF0;
+    e.scale_x = e.scale_y = 0x1A0;
+    e.anim_set = 8;
+    e.frame = 1;
+    e.palette = 0x8000 | 0x160;
+    e.step = 1;
+    return;
+  }
+  move(e);
+  if (!animate(e, kFireFlash)) e.gone = true;
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -9072,6 +9420,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::BoneArcherPiece: update_archer_piece(*this, c); break;
     case EnemyKind::BoneMusket: update_bone_musket(*this, c); break;
     case EnemyKind::MusketShot: update_musket_shot(*this, c); break;
+    case EnemyKind::AxeKnightBlue: update_blue_axe_knight(*this, c); break;
+    case EnemyKind::AxeKnightReach: update_axe_reach(*this, c); break;
+    case EnemyKind::FireFlash: update_fire_flash(*this); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -9131,6 +9482,7 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
     case EnemyKind::Merman2:
     case EnemyKind::Skeleton:
     case EnemyKind::AxeKnight:
+    case EnemyKind::AxeKnightBlue:
     case EnemyKind::Spittlebone:
       e.bite_damage = def.shot_attack;
       e.cycle = def.shot_element;

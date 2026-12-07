@@ -1756,7 +1756,33 @@ void stroke(Framebuffer& fb, int x0, int y0, int x1, int y1, int width, uint32_t
   }
 }
 
+void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+
+// The glow an Outer Wall axe knight goes up in: a square `alpha` px across
+// about it, its shade `pal2` (0x80 full), added in.
+// TODO(verify): the original's glow is a 64 x 64 picture from the shared
+// effects page (0x1A, palette 0x19D) not cut yet; a soft white disc stands in.
+void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int size = e.alpha, r = size / 2;
+  if (r <= 0) return;
+  const int cx = fx_floor(e.x) - cam_x, cy = fx_floor(e.y) - cam_y;
+  for (int y = -r; y < r; ++y)
+    for (int x = -r; x < r; ++x) {
+      const int d2 = x * x + y * y;
+      if (d2 >= r * r) continue;
+      const int k = (r * r - d2) * e.pal2 / (r * r);  // brightest in the middle
+      const uint32_t was = fb.get(cx + x, cy + y);
+      fb.put(cx + x, cy + y, rgb(uint8_t(std::min(255, red(was) + k)), uint8_t(std::min(255, green(was) + k)),
+                                 uint8_t(std::min(255, blue(was) + k * 3 / 4))));
+    }
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  draw_enemy_body(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::AxeKnightBlue && e.spin && !e.gone) draw_knight_glow(fb, e, cam_x, cam_y);
+}
+
+void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.gone) return;
   if (e.kind == EnemyKind::Ctulhu && e.art > 0 && e.frame == 0) return draw_ctulhu_burn(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::OwlKnight && e.art > 0 && e.frame == 0) {

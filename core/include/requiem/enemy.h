@@ -146,6 +146,9 @@ enum class EnemyKind : uint8_t {
   BoneArcherPiece, // a piece of a beaten bone archer, flung up, bursting when it lands
   BoneMusket,      // one of a file of three musketeers taking turns to fire, fall back and reload (params 0 leads)
   MusketShot,      // a musket's shot: a flash at the muzzle and a line straight out to Alucard or the screen's edge
+  AxeKnightBlue,   // the Outer Wall's axe knight: also charges and lobs axes up at a ledge; loses its helm when hurt
+  AxeKnightReach,  // its axe in hand: a hitbox following its picture (can't be struck)
+  FireFlash,       // a flash of fire (DRA set 8, scaled up), as an axe knight bursts
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

@@ -1242,6 +1242,27 @@ void Game::spawn_object(int i) {
     enemies_.push_back(spear);
   }
   else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::AxeKnightBlue) {
+    // The Outer Wall's axe knight comes with its axe's reach, sharing its tag.
+    Enemy k = make_enemy(def->second, o.x, o.y);
+    k.object = i;
+    k.params = o.params;
+    k.tag = ++tags_;
+    Enemy axe;
+    axe.kind = EnemyKind::AxeKnightReach;
+    axe.x = k.x;
+    axe.y = k.y;
+    axe.tag = k.tag;
+    axe.object = i;
+    axe.contact_damage = k.bite_damage;
+    axe.element = k.cycle;
+    axe.hitbox_state = 1;
+    axe.half_w = axe.half_h = 0;
+    axe.flags = k.flags & ~(eflag::DESTROY_OFF | eflag::COUNTS_KILL | eflag::DROP_A | eflag::DROP_B);
+    enemies_.push_back(k);
+    enemies_.push_back(axe);
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
     // The owl comes with its knight and his sword: three that work together.
     const EnemyDefs builtin = builtin_enemy_defs();
