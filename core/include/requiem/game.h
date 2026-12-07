@@ -491,6 +491,8 @@ class Game {
   IntroWildlife wildlife_;
   MarbleSky marble_sky_;
   struct GhostSpawner { int object = -1, params = 0, timer = 1; };
+  struct MedusaSpawner { int object = -1, params = 0, timer = 0; };
+  std::vector<MedusaSpawner> medusa_spawners_;  // the Outer Wall's Medusa Head spawners (update_medusa_spawners)
   std::vector<GhostSpawner> ghost_spawners_;  // Marble Gallery's ghost spawners (update_ghost_spawners)  // Marble Gallery room 8's view outside (marble_sky.h)
   LightningSprites sky_flashes_;
   bool opening_done_ = false;  // kept across room changes like the original's castle flag; reset() clears it
@@ -704,6 +706,7 @@ class Game {
   int merman_spawner_ = -1;  // the room's merman_spawner object in its window (-1: none)
   void update_merman_spawner();
   void update_ghost_spawners();
+  void update_medusa_spawners();
   void update_zombie_spawner();
   // Loads each stage's files and points the rooms at them; the animation set
   // of `sprite_stage` becomes the stage sprites. Missing files are skipped.

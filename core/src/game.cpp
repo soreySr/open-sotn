@@ -292,6 +292,45 @@ void Game::update_ghost_spawners() {
   }
 }
 
+// The Medusa Head spawners (decomp: st/e_medusa_head.h,
+// EntityMedusaHeadSpawner). Each row of the stage's table (no1.medusa_spawners,
+// by the spawner's parameter): the camera's lowest and highest y for it,
+// frames between heads, how many heads may be about at once, and the chance
+// in 16 that a head is yellow. While the camera is in its range and Alucard
+// is between 32 and 192 px down the screen, it counts down and then sends a
+// head: at Alucard's height, from the left if he is near the screen's left
+// edge, else (if he isn't near the right) usually from behind him and one
+// time in four from in front. Spawners share the heads' count.
+const GameTable<int16_t> kMedusaSpawners("no1.medusa_spawners", 48);
+void Game::update_medusa_spawners() {
+  if (!kMedusaSpawners.loaded()) return;
+  for (MedusaSpawner& s : medusa_spawners_) {
+    const int row = std::clamp(s.params & 0xFF, 0, 7) * 6;
+    const int sy = fx_floor(player_.y) - cam_y_;
+    if (cam_y_ < kMedusaSpawners[row] || cam_y_ > kMedusaSpawners[row + 1] || sy < 0x20 || sy > 0xC0) continue;
+    if (s.timer) { --s.timer; continue; }
+    const auto heads = std::count_if(enemies_.begin(), enemies_.end(),
+                                     [](const Enemy& e) { return e.kind == EnemyKind::MedusaHead && !e.gone; });
+    if (heads >= kMedusaSpawners[row + 3]) { ++s.timer; continue; }
+    const bool yellow = int(rand8() & 0xF) < kMedusaSpawners[row + 4];
+    const auto def = enemy_defs_.find(yellow ? "medusa_head_yellow" : "medusa_head");
+    if (def == enemy_defs_.end()) continue;
+    // Which side: 1 from the left (flying right), 0 from the right.
+    const int sx = fx_floor(player_.x) - cam_x_;
+    int side = 0;
+    if (sx < 0x50) side = 1;
+    else if (sx < 0xB1) side = (rand8() & 3) == 0 ? (player_.facing_left ? 1 : 0) : (player_.facing_left ? 0 : 1);
+    // Just off the picture's edge (the original's -16 and 272 on its 256 screen).
+    const int x = side ? view_x() - 16 : view_x() + view_w_ + 16;
+    Enemy h = make_enemy(def->second, x, fx_floor(player_.y));
+    h.vx = side ? FX(1.125) : FX(-1.125);
+    h.flip = side == 1;
+    h.params = yellow ? 1 : 0;
+    enemies_.push_back(h);
+    s.timer = kMedusaSpawners[row + 2];
+  }
+}
+
 void Game::spawn_room_enemies() {
   enemies_.clear();
   for (const Room::EnemySpawn& sp : room_.enemies) {
@@ -980,6 +1019,7 @@ void Game::start_room_scenery() {
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
   ghost_spawners_.clear();
+  medusa_spawners_.clear();
   camera_locks_.clear();
   cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
   water_index_ = -1;
@@ -1225,6 +1265,10 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "merman_spawner") { if (merman_spawner_ < 0) merman_spawner_ = i; }
+  else if (o.name == "medusa_head_spawner") {
+    if (std::none_of(medusa_spawners_.begin(), medusa_spawners_.end(), [i](const MedusaSpawner& s) { return s.object == i; }))
+      medusa_spawners_.push_back({i, o.params, 0});
+  }
   else if (o.name == "ghost_spawner") {
     if (std::none_of(ghost_spawners_.begin(), ghost_spawners_.end(), [i](const GhostSpawner& s) { return s.object == i; }))
       ghost_spawners_.push_back({i, o.params, 1});
@@ -2118,6 +2162,7 @@ void Game::step(const InputFrame& input) {
     update_zombie_spawner();
     update_merman_spawner();
     update_ghost_spawners();
+    update_medusa_spawners();
   }
   update_entities();
   update_relic_orbs();

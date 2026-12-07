@@ -136,6 +136,8 @@ enum class EnemyKind : uint8_t {
   SpoutJet,        // its jet: from the mouth to the next wall, hurts and pushes along it
   SiltLeech,       // hangs under ledges and drops on Alucard, wriggles after him; darts about in water
   Waterfall,       // scenery: falling water, behind the room's tiles or in front of everything
+  // The Outer Wall's (decomp st/no1).
+  MedusaHead,      // flies across the screen in a wave (params 1: the yellow one, whose touch turns to stone)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

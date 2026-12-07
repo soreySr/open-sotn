@@ -160,8 +160,13 @@ the core tests guard the importer's output. A developer cache:
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for
-  most, the tower's; set 11 the Armor Lord from bank 3). Nothing in it
-  moves yet: Axe Knight (blue), Armor Lord, Medusa Head spawner, Skeleton
+  most, the tower's; set 11 the Armor Lord from bank 3).
+  - Medusa Heads fly (kind MedusaHead, `Game::update_medusa_spawners`):
+    each spawner's row of `no1.medusa_spawners` gives its camera range,
+    delay, how many heads at once and the yellow chance; heads come in at
+    Alucard's height just off the picture's edge. The yellow head's touch
+    has the stone element, but Alucard can't be turned to stone yet.
+  - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton
   Ape, Bone Musket, Sword Lord, Bone Archer, Spear Guard, Skeleton,
   Wereskeleton, the chairs, the mist door, the stage-name popup and its
   secrets (`id_*` objects) have no behaviours yet.

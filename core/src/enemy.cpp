@@ -121,6 +121,7 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SpoutJet: return "spout_jet";
     case EnemyKind::SiltLeech: return "silt_leech";
     case EnemyKind::Waterfall: return "waterfall";
+    case EnemyKind::MedusaHead: return "medusa_head";
   }
   return "?";
 }
@@ -140,7 +141,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
-                                              EnemyKind::Waterfall};
+                                              EnemyKind::Waterfall, EnemyKind::MedusaHead};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -204,6 +205,8 @@ EnemyDefs builtin_enemy_defs() {
   d["gargoyle_spout"].hitbox_state = 2;
   add("silt_leech", EnemyKind::SiltLeech, 8, 8, 8, 4);
   d["silt_leech"].flags = eflag::DROP_A | eflag::COUNTS_KILL;
+  add("medusa_head", EnemyKind::MedusaHead, 12, 12, 8, 8);
+  add("medusa_head_yellow", EnemyKind::MedusaHead, 12, 12, 8, 8);
   add("plate_lord", EnemyKind::PlateLord, 90, 18, 12, 20);
   d["plate_lord"].shot_attack = 35;
   d["plate_lord"].shot_w = d["plate_lord"].shot_h = 8;
@@ -8104,6 +8107,40 @@ void update_waterfall(Enemy& e) {
   ++e.timer;
 }
 
+// Medusa Head (decomp: st/e_medusa_head.h, EntityMedusaHeadBlue): made by
+// the stage's spawners (Game::update_medusa_spawners), which place it at
+// Alucard's height just off one side of the screen, flying across at 1.125
+// px a frame. It starts rising or sinking at up to 2.5 px a frame and its
+// climb or fall eases by 5/32 px a frame, turning round each time it gets
+// back to 2.5: a wave. Its picture shows the wings' downstroke when it is
+// sinking. Params 1: the yellow head (its own set-up; its touch is stone).
+const GameTable<uint8_t> kMedusaFlap("no1.medusa_flap", 6);
+
+namespace medusa {
+constexpr fx kTop = FX(2.5);
+constexpr fx kEase = FX(5.0 / 32);
+}  // namespace medusa
+
+void update_medusa_head(Enemy& e, EnemyContext& c) {
+  using namespace medusa;
+  if (e.defeated) return pop(e, c, 0, 0);
+  if (e.step == 0) {
+    const auto* in = c.init_for(e.params ? 0x130 : 0x12F);
+    e.anim_set = in ? in->at(0) : OVL | 15;
+    e.palette = in ? in->at(3) : 0;
+    e.frame = in ? in->at(1) : 0;
+    e.vy = kTop - (((c.rnd() & 0xF) * kTop) >> 3);
+    e.aux_y = e.vy > 0 ? -kEase : kEase;
+    e.step = 1;
+    return;
+  }
+  if (kMedusaFlap.loaded()) animate(e, kMedusaFlap);
+  if (e.vy > 0) e.frame += 2;
+  e.vy += e.aux_y;
+  if (std::abs(e.vy) >= kTop) e.aux_y = -e.aux_y;
+  move(e);
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -8191,6 +8228,7 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SpoutJet: update_spout_jet(*this); break;
     case EnemyKind::SiltLeech: update_silt_leech(*this, c); break;
     case EnemyKind::Waterfall: update_waterfall(*this); break;
+    case EnemyKind::MedusaHead: update_medusa_head(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;

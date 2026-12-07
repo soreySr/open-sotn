@@ -28,6 +28,8 @@
   "owl_knight": {"id": "0x014", "behavior": "owl_knight", "shot": "0x015"},
   "hammer": {"id": "0x0BA", "behavior": "hammer", "shot": "0x0BB"},
   "gurkha": {"id": "0x0BC", "behavior": "gurkha", "shot": "0x0BD"},
-  "blade": {"id": "0x0BE", "behavior": "blade", "shot": "0x0BF", "big_shot": "0x0C0"}
+  "blade": {"id": "0x0BE", "behavior": "blade", "shot": "0x0BF", "big_shot": "0x0C0"},
+  "medusa_head": {"id": "0x12F", "behavior": "medusa_head"},
+  "medusa_head_yellow": {"id": "0x130", "behavior": "medusa_head"}
  }
 }
