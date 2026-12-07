@@ -95,6 +95,10 @@ struct Room {
   // colour behind the layers, and flashes that swap in lit tile pictures
   // (lit_tiles, same ids as tiles) when the importer wrote them.
   bool lightning = false;
+  // What a room without tile pictures shows behind its tiles: "" the night
+  // sky, "wall" a plain wall close behind, "arches" rows of arches far and
+  // near that scroll slower than the room (stand-ins for scenery).
+  std::string backdrop;
   // A save room (the original's isSaveRoom layout flag): the save coffin
   // floats in its middle (save_coffin.h).
   bool save_room = false;

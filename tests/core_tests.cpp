@@ -3484,6 +3484,27 @@ static void test_content_packs() {
   int frames = 0;
   while (g.room().name != "C" && frames < 900) { g.step(InputFrame{BTN_RIGHT}); ++frames; }
   CHECK(g.room().name == "C", "walked from A through B into the add-on's C");
+  // A pack that cuts a doorway into another pack's room, and a new stage
+  // reached through it by a teleport added to the old stage's.
+  write(dir / "newstage" / "pack.json",
+        R"({"format": 1, "id": "newstage", "after": ["addon"], "trapdoor_open": true,
+            "room_edits": [{"room": "t_a", "x": 0, "y": 9, "w": 1, "h": 3}, {"room": "t_gone", "x": 0, "y": 0}],
+            "stages": {"t": {"add_teleports": [{"squares": [2, 5, 2, 5], "room": "u_a", "x": 200, "y": 167}]}}})");
+  {
+    std::string u = hall("u_a", 2, "U", false, false);
+    u.replace(u.find("\"stage\": \"t\""), 12, "\"stage\": \"u\"");
+    u.insert(u.find("\"grid\""), "\"backdrop\": \"arches\", ");
+    write(dir / "newstage" / "rooms" / "u_a.json", u);
+  }
+  CHECK(g.load_packs({dir.string()}, err) == 4, "four rooms with the new stage: %s", err.c_str());
+  CHECK(g.room().codes[size_t(10 * g.room().width)] == 0 && g.room().codes[size_t(8 * g.room().width)] != 0,
+        "the edit cut a doorway in A's left wall");
+  frames = 0;
+  while (g.room().id != "u_a" && frames < 300) { g.step(InputFrame{BTN_LEFT}); ++frames; }
+  CHECK(g.room().id == "u_a" && g.room().stage == "u" && g.room().backdrop == "arches",
+        "out through the cut doorway into the new stage (%s)", g.room().id.c_str());
+  CHECK(g.mechanisms().trapdoor_open, "the pack opens the trapdoor");
+  fs::remove_all(dir / "newstage");
   write(dir / "addon" / "rooms" / "t_c.json", "{\"id\": \"t_c\", \"grid\": [\"P\"");
   CHECK(g.load_packs({dir.string()}, err) == 0 && err.find("t_c.json") != std::string::npos,
         "a broken room names its file: %s", err.c_str());
@@ -3493,9 +3514,10 @@ static void test_content_packs() {
 
 #ifdef REQUIEM_CONTENT_DIR
   // The example pack in the repository joins the Castle Entrance; on its own
-  // it is one room.
+  // it is one room (the start).
   Game e;
-  CHECK(e.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) == 1, "example pack: %s", err.c_str());
+  // (The Northern Channel's rooms load too, a stage of their own.)
+  CHECK(e.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) == 13, "example packs: %s", err.c_str());
   CHECK(e.room().id == "annex_hall" && e.room().stage == "no3" && e.room().objects.size() == 2, "example room");
 #endif
 }

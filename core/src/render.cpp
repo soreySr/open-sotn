@@ -82,6 +82,48 @@ void draw_background(Framebuffer& fb, int cam_x, int cam_y) {
   }
 }
 
+// The stand-in backdrops a room can name instead of the sky (Room::backdrop):
+// a plain wall of dark blocks just behind the room (scrolling with it), or
+// two rows of arches, the far one at a quarter of the room's scroll and the
+// near one at half, for rooms with depth.
+void draw_backdrop(Framebuffer& fb, const std::string& kind, int cam_x, int cam_y) {
+  if (kind == "wall") {
+    fb.fill_rect(0, 0, fb.width(), fb.height(), rgb(24, 26, 34));
+    const uint32_t line = rgb(16, 17, 24);
+    for (int y = 0; y < fb.height(); ++y) {
+      const int wy = y + cam_y;
+      const bool joint = ((wy % 16) + 16) % 16 == 0;
+      for (int x = 0; x < fb.width(); ++x) {
+        const int wx = x + cam_x + ((((wy / 16) % 2) + 2) % 2) * 16;
+        if (joint || ((wx % 32) + 32) % 32 == 0) fb.put(x, y, line);
+      }
+    }
+    return;
+  }
+  const uint32_t top = rgb(10, 14, 24), bottom = rgb(4, 6, 10);
+  for (int y = 0; y < fb.height(); ++y) fb.fill_rect(0, y, fb.width(), 1, lerp_color(top, bottom, y, fb.height()));
+  // A row of arches: piers `pier` wide every `span` px, the arch's opening
+  // a half circle from `spring` px down; dark stone, the openings left clear.
+  auto arches = [&](int scroll_x, int scroll_y, int span, int pier, int spring, uint32_t c) {
+    const int r = (span - pier) / 2;
+    for (int y = 0; y < fb.height(); ++y) {
+      const int wy = y + scroll_y;
+      for (int x = 0; x < fb.width(); ++x) {
+        const int lx = ((x + scroll_x) % span + span) % span;
+        bool open = false;
+        if (lx >= pier) {
+          const int dx = lx - pier - r, ly = ((wy % 256) + 256) % 256;
+          open = ly >= spring || dx * dx + (ly - spring) * (ly - spring) <= r * r;
+          if (ly >= 200) open = false;  // the wall under the arches
+        }
+        if (!open) fb.put(x, y, c);
+      }
+    }
+  };
+  arches(cam_x / 4, cam_y / 4, 96, 24, 120, rgb(18, 22, 32));
+  arches(cam_x / 2, cam_y / 2 + 40, 128, 32, 96, rgb(28, 32, 44));
+}
+
 // Tiles are drawn straight from collision: every pixel is classified the way
 // the player's sensors see it, so what you see is exactly what you collide
 // with. (Real tile graphics come later, from the extracted assets.)
@@ -1903,7 +1945,8 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     draw_mechanisms(fb, cam_x, cam_y, 0x100, 0x10000);
     return;
   }
-  draw_background(fb, cam_x, cam_y);
+  if (room.backdrop.empty()) draw_background(fb, cam_x, cam_y);
+  else draw_backdrop(fb, room.backdrop, cam_x, cam_y);
 
   const int tx0 = cam_x >> 4, ty0 = cam_y >> 4;
   const int tx1 = (cam_x + fb.width() - 1) >> 4, ty1 = (cam_y + fb.height() - 1) >> 4;

@@ -1,6 +1,7 @@
 // Loading content packs from folders (the file-system half of
 // content_pack.cpp; see docs/CONTENT_PACKS.md).
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -63,6 +64,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   std::map<std::string, StageFiles> stages;
   std::string candle_file, anim_file, start, sprite_sets, items_file, map_file;
   std::string coffin_file;  // the save rooms' coffin (import_extras.cpp)
+  bool trapdoor_open = false;
   PackMedia media;
   std::vector<std::string> names;
   auto find = [&](const std::string& id) {
@@ -84,10 +86,13 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
         if (s.has("pages") && !pack_path(p, s["pages"], "pages", f.pages, error)) return 0;
         if (s.has("data") && !pack_path(p, s["data"], "data", f.data, error)) return 0;
         if (s.has("music")) f.music = s["music"].as_int();
-        if (s.has("teleports")) {
-          if (!s["teleports"].is_array()) { error = p.id + ": stage '" + stage + "': \"teleports\" must be a list"; return 0; }
-          f.teleports.clear();
-          for (const Json& t : s["teleports"].a) {
+        // "teleports" replaces the stage's ways out; "add_teleports" adds to
+        // them (a new stage's way in from an old one).
+        for (const char* field : {"teleports", "add_teleports"}) {
+          if (!s.has(field)) continue;
+          if (!s[field].is_array()) { error = p.id + ": stage '" + stage + "': \"" + field + "\" must be a list"; return 0; }
+          if (std::string(field) == "teleports") f.teleports.clear();
+          for (const Json& t : s[field].a) {
             StageTeleport tp;
             if (!t.is_object() || !t.has("squares") || !t["squares"].is_array() || t["squares"].a.size() != 4 ||
                 !t.has("room") || !valid_content_id(t["room"].as_string())) {
@@ -135,6 +140,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       if (!pack_path(p, j["enemy_defs"], "enemy_defs", file, error) || !read_json_file(file, ej, error)) return 0;
       if (!add_enemy_defs(ej, defs, error)) { error = file + ": " + error; return 0; }
     }
+    if (j.has("trapdoor_open")) trapdoor_open = j["trapdoor_open"].as_bool();
     if (j.has("start")) {
       start = j["start"].as_string();
       if (!valid_content_id(start)) { error = p.id + ": \"start\" must be a room id"; return 0; }
@@ -168,6 +174,33 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       if (k >= 0) rooms[size_t(k)] = std::move(r);  // replaces the earlier pack's room
       else rooms.push_back(std::move(r));
     }
+    // Changes to rooms already loaded (an opening cut in an old room's wall):
+    // a box of tiles given one collision code and picture. A room that isn't
+    // loaded is passed over, so the pack still loads without it.
+    if (j.has("room_edits")) {
+      if (!j["room_edits"].is_array()) { error = p.id + ": \"room_edits\" must be a list"; return 0; }
+      auto number = [](const Json& v) {
+        return v.is_string() ? int(std::strtol(v.s.c_str(), nullptr, 0)) : v.as_int();
+      };
+      for (const Json& e : j["room_edits"].a) {
+        if (!e.is_object() || !e.has("room") || !e.has("x") || !e.has("y")) {
+          error = p.id + ": a room edit needs \"room\", \"x\" and \"y\"";
+          return 0;
+        }
+        const int k = find(e["room"].as_string());
+        if (k < 0) continue;
+        Room& r = rooms[size_t(k)];
+        const int x0 = e["x"].as_int(), y0 = e["y"].as_int();
+        const int w = e.has("w") ? e["w"].as_int() : 1, h = e.has("h") ? e["h"].as_int() : 1;
+        const int code = e.has("code") ? number(e["code"]) : 0, picture = e.has("picture") ? number(e["picture"]) : 0;
+        for (int y = std::max(y0, 0); y < std::min(y0 + h, r.height); ++y)
+          for (int x = std::max(x0, 0); x < std::min(x0 + w, r.width); ++x) {
+            const size_t i = size_t(y) * size_t(r.width) + size_t(x);
+            if (i < r.codes.size()) r.codes[i] = uint8_t(code);
+            if (i < r.fg.size()) r.fg[i] = uint16_t(picture);
+          }
+      }
+    }
   }
   if (rooms.empty()) { error = "the packs hold no rooms"; return 0; }
   int start_index = start.empty() ? 0 : find(start);
@@ -175,6 +208,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   install_stage_files(rooms, stages, rooms[size_t(start_index)].stage, candle_file, anim_file, sprite_sets,
                       items_file);
   enemy_defs_ = std::move(defs);
+  mechanisms_.trapdoor_open = trapdoor_open;
   loaded_packs_ = std::move(names);
   pack_media_ = std::move(media);
   castle_map_data_.reset();

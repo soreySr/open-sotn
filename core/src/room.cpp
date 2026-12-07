@@ -78,6 +78,7 @@ bool parse_room_text(std::string_view text, Room& out, std::string& error) {
       if (line == "---codes") { mode = Codes; continue; }
       if (line.substr(0, 5) == "name ") { room.name = std::string(line.substr(5)); continue; }
       if (line == "lightning") { room.lightning = true; continue; }
+      if (line.substr(0, 9) == "backdrop ") { room.backdrop = std::string(line.substr(9)); if (room.backdrop == "sky") room.backdrop.clear(); continue; }
       if (line == "save_room") { room.save_room = true; continue; }
       if (line.substr(0, 11) == "exit right ") { room.exit_right = std::string(line.substr(11)); continue; }
       if (line.substr(0, 5) == "swap ") {

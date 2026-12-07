@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "northern-channel",
+  "name": "The Northern Channel: an original aqueduct stage under the Castle Entrance",
+  "after": ["disc"],
+  "trapdoor_open": true,
+  "room_edits": [
+    {"room": "no3_01", "x": 0, "y": 24, "w": 5, "h": 4, "code": 0, "picture": 0}
+  ],
+  "stages": {
+    "no3": {
+      "add_teleports": [
+        {"squares": [1, 42, 1, 42], "room": "nch_00", "x": 244, "y": 167}
+      ]
+    },
+    "nch": {
+      "teleports": [
+        {"squares": [2, 42, 2, 42], "room": "no3_01", "x": 12, "y": 423}
+      ]
+    }
+  }
+}

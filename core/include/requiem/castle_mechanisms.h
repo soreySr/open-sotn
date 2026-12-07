@@ -235,6 +235,10 @@ class Mechanisms {
   bool pad_active = false, hush = false;
   int flash = 0;
   bool statue_aside[2] = {false, false};
+  // A pack's "trapdoor_open": the Castle Entrance's trapdoor is open from
+  // the start, whichever way Alucard comes (kept across rooms; not the
+  // original's).
+  bool trapdoor_open = false;
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;

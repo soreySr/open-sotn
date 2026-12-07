@@ -135,6 +135,11 @@ bool room_json_to_text(const Json& j, std::string& out, std::string& error) {
     t += "layer_z " + std::to_string(a) + " " + std::to_string(b) + "\n";
   }
   if (j["lightning"].as_bool()) t += "lightning\n";
+  if (j.has("backdrop")) {
+    const std::string b = j["backdrop"].as_string();
+    if (b != "sky" && b != "wall" && b != "arches") return fail(error, "\"backdrop\" must be sky, wall or arches");
+    t += "backdrop " + b + "\n";
+  }
   if (j["save_room"].as_bool()) t += "save_room\n";
   if (j.has("exit_right")) {
     const std::string e = j["exit_right"].as_string();
