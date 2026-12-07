@@ -223,7 +223,9 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
   `skeleton`, `blood_skeleton`, `bloody_zombie`, `axe_knight`, `spittlebone`,
   `owl`, `owl_knight`, and the giant brothers `gurkha`, `hammer` and `blade`
   (their bodies are built from the disc's rig tables; `shot` is the weapon,
-  Blade's `big_shot` his kick).
+  Blade's `big_shot` his kick), and `sluice_wraith` (the Northern Channel's:
+  it floats through walls and throws a chain hook, whose damage, element and
+  size are its `shot`).
 - **`hp`** is its hit points (0 means it can't be defeated). **`attack`**
   is the damage it deals on contact, before Alucard's defence; **`element`**
   its attack's element bits.

@@ -1440,6 +1440,28 @@ void draw_enemy_placeholder(Framebuffer& fb, const Enemy& e, int cam_x, int cam_
   if (e.flash & 1) c = rgb(255, 255, 255);
   fb.fill_rect(b.x - cam_x, b.y - cam_y, b.w, b.h, c);
 }
+
+// The Sluice Wraith and its hook (an original enemy; no pictures yet):
+// stand-in shapes. The wraith a tall dark-blue box, a pale square where
+// its face would be on the side it faces; the hook a small grey square,
+// its chain a dotted line back to where it was thrown from.
+void draw_wraith_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const bool lit = e.flash & 1;
+  if (e.kind == EnemyKind::WraithHook) {
+    const int x0 = fx_floor(e.aux_x) - cam_x, y0 = fx_floor(e.aux_y) - cam_y;
+    const int x1 = fx_floor(e.x) - cam_x, y1 = fx_floor(e.y) - cam_y;
+    const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+    for (int k = 0; k <= n; k += 3)
+      fb.fill_rect(x0 + (x1 - x0) * k / std::max(n, 1), y0 + (y1 - y0) * k / std::max(n, 1), 2, 2, rgb(150, 120, 90));
+    fb.fill_rect(x1 - 4, y1 - 4, 8, 8, rgb(170, 170, 180));
+    return;
+  }
+  const Rect b = e.body();
+  if (b.empty()) return;
+  fb.fill_rect(b.x - cam_x, b.y - cam_y, b.w, b.h, lit ? rgb(255, 255, 255) : rgb(40, 70, 130));
+  const int face_x = e.flip ? b.x + b.w - 7 : b.x + 1;
+  fb.fill_rect(face_x - cam_x, b.y + 4 - cam_y, 6, 6, rgb(200, 230, 255));
+}
 }  // namespace
 
 namespace {
@@ -1758,6 +1780,10 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
         auto add = [k](int v, int f) { const int t = v + k * f / 8; return uint8_t(t > 255 ? 255 : t); };
         fb.put(cx + x, cy + y, rgb(add(red(b), 6), add(green(b), 7), add(blue(b), 8)));
       }
+    return;
+  }
+  if (e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook) {
+    draw_wraith_standin(fb, e, cam_x, cam_y);
     return;
   }
   const SpriteSet* set = enemy_set(e);

@@ -32,6 +32,7 @@ class Room:
         self.doors = []  # (side, first tile, last tile)
         self.spawn = None
         self.backdrop = "wall"  # or "arches": a room with depth
+        self.enemies = []       # (definition, tile x, tile y), placed after mirror()
 
     def box(self, x0, y0, x1, y1, c="."):
         """Fills tiles x0..x1, y0..y1 (inclusive) with c."""
@@ -69,8 +70,11 @@ class Room:
         if self.spawn:
             x, y = self.spawn
             rows[y] = rows[y][:x] + "P" + rows[y][x + 1:]
-        return {"id": self.id, "stage": "nch", "name": self.name, "map": self.map, "backdrop": self.backdrop,
-                "grid": rows}
+        out = {"id": self.id, "stage": "nch", "name": self.name, "map": self.map, "backdrop": self.backdrop,
+               "grid": rows}
+        if self.enemies:  # at the middle of their tile (a floater's centre)
+            out["enemies"] = [{"kind": k, "x": x * 16 + 8, "y": y * 16 + 8} for k, x, y in self.enemies]
+        return out
 
 
 def build():
@@ -271,6 +275,22 @@ def mirror(rooms):
         r.map[0] = 3 - r.map[0] - r.w // SQ
 
 
+# The enemies built so far, by room, in the rooms' tiles as they are after
+# mirror() (docs/NORTHERN_CHANNEL.md lists the rest, still to be built).
+ENEMIES = {
+    "nch_02": [("sluice_wraith", 60, 7), ("sluice_wraith", 24, 7)],
+    "nch_07": [("sluice_wraith", 32, 6)],
+    "nch_10": [("sluice_wraith", 73, 7), ("sluice_wraith", 41, 7), ("sluice_wraith", 25, 7)],
+}
+
+
+def place_enemies(rooms):
+    for r in rooms:
+        for k, x, y in ENEMIES.get(r.id, []):
+            assert r.g[y][x] != "#", f"{r.id}: {k} at ({x}, {y}) is in a wall"
+            r.enemies.append((k, x, y))
+
+
 def check(rooms):
     """Every doorway must meet an opening in the room beside it."""
     at = {}
@@ -302,6 +322,7 @@ def check(rooms):
 def main():
     rooms = build()
     mirror(rooms)
+    place_enemies(rooms)
     bad = check(rooms)
     if bad:
         print("\n".join(bad))

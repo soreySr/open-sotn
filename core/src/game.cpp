@@ -762,7 +762,10 @@ void Game::resolve_combat() {
   auto blow = [&](Enemy& e, const Rect& box, int damage) {
     const BlockShare share = block_share(box, guard, hurt);
     if (share.blocked()) { block(e); return; }
-    if (share.body > 0) player_takes_hit(damage, e.element, fx_floor(e.x) > px);
+    // The wraith's hook pulls him toward the wraith: knocked back the
+    // other way (the wraith is where the hook was thrown from).
+    const bool from_right = e.kind == EnemyKind::WraithHook ? fx_floor(e.aux_x) < px : fx_floor(e.x) > px;
+    if (share.body > 0) player_takes_hit(damage, e.element, from_right);
   };
   for (size_t k = 0; k < enemies_.size(); ++k) {
     Enemy& e = enemies_[k];

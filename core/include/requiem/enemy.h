@@ -129,6 +129,9 @@ enum class EnemyKind : uint8_t {
   PlateLordPiece,  // its helm, shoulder plate or gauntlet plates
   PlateLordChain,  // its chain (ten links)
   PlateLordBall,   // the ball on the chain
+  // The Northern Channel's own (an original stage; docs/NORTHERN_CHANNEL.md).
+  SluiceWraith,    // floats through walls after Alucard, keeps its distance, throws a chain hook
+  WraithHook,      // its hook: flies out, pulls Alucard toward the wraith if it catches him, reels back
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

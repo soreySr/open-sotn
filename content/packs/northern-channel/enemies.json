@@ -1,0 +1,27 @@
+{
+ "sluice_wraith": {
+  "behavior": "sluice_wraith",
+  "hp": 40,
+  "attack": 14,
+  "defense": 0,
+  "hitbox": [
+   8,
+   20
+  ],
+  "level": 8,
+  "exp": 40,
+  "weak": 36864,
+  "strong": 1024,
+  "shot": {
+   "attack": 12,
+   "element": 1024,
+   "hitbox": [
+    5,
+    5
+   ]
+  },
+  "flags": 6144,
+  "element": 1024,
+  "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). Weak to fire and holy (0x8000 | 0x1000), resists water (0x400); its touch and hook are water (0x400). flags 6144 = may drop (0x800) | counts as a kill (0x1000), and it stays when off screen."
+ }
+}

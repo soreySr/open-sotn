@@ -58,7 +58,7 @@ draws the plans running east and turns them round (`mirror`).
 | nch_10 | Long Channel | arches | East along the channel, pits into the water |
 | nch_11 | Channel's End | wall | Dead end at the west end for now: the way on is left for later |
 
-## Enemies (design, not built yet)
+## Enemies (the Sluice Wraith is built; the others are design only)
 
 Four enemies: the original game's merman and three of the stage's own, to
 be made new (their art generated, their behaviour written for this
@@ -101,6 +101,17 @@ chains, a lantern-like glow where its face should be.
   resists water. Not stunned by ordinary hits; it flinches and drifts
   back briefly.
 - **Death:** collapses into a splash, the chains clattering to the floor.
+
+**Built (2026-12-06)** as the `sluice_wraith` behaviour (`enemy.cpp`,
+namespace `wraith`), defined in this pack's `enemies.json` and drawn as a
+stand-in (a dark-blue box with a pale face square; the hook a grey square
+on a dotted chain). It drifts after Alucard through walls, staying about 6
+tiles off; every 3 seconds, with him within 8 tiles across and 4 up or
+down, it rattles, winds up for half a second and throws the hook. A hook
+that catches him knocks him toward the wraith instead of away (about 27 px
+in a test). Still to do: the hook can't be hit back yet, there is no
+chain clatter on death (only a splash and a burst), and the hook's damage
+against a starting Alucard is low (1 in a test), so its stats want tuning.
 
 | Room | Where |
 | --- | --- |
@@ -173,6 +184,6 @@ all four together in the lock tower, the lower conduit and the reservoir.
 - **Under water.** The `~` tiles are water to look at only: Alucard walks
   through them. Swimming or walking under water (as in Aria of Sorrow), and
   whether the original's deep-water rule applies, are still to decide.
-- **Enemies** (designed above, not built), **items, a save room**, the music (none yet), and the stage on
+- **Enemies** (designed above; only the Sluice Wraith is built), **items, a save room**, the music (none yet), and the stage on
   the map screen. Its map squares are its own; room 01 shares square (1, 44)
   with the Castle Entrance's underground passage (no3_18) on the castle map.

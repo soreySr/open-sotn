@@ -4,6 +4,7 @@
   "name": "The Northern Channel: an original aqueduct stage under the Castle Entrance",
   "after": ["disc"],
   "trapdoor_open": true,
+  "enemy_defs": "enemies.json",
   "room_edits": [
     {"room": "no3_01", "x": 0, "y": 24, "w": 5, "h": 4, "code": 0, "picture": 0}
   ],

@@ -115,6 +115,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::PlateLordPiece: return "plate_lord_piece";
     case EnemyKind::PlateLordChain: return "plate_lord_chain";
     case EnemyKind::PlateLordBall: return "plate_lord_ball";
+    case EnemyKind::SluiceWraith: return "sluice_wraith";
+    case EnemyKind::WraithHook: return "wraith_hook";
   }
   return "?";
 }
@@ -132,7 +134,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
-                                              EnemyKind::PlateLord};
+                                              EnemyKind::PlateLord, EnemyKind::SluiceWraith};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -183,6 +185,11 @@ EnemyDefs builtin_enemy_defs() {
   d["diplocephalus"].shot_attack = 12;
   d["diplocephalus"].big_shot_attack = 6;
   d["diplocephalus"].part_attack = 6;
+  // The Northern Channel's (original; its pack sets them too).
+  add("sluice_wraith", EnemyKind::SluiceWraith, 40, 14, 8, 20);
+  d["sluice_wraith"].shot_attack = 12;
+  d["sluice_wraith"].shot_w = d["sluice_wraith"].shot_h = 5;
+  d["sluice_wraith"].flags = eflag::DROP_B | eflag::COUNTS_KILL;
   add("plate_lord", EnemyKind::PlateLord, 90, 18, 12, 20);
   d["plate_lord"].shot_attack = 35;
   d["plate_lord"].shot_w = d["plate_lord"].shot_h = 8;
@@ -7667,6 +7674,134 @@ void Enemy::take_hit(bool from_right, int damage) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The Sluice Wraith (the Northern Channel's own; docs/NORTHERN_CHANNEL.md):
+// a drowned gatekeeper of water and chains. It floats, passing through walls
+// and floors, bobbing gently. Once Alucard is within about a screen it
+// drifts toward a point beside him, out at its hook's range, at a third of
+// his walking pace. Every three seconds or so, with him in reach, it stops,
+// rattles its chain for half a second and throws its hook at where he is;
+// it waits until the hook has reeled back. Struck, it is pushed back from
+// him for a moment instead of flinching in place. Beaten, it bursts with a
+// splash.
+
+namespace wraith {
+enum Step { SETUP, DRIFT, WIND_UP, THROWN };
+constexpr int kSight = 256, kSightY = 160;   // px: it notices Alucard this close
+constexpr int kKeep = 96;                    // px across it keeps from him
+constexpr fx kSpeed = FX(0.5);               // a third of Alucard's walk
+constexpr int kEvery = 180, kWindUp = 30;    // frames between throws, the wind-up
+constexpr int kReach = 128;                  // px the hook flies
+constexpr fx kHookOut = FX(4), kHookBack = FX(6);
+
+fx toward(int from, int to, fx most) {
+  const fx d = fx_from_int(to - from) / 24;  // eases in as it arrives
+  return std::clamp(d, -most, most);
+}
+}  // namespace wraith
+
+void update_sluice_wraith(Enemy& e, EnemyContext& c) {
+  using namespace wraith;
+  if (e.defeated) {
+    c.sfx_at(sfx::WATER_SPLASH_JUMP, px(e) - c.cam_x, py(e) - c.cam_y);
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 1;
+    spawn(c, x);
+    e.gone = true;
+    return;
+  }
+  // Pushed back from Alucard when struck.
+  if (e.hit_flags & 0xF) e.timer2 = 12;
+  const bool sees = dist_x(e, c) < kSight && dist_y(e, c) < kSightY;
+  ++e.cycle;
+  const fx bob = (e.cycle >> 4) & 1 ? FX(0.125) : -FX(0.125);
+  switch (e.step) {
+    case SETUP:
+      e.attack_timer = kEvery / 2;
+      e.ignore_col = true;
+      set_step(e, DRIFT);
+      [[fallthrough]];
+    case DRIFT: {
+      face_player(e, c);
+      if (e.timer2 > 0) {
+        --e.timer2;
+        e.vx = px(e) > c.player_x ? FX(1) : -FX(1);
+        e.vy = 0;
+      } else if (sees) {
+        const int goal_x = c.player_x + (px(e) > c.player_x ? kKeep : -kKeep);
+        e.vx = toward(px(e), goal_x, kSpeed);
+        e.vy = toward(py(e), c.player_y - 8, kSpeed);
+      } else {
+        e.vx = 0;
+        e.vy = 0;
+      }
+      e.vy += bob;
+      move(e);
+      if (e.attack_timer > 0) --e.attack_timer;
+      if (e.attack_timer == 0 && sees && dist_x(e, c) <= kReach && dist_y(e, c) < 64 && !c.player_dead) {
+        c.sfx_at(sfx::MARIONETTE_RATTLE, px(e) - c.cam_x, py(e) - c.cam_y);
+        e.timer = kWindUp;
+        set_step(e, WIND_UP);
+      }
+      break;
+    }
+    case WIND_UP:
+      face_player(e, c);
+      if (--e.timer > 0) break;
+      {
+        Enemy hook = child(e, EnemyKind::WraithHook);
+        set_py(hook, py(e) - 10);
+        const int angle = iatan2(c.player_y - (py(e) - 10), c.player_x - px(e));
+        hook.vx = fx(int64_t(kHookOut) * icos(angle) >> 12);
+        hook.vy = fx(int64_t(kHookOut) * isin(angle) >> 12);
+        hook.aux_x = e.x;
+        hook.aux_y = hook.y;
+        hook.contact_damage = e.bite_damage;
+        hook.element = e.spin;
+        hook.half_w = e.sub ? e.sub >> 8 : 5;
+        hook.half_h = e.sub ? e.sub & 0xFF : 5;
+        hook.hitbox_state = 3;
+        hook.flags = eflag::NOT_AN_ENEMY;
+        hook.tag = e.tag;
+        spawn(c, hook);
+        c.sfx_at(sfx::THROW_WEAPON_SWISHES, px(e) - c.cam_x, py(e) - c.cam_y);
+      }
+      e.timer = kReach / 4 * 2 + 24;  // out and back, then a breath
+      set_step(e, THROWN);
+      break;
+    case THROWN:
+      if (--e.timer > 0) break;
+      e.attack_timer = kEvery;
+      set_step(e, DRIFT);
+      break;
+  }
+}
+
+// The hook: out in a straight line until it has flown its reach, caught
+// Alucard (the game pulls him toward the wraith: Game::player_takes_hit's
+// knockback reversed) or been struck; then it reels back to where it was
+// thrown from and is gone. Its chain runs from there to it.
+void update_wraith_hook(Enemy& e, EnemyContext&) {
+  using namespace wraith;
+  if (e.step == 0) {
+    if (e.hit_flags) {  // caught him (0x80) or struck: reel in
+      e.hitbox_state = 0;
+      e.step = 1;
+    } else {
+      move(e);
+      const int dx = fx_floor(e.x - e.aux_x), dy = fx_floor(e.y - e.aux_y);
+      if (dx * dx + dy * dy >= kReach * kReach) e.step = 1;
+      return;
+    }
+  }
+  const int dx = fx_floor(e.aux_x - e.x), dy = fx_floor(e.aux_y - e.y);
+  const int left = std::abs(dx) + std::abs(dy);
+  if (left <= 6) { e.gone = true; return; }
+  const int angle = iatan2(dy, dx);
+  e.x += fx(int64_t(kHookBack) * icos(angle) >> 12);
+  e.y += fx(int64_t(kHookBack) * isin(angle) >> 12);
+}
+
 void Enemy::update(EnemyContext& c) {
   ++age;
   switch (kind) {
@@ -7746,6 +7881,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::PlateLordPiece: update_plate_lord_piece(*this, c); break;
     case EnemyKind::PlateLordChain: update_plate_lord_chain(*this, c); break;
     case EnemyKind::PlateLordBall: update_plate_lord_ball(*this, c); break;
+    case EnemyKind::SluiceWraith: update_sluice_wraith(*this, c); break;
+    case EnemyKind::WraithHook: update_wraith_hook(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -7815,6 +7952,7 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.timer2 = def.big_shot_element;
       e.death_y = (def.big_shot_w << 8) | def.big_shot_h;
       [[fallthrough]];
+    case EnemyKind::SluiceWraith:                     // its hook
     case EnemyKind::OuijaTable:                       // its vase and beaker
     case EnemyKind::Slinger:
       e.bite_damage = def.shot_attack;                // the rib
