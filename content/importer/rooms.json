@@ -4,7 +4,8 @@
   "no3",
   "np3",
   "nz0",
-  "no0"
+  "no0",
+  "cen"
  ],
  "start": "no3_18",
  "dra": {
@@ -2109,6 +2110,11 @@
     ]
    },
    "_mechanisms": "Rooms 0-17 are the same rooms as no3's; the mechanisms' tables are no3's moved 0x138 bytes down in NP3.BIN (same contents), and their single tiles are the shared code's constants."
+  },
+  "cen": {
+   "door_tiles": {
+    "red_door": "0x801804A4"
+   }
   },
   "no0": {
    "door_tiles": {

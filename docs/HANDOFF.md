@@ -51,8 +51,8 @@ DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
    type 24; decomp `st/no0/4C750.c`). Display only.
 2. **The elevator** (`elevator` 40, `elevator_part` 41; `st/no0/e_elevator.c`).
    It's the Center's elevator: Alucard presses down in it and rides out of
-   the room's bottom to the Center (cen, not imported yet). It needs
-   simulated input like the clock room, so it's low value until cen exists.
+   the room's bottom to the Center (cen, imported, its rooms only). It
+   needs simulated input like the clock room.
 3. **The clock room** is done (`castle_mechanisms.h`). Left: the map's
    secret passage drawn as the floor opens, and the Center below it.
 4. **Step 3, no0's enemies** are all done.

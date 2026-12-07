@@ -142,5 +142,13 @@ the core tests guard the importer's output. A developer cache:
     and the ball touching Alucard as it lies where the room puts it.
   - Its stage-name popup is cut like nz0's (`rects`, from graphics bank 7)
     and shown once (castle flag NO0_STAGE_FLAG, saved).
+- **The Center (cen)** is imported: its 3 rooms (room 0 the elevator shaft
+  under Marble Gallery's room 21, room 1 Maria's chamber, room 2 an empty
+  room), tiles, music and map squares, and its red door tiles. Nothing in
+  it moves yet: its objects (`elevator_stationary_unused`, `boss_maria`,
+  `cutscene`, `platform`, `room_darkness`, `background_block`) have no
+  behaviours, it has no set 1 pictures, and the elevator car that carries
+  Alucard down room 0 is Marble Gallery's elevator (still to do), so one
+  who drops in from room 21 stands in the parked car.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
