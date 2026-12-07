@@ -71,7 +71,7 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
     std::string upper = stage;
     for (char& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
     std::vector<uint8_t> ovl;
-    if (!disc.read_file("ST/" + upper + "/" + upper + ".BIN", ovl, error)) return false;
+    if (!disc.read_file(stage_folder(upper) + upper + ".BIN", ovl, error)) return false;
 
     // Water areas: from the first entry, while entries have a surface above
     // the bottom, splash palettes 0-7 and some width.

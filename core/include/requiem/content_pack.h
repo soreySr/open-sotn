@@ -25,6 +25,10 @@ struct StageTeleport {
   int left = 0, top = 0, right = 0, bottom = 0;  // map squares, inclusive
   std::string room;
   int x = 0, y = 0;  // room pixels
+  // A boss room's way in: taken before the stage's own rooms, and only
+  // until its time-attack event (`until`, 0-31; -1 always) is recorded.
+  bool boss = false;
+  int until = -1;
 };
 
 struct StageFiles {

@@ -94,6 +94,14 @@ struct Status {
   int subweapon = 0;
   int kills = 0, rooms = 0;
   uint32_t frames = 0;  // play time
+  // The time-attack records (the original's timeAttackRecords): for each
+  // event (a boss beaten and the like, 0-31), the play time in frames when
+  // it happened; 0: not yet. A beaten boss's room teleport stops on it.
+  std::array<int, 32> time_attack{};
+  void record(int event) {
+    if (event >= 0 && event < 32 && !time_attack[size_t(event)]) time_attack[size_t(event)] = int(std::max(frames, 1u));
+  }
+  bool recorded(int event) const { return event >= 0 && event < 32 && time_attack[size_t(event)] != 0; }
   // Level-ups and vessel pick-ups waiting to be announced (the original's
   // D_80137960.. counters).
   int pending_level_ups = 0, pending_hp_up = 0, pending_heart_up = 0, pending_relics = 0;

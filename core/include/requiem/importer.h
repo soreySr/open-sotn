@@ -8,6 +8,13 @@
 
 namespace rq {
 
+// Where a stage's program lives on the disc, by its upper-case name: the
+// boss areas (BO0-BO7, RBO0-RBO8, MAR) under BOSS/, the rest under ST/.
+inline std::string stage_folder(const std::string& upper) {
+  const bool boss = upper.rfind("BO", 0) == 0 || upper.rfind("RBO", 0) == 0 || upper == "MAR";
+  return (boss ? "BOSS/" : "ST/") + upper + "/";
+}
+
 // Bumped whenever the importer's output changes; a cache made by another
 // version is imported again.
 constexpr int IMPORTER_VERSION = 1;

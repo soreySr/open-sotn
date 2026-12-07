@@ -83,7 +83,7 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
     std::string upper = stage;
     for (char& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
     Bytes ovl;
-    if (!disc.read_file("ST/" + upper + "/" + upper + ".BIN", ovl, error)) return false;
+    if (!disc.read_file(stage_folder(upper) + upper + ".BIN", ovl, error)) return false;
     const Memory prog{&ovl, kStageBase};
     auto fail = [&](const char* what, size_t at) {
       char b[96];

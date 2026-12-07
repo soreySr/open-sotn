@@ -111,6 +111,8 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
             tp.room = t["room"].as_string();
             tp.x = t.has("x") ? t["x"].as_int() : 0;
             tp.y = t.has("y") ? t["y"].as_int() : 0;
+            tp.boss = t.has("boss") && t["boss"].as_bool();
+            tp.until = t.has("until") ? t["until"].as_int() : -1;
             f.teleports.push_back(std::move(tp));
           }
         }

@@ -307,8 +307,8 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
     std::string up = stage;
     for (char& c : up) c = char(std::toupper(static_cast<unsigned char>(c)));
     std::vector<uint8_t> program, f_stage;
-    if (!disc.read_file("ST/" + up + "/" + up + ".BIN", program, error) ||
-        !disc.read_file("ST/" + up + "/F_" + up + ".BIN", f_stage, error))
+    if (!disc.read_file(stage_folder(up) + up + ".BIN", program, error) ||
+        !disc.read_file(stage_folder(up) + "F_" + up + ".BIN", f_stage, error))
       return false;
     StageFile st;
     if (!st.parse(program, error)) { error = stage + ": " + error; return false; }
@@ -522,6 +522,28 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
          << r.bottom << "], \"room\": " << quote(dest + "_" + (off < 10 ? "0" : "") + std::to_string(off))
          << ", \"x\": " << dra.u16(e) << ", \"y\": " << dra.u16(e + 2) << "}";
       first_tp = false;
+    }
+    // The boss rooms (DRA.BIN's boss-teleport table, 20 bytes an entry: map
+    // square x, y, the stage, the time-attack event that, once recorded,
+    // stops it, and which room teleport it takes). Taken before the stage's
+    // own rooms, until the boss is beaten.
+    if (dra_at.has("boss_teleports")) {
+      for (uint32_t b = num(dra_at["boss_teleports"]); dra.has(b, 20) && dra.u32(b) != 0x80; b += 20) {
+        if (stage_name(dra, stage_table, int(dra.u32(b + 8))) != stage) continue;
+        const uint32_t e = teleports + dra.u32(b + 16) * 10;
+        if (!dra.has(e, 10)) continue;
+        const std::string dest = stage_name(dra, stage_table, dra.u16(e + 8));
+        if (dest.empty()) continue;
+        const int off = dra.u16(e + 4) / 8;
+        const uint32_t event = dra.u32(b + 12);
+        tp << (first_tp ? "" : ",") << "\n        {\"squares\": [" << dra.u32(b) << ", " << dra.u32(b + 4) << ", "
+           << dra.u32(b) << ", " << dra.u32(b + 4) << "], \"room\": "
+           << quote(dest + "_" + (off < 10 ? "0" : "") + std::to_string(off)) << ", \"x\": " << dra.u16(e)
+           << ", \"y\": " << dra.u16(e + 2) << ", \"boss\": true";
+        if (event != 0xFF) tp << ", \"until\": " << event;
+        tp << "}";
+        first_tp = false;
+      }
     }
     stages << (first_stage ? "" : ",") << "\n    " << quote(stage) << ": {\n      \"tiles\": \"art/" << stage << ".tiles\"";
     if (lit) stages << ",\n      \"lit_tiles\": \"art/" << stage << ".lit.tiles\"";

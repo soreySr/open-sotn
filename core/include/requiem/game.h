@@ -634,7 +634,7 @@ class Game {
   } transition_;
   // The way into another stage through the map square at world pixel
   // (wx, wy), from the current stage's teleports; nullptr if none.
-  const StageTeleport* teleport_at(int wx, int wy) const;
+  const StageTeleport* teleport_at(int wx, int wy, bool boss = false) const;
   void enter_teleport(int next, int x, int y);
   void step_room_transition();
   void enter_linked_room(int next, int dx, int dy);

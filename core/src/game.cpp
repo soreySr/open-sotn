@@ -101,6 +101,18 @@ void Game::check_room_exit() {
     // The square just beyond the edge, level with (or in line with) the player.
     const int wx = ox + (dir_x < 0 ? -1 : dir_x > 0 ? w : px);
     const int wy = oy + (dir_y < 0 ? -1 : dir_y > 0 ? h : py);
+    // A boss's room comes first while the boss is unbeaten (the original's
+    // FindBossTeleport).
+    if (const StageTeleport* tp = teleport_at(wx, wy, true)) {
+      for (size_t k = 0; k < world_.size(); ++k)
+        if (world_[k].id == tp->room) {
+          start(int(k), 0, 0, false);
+          transition_.teleport = true;
+          transition_.tx = tp->x;
+          transition_.ty = tp->y;
+          return;
+        }
+    }
     const int next = find_room_at(wx, wy);
     if (next >= 0) {
       const Room& r = world_[size_t(next)];
@@ -134,14 +146,16 @@ void Game::check_room_exit() {
   if (dir_y > 0) player_.y = fx_from_int(h - bottom_margin + 19);
 }
 
-const StageTeleport* Game::teleport_at(int wx, int wy) const {
+const StageTeleport* Game::teleport_at(int wx, int wy, bool boss) const {
   const auto sd = stage_data_.find(room_.stage);
   if (sd == stage_data_.end()) return nullptr;
   // Map squares, rounding down for the squares left of and above the map.
   const int sx = wx >= 0 ? wx / 256 : -((255 - wx) / 256);
   const int sy = wy >= 0 ? wy / 256 : -((255 - wy) / 256);
-  for (const StageTeleport& t : sd->second.teleports)
+  for (const StageTeleport& t : sd->second.teleports) {
+    if (t.boss != boss || (boss && status_.recorded(t.until))) continue;
     if (sx >= t.left && sx <= t.right && sy >= t.top && sy <= t.bottom) return &t;
+  }
   return nullptr;
 }
 

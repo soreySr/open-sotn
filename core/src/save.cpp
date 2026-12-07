@@ -55,6 +55,7 @@ std::string save_to_text(const SaveData& s) {
   o << "body_count " << join(st.body_count) << "\nbody_order " << join(st.body_order) << "\n";
   o << "subweapon " << st.subweapon << "\nkills " << st.kills << "\nrooms " << st.rooms << "\n";
   o << "frames " << st.frames << "\n";
+  o << "time_attack " << join(st.time_attack) << "\n";
   o << "relics_found " << s.relics.found << "\nrelics_on " << relic_bits(s.relics) << "\n";
   const CastleFlags& c = s.castle;
   o << "castle " << c.cavern << " " << c.heart << " " << c.weights << " " << c.jewel_steps << " " << c.jewel_open
@@ -103,6 +104,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     else if (key == "kills") ok = bool(v >> st.kills);
     else if (key == "rooms") ok = bool(v >> st.rooms);
     else if (key == "frames") ok = bool(v >> st.frames);
+    else if (key == "time_attack") ok = split(val, st.time_attack);
     else if (key == "relics_found") ok = bool(v >> s.relics.found);
     else if (key == "relics_on") {
       uint32_t on = 0;

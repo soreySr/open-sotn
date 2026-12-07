@@ -243,8 +243,8 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
     std::string up = stage;
     for (char& c : up) c = char(std::toupper(static_cast<unsigned char>(c)));
     std::vector<uint8_t> program, f_stage;
-    if (!disc.read_file("ST/" + up + "/" + up + ".BIN", program, error) ||
-        !disc.read_file("ST/" + up + "/F_" + up + ".BIN", f_stage, error))
+    if (!disc.read_file(stage_folder(up) + up + ".BIN", program, error) ||
+        !disc.read_file(stage_folder(up) + "F_" + up + ".BIN", f_stage, error))
       return false;
     StageGraphics gfx;
     if (!gfx.load(f_stage, program, num(rooms_cfg["palette_table"]), error)) return false;

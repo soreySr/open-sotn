@@ -252,6 +252,12 @@ the core tests guard the importer's output. A developer cache:
   - The tower's bottom-left wall (`ow_tower_tiles`, room 13) puts in its
     shut tiles (`ow_tower_shut`): the floor switch that would open it
     (object 0x2C) isn't placed in this version's rooms.
+  - The Doppelganger's boss room, bo4 (the boss areas are read from the
+    disc's BOSS folder): its one room covers room 11's squares, and the
+    stage's boss teleports (DRA.BIN's table, `dra.boss_teleports` in
+    rooms.json) send Alucard there instead until the Doppelganger is beaten
+    (time-attack event 2, kept in the save's `time_attack` line). The fight
+    itself isn't built yet.
   - Waiting for the Doppelganger boss: its room's objects (room 11: 0x37
     and its parts, 0x57 the falling blocks).
   - The background blocks (`outer_bg_block`) take their picture set,

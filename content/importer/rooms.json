@@ -6,14 +6,16 @@
   "nz0",
   "no0",
   "cen",
-  "no1"
+  "no1",
+  "bo4"
  ],
  "start": "no3_18",
  "dra": {
   "room_teleports": "0x800A245C",
   "stage_table": "0x800A3C40",
   "game_block_x": "0x800AC958",
-  "gfx_lists": "0x800A3B5C"
+  "gfx_lists": "0x800A3B5C",
+  "boss_teleports": "0x800A297C"
  },
  "palette_table": "0x90",
  "per_stage": {
