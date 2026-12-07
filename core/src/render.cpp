@@ -1266,6 +1266,17 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
         draw_standin(fb, sx - 8, sy - 6, 16, 12, Standin::Npc, "");
       }
       break;
+    case K::OwSpyglass:
+      if (!m.frame) break;
+      if (set1 && set1->has_frame(m.frame)) {
+        d.flip = m.facing_left;
+        draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
+      } else {
+        draw_standin(fb, sx - 4, sy - 16, 8, 24, Standin::Platform, "");
+      }
+      break;
+    case K::OwFish:  // drawn in the spyglass's view (draw_spyglass_view)
+      break;
     case K::OwChip:
     case K::OwStone: {
       const int s = std::max(2, m.count);
@@ -1275,6 +1286,65 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
     default:
       break;
   }
+}
+
+// The view through the Outer Wall's spyglass, over everything: the screen
+// whitening, then black with the eyepiece's window on the sea (simple
+// shapes for now), the fish leaping in it, the window shutting and the
+// black parting again.
+void spyglass_view(Framebuffer& fb) {
+  if (!g_mechs || !g_mechs->spyglass.phase) return;
+  const Mechanisms::SpyglassView& v = g_mechs->spyglass;
+  const int ox = g_screen_off, w = fb.width(), h = fb.height();
+  if (v.phase == 1) {
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
+        const uint32_t c = fb.get(x, y);
+        auto up = [&](int k) { return uint8_t(std::min(255, k + v.white)); };
+        fb.put(x, y, rgb(up(red(c)), up(green(c)), up(blue(c))));
+      }
+    return;
+  }
+  if (v.phase == 4) {  // the black halves drawing apart
+    const int top = 0x80 - v.part, bottom = 0x80 + v.part;
+    if (top > 0) fb.fill_rect(0, 0, w, top, rgb(0, 0, 0));
+    if (bottom < h) fb.fill_rect(0, bottom, w, h - bottom, rgb(0, 0, 0));
+    return;
+  }
+  fb.fill_rect(0, 0, w, h, rgb(0, 0, 0));
+  const int x0 = ox + 0x40, side = 0x80;
+  const int y0 = 0x40 + v.shut, y1 = 0xC0 - v.shut;
+  if (y1 <= y0) return;
+  const int bright = std::min(0x20, v.lens) * 8;  // 0..256
+  auto shade = [&](int r, int g, int b) {
+    return rgb(uint8_t(r * bright >> 8), uint8_t(g * bright >> 8), uint8_t(b * bright >> 8));
+  };
+  const int horizon = 0x80;
+  for (int y = y0; y < y1; ++y)
+    fb.fill_rect(x0, y, side, 1, y < horizon ? (v.clear ? shade(110, 150, 220) : shade(70, 80, 100))
+                                             : (v.clear ? shade(30, 70, 150) : shade(30, 45, 70)));
+  auto clip_rect = [&](int x, int y, int rw, int rh, uint32_t c) {
+    const int ya = std::max(y, y0), yb = std::min(y + rh, y1);
+    const int xa = std::max(x, x0), xb = std::min(x + rw, x0 + side);
+    if (xb > xa && yb > ya) fb.fill_rect(xa, ya, xb - xa, yb - ya, c);
+  };
+  if (v.ship && v.distance > 0) {  // the ship on the horizon, nearer as it zooms
+    const int sw = std::max(2, 40 * 0x380 / v.distance), sh = std::max(2, 24 * 0x380 / v.distance);
+    clip_rect(ox + 0x80 - sw / 2, horizon - sh, sw, sh, shade(60, 50, 40));
+    if (v.clear) clip_rect(ox + 0x80 - sw / 2, horizon, sw, sh / 2, shade(25, 50, 110));
+  }
+  for (const Mechanism& m : g_mechs->list)
+    if (m.kind == Mechanism::Kind::OwFish && !m.gone && m.frame) {
+      const int s = std::max(2, 8 * m.scale / 0x100);
+      clip_rect(ox + fx_floor(m.x) - s / 2, fx_floor(m.y) - s / 2, s, s, shade(220, 220, 230));
+    }
+  // The eyepiece's rim.
+  const int rim = std::min(0x30, v.rim) * 5;
+  const uint32_t rc = rgb(uint8_t(rim), uint8_t(rim), uint8_t(rim));
+  fb.fill_rect(x0, y0, side, 1, rc);
+  fb.fill_rect(x0, y1 - 1, side, 1, rc);
+  fb.fill_rect(x0, y0, 1, y1 - y0, rc);
+  fb.fill_rect(x0 + side - 1, y0, 1, y1 - y0, rc);
 }
 
 // The mechanisms with priority in [z0, z1).
@@ -1490,6 +1560,8 @@ void draw_room_fg_front(Framebuffer& fb, const Room& room, int cam_x, int cam_y,
 }
 
 }  // namespace
+
+void draw_spyglass_view(Framebuffer& fb) { spyglass_view(fb); }
 
 const SpriteBank* g_sprite_bank = nullptr;
 const ItemDb* g_item_db = nullptr;

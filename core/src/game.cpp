@@ -2101,7 +2101,8 @@ void Game::step(const InputFrame& input) {
       }
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !dialogue_.active && !coffin_frame_.pause_locked;
+                           !maria_.walker && !dialogue_.active && !coffin_frame_.pause_locked &&
+                           !mechanisms_.no_pause;
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
       menu_.open();
@@ -2779,6 +2780,7 @@ void Game::draw_health(Framebuffer& fb) const {
         fb.put(x, y, copy.get(x, sy));
       }
   }
+  draw_spyglass_view(fb);
   draw_stage_name(fb);
   // The original's HUD from your disc's pictures, with the announcements over it.
   if (hud_layout_.loaded && sprites_ && sprites_->find("hud")) {
@@ -2855,7 +2857,7 @@ void Game::render(Framebuffer& fb) const {
   }
   render_world(fb, room_, player_, vx, cam_y_, show_collision_, &enemies_, lightning_.lit, &props_,
                candle_sprites_.get(), &object_slot_, &bg_blocks_.blocks(), stage_sprites(), &bridge_,
-               run_.hide_player || blink_hidden(), &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
+               run_.hide_player || mechanisms_.hide_player || blink_hidden(), &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
   draw_room_foregrounds(fb, vx, cam_y_, true);  // the pieces in front of the player
   set_room_foregrounds(nullptr, nullptr);
   if (death_.active || death_.death_here)

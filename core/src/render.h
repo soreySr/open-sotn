@@ -66,6 +66,9 @@ class Mechanisms;
 struct StageSprites;
 struct Tileset;
 void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset* tiles, int cam_y);
+// The view through the Outer Wall's spyglass, over the finished picture
+// (after render_world, which places the original's screen in it).
+void draw_spyglass_view(Framebuffer& fb);
 // Marble Gallery room 8's view outside (marble_sky.h), drawn by priority.
 class MarbleSky;
 void set_marble_sky(const MarbleSky* sky);

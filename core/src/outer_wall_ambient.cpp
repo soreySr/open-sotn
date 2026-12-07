@@ -11,7 +11,12 @@
 // two birds that sit by the nest and then fly away themselves, and the
 // cycle starts again.
 //
-// Behaviour from the decomp: st/no1/e_mouse.c and st/no1/unk_381E8.c.
+// The spyglass: standing at it and pressing up, the screen whitens and
+// Alucard looks out to sea through it; the view draws closer, a few fish
+// leap, and it closes again. Once each time the room is entered.
+//
+// Behaviour from the decomp: st/no1/e_mouse.c, st/no1/unk_381E8.c and
+// st/no1/unk_3A290.c.
 // This is our own implementation of it.
 #include <algorithm>
 
@@ -19,6 +24,8 @@
 #include "requiem/bg_blocks.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/game_tables.h"
+#include "requiem/input.h"
+#include "requiem/player.h"
 #include "requiem/sfx_ids.h"
 
 namespace rq {
@@ -77,6 +84,24 @@ void bird_anim(Mechanism& m, int which, int pose = 0) {
   m.pose_timer = 0;
 }
 
+// The fish leaping in the spyglass's view: where each may be on the
+// original's screen and its size (x, y, scale; the eighth: out of sight),
+// how long one waits before it leaps, and its leap (byte pairs).
+const GameTable<int16_t> kFishPlaces("no1.spyglass_fish", 24);
+const GameTable<int16_t> kFishDelays("no1.fish_delays", 8);
+const GameTable<uint8_t> kFishLeaps("no1.fish_leaps", 22);
+constexpr int kFish = 3;
+constexpr int kSpyglassFrame = 0x3D;
+constexpr int kSeaFar = 0xB80, kSeaNear = 0x380;
+constexpr int kLookWait = 0x80;
+
+// Alucard standing still on the ground (the original asks for its status
+// to be exactly "on the ground, nothing else").
+bool standing_still(const Player& p) {
+  return (p.state == PlayerState::Stand && p.sub != sub::CHAIR_SIT) ||
+         (p.state == PlayerState::Crouch && p.sub == sub::CROUCH_STAND_UP);
+}
+
 void mouse_anim(Mechanism& m, int which, int pose) {
   m.count = which;
   m.pose = pose;
@@ -105,6 +130,12 @@ void Mechanisms::spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f) {
       m.z = kPlayerZ;
       bird_anim(m, kFlying);
       break;
+    case Kind::OwSpyglass:
+      m.frame = kSpyglassFrame;
+      m.facing_left = true;
+      m.hit_state = 1;
+      m.half_w = m.half_h = 4;
+      break;
     case Kind::OwFledgling:
       if (visit != kVisits) {
         m.step = 0xFF;
@@ -126,8 +157,8 @@ void Mechanisms::spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f) {
   }
 }
 
-void Mechanisms::update_outer_wall_ambient(Mechanism& m, int cam_y, CastleFlags& f,
-                                           const std::function<int()>& random) {
+void Mechanisms::update_outer_wall_ambient(Mechanism& m, bool touched, Player& p, int cam_y, CastleFlags& f,
+                                           const std::function<int()>& random, std::vector<Mechanism>& made) {
   int& visit = f.no1_birds;
   auto nest = [&]() -> Mechanism* {
     for (Mechanism& n : list)
@@ -143,6 +174,19 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, int cam_y, CastleFlags&
     bird_anim(m, kFlying);
   };
   switch (m.kind) {
+    case Kind::OwSpyglass:
+      update_spyglass(m, touched, p, f, random, made);
+      return;
+    case Kind::OwFish:
+      switch (m.step) {
+        case 1:
+          if (--m.timer == 0) ++m.step;
+          return;
+        case 2:
+          if (play_pairs(m.pose, m.pose_timer, m.frame, kFishLeaps.data()) == 0) m.gone = true;
+          return;
+      }
+      return;
     case Kind::OwNest:
       break;
     case Kind::OwBird:
@@ -320,6 +364,119 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, int cam_y, CastleFlags&
   }
   if (m.count >= 0 && size_t(m.count) < kBirdAnims.size())
     play_frames16(m.pose, m.pose_timer, m.frame, kBirdAnims.data() + m.count);
+}
+
+void Mechanisms::update_spyglass(Mechanism& m, bool touched, const Player& p, const CastleFlags& f,
+                                 const std::function<int()>& random, std::vector<Mechanism>& made) {
+  SpyglassView& v = spyglass;
+  auto hold = [&]() {
+    pad = 0;
+    pad_active = true;
+  };
+  if (m.step > 1 && m.step < 7) hold();
+  v.clear = (f.no1_weather & 1) != 0;
+  switch (m.step) {
+    case 1:  // waiting for him to stand at it and press up
+      if (touched && pressed == BTN_UP && standing_still(p)) {
+        hold();
+        no_pause = true;
+        sounds.push_back(sfx::TINK_JINGLE);
+        ++m.step;
+      }
+      break;
+    case 2:
+      ++m.step;
+      break;
+    case 3:
+      v = SpyglassView{};
+      v.phase = 1;
+      v.clear = (f.no1_weather & 1) != 0;
+      v.ship = (random() & 3) != 0;
+      v.distance = kSeaFar;
+      ++m.step;
+      break;
+    case 4:  // the screen whitens; at its whitest the view is up
+      v.white += 4;
+      if (v.white > 0xF0) {
+        v.phase = 2;
+        hide_player = true;
+        m.frame = 0;
+        m.sub = 0;
+        ++m.step;
+      }
+      break;
+    case 5:  // the eyepiece brightens, the sea draws near, the fish leap
+      switch (m.sub) {
+        case 0:
+          ++m.sub;
+          break;
+        case 1:
+          if (++v.rim == 0x30) {
+            sounds.push_back(sfx::TELESCOPE_SHUTTER_CLICK);
+            m.sub = 2;
+          }
+          break;
+        case 2:
+          if (++v.lens == 0x20) m.sub = 3;
+          break;
+        case 3:
+          v.distance -= 8;
+          if (v.distance < kSeaNear) {
+            m.timer = kLookWait;
+            ++m.sub;
+            for (int k = 0; k < kFish; ++k) {
+              int row = random() & 7;
+              if ((random() & 1) == 0) row = 7;
+              Mechanism fish;
+              fish.kind = Kind::OwFish;
+              fish.step = 1;
+              fish.x = fx_from_int(kFishPlaces[size_t(row * 3)]);
+              fish.y = fx_from_int(kFishPlaces[size_t(row * 3 + 1)]);
+              fish.scale = kFishPlaces[size_t(row * 3 + 2)];
+              fish.z = fish.scale < 0x100 ? 0x45 : 0x49;
+              fish.timer = kFishDelays[size_t(random() & 7)];
+              made.push_back(fish);
+            }
+          }
+          break;
+        case 4:
+          if (--m.timer == 0) {
+            sounds.push_back(sfx::TELESCOPE_SHUTTER_CLICK);
+            m.sub = 0;
+            ++m.step;
+          }
+          break;
+      }
+      break;
+    case 6:  // it closes, then the black parts top and bottom
+      switch (m.sub) {
+        case 0:
+          v.phase = 3;
+          if (v.shut < 0x40) v.shut += 2;
+          else m.sub = 1;
+          break;
+        case 1:
+          v.phase = 4;
+          v.part = 0;
+          hide_player = false;
+          m.frame = kSpyglassFrame;
+          ++m.sub;
+          break;
+        case 2:
+          v.part += 8;
+          if (0x80 + v.part > 0x100) m.sub = 3;
+          break;
+        case 3:
+          v.phase = 0;
+          m.hit_state = 0;
+          no_pause = false;
+          ++m.step;
+          break;
+      }
+      break;
+    default:
+      break;
+  }
 }
 
 }  // namespace rq

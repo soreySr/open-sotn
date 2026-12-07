@@ -263,7 +263,10 @@ the core tests guard the importer's output. A developer cache:
     `ow_fledgling`) plays `no1.bird_anims`, picked by visit from
     `no1.nest_anims` and `no1.perch_anims`; the visit count is the saved
     castle flag `no1_birds`.
-  - Not moving yet: the weather and the spyglass
+  - The spyglass (`ow_spyglass`) and the fish seen through it
+    (`no1.spyglass_fish`, `no1.fish_delays`, `no1.fish_leaps`). Its view
+    of the sea is drawn with simple shapes for now.
+  - Not moving yet: the weather
     (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

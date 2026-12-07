@@ -113,6 +113,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_nest", Kind::OwNest},
       {"ow_bird", Kind::OwBird},
       {"ow_fledgling", Kind::OwFledgling},
+      {"ow_spyglass", Kind::OwSpyglass},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -150,6 +151,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     case Kind::OwNest:
     case Kind::OwBird:
     case Kind::OwFledgling:
+    case Kind::OwSpyglass:
       spawn_outer_wall_ambient(m, f);
       break;
     case Kind::ClockRoom: {
@@ -1061,7 +1063,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwNest:
       case Kind::OwBird:
       case Kind::OwFledgling:
-        update_outer_wall_ambient(m, cam_y, f, random);
+      case Kind::OwSpyglass:
+      case Kind::OwFish:
+        update_outer_wall_ambient(m, touched, p, cam_y, f, random, made);
         break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10

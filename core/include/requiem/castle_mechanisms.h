@@ -121,6 +121,7 @@ struct CastleFlags {
   bool no1_wall = false;      // NO1_SECRET_WALL_BROKEN: the Outer Wall's cracked wall is open
   bool no1_rising = false;    // the hidden lift has gone down and not yet come back (forgotten when the stage is left)
   int no1_birds = 0;          // NO1_BIRD_CYCLE: how many times the Outer Wall's bird has left its nest (0-8)
+  int no1_weather = 0;        // NO1_WEATHER: 0x80 + 0 rain, 1 clear, 2 fog (0: never chosen yet: rain)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -128,7 +129,7 @@ struct CastleFlags {
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
            uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20 |
            uint32_t(no1_name) << 21 | uint32_t(no1_lift) << 22 | uint32_t(no1_wall) << 23 |
-           uint32_t(no1_rising) << 24 | uint32_t(no1_birds & 0xF) << 25;
+           uint32_t(no1_rising) << 24 | uint32_t(no1_birds & 0xF) << 25 | uint32_t(no1_weather & 3) << 29;
   }
 };
 
@@ -178,6 +179,10 @@ struct Mechanism {
     OwNest,
     OwBird,
     OwFledgling,
+    // The spyglass at the foot of the wall and the fish seen through it
+    // (st/no1/unk_3A290.c).
+    OwSpyglass,
+    OwFish,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -296,9 +301,25 @@ class Mechanisms {
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
 
+  // Looking through the Outer Wall's spyglass: the view, drawn over the
+  // screen (render.cpp), and Alucard hidden and the pause menu shut while
+  // it is up.
+  struct SpyglassView {
+    int phase = 0;        // 0 none; 1 whitening; 2 the view; 3 shutting; 4 parting
+    int white = 0;        // the screen whitening (0-0xF4)
+    int rim = 0, lens = 0;  // the eyepiece's rim and lens brightening (0-0x30, 0-0x20)
+    int distance = 0;     // how far off the sea is (0xB80 down to 0x380)
+    int shut = 0;         // the eyepiece closing (0-0x40)
+    int part = 0;         // the black halves drawing apart (0-0x88)
+    bool ship = false;    // the ship on the sea
+    bool clear = false;   // clear weather (the sea's colours, the ship's reflection)
+  } spyglass;
+  bool hide_player = false, no_pause = false;
   void clear() {
     list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
     pad_active = hush = false;
+    spyglass = SpyglassView{};
+    hide_player = no_pause = false;
     flash = 0;
   }
   // A room object, if it's one of these: true when it was taken.
@@ -326,7 +347,10 @@ class Mechanisms {
                                 const std::function<int()>& random, std::vector<Mechanism>& made);
   // Its small living things (outer_wall_ambient.cpp).
   void spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f);
-  void update_outer_wall_ambient(Mechanism& m, int cam_y, CastleFlags& f, const std::function<int()>& random);
+  void update_outer_wall_ambient(Mechanism& m, bool touched, Player& p, int cam_y, CastleFlags& f,
+                                 const std::function<int()>& random, std::vector<Mechanism>& made);
+  void update_spyglass(Mechanism& m, bool touched, const Player& p, const CastleFlags& f,
+                       const std::function<int()>& random, std::vector<Mechanism>& made);
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);
