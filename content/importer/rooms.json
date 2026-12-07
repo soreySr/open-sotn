@@ -2120,7 +2120,15 @@
   "no1": {
    "door_tiles": {
     "red_door": "0x80180C9C"
-   }
+   },
+   "tile_sets": {"13": [
+    {"name": "lift_door_0_shut", "cells": [[21, 129], [21, 130], [21, 131]], "at": "0x8018151C", "index": [0, 1, 2]},
+    {"name": "lift_door_0_open", "cells": [[21, 129], [21, 130], [21, 131]], "at": "0x8018151C", "index": [9, 10, 11]},
+    {"name": "lift_door_1_shut", "cells": [[21, 97], [21, 98], [21, 99]], "at": "0x8018151C", "index": [3, 4, 5]},
+    {"name": "lift_door_1_open", "cells": [[21, 97], [21, 98], [21, 99]], "at": "0x8018151C", "index": [12, 13, 14]},
+    {"name": "lift_door_2_shut", "cells": [[21, 49], [21, 50], [21, 51]], "at": "0x8018151C", "index": [6, 7, 8]},
+    {"name": "lift_door_2_open", "cells": [[21, 49], [21, 50], [21, 51]], "at": "0x8018151C", "index": [15, 16, 17]}
+   ]}
   },
   "no0": {
    "door_tiles": {

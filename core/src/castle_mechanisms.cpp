@@ -89,6 +89,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"no4_switch", Kind::CavernSwitch}, {"no4_gate", Kind::CavernGate},
       {"clock_room_controller", Kind::ClockRoom},
       {"elevator", Kind::Lift}, {"elevator_stationary_unused", Kind::Lift}, {"elevator_part", Kind::LiftPiece},
+      {"ow_lift", Kind::OwLift}, {"ow_lift_door", Kind::OwLiftDoor}, {"ow_lift_lever", Kind::OwLiftLever},
+      {"ow_lift_gear", Kind::OwLiftGear},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -112,6 +114,12 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   };
   m.slot = o.slot;
   switch (m.kind) {
+    case Kind::OwLift:
+    case Kind::OwLiftDoor:
+    case Kind::OwLiftLever:
+    case Kind::OwLiftGear:
+      spawn_outer_wall(m, o, room, f);
+      return true;
     case Kind::ClockRoom: {
       // The ram's head, then its hands, birdcage doors, statues, their
       // gears and the floor's stones, each found again by kind and number;
@@ -974,6 +982,14 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       }
       case Kind::LiftPiece:
         break;
+      case Kind::OwLift:
+      case Kind::OwLiftDoor:
+      case Kind::OwLiftLever:
+      case Kind::OwLiftHandle:
+      case Kind::OwLiftGear:
+      case Kind::OwLiftNotice:
+        update_outer_wall(m, hit, room, p, f, random);
+        break;
       case Kind::CannonWall:
         if (f.lab_cannon) {
           sounds.push_back(sfx::WALL_DEBRIS_B);
@@ -1371,6 +1387,7 @@ uint32_t Mechanisms::hash() const {
   for (const Mechanism& m : list) {
     mix(uint32_t(m.kind) | uint32_t(m.step) << 8 | uint32_t(m.count) << 16);
     mix(uint32_t(m.x)); mix(uint32_t(m.y)); mix(uint32_t(m.rotate)); mix(uint32_t(m.frame) | uint32_t(m.hp) << 8);
+    if (m.kind >= Kind::OwLift) mix(uint32_t(m.floor) | uint32_t(m.goal) << 8 | uint32_t(m.called) << 16);
   }
   for (const DoorSpeck& s : specks) if (s.alive) { mix(uint32_t(s.x)); mix(uint32_t(s.y)); }
   return h;

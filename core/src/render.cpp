@@ -1149,6 +1149,55 @@ void draw_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
   draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, d);
 }
 
+// The Outer Wall's lift and its parts: the cage (frames of the stage's set
+// 1) with its rope up to y 0x300 of the room, the lever and gears (set 4,
+// palette 0x207; the handle 0x41), and the notice as the lever goes over.
+// Without the pictures: a cage outline, a bar, discs and a labelled box.
+void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, int cam_y) {
+  using K = Mechanism::Kind;
+  const SpriteSet* set1 = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
+  const SpriteSet* set4 = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl4") : nullptr;
+  SpriteDraw d;
+  switch (m.kind) {
+    case K::OwLift: {
+      const int top = std::max(0x300 - cam_y, -16);
+      if (sy - 0x22 > top) fb.fill_rect(sx - 4, top, 2, sy - 0x22 - top, rgb(120, 100, 80));  // TODO(verify): the rope's look
+      if (set1 && set1->has_frame(m.frame)) draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
+      else draw_standin(fb, sx - 20, sy - 36, 40, 56, Standin::Platform, "lift");
+      break;
+    }
+    case K::OwLiftLever:
+    case K::OwLiftGear:
+      if (set4 && set4->has_frame(m.frame)) {
+        d.palette = 0x207;
+        draw_sprite(fb, g_sprite_bank->palettes, *set4, m.frame, sx, sy, d);
+      } else if (m.kind == K::OwLiftGear) {
+        const int r = 8, turn = m.frame & 3;
+        for (int y = -r; y <= r; ++y)
+          for (int x = -r; x <= r; ++x)
+            if (x * x + y * y <= r * r) fb.put(sx + x, sy + y, rgb(110, 100, 90));
+        fb.fill_rect(sx - 1 + (turn == 1) * 4 - (turn == 3) * 4, sy - 1 - (turn == 0) * 4 + (turn == 2) * 4, 3, 3,
+                     rgb(40, 35, 30));
+      } else {
+        draw_standin(fb, sx - 4, sy - 4, 8, 8, Standin::Platform);
+      }
+      break;
+    case K::OwLiftHandle:
+      if (set4 && set4->has_frame(m.frame)) {
+        d.palette = 0x8000 | 0x41;
+        d.rotate = m.rotate;
+        draw_sprite(fb, g_sprite_bank->palettes, *set4, m.frame, sx, sy, d);
+      } else {
+        for (int k = 0; k <= 32; ++k)  // a bar out to where it is struck
+          fb.fill_rect(sx - (isin(m.rotate) * k >> 12) - 2, sy + (icos(m.rotate) * k >> 12) - 2, 4, 4, rgb(150, 150, 160));
+      }
+      if (m.timer > 0) draw_standin(fb, fb.width() / 2 - 48, 0x30, 96, 16, Standin::Effect, "lift on");  // TODO(verify): the notice's place
+      break;
+    default:
+      break;
+  }
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
@@ -1171,6 +1220,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
     if (m.z < z0 || m.z >= z1) continue;
     if (m.kind == Mechanism::Kind::Lift || m.kind == Mechanism::Kind::LiftPiece) {
       draw_lift(fb, m, sx, sy);
+      continue;
+    }
+    if (m.kind >= Mechanism::Kind::OwLift) {
+      draw_outer_wall_lift(fb, m, sx, sy, cam_y);
       continue;
     }
     if (m.kind == Mechanism::Kind::CannonShot) {  // DRA's explosion set, frame 1, palette 0x1AF

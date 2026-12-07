@@ -37,6 +37,7 @@ add_library(requiem_core STATIC
   src/maria_scene.cpp
   src/cutscene.cpp
   src/castle_mechanisms.cpp
+  src/outer_wall_lift.cpp
   src/twin_boss.cpp
   src/twin_enemies.cpp
   src/subweapons.cpp

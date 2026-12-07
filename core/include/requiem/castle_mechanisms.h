@@ -117,13 +117,14 @@ struct CastleFlags {
   bool cen_open = false;      // CEN_OPEN: the clock room's stone floor has opened the way down to the Center
   bool no0_name = false;      // NO0_STAGE_FLAG: Marble Gallery's name banner has been shown
   bool no1_name = false;      // NO1_STAGE_FLAG: the Outer Wall's name banner has been shown
+  bool no1_lift = false;      // NO1_ELEVATOR_ACTIVATED: the Outer Wall's lift has been set going
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
            uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20 |
-           uint32_t(no1_name) << 21;
+           uint32_t(no1_name) << 21 | uint32_t(no1_lift) << 22;
   }
 };
 
@@ -142,6 +143,11 @@ struct Mechanism {
     // The lift between Marble Gallery and the Center (decomp: st/no0 and
     // st/cen e_elevator.c): its cage and the pulleys it hangs from.
     Lift, LiftPiece,
+    // The Outer Wall's lift (decomp: st/no1 unk_3B5E0.c, unk_38F50.c,
+    // unk_39184.c, unk_40E98.c): its cage, the doors at its three floors,
+    // the lever that sets it going (its base and handle), the gears that
+    // turn once it does, and the notice shown then.
+    OwLift, OwLiftDoor, OwLiftLever, OwLiftHandle, OwLiftGear, OwLiftNotice,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -191,7 +197,15 @@ struct Mechanism {
   bool was_stopped = false;
   // The lift: its way out from here (1 down, -1 up; count) and where it
   // stops (rest_y), its doors' animation (pose, pose_timer, frame).
-  Rect box() const { return Rect{fx_floor(x) - half_w, fx_floor(y) - half_h, half_w * 2, half_h * 2}; }
+  // The Outer Wall's lift: the floor it is at and the one it is going to
+  // (0 the lowest), whether a door called it (it goes without him), and
+  // where its box is from (x, y) (the lever's moves as it turns).
+  int floor = 0, goal = 0;
+  bool called = false;
+  int box_dx = 0, box_dy = 0;
+  Rect box() const {
+    return Rect{fx_floor(x) + box_dx - half_w, fx_floor(y) + box_dy - half_h, half_w * 2, half_h * 2};
+  }
 };
 
 // A blue speck thrown from a door as it sinks (DoorCascadePhysics).
@@ -265,6 +279,10 @@ class Mechanisms {
   uint32_t hash() const;
 
  private:
+  // The Outer Wall's lift and its parts (outer_wall_lift.cpp).
+  void spawn_outer_wall(Mechanism& m, const Room::Object& o, Room& room, const CastleFlags& f);
+  void update_outer_wall(Mechanism& m, bool hit, Room& room, Player& p, CastleFlags& f,
+                         const std::function<int()>& random);
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);

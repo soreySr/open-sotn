@@ -232,8 +232,12 @@ the core tests guard the importer's output. A developer cache:
     with that stage.
   - Its name banner shows once, as Marble Gallery's does (cut from bank 5,
     kept by a saved castle flag, the original's NO1_STAGE_FLAG).
-  - Not moving yet: the chairs, the mist door, the elevator and its doors,
-    the secret wall and lift, the weather, the birds, the spyglass and the
+  - The elevator (`outer_wall_lift.cpp`) runs between its three floors once
+    the lever by the stage's start is struck four times (castle flag
+    `no1_lift`). Its door tile swaps are `lift_door_<floor>_{open,shut}` in
+    `rooms.json`, and its timing tables are the `no1.lift_*` and
+    `no1.gear_*` entries in `game_tables.json`.
+  - Not moving yet: the chairs, the mist door, the secret wall and lift, the weather, the birds, the spyglass and the
     background blocks (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
