@@ -122,6 +122,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SiltLeech: return "silt_leech";
     case EnemyKind::Waterfall: return "waterfall";
     case EnemyKind::MedusaHead: return "medusa_head";
+    case EnemyKind::SpearGuard: return "spear_guard";
+    case EnemyKind::SpearGuardBlock: return "spear_guard_block";
+    case EnemyKind::ThrownSpear: return "thrown_spear";
   }
   return "?";
 }
@@ -141,7 +144,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
-                                              EnemyKind::Waterfall, EnemyKind::MedusaHead};
+                                              EnemyKind::Waterfall, EnemyKind::MedusaHead,
+                                              EnemyKind::SpearGuard};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -207,6 +211,10 @@ EnemyDefs builtin_enemy_defs() {
   d["silt_leech"].flags = eflag::DROP_A | eflag::COUNTS_KILL;
   add("medusa_head", EnemyKind::MedusaHead, 12, 12, 8, 8);
   add("medusa_head_yellow", EnemyKind::MedusaHead, 12, 12, 8, 8);
+  add("spear_guard", EnemyKind::SpearGuard, 20, 10, 8, 22);
+  d["spear_guard"].shot_attack = 14;
+  d["spear_guard"].big_shot_attack = 18;
+  d["spear_guard"].part_attack = 16;
   add("plate_lord", EnemyKind::PlateLord, 90, 18, 12, 20);
   d["plate_lord"].shot_attack = 35;
   d["plate_lord"].shot_w = d["plate_lord"].shot_h = 8;
@@ -8141,6 +8149,335 @@ void update_medusa_head(Enemy& e, EnemyContext& c) {
   move(e);
 }
 
+// ---------------------------------------------------------------------------
+// Spear Guard (decomp: st/e_spear_guard.h, EntitySpearGuard and its block and
+// thrown spear). It drops to the floor and paces back and forth (turning
+// every 176 frames) until Alucard is level with it (within 32 px up or
+// down), then keeps its distance: closing in from beyond 100 px, backing off
+// inside it until he is past 120. Every so often (a wait from
+// spear_guard.waits) it attacks, in the order spear_guard.steps gives: a
+// quick jab that carries it forward at 4 px a frame, or a long lunge at 8;
+// one with a spare spear (params 1) may throw instead when he is over 80 px
+// off. When he throws a sub-weapon from over 72 px away it may spin its
+// spear to bat it away. Within 24 px it plants its feet and jabs high or
+// low at him. Its walk is a lurch: each loop of the walk it speeds up for
+// two pictures and slows after. Beaten, it fades over 64 frames while
+// sixteen small explosions go off about it.
+//
+// The spear is a separate hitbox following the guard's picture
+// (spear_guard.box_offsets and box_sizes by frame), hurting like the guard
+// or harder while it jabs or lunges; struck while the guard spins, it clangs.
+
+const GameTable<uint8_t> kSpearSteps("spear_guard.steps", 8);
+const GameTable<uint8_t> kSpearWaits("spear_guard.waits", 4);
+const GameTable<uint8_t> kSpearRecover("spear_guard.recover", 4);
+const GameTable<uint8_t> kSpearBlastAt("spear_guard.blast_times", 16);
+const GameTable<int16_t> kSpearBlasts("spear_guard.blasts", 32);
+const GameTable<uint16_t> kSpearLurchPose("spear_guard.lurch_pose", 4);
+const GameTable<int32_t> kSpearLurch("spear_guard.lurch", 4);
+const GameTable<uint8_t> kSpearPace("spear_guard.pace", 10);
+const GameTable<uint8_t> kSpearPaceUp("spear_guard.pace_high", 8);
+const GameTable<uint8_t> kSpearStalk("spear_guard.stalk", 8);
+const GameTable<uint8_t> kSpearClose("spear_guard.close", 8);
+const GameTable<uint8_t> kSpearJab("spear_guard.jab", 10);
+const GameTable<uint8_t> kSpearSpin("spear_guard.spin", 32);
+const GameTable<uint8_t> kSpearLunge("spear_guard.lunge", 22);
+const GameTable<uint8_t> kSpearThrow("spear_guard.throw", 20);
+const GameTable<uint8_t> kSpearDie("spear_guard.die", 16);
+const GameTable<uint8_t> kSpearPokeLow("spear_guard.poke_low", 26);
+const GameTable<uint8_t> kSpearPokeHigh("spear_guard.poke_high", 30);
+const GameTable<int16_t> kSpearBoxAt("spear_guard.box_offsets", 86);
+const GameTable<int16_t> kSpearBoxSize("spear_guard.box_sizes", 86);
+
+namespace spear {
+enum Step { SETUP, DROP, PACE, PACE_HIGH, CLOSE_IN, BACK_OFF, JAB, STANCE, POKE, SPIN, LUNGE, THROW, DYING };
+constexpr int16_t kFeet[] = {0, 24, 8, 0};
+constexpr int16_t kLand[] = {0, 24, 0, 4, 8, -4, -16, 0};
+constexpr int kPaceTurn = 0xB0;
+
+const uint8_t* walk_anim(int which) {
+  switch (which) {
+    case 0: return kSpearPace;
+    case 1: return kSpearPaceUp;
+    case 2: return kSpearStalk;
+    default: return kSpearClose;
+  }
+}
+
+// Along the floor; on a slope or into a wall, back to where it was.
+void slide(Enemy& e, EnemyContext& c) {
+  if ((collision2(e, c, kFeet) & 0x60) == 0x60) e.x -= e.vx;
+}
+
+// The spear's attack this frame: packed for the block to read.
+void arm(Enemy& e, int attack, int element) { e.mail = uint32_t(attack & 0xFFFF) | uint32_t(element & 0xFFFF) << 16; }
+
+// A step of the lurching walk: the animation, then the speed (`e.turn` is
+// the way it walks, 1 right), then along the floor, backing off a slope.
+void lurch(Enemy& e, EnemyContext& c, int which) {
+  const int r = animate(e, walk_anim(which));
+  if ((r & 0x80) && e.step == STANCE && e.pose != 3) {
+    if (e.turn != int(e.flip)) e.vx = -e.vx;
+    e.turn = e.flip;
+  }
+  const fx push = kSpearLurch.loaded() ? kSpearLurch[size_t(which)] : 0;
+  const int until = kSpearLurchPose.loaded() ? kSpearLurchPose[size_t(which)] : 2;
+  if (e.pose >= until) {
+    if (e.vx != 0) e.vx += e.turn ? push : -push;
+  } else {
+    e.vx += e.turn ? -push : push;
+  }
+  slide(e, c);
+}
+// What it does next while keeping its distance: against a sub-weapon from
+// afar, maybe a spin; otherwise, when its wait runs out, the next attack in
+// its cycle (or, with a spare spear and Alucard far off, maybe a throw).
+int next_attack(Enemy& e, EnemyContext& c) {
+  const int far = dist_x(e, c);
+  if (c.player_special) return far > 0x48 && (c.rnd() & 1) ? SPIN : -1;
+  e.timer -= 1;
+  if (e.timer != 0) return -1;
+  int pick = kSpearSteps[size_t(e.crawl & 7)];
+  e.crawl += 1;
+  e.timer = kSpearWaits[size_t(c.rnd() & 3)];
+  const bool spare = e.params != 0;
+  if (spare && far > 0x50 && (c.rnd() & 1)) pick = THROW;
+  e.vx = 0;
+  return pick;
+}
+
+void ease(Enemy& e, fx by) {
+  if (e.vx > 0) e.vx -= by;
+  else if (e.vx < 0) e.vx += by;
+}
+}  // namespace spear
+
+void update_spear_guard(Enemy& e, EnemyContext& c) {
+  using namespace spear;
+  if (!kSpearPace.loaded()) return;
+  if (e.step && !e.attack_timer) arm(e, e.contact_damage, e.element);
+  if (e.step < DYING && e.defeated) {
+    set_step(e, DYING);
+    e.hitbox_state = 0;
+    e.timer = 0x40;
+    e.opacity = 0x7F;
+    e.mail = 0xFFFFFFFFu;  // the spear goes
+  }
+  const auto sound = [&](int id) { c.sfx_at(id, px(e) - c.cam_x, py(e) - c.cam_y); };
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x5D);
+      e.anim_set = in ? in->at(0) : OVL | 12;
+      e.palette = (in ? in->at(3) : 0) + (e.params & 3);
+      e.frame = in ? in->at(1) : 1;
+      e.timer2 = kPaceTurn;
+      e.timer = 0x40;
+      e.off_y = 4;
+      e.step = DROP;
+      break;
+    }
+    case DROP:
+      if (collision3(e, c, kLand) & 1) set_step(e, PACE);
+      break;
+    case PACE:
+    case PACE_HIGH:
+      e.flip = e.turn;
+      lurch(e, c, e.step == PACE ? 0 : 1);
+      if (dist_y(e, c) < 0x20) {
+        set_step(e, CLOSE_IN);
+        sound(sfx::SPEAR_GUARD_MOVE);
+        e.vx = 0;
+      } else if (dist_x(e, c) < 0x18) {
+        set_step(e, STANCE);
+        e.vx = 0;
+      } else if (!--e.timer2) {
+        e.timer2 = kPaceTurn;
+        e.turn ^= 1;
+        e.vx = -e.vx;
+      }
+      break;
+    case CLOSE_IN:
+    case BACK_OFF: {
+      const int d = dist_x(e, c);
+      if (e.step == CLOSE_IN && d < 0x64) { e.step = BACK_OFF; e.vx = 0; }
+      if (e.step == BACK_OFF && d > 0x78) { e.step = CLOSE_IN; e.vx = 0; }
+      face_player(e, c);
+      e.turn = e.step == CLOSE_IN ? e.flip : !e.flip;
+      lurch(e, c, 2);
+      if (const int next = next_attack(e, c); next >= 0) set_step(e, next);
+      if (dist_y(e, c) > 64) set_step(e, PACE_HIGH);
+      break;
+    }
+    case JAB: {
+      const int r = animate(e, kSpearJab);
+      if (!r) {
+        set_step(e, CLOSE_IN);
+        sound(sfx::SPEAR_GUARD_MOVE);
+      } else if ((r & 0x80) && e.frame == 7) {
+        sound(sfx::WEAPON_SWISH_B);
+        e.vx = e.flip ? FX(4) : FX(-4);
+      }
+      if (e.vx) {
+        arm(e, e.bite_damage, e.cycle);
+        ease(e, FX(0.25));
+      }
+      slide(e, c);
+      break;
+    }
+    case STANCE:
+      face_player(e, c);
+      lurch(e, c, 3);
+      if (!--e.timer) {
+        set_step(e, POKE);
+        e.aux_state = side(e, c);
+        e.vx = 0;
+      }
+      if (dist_x(e, c) > 0x48) {
+        set_step(e, PACE_HIGH);
+        e.vx = 0;
+      }
+      break;
+    case POKE: {
+      const int r = animate(e, (e.aux_state & 2) ? kSpearPokeHigh : kSpearPokeLow);
+      arm(e, e.bite_damage, e.cycle);
+      if (!r) {
+        set_step(e, STANCE);
+        e.timer = kSpearRecover[size_t(c.rnd() & 3)];
+      } else if ((r & 0x80) && (e.frame == 0x2D || e.frame == 0x26)) {
+        sound(sfx::WEAPON_SWISH_B);
+      }
+      break;
+    }
+    case SPIN:
+      if ((c.timer & 0x1F) == 0) sound(sfx::WEAPON_SWISH_A);
+      e.anchor = 1;  // the spear can be struck
+      if (!animate(e, kSpearSpin)) {
+        e.anchor = 0;
+        set_step(e, BACK_OFF);
+      }
+      break;
+    case LUNGE: {
+      const int r = animate(e, kSpearLunge);
+      if (!r) {
+        set_step(e, CLOSE_IN);
+        sound(sfx::SPEAR_GUARD_MOVE);
+      } else if (r & 0x80) {
+        const int at = e.pose - 6;
+        if (at == 3) sound(sfx::SPEAR_GUARD_ATTACK);
+        if (at == 0) {
+          e.vx = e.flip ? FX(8) : FX(-8);
+          arm(e, e.alpha, e.spin);
+          e.anchor = 1;
+          e.attack_timer = 1;
+        }
+        if (at == 4) {
+          e.attack_timer = 0;
+          arm(e, 3, e.element);
+          e.anchor = 0;
+        }
+      }
+      ease(e, FX(0.5));
+      slide(e, c);
+      break;
+    }
+    case THROW: {
+      const int r = animate(e, kSpearThrow);
+      if (!r) {
+        set_step(e, CLOSE_IN);
+        sound(sfx::SPEAR_GUARD_MOVE);
+      } else if ((r & 0x80) && e.pose == 7) {
+        e.vx = e.flip ? FX(8) : FX(-8);
+        sound(sfx::WEAPON_SCRAPE_ECHO);
+        Enemy s = child(e, EnemyKind::ThrownSpear);
+        s.flip = e.flip;
+        s.tag = e.tag;
+        s.contact_damage = e.death_x;
+        s.element = e.death_y;
+        s.half_w = e.pal2 >> 8;
+        s.half_h = e.pal2 & 0xFF;
+        s.flags = eflag::DESTROY_OFF;
+        spawn(c, s);
+      }
+      ease(e, FX(1));
+      slide(e, c);
+      break;
+    }
+    case DYING:
+      animate(e, kSpearDie);
+      e.opacity = std::max(0, e.opacity - 2);
+      if (!--e.timer) e.gone = true;
+      for (int i = 0; i < 16; ++i) {
+        if (e.timer != kSpearBlastAt[size_t(i)]) continue;
+        if (i == 14) sound(sfx::SPEAR_GUARD_DEATH);
+        else if (!(i & 1)) sound(sfx::EXPLODE_FAST_B);
+        diplo::explode_at(c, e, 2, kSpearBlasts[size_t(i * 2)], kSpearBlasts[size_t(i * 2 + 1)], -1);
+      }
+      break;
+  }
+}
+
+void update_spear_block(Enemy& e, EnemyContext& c) {
+  const Enemy* g = partner(c, e, EnemyKind::SpearGuard);
+  if (!g || g->defeated || g->mail == 0xFFFFFFFFu) { e.gone = true; return; }
+  if (e.step == 0) {
+    e.step = 1;
+    e.anim_set = -1;
+    e.frame = 0;
+  }
+  if (e.hit_flags && !(e.hit_flags & 0x80)) c.sfx_at(sfx::METAL_CLANG_E, px(e) - c.cam_x, py(e) - c.cam_y);
+  int at = g->frame - 3;
+  if (at < 0 || at > 0x2A) at = 0;
+  if (kSpearBoxAt.loaded() && kSpearBoxSize.loaded()) {
+    e.off_back = kSpearBoxAt[size_t(at * 2)];
+    e.off_y = kSpearBoxAt[size_t(at * 2 + 1)];
+    e.half_w = kSpearBoxSize[size_t(at * 2)];
+    e.half_h = kSpearBoxSize[size_t(at * 2 + 1)];
+  }
+  e.flip = g->flip;
+  e.x = fx_from_int(px(*g));
+  e.y = fx_from_int(py(*g));
+  e.contact_damage = int(g->mail & 0xFFFF);
+  e.element = int(g->mail >> 16);
+  e.hitbox_state = g->anchor ? 3 : 1;
+}
+
+void update_thrown_spear(Enemy& e, EnemyContext& c) {
+  switch (e.step) {
+    case 0: {
+      const auto* in = c.init_for(0x60);
+      e.anim_set = in ? in->at(0) : OVL | 12;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = 0;
+      e.hitbox_state = 0;
+      e.step = 1;
+      break;
+    }
+    case 1: {
+      const Enemy* g = partner(c, e, EnemyKind::SpearGuard);
+      if (!g || g->defeated) { e.gone = true; return; }
+      e.step = 2;
+      break;
+    }
+    case 2: {
+      const Enemy* g = partner(c, e, EnemyKind::SpearGuard);
+      if (!g) { e.gone = true; return; }
+      e.x = fx_from_int(px(*g) + (e.flip ? 0x28 : -0x28));
+      e.y = fx_from_int(py(*g) - 0x10);
+      e.vx = e.flip ? FX(6) : FX(-6);
+      e.frame = 0x36;
+      e.hitbox_state = 1;
+      e.step = 3;
+      break;
+    }
+    case 3:
+      e.vy += FX(1.0 / 64);
+      e.rotate = iatan2(int(-e.vy >> 4), int(e.vx >> 4)) & 0xFFFF;
+      if (!e.flip) e.rotate = 0x800 - e.rotate;
+      move(e);
+      break;
+  }
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -8229,6 +8566,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SiltLeech: update_silt_leech(*this, c); break;
     case EnemyKind::Waterfall: update_waterfall(*this); break;
     case EnemyKind::MedusaHead: update_medusa_head(*this, c); break;
+    case EnemyKind::SpearGuard: update_spear_guard(*this, c); break;
+    case EnemyKind::SpearGuardBlock: update_spear_block(*this, c); break;
+    case EnemyKind::ThrownSpear: update_thrown_spear(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -8306,6 +8646,15 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.bite_damage = def.shot_attack;                // the rib
       e.spin = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::SpearGuard:
+      e.bite_damage = def.shot_attack;                // the jab
+      e.cycle = def.shot_element;
+      e.alpha = def.big_shot_attack;                  // the lunge
+      e.spin = def.big_shot_element;
+      e.death_x = def.part_attack;                    // the thrown spear
+      e.death_y = def.part_element;
+      e.pal2 = (def.part_w << 8) | def.part_h;
       break;
     case EnemyKind::OwlKnight:
       e.bite_damage = def.shot_attack;                // his sword

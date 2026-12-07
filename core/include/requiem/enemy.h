@@ -138,6 +138,9 @@ enum class EnemyKind : uint8_t {
   Waterfall,       // scenery: falling water, behind the room's tiles or in front of everything
   // The Outer Wall's (decomp st/no1).
   MedusaHead,      // flies across the screen in a wave (params 1: the yellow one, whose touch turns to stone)
+  SpearGuard,      // a skeleton with a spear: paces, keeps its distance, jabs, lunges, spins to block, throws the spear
+  SpearGuardBlock, // the spear guard's spear: its reach, following his picture (struck only while he spins)
+  ThrownSpear,     // the spear guard's thrown spear: flies out, dipping (params 1: the guard has a spare)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -235,6 +238,7 @@ struct EnemyContext {
   int water_top = 440, water_bottom = 512;
   bool player_facing_left = false;  // which way Alucard faces (the bloody zombie checks)
   bool player_dead = false;         // Alucard has fallen (the original's PLAYER_STATUS_DEAD)
+  bool player_special = false;      // Alucard is throwing a sub-weapon (the original's SUBWPN status)
   // The camera's limits across (the original's g_Tilemap.x and width): the
   // room, or the area a camera lock holds it to.
   int bound_left = 0, bound_right = 0;

@@ -173,8 +173,17 @@ the core tests guard the importer's output. A developer cache:
     pieces (the original's effect blueprints 13, 16, 29-32, 39, 47), and
     the crumbling death (he dies the usual way). TODO(verify): the colour
     while he turns, and the shake's length.
+  - The Spear Guard (kinds SpearGuard, SpearGuardBlock, ThrownSpear;
+    `spear_guard.*` tables from NO1.BIN): paces, keeps its distance once
+    Alucard is level with it, jabs, lunges, plants its feet and pokes high
+    or low up close, spins its spear against a thrown sub-weapon, and
+    (params 1) throws its spear. The spear is its own hitbox, placed by
+    the guard's frame, that clangs when struck while it spins or lunges.
+    Beaten, it fades with sixteen small explosions. TODO(verify): the
+    original also spins against spells (PLAYER_STATUS_SPELLCAST); ours only
+    reacts to sub-weapon throws.
   - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton
-  Ape, Bone Musket, Sword Lord, Bone Archer, Spear Guard, Skeleton,
+  Ape, Bone Musket, Sword Lord, Bone Archer, Skeleton,
   Wereskeleton, the chairs, the mist door, the stage-name popup and its
   secrets (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;

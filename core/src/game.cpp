@@ -925,6 +925,7 @@ void Game::update_entities() {
   c.player_y = fx_floor(player_.y);
   c.player_facing_left = player_.facing_left;
   c.player_dead = status_.hp <= 0;
+  c.player_special = player_.swing.active && player_.swing.item < 0;
   c.bound_left = cam_bounds_[2] > 0 ? cam_bounds_[0] : 0;
   c.bound_right = cam_bounds_[2] > 0 ? cam_bounds_[2] : room_.pixel_width();
   c.cam_x = cam_x_;
@@ -1215,6 +1216,27 @@ void Game::spawn_object(int i) {
       part.object = i;
       enemies_.push_back(part);
     }
+  }
+  else if (const auto def = enemy_defs_.find(o.name);
+           def != enemy_defs_.end() && def->second.behavior == EnemyKind::SpearGuard) {
+    // The spear guard comes with its spear's hitbox, sharing its tag.
+    Enemy g = make_enemy(def->second, o.x, o.y);
+    g.object = i;
+    g.params = o.params;
+    g.tag = ++tags_;
+    Enemy spear;
+    spear.kind = EnemyKind::SpearGuardBlock;
+    spear.x = g.x;
+    spear.y = g.y;
+    spear.tag = g.tag;
+    spear.object = i;
+    spear.contact_damage = g.contact_damage;
+    spear.element = g.element;
+    spear.hitbox_state = 1;
+    spear.half_w = spear.half_h = 0;
+    spear.flags = g.flags & ~(eflag::DESTROY_OFF | eflag::COUNTS_KILL | eflag::DROP_A | eflag::DROP_B);
+    enemies_.push_back(g);
+    enemies_.push_back(spear);
   }
   else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Owl) {
