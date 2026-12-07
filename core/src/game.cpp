@@ -178,10 +178,21 @@ void Game::enter_teleport(int next, int x, int y) {
 // keeps the same state and speed, moved by the rooms' offset on the map, and
 // the camera with them.
 void Game::enter_linked_room(int next, int dx, int dy) {
+  // Up or down, the original also moves the player clear of the edge they
+  // came in by (func_800F0CD8): through the top, they land 48 px further up
+  // the new room than the map offset alone puts them, above its bottom exit;
+  // through the bottom, they land the bottom margin further down, below its
+  // top exit. Without this they would cross straight back.
+  int extra_y = 0;
+  if (dy < 0) extra_y = -48;
+  else if (dy > 0) {
+    const bool floats = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist;
+    extra_y = (player_.contact.ground || floats) ? 48 : 24;
+  }
   player_.x -= fx_from_int(dx);
-  player_.y -= fx_from_int(dy);
+  player_.y -= fx_from_int(dy - extra_y);
   cam_x_ -= dx;
-  cam_y_ -= dy;
+  cam_y_ -= dy - extra_y;
   room_ = world_[size_t(next)];
   room_index_ = next;
   ++room_changes_;
