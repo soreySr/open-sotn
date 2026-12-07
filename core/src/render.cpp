@@ -1026,6 +1026,59 @@ void draw_cavern_gate(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
   }
 }
 
+// The lift (castle_mechanisms.h): its rope, cut from a shared texture page
+// (<stage>_lift_rope: 1 straight, 2 across, 3 the pulley over the cage),
+// drawn behind Alucard (priority 0x6A): straight up from 40 px over the
+// cage, in Marble Gallery (way out down) to 68 px from the screen's top and
+// then across to the right to x 176 at 44 px, over the pulleys there (the
+// room is one screen); in the Center to the screen's top.
+void draw_lift_rope(Framebuffer& fb, const Mechanism& m, int sx, int sy, int cam_x, int cam_y) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_lift_rope") : nullptr;
+  auto picture = [&](int frame, Framebuffer& pic) {
+    if (!set || !set->has_frame(frame)) return false;
+    const SpriteSet::Part& part = set->frames[size_t(frame)].front();
+    pic = Framebuffer(part.w, part.h);
+    pic.clear(0);
+    SpriteDraw d;
+    draw_sprite(pic, g_sprite_bank->palettes, *set, frame, 0, 0, d);
+    return true;
+  };
+  const bool across = m.count > 0;
+  const int bottom = sy - 0x28, top = across ? 0x44 - cam_y : 0;
+  Framebuffer straight(1, 1), side(1, 1), pulley(1, 1);
+  const bool have = picture(1, straight) && picture(2, side) && picture(3, pulley);
+  if (!have) {  // stand-ins: a thin line
+    fb.fill_rect(sx - 1, top, 2, std::max(0, bottom - top), rgb(110, 90, 60));
+    if (across) fb.fill_rect(sx, 0x34 - cam_y, std::max(0, 0xB0 - cam_x - sx), 2, rgb(110, 90, 60));
+    return;
+  }
+  auto put = [&](const Framebuffer& pic, int u, int v, int x, int y) {
+    const uint32_t c = pic.get(u, v);
+    if (c >> 24) fb.put(x, y, c);
+  };
+  // Straight up: whole 32 px lengths from the bottom, the last cut off.
+  for (int y = std::max(top, 0); y < bottom && y < fb.height(); ++y)
+    for (int x = 0; x < straight.width(); ++x)
+      put(straight, x, straight.height() - 1 - (bottom - 1 - y) % straight.height(), sx - 8 + x, y);
+  if (across)
+    for (int x = sx; x < 0xB0 - cam_x; ++x)
+      for (int y = 0; y < side.height(); ++y) put(side, (x - sx) % side.width(), y, x, 0x2C - cam_y + y);
+  for (int y = 0; y < pulley.height(); ++y)
+    for (int x = 0; x < pulley.width(); ++x) put(pulley, x, y, sx - 8 + x, sy - 0x2F + y);
+}
+
+// The lift's cage and pulleys: the stage's overlay set 11, palette 0x223.
+void draw_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl11") : nullptr;
+  if (!set || !set->has_frame(m.frame)) {
+    if (m.kind == Mechanism::Kind::Lift) draw_standin(fb, sx - 16, sy - 32, 32, 70, Standin::Platform);
+    return;
+  }
+  SpriteDraw d;
+  d.palette = 0x223;
+  draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, d);
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
@@ -1044,7 +1097,12 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
         draw_sprite(fb, g_sprite_bank->palettes, *chain, 1, sx - 8, top - 32 + (g_mech_cam_y - cam_y), d);
       }
     }
+    if (m.kind == Mechanism::Kind::Lift && 0x6A >= z0 && 0x6A < z1) draw_lift_rope(fb, m, sx, sy, cam_x, cam_y);
     if (m.z < z0 || m.z >= z1) continue;
+    if (m.kind == Mechanism::Kind::Lift || m.kind == Mechanism::Kind::LiftPiece) {
+      draw_lift(fb, m, sx, sy);
+      continue;
+    }
     if (m.kind == Mechanism::Kind::CannonShot) {  // DRA's explosion set, frame 1, palette 0x1AF
       const SpriteSet* boom = g_sprite_bank ? g_sprite_bank->find("dra2") : nullptr;
       if (boom && boom->has_frame(1)) {

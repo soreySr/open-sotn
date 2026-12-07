@@ -137,6 +137,9 @@ struct Mechanism {
     Pendulum, ClockTick, CavernSwitch, CavernGate,
     // Its clock room (decomp: st/no0/clock_room.c, st/clock_room_entities.h).
     ClockRoom, ClockHand, Birdcage, Statue, StatueGear, StoneDoor, ClockFlash,
+    // The lift between Marble Gallery and the Center (decomp: st/no0 and
+    // st/cen e_elevator.c): its cage and the pulleys it hangs from.
+    Lift, LiftPiece,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -184,6 +187,8 @@ struct Mechanism {
   // the frames to the next, whether time stood still last frame.
   int sub = 0, bells = 0, bell_gap = 0;
   bool was_stopped = false;
+  // The lift: its way out from here (1 down, -1 up; count) and where it
+  // stops (rest_y), its doors' animation (pose, pose_timer, frame).
   Rect box() const { return Rect{fx_floor(x) - half_w, fx_floor(y) - half_h, half_w * 2, half_h * 2}; }
 };
 

@@ -49,10 +49,8 @@ DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
 
 1. **Scenery effects in room 8** (`sky_strip`, type 23, and `bg_drifter`,
    type 24; decomp `st/no0/4C750.c`). Display only.
-2. **The elevator** (`elevator` 40, `elevator_part` 41; `st/no0/e_elevator.c`).
-   It's the Center's elevator: Alucard presses down in it and rides out of
-   the room's bottom to the Center (cen, imported, its rooms only). It
-   needs simulated input like the clock room.
+2. **The elevator** is done (castle_mechanisms.h, Lift): room 21 down to
+   the Center's room 0 and back up. Probe: `_probe/lift/lift`.
 3. **The clock room** is done (`castle_mechanisms.h`). Left: the map's
    secret passage drawn as the floor opens, and the Center below it.
 4. **Step 3, no0's enemies** are all done.

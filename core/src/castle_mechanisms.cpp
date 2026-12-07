@@ -31,6 +31,11 @@ constexpr int kRockFeet[4] = {12, 6, 7, 0};
 
 int animate(Mechanism& m, const uint8_t* f) { return play_pairs(m.pose, m.pose_timer, m.frame, f); }
 
+// The lift's doors (duration, picture pairs): shutting as it sets off,
+// opening where it stops.
+const GameTable<uint8_t> kLiftShuts("no0.lift_shuts", 22);
+const GameTable<uint8_t> kLiftOpens("no0.lift_opens", 22);
+
 // The clock room's pieces (clock_room_entities.h): the birdcage doors'
 // x (2) and y (2) in the room; each statue's distance from the clock,
 // blocking (right, left) then aside (right, left); the gears' (right,
@@ -83,11 +88,14 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"clock_pendulum", Kind::Pendulum}, {"clock_tick", Kind::ClockTick},
       {"no4_switch", Kind::CavernSwitch}, {"no4_gate", Kind::CavernGate},
       {"clock_room_controller", Kind::ClockRoom},
+      {"elevator", Kind::Lift}, {"elevator_stationary_unused", Kind::Lift}, {"elevator_part", Kind::LiftPiece},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
     if (o.name == n.name) kind = &n.kind;
   if (!kind) return false;
+  // Other stages' objects share the lift's names.
+  if ((*kind == Kind::Lift || *kind == Kind::LiftPiece) && room.stage != "no0" && room.stage != "cen") return false;
   for (const Mechanism& m : list)
     if (m.object == index) return true;  // already here
   Mechanism m;
@@ -238,6 +246,36 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       list.push_back(mount);
       return true;
     }
+    case Kind::Lift: {
+      // The cage, doors open, where it was placed; its floor a 24 px ledge
+      // 27 px below its centre. Marble Gallery's goes down from here, the
+      // Center's up. When Alucard comes in from that way (in the screen's
+      // bottom quarter; in the room's top 80 px) it is around him, shut,
+      // and carries him in.
+      m.count = room.stage == "cen" ? -1 : 1;
+      m.rest_y = o.y;
+      m.frame = 3;
+      m.z = m.count > 0 ? 0xA0 : 0x96;  // just in front of Alucard (0x94)
+      m.solid_w = 12;
+      m.solid_h = 8;
+      m.solid_dy = 35;
+      const int py = fx_floor(p.y);
+      if (m.count > 0 ? py - cam_y > 0xC0 : py < 80) {
+        m.y = fx_from_int(py);
+        m.frame = 10;
+        m.step = 2;
+        m.sub = 0;
+      }
+      list.push_back(m);
+      return true;
+    }
+    case Kind::LiftPiece:
+      // The pulleys: a still picture (the low four bits) behind the cage.
+      if (!(o.params & 0x10)) return true;
+      m.frame = o.params & 15;
+      m.z = 0x6A;
+      list.push_back(m);
+      return true;
     case Kind::Pendulum:
       m.frame = 33;
       m.z = 0x50;
@@ -885,6 +923,57 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         }
         break;
       }
+      case Kind::Lift: {
+        // Step 1, open: standing in it, pressing its way (down, or up in
+        // the Center) within 8 px of its middle shuts him in. Step 2: comes
+        // in carrying him to where it stops, then opens. Step 3: shuts,
+        // then carries him on that way and out of the room. Half a pixel a
+        // frame, clanking every 16; the doors bang as they pass a point.
+        const bool form = p.state != PlayerState::Bat && p.state != PlayerState::Mist;
+        if (m.step == 1) {
+          const uint16_t way = m.count > 0 ? BTN_DOWN : BTN_UP;
+          if (form && on_box(p, m) && (pressed & way) && std::abs(sx - fx_floor(p.x)) < 8) {
+            m.step = 3;
+            m.sub = 0;
+            m.pose = m.pose_timer = 0;
+          }
+        }
+        if (m.step == 1) break;
+        auto doors = [&](const uint8_t* pairs) {
+          const bool playing = animate(m, pairs) != 0;
+          if (m.pose_timer == 0 && m.pose == 4) sounds.push_back(sfx::LEVER_METAL_BANG);
+          if (!playing) m.pose = m.pose_timer = 0;
+          return playing;
+        };
+        auto travel = [&](int d) {
+          m.y += d * FX(0.5);
+          if ((frame & 15) == 0) sounds.push_back(sfx::METAL_CLANG_A);
+        };
+        if (m.step == 2) {
+          if (m.sub == 0) {
+            const int d = m.rest_y > fx_floor(m.y) ? 1 : -1;
+            travel(d);
+            if (fx_floor(m.y) == m.rest_y) m.sub = 1;
+          } else if (!doors(kLiftOpens)) {
+            m.step = 1;
+          }
+        } else if (m.sub == 0) {
+          if (!doors(kLiftShuts)) m.sub = 1;
+        } else {
+          travel(m.count);
+        }
+        if (m.step == 1) break;
+        // Inside while it shuts and moves: his buttons are its (none), and
+        // he stands on its floor.
+        pad = 0;
+        pad_active = true;
+        p.x = m.x;
+        p.y = m.y + fx_from_int(m.solid_dy - m.solid_h - sensors::FEET);
+        p.vx = p.vy = 0;
+        break;
+      }
+      case Kind::LiftPiece:
+        break;
       case Kind::CannonWall:
         if (f.lab_cannon) {
           sounds.push_back(sfx::WALL_DEBRIS_B);

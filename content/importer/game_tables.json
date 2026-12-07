@@ -1729,6 +1729,18 @@
    "type": "s16",
    "count": 4
   },
+  "no0.lift_opens": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 4056,
+   "type": "u8",
+   "count": 22
+  },
+  "no0.lift_shuts": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 4032,
+   "type": "u8",
+   "count": 22
+  },
   "no0.sky_drift_x": {
    "file": "ST/NO0/NO0.BIN",
    "offset": 7188,

@@ -82,9 +82,8 @@ the core tests guard the importer's output. A developer cache:
     hands on the play time, the birdcage doors, the bell, the two statues
     and their gears, and the stone floor the gold and silver rings open,
     castle flag CEN_OPEN, saved; places from `no0.clock_places`, tiles from
-    room 9's `statue_*` and `cen_floor_*` swaps). Still to do: the elevator
-    (`elevator`, `elevator_part`), and the Center the open floor leads down
-    to. TODO(verify) against the original: the clock room's shadows (a
+    room 9's `statue_*` and `cen_floor_*` swaps), and the lift down to the
+    Center (`elevator`, `elevator_part`; see the Center below). TODO(verify) against the original: the clock room's shadows (a
     halved darkening here; the head's uses palette 0x4B), the glow's
     blend (added here), the music coming back after the room, the map's
     secret passage drawn as the floor opens (not done), and the right
@@ -144,11 +143,19 @@ the core tests guard the importer's output. A developer cache:
     and shown once (castle flag NO0_STAGE_FLAG, saved).
 - **The Center (cen)** is imported: its 3 rooms (room 0 the elevator shaft
   under Marble Gallery's room 21, room 1 Maria's chamber, room 2 an empty
-  room), tiles, music and map squares, and its red door tiles. Nothing in
-  it moves yet: its objects (`elevator_stationary_unused`, `boss_maria`,
-  `cutscene`, `platform`, `room_darkness`, `background_block`) have no
-  behaviours, it has no set 1 pictures, and the elevator car that carries
-  Alucard down room 0 is Marble Gallery's elevator (still to do), so one
-  who drops in from room 21 stands in the parked car.
+  room), tiles, music and map squares, and its red door tiles.
+  - The lift runs between Marble Gallery's room 21 and room 0
+    (`castle_mechanisms.h`, kinds Lift and LiftPiece): down pressed in
+    room 21's cage (up in room 0's) shuts it and carries Alucard out of
+    the room at half a pixel a frame, his buttons held; in the next room a
+    cage is around him and carries him to its stop, then opens. Doors from
+    `no0.lift_shuts` / `no0.lift_opens`; pictures from overlay set 11
+    (cen's from bank 2, the same pictures) and the rope from texture page
+    0x12 (`lift_rope` rects), drawn behind Alucard. Left out: the cage's
+    roof (a ledge 24 px over it that stops a jump out through the top) and
+    the Center's unplaced moving car (type 28).
+  - Nothing else in it moves yet: `boss_maria`, `cutscene`, `platform`,
+    `room_darkness` and `background_block` have no behaviours, and it has
+    no set 1 pictures.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
