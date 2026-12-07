@@ -259,7 +259,11 @@ the core tests guard the importer's output. A developer cache:
     `no1.bg_block_anims`.
   - The mouse (`ow_mouse`) plays `no1.mouse_anims` and runs at
     `no1.mouse_speeds`.
-  - Not moving yet: the weather, the birds and the spyglass
+  - The bird at the foot of the wall (`ow_nest`, `ow_bird`,
+    `ow_fledgling`) plays `no1.bird_anims`, picked by visit from
+    `no1.nest_anims` and `no1.perch_anims`; the visit count is the saved
+    castle flag `no1_birds`.
+  - Not moving yet: the weather and the spyglass
     (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

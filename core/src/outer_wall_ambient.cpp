@@ -4,14 +4,22 @@
 // then scurries back and forth along a short stretch of floor. Now and then,
 // heading left through the middle of it, it hops three times.
 //
-// Behaviour from the decomp: st/no1/e_mouse.c. This is our own
-// implementation of it.
+// The bird: at the foot of the Outer Wall (room 3) a bird has a nest. Each
+// time Alucard comes down there it flies in from the right, lands by the
+// nest, tends it a while and flies off left; each visit (castle flag
+// no1_birds, 0-8) the chicks are bigger. On the eighth they have grown into
+// two birds that sit by the nest and then fly away themselves, and the
+// cycle starts again.
+//
+// Behaviour from the decomp: st/no1/e_mouse.c and st/no1/unk_381E8.c.
+// This is our own implementation of it.
 #include <algorithm>
 
 #include "requiem/anim_pairs.h"
 #include "requiem/bg_blocks.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/game_tables.h"
+#include "requiem/sfx_ids.h"
 
 namespace rq {
 
@@ -37,6 +45,38 @@ constexpr fx kHopSpeed = -FX(2.75), kHopFall = FX(7.0 / 32.0);
 // round to 0 after 32768 frames (the original's own quirk), or a short run.
 constexpr int kLongRun = 0x8000;
 
+// The bird's animations, all in one table of 16-bit (duration, picture)
+// pairs, and two lists of where its animations start (as addresses; the
+// first animation's is the table's start). The nest's by visit (9; the
+// ninth runs on into the next list, as in the original), then the nest's
+// once the bird has gone (9); the bird landing by visit (8), then what it
+// does there (8; 0: nothing).
+const GameTable<uint16_t> kBirdAnims("no1.bird_anims", 468);
+const GameTable<uint32_t> kNestAnims("no1.nest_anims", 17);
+const GameTable<uint32_t> kPerchAnims("no1.perch_anims", 16);
+// The bird's animations that aren't picked by visit (their places in the
+// table): the chicks crying out, flying, alighting, taking off, and the
+// grown birds sitting.
+enum BirdAnim { kChicksCry = 32, kFlying = 82, kAlights = 96, kTakesOff = 180, kGrownSit = 454 };
+constexpr int kVisits = 8;  // the grown birds' visit
+constexpr fx kFlySpeed = -FX(1.375);
+constexpr int kOffLeft = -0x28;    // gone, this far left of the screen
+constexpr int kInFrom = 0x130;     // where it waits, on the original screen
+constexpr int kBirdsWake = 0x48;   // the camera low enough to see the nest
+
+int bird_anim_at(uint32_t address) {
+  return address ? int((address - kNestAnims[0]) / 2) : -1;
+}
+int nest_anim(int visit) { return bird_anim_at(kNestAnims[size_t(std::clamp(visit, 0, 8))]); }
+int nest_left_anim(int visit) { return bird_anim_at(kNestAnims[size_t(9 + std::clamp(visit, 0, 7))]); }
+int perch_anim(int visit, bool after) { return bird_anim_at(kPerchAnims[size_t((after ? 8 : 0) + std::clamp(visit, 0, 7))]); }
+
+void bird_anim(Mechanism& m, int which, int pose = 0) {
+  m.count = which;
+  m.pose = pose;
+  m.pose_timer = 0;
+}
+
 void mouse_anim(Mechanism& m, int which, int pose) {
   m.count = which;
   m.pose = pose;
@@ -47,8 +87,34 @@ void mouse_runs(Mechanism& m) { m.vx = kMouseSpeeds[m.facing_left ? 1 : 0]; }
 
 }  // namespace
 
-void Mechanisms::spawn_outer_wall_ambient(Mechanism& m) {
+void Mechanisms::spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f) {
+  const int visit = f.no1_birds;
   switch (m.kind) {
+    case Kind::OwNest:
+      m.z = kPlayerZ + 4;
+      bird_anim(m, nest_anim(visit));
+      break;
+    case Kind::OwBird:
+      if (visit == kVisits) {  // the grown birds' turn: no bird comes
+        m.step = 0xFF;
+        break;
+      }
+      m.home_x = fx_floor(m.x) + (visit >= 5 ? 9 : 0);
+      m.vx = kFlySpeed;
+      m.y -= FX(0x16);
+      m.z = kPlayerZ;
+      bird_anim(m, kFlying);
+      break;
+    case Kind::OwFledgling:
+      if (visit != kVisits) {
+        m.step = 0xFF;
+        break;
+      }
+      m.y -= FX(16);
+      m.x += fx_from_int(m.params ? 6 : -6);
+      m.z = kPlayerZ;
+      bird_anim(m, kGrownSit, m.params ? 3 : 0);
+      break;
     case Kind::OwMouse:
       m.z = std::max(0, kPlayerZ - 0x10);
       m.facing_left = true;
@@ -60,8 +126,145 @@ void Mechanisms::spawn_outer_wall_ambient(Mechanism& m) {
   }
 }
 
-void Mechanisms::update_outer_wall_ambient(Mechanism& m, const std::function<int()>& random) {
+void Mechanisms::update_outer_wall_ambient(Mechanism& m, int cam_y, CastleFlags& f,
+                                           const std::function<int()>& random) {
+  int& visit = f.no1_birds;
+  auto nest = [&]() -> Mechanism* {
+    for (Mechanism& n : list)
+      if (n.kind == Kind::OwNest && !n.gone) return &n;
+    return nullptr;
+  };
+  // The flaps while it rises: one every 16 frames for the first 48.
+  auto flaps = [&]() {
+    if (++m.timer < 49 && m.timer % 16 == 0) sounds.push_back(sfx::WING_FLAP_A);
+  };
+  auto takes_off = [&]() {
+    m.vx = kFlySpeed;
+    bird_anim(m, kFlying);
+  };
   switch (m.kind) {
+    case Kind::OwNest:
+      break;
+    case Kind::OwBird:
+      switch (m.step) {
+        case 1:  // waiting off to the right until the camera comes down
+          m.x = fx_from_int(cam_x + kInFrom);
+          if (cam_y >= kBirdsWake) ++m.step;
+          break;
+        case 2: {  // flying in, slowing as it nears the nest
+          m.x += m.vx;
+          const int x = fx_floor(m.x), land = m.home_x + 0x20;
+          if (x - land < 0x28) m.vx += 0x600;
+          if (x <= land) {
+            bird_anim(m, kAlights);
+            m.sub = 0x90;
+            if (visit == 7) {  // the chicks are nearly grown: they cry out
+              if (Mechanism* n = nest()) bird_anim(*n, kChicksCry);
+              m.sub = 0x100;
+              sounds.push_back(sfx::NO1_BIRD_CYCLE);
+            }
+            ++m.step;
+          }
+          break;
+        }
+        case 3:
+          if (--m.sub == 0) {
+            m.vy = FX(0.15625);
+            m.vx = -FX(0.5);
+            ++m.step;
+            if (visit == 7) {  // it doesn't land: straight off again
+              takes_off();
+              m.step = 8;
+              m.z = kPlayerZ + 8;
+              if (Mechanism* n = nest()) bird_anim(*n, nest_left_anim(visit));
+            }
+          }
+          break;
+        case 4:  // gliding down onto the nest
+          m.x += m.vx;
+          m.y += m.vy;
+          if (fx_floor(m.x) <= m.home_x) {
+            bird_anim(m, perch_anim(visit, false));
+            if (Mechanism* n = nest()) m.y = fx_from_int(fx_floor(n->y)) | (m.y & 0xFFFF);
+            if (visit >= 2 && visit <= 4) m.z = kPlayerZ + 8;
+            if (visit >= 5) m.y -= FX(0x10);
+            ++m.step;
+          }
+          break;
+        case 5:  // perched; then whatever it does there
+          if (m.pose_timer >= 0) break;
+          ++m.step;
+          if (const int then = perch_anim(visit, true); then >= 0) {
+            bird_anim(m, then);
+            if (visit) m.z = kPlayerZ + 8;
+            break;
+          }
+          [[fallthrough]];
+        case 6:
+          if (m.pose_timer < 0) {
+            sounds.push_back(sfx::WING_FLAP_A);
+            m.timer = 0;
+            ++m.step;
+            bird_anim(m, kTakesOff);
+            m.y -= fx_from_int(visit >= 5 ? 4 : 20);
+            m.z = kPlayerZ + 8;
+            if (Mechanism* n = nest()) bird_anim(*n, nest_left_anim(visit));
+          }
+          break;
+        case 7:  // rising
+          flaps();
+          if (m.pose_timer < 0) {
+            takes_off();
+            ++m.step;
+          }
+          break;
+        case 8:  // away to the left; the next visit's chicks are bigger
+          flaps();
+          m.x += m.vx;
+          if (fx_floor(m.x) - cam_x < kOffLeft) {
+            if (++visit > kVisits) visit = 0;
+            ++m.step;
+          }
+          break;
+        default:
+          m.frame = 0;
+          return;
+      }
+      break;
+    case Kind::OwFledgling:
+      switch (m.step) {
+        case 1:
+          if (cam_y >= kBirdsWake) {
+            m.sub = m.params ? 0x300 : 0x200;
+            ++m.step;
+          }
+          break;
+        case 2:
+          if (--m.sub == 0) {
+            bird_anim(m, kTakesOff);
+            m.y -= FX(4);
+            sounds.push_back(sfx::WING_FLAP_A);
+            ++m.step;
+          }
+          break;
+        case 3:
+          if (m.pose_timer < 0) {
+            takes_off();
+            ++m.step;
+          }
+          break;
+        case 4:
+          m.x += m.vx;
+          if (fx_floor(m.x) - cam_x < kOffLeft) {
+            if (m.params) visit = 0;  // the last one gone: the cycle begins again
+            ++m.step;
+          }
+          break;
+        default:
+          m.frame = 0;
+          return;
+      }
+      break;
     case Kind::OwMouse: {
       const int x = fx_floor(m.x);
       switch (m.step) {
@@ -98,7 +301,7 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, const std::function<int
           m.vy += kHopFall;
           m.y += m.vy;
           if (m.vy > 0 && fx_floor(m.y) >= kMouseFloor) {
-            m.y = FX(kMouseFloor);
+            m.y = fx_from_int(kMouseFloor);
             if (--m.sub > 0) {
               m.vy = kHopSpeed;
               m.pose = m.pose_timer = 0;
@@ -110,11 +313,13 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, const std::function<int
           break;
       }
       play_frames16(m.pose, m.pose_timer, m.frame, kMouseAnims.data() + m.count);
-      break;
+      return;
     }
     default:
-      break;
+      return;
   }
+  if (m.count >= 0 && size_t(m.count) < kBirdAnims.size())
+    play_frames16(m.pose, m.pose_timer, m.frame, kBirdAnims.data() + m.count);
 }
 
 }  // namespace rq

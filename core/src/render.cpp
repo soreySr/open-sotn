@@ -1251,6 +1251,21 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
         draw_standin(fb, sx - 6, sy - 6, 12, 6, Standin::Enemy, "");
       }
       break;
+    case K::OwNest:
+    case K::OwBird:
+    case K::OwFledgling:
+      // The bird waiting off to the right isn't drawn (it would show on a
+      // screen wider than the original's).
+      if (!m.frame || (m.kind == K::OwBird && m.step == 1)) break;
+      if (set1 && set1->has_frame(m.frame)) {
+        d.flip = m.facing_left;
+        draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
+      } else if (m.kind == K::OwNest) {
+        draw_standin(fb, sx - 12, sy - 4, 24, 8, Standin::Platform, "");
+      } else {
+        draw_standin(fb, sx - 8, sy - 6, 16, 12, Standin::Npc, "");
+      }
+      break;
     case K::OwChip:
     case K::OwStone: {
       const int s = std::max(2, m.count);

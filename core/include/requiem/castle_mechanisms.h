@@ -120,6 +120,7 @@ struct CastleFlags {
   bool no1_lift = false;      // NO1_ELEVATOR_ACTIVATED: the Outer Wall's lift has been set going
   bool no1_wall = false;      // NO1_SECRET_WALL_BROKEN: the Outer Wall's cracked wall is open
   bool no1_rising = false;    // the hidden lift has gone down and not yet come back (forgotten when the stage is left)
+  int no1_birds = 0;          // NO1_BIRD_CYCLE: how many times the Outer Wall's bird has left its nest (0-8)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -127,7 +128,7 @@ struct CastleFlags {
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
            uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20 |
            uint32_t(no1_name) << 21 | uint32_t(no1_lift) << 22 | uint32_t(no1_wall) << 23 |
-           uint32_t(no1_rising) << 24;
+           uint32_t(no1_rising) << 24 | uint32_t(no1_birds & 0xF) << 25;
   }
 };
 
@@ -171,6 +172,12 @@ struct Mechanism {
     OwBgBlock,
     // The mouse by the Doppelganger's exit (st/no1/e_mouse.c).
     OwMouse,
+    // The bird's nest at the foot of the Outer Wall, the bird that comes
+    // home to it and, once the chicks are grown, the two that fly off
+    // (st/no1/unk_381E8.c).
+    OwNest,
+    OwBird,
+    OwFledgling,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -207,6 +214,7 @@ struct Mechanism {
   int pic = 0;                  // a frame of <stage>_lab (the laboratory's pictures), drawn with its own palette
   int pic_dx = 0, pic_dy = 0;   // where its picture's corner is (0, 0: centred)
   bool pic_set = false;         // pic_dx/pic_dy given
+  int home_x = 0;               // where it settles (room px; the Outer Wall's bird)
   int solid_dy = 0;             // the standing box's centre below (x, y) (the elevators: 68)
   int ropes = 0;                // rope pieces drawn above it (the elevators)
   int shadow_dy = 0;            // a dark see-through copy of its picture drawn this far below it first (0: none)
@@ -317,8 +325,8 @@ class Mechanisms {
   void update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
                                 const std::function<int()>& random, std::vector<Mechanism>& made);
   // Its small living things (outer_wall_ambient.cpp).
-  void spawn_outer_wall_ambient(Mechanism& m);
-  void update_outer_wall_ambient(Mechanism& m, const std::function<int()>& random);
+  void spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f);
+  void update_outer_wall_ambient(Mechanism& m, int cam_y, CastleFlags& f, const std::function<int()>& random);
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);

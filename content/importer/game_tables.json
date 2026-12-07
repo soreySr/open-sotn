@@ -2071,6 +2071,12 @@
    "type": "u16",
    "count": 120
   },
+  "no1.bird_anims": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 4000,
+   "type": "u16",
+   "count": 468
+  },
   "no1.chip_feet": {
    "file": "ST/NO1/NO1.BIN",
    "offset": 5736,
@@ -2160,6 +2166,18 @@
    "offset": 3972,
    "type": "s32",
    "count": 2
+  },
+  "no1.nest_anims": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 4096,
+   "type": "u32",
+   "count": 17
+  },
+  "no1.perch_anims": {
+   "file": "ST/NO1/NO1.BIN",
+   "offset": 4936,
+   "type": "u32",
+   "count": 16
   },
   "no1.stone_sizes": {
    "file": "ST/NO1/NO1.BIN",
