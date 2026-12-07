@@ -45,6 +45,27 @@ no0_10 shows the clock faces drawn on the grandfather clocks. Not yet done:
 Then update `docs/IMPORTER.md` (step 2 list) and commit. Block type 0 uses
 DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
 
+## Paused (2026-12-07): Marble Gallery and the Center
+
+The owner set this work aside here. Marble Gallery's list below is done
+(last commit: the lift, 8a9bf3d). What's left when it's picked up again:
+
+1. **The Center (cen)**: its rooms and the lift work; nothing else does.
+   - `boss_maria` and `cutscene` in room 1 (Maria's chamber): the meeting
+     with Maria (decomp `st/cen`).
+   - `platform`, `room_darkness` and `background_block`: no behaviours yet.
+   - cen has no set 1 pictures (`object_sets` in sprites.json).
+2. **The lift's leftovers**: the cage's roof (a ledge 24 px above the cage
+   that stops a jump out through the top), and the Center's moving car
+   (type 28) that no room places.
+3. **To check against the original** (TODO(verify) in IMPORTER.md):
+   - the clock room's shadows, the glow's blend, and the music coming back
+     after the room
+   - the right statue's stopwatch rule, not yet tried in play
+   - room 8's pillars sliding and where the drifter shows
+4. **Not done**: the map's secret passage drawn as the clock room's floor
+   opens.
+
 ## Next (Marble Gallery, the user's chosen order: smaller things first)
 
 1. **Scenery effects in room 8** (`sky_strip`, type 23, and `bg_drifter`,
