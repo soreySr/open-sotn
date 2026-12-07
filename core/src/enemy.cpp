@@ -128,6 +128,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::BoneArcher: return "bone_archer";
     case EnemyKind::BoneArcherArrow: return "bone_archer_arrow";
     case EnemyKind::BoneArcherPiece: return "bone_archer_piece";
+    case EnemyKind::BoneMusket: return "bone_musket";
+    case EnemyKind::MusketShot: return "musket_shot";
   }
   return "?";
 }
@@ -148,7 +150,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
                                               EnemyKind::Waterfall, EnemyKind::MedusaHead,
-                                              EnemyKind::SpearGuard, EnemyKind::BoneArcher};
+                                              EnemyKind::SpearGuard, EnemyKind::BoneArcher,
+                                              EnemyKind::BoneMusket};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -218,6 +221,8 @@ EnemyDefs builtin_enemy_defs() {
   d["bone_archer"].shot_attack = 10;
   d["bone_archer"].shot_w = 8;
   d["bone_archer"].shot_h = 2;
+  add("bone_musket", EnemyKind::BoneMusket, 12, 8, 8, 15);
+  d["bone_musket"].shot_attack = 12;
   add("spear_guard", EnemyKind::SpearGuard, 20, 10, 8, 22);
   d["spear_guard"].shot_attack = 14;
   d["spear_guard"].big_shot_attack = 18;
@@ -8749,6 +8754,228 @@ void update_archer_arrow(Enemy& e, EnemyContext& c) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Bone Musket (decomp: st/e_bone_musket.h, EntityBoneMusket and its shot).
+// The room places one; landing, it calls up two more behind it (20 and 40
+// px back). When Alucard comes within 192 px the file starts: the first
+// fires, the second waits and the third reloads. Each in turn raises its
+// musket and fires twice, tells the next in the file to go, falls back
+// 40 px, reloads, steps up 20 px and waits for its turn; told to go, it
+// steps up another 20 and fires. A beaten one bursts and, while it lies
+// there, keeps telling the next to go, so the file never stalls.
+//
+// The shot is a flash at the muzzle and a grey line 32 px ahead of it out
+// to Alucard (or to the screen's edge if he is behind it). Held up into
+// the line the first frame, his shield stops it; otherwise the next frame
+// the line runs to the screen's edge and hits whatever it crosses.
+
+const GameTable<uint8_t> kMusketFire("bone_musket.fire", 24);
+const GameTable<uint8_t> kMusketFireAgain("bone_musket.fire_again", 22);
+const GameTable<uint8_t> kMusketReload("bone_musket.reload", 68);
+const GameTable<uint8_t> kMusketLower("bone_musket.lower", 8);
+const GameTable<uint8_t> kMusketWalk("bone_musket.walk", 12);
+const GameTable<uint8_t> kMusketRaise("bone_musket.raise", 8);
+const GameTable<uint8_t> kMusketFlash("bone_musket.flash", 10);
+const GameTable<int16_t> kMusketSpacing("bone_musket.spacing", 3);
+// Where each of the file starts when Alucard comes near: step, sub-step.
+const GameTable<uint8_t> kMusketRoles("bone_musket.roles", 6);
+// Boxes (offset x, y, half width, height): standing, from picture 24 and
+// from picture 27.
+const GameTable<int16_t> kMusketBoxes("bone_musket.boxes", 12);
+
+namespace musket {
+enum Step { SETUP, LAND, READY, FIRE, FALL_BACK, RELOAD, STEP_UP, WAIT, BURST, DOWN };
+constexpr int16_t kLand[] = {0, 16, 0, 4, 8, -4, -16, 0};
+constexpr int16_t kFeet[] = {0, 16, 12, 0};
+constexpr int kNear = 0xC0, kBack = 0x28, kUp = 0x14;
+
+int place(const Enemy& e) { return e.params & 0xFF; }
+
+// The one after it in the file (the last's next is the first); nullptr
+// once it is gone.
+Enemy* next_in_file(EnemyContext& c, const Enemy& e) {
+  if (!c.everyone) return nullptr;
+  const int want = (place(e) + 1) % 3;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.kind == EnemyKind::BoneMusket && o.tag == e.tag && place(o) == want && &o != &e) return &o;
+  return nullptr;
+}
+
+void fire(Enemy& e, EnemyContext& c) {
+  Enemy s = child(e, EnemyKind::MusketShot);
+  s.anim_set = e.anim_set;
+  s.palette = e.palette - place(e);
+  s.contact_damage = e.bite_damage;
+  s.element = e.spin;
+  spawn(c, s);
+}
+
+// Walks (backward when `back`) at `speed` until `far` px from where the
+// walk began, then stands exactly there. Returns true on arriving.
+bool pace(Enemy& e, EnemyContext& c, bool back, fx speed, int far) {
+  const int ahead = e.flip ? 1 : -1;
+  const int dir = back ? -ahead : ahead;
+  if (!e.step_s) {
+    e.vx = speed * dir;
+    e.anchor = px(e);
+    e.step_s = 1;
+  }
+  collision2(e, c, kFeet);
+  animate(e, kMusketWalk);
+  if ((px(e) - e.anchor) * dir <= far) return false;
+  set_px(e, e.anchor + far * dir);
+  return true;
+}
+}  // namespace musket
+
+void update_bone_musket(Enemy& e, EnemyContext& c) {
+  using namespace musket;
+  if (!kMusketFire.loaded()) return;
+  if (e.defeated && e.step < BURST) set_step(e, BURST);
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x66);
+      if (in) { e.anim_set = in->at(0); e.palette = in->at(3); }
+      if (e.params & 0x100) { e.flip = true; e.params &= 0xFF; }
+      e.palette += e.params;
+      e.frame = e.params == 1 ? 26 : 1;
+      e.step = LAND;
+      [[fallthrough]];
+    }
+    case LAND:
+      if (collision3(e, c, kLand) & 1) {
+        if (place(e) == 0) {
+          for (int i = 1; i < 3; ++i) {
+            Enemy m = e;
+            m.step = m.step_s = 0;
+            m.pose = m.pose_timer = 0;
+            m.params = i | (e.flip ? 0x100 : 0);
+            m.palette = e.palette;
+            m.object = -1;
+            set_px(m, px(e) + (e.flip ? -1 : 1) * kMusketSpacing[size_t(i)]);
+            spawn(c, m);
+          }
+        }
+        set_step(e, READY);
+      }
+      break;
+    case READY:
+      if (place(e) == 0 && dist_x(e, c) < kNear && c.everyone) {
+        for (Enemy& o : *c.everyone) {
+          if (o.gone || o.kind != EnemyKind::BoneMusket || o.tag != e.tag) continue;
+          const int i = place(o);
+          o.step = kMusketRoles[size_t(i * 2)];
+          o.step_s = kMusketRoles[size_t(i * 2 + 1)];
+        }
+      }
+      break;
+    case FIRE:
+      if (e.step_s == 0) {
+        if (!animate(e, kMusketRaise)) { e.aux_state = 0; set_sub(e, 1); }
+      } else if (e.step_s == 1 || e.step_s == 2) {
+        const bool first = e.step_s == 1;
+        const bool going = animate(e, first ? kMusketFire : kMusketFireAgain);
+        if (!going) {
+          if (!first)
+            if (Enemy* n = next_in_file(c, e)) n->mail = 1;
+          set_sub(e, first ? 2 : 3);
+        }
+        if (e.pose == (first ? 6 : 4) && !e.pose_timer) fire(e, c);
+      } else if (!animate(e, kMusketLower)) {
+        set_step(e, FALL_BACK);
+      }
+      break;
+    case FALL_BACK:
+      if (pace(e, c, true, FX(0.5), kBack)) set_step(e, RELOAD);
+      break;
+    case RELOAD:
+      if (e.step_s == 0) {
+        if (!animate(e, kMusketRaise)) set_sub(e, 1);
+      } else if (e.step_s == 1) {
+        if (!animate(e, kMusketReload)) set_sub(e, 2);
+        if (!e.pose_timer && e.pose == 0x1C) c.sfx_at(sfx::BONE_MUSKET_RELOAD, px(e) - c.cam_x, py(e) - c.cam_y);
+      } else if (!animate(e, kMusketLower)) {
+        set_step(e, STEP_UP);
+        e.aux_state = 0;
+      }
+      break;
+    case STEP_UP:
+      if (pace(e, c, false, FX(0.875), kUp)) set_step(e, e.aux_state ? FIRE : WAIT);
+      break;
+    case WAIT:
+      if (e.mail) {
+        e.mail = 0;
+        set_step(e, STEP_UP);
+        e.aux_state = 1;
+      }
+      break;
+    case BURST: {
+      c.sfx_at(sfx::QUICK_STUTTER_EXPLODE_A, px(e) - c.cam_x, py(e) - c.cam_y);
+      Enemy x = child(e, EnemyKind::Explosion);
+      x.params = 2;
+      spawn(c, x);
+      e.frame = 0;
+      e.hitbox_state = 0;
+      set_step(e, DOWN);
+      break;
+    }
+    case DOWN: {
+      Enemy* n = next_in_file(c, e);
+      if (!n || n->defeated) { e.gone = true; return; }
+      n->mail = 1;
+      break;
+    }
+  }
+  const int box = e.frame > 26 ? 2 : e.frame > 23 ? 1 : 0;
+  e.off_back = kMusketBoxes[size_t(box * 4)];
+  e.off_y = kMusketBoxes[size_t(box * 4 + 1)];
+  e.half_w = kMusketBoxes[size_t(box * 4 + 2)];
+  e.half_h = kMusketBoxes[size_t(box * 4 + 3)];
+}
+
+// The shot's line: death_x and death_y its ends across, alpha its height
+// (room px), aux_state 1 while it shows.
+void update_musket_shot(Enemy& e, EnemyContext& c) {
+  const int ahead = e.flip ? 1 : -1;
+  const auto reach = [&](bool past_him) {
+    const int edge = e.flip ? c.view_right : c.view_left;
+    const bool in_front = (c.player_x - e.death_x) * ahead > 0;
+    e.death_y = past_him || !in_front ? edge : c.player_x;
+    e.half_w = std::abs(e.death_y - e.death_x) / 2;
+    e.off_back = -e.half_w - 0x20;
+  };
+  switch (e.step) {
+    case 0:
+      set_px(e, std::clamp(px(e), c.view_left - 0x60, c.view_right + 0x60));
+      e.off_y = -8;
+      e.half_h = 1;
+      e.death_x = px(e) + 0x20 * ahead;
+      e.alpha = py(e) - 9;
+      e.aux_state = 0;
+      e.flags = 0;
+      c.sfx_at(sfx::BONE_MUSKET_SHOT, px(e) - c.cam_x, py(e) - c.cam_y);
+      reach(false);
+      e.hitbox_state = 0;  // this frame it only feels for the shield
+      e.step = 1;
+      break;
+    case 1:
+      e.aux_state = 1;
+      if (overlaps(e.body(), c.guard)) {
+        e.hitbox_state = 0;
+      } else {
+        reach(true);
+        e.hitbox_state = 1;
+      }
+      e.step = 2;
+      break;
+    case 2:
+      e.aux_state = 0;
+      e.hitbox_state = 0;
+      break;
+  }
+  if (!animate(e, kMusketFlash)) e.gone = true;
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -8843,6 +9070,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::BoneArcher: update_bone_archer(*this, c); break;
     case EnemyKind::BoneArcherArrow: update_archer_arrow(*this, c); break;
     case EnemyKind::BoneArcherPiece: update_archer_piece(*this, c); break;
+    case EnemyKind::BoneMusket: update_bone_musket(*this, c); break;
+    case EnemyKind::MusketShot: update_musket_shot(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -8921,6 +9150,7 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.spin = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
       break;
+    case EnemyKind::BoneMusket:                       // its shot
     case EnemyKind::BoneArcher:
       e.bite_damage = def.shot_attack;                // the arrow
       e.spin = def.shot_element;

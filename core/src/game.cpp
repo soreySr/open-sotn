@@ -926,6 +926,9 @@ void Game::update_entities() {
   c.player_facing_left = player_.facing_left;
   c.player_dead = status_.hp <= 0;
   c.player_special = player_.swing.active && player_.swing.item < 0;
+  c.view_left = view_x();
+  c.view_right = view_x() + view_w_;
+  if (weapons_ && !dying_ && shield_.up()) c.guard = shield_.hitbox(player_, *weapons_);
   c.bound_left = cam_bounds_[2] > 0 ? cam_bounds_[0] : 0;
   c.bound_right = cam_bounds_[2] > 0 ? cam_bounds_[2] : room_.pixel_width();
   c.cam_x = cam_x_;
@@ -1277,7 +1280,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::AxeKnight || def->second.behavior == EnemyKind::Spittlebone ||
             def->second.behavior == EnemyKind::GlobeTable || def->second.behavior == EnemyKind::Container ||
             def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche ||
-            def->second.behavior == EnemyKind::BoneArcher ||
+            def->second.behavior == EnemyKind::BoneArcher || def->second.behavior == EnemyKind::BoneMusket ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
@@ -1290,6 +1293,7 @@ void Game::spawn_object(int i) {
           taken_.count(room_.id + ":" + std::to_string(i)))
         e.item = -1;
       if (e.kind == EnemyKind::OuijaTable) e.tag = ++tags_;  // its vase and beaker find it by this
+      if (e.kind == EnemyKind::BoneMusket) e.tag = ++tags_;  // its file of three find each other by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
         // body does (the original's limbs all take Blade's attack).

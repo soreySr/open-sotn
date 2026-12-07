@@ -189,10 +189,17 @@ the core tests guard the importer's output. A developer cache:
     hopping up ledges, and shoots twice at the edge of its floor. Its
     arrows stick in Alucard for 32 frames and snap in two when struck.
     Beaten, it bursts into eight bones.
+  - The Bone Musket (kinds BoneMusket, MusketShot; `bone_musket.*`
+    tables from NO1.BIN): the placed one calls up two more behind it, and
+    the three take turns: fire twice, fall back 40 px, reload, step up and
+    wait. The shot is a muzzle flash and a grey line out to Alucard; a
+    shield held up into it the first frame stops it, otherwise it runs to
+    the screen's edge and hits. A beaten one keeps its place in the turn
+    so the file never stalls.
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
-  - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton Ape, Bone
-    Musket, Sword Lord, Wereskeleton, the chairs, the mist door, the
+  - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton Ape, Sword
+    Lord, Wereskeleton, the chairs, the mist door, the
     stage-name popup and its secrets (`id_*` objects) have no behaviours
     yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;

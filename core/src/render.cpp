@@ -1816,6 +1816,11 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       fb.fill_rect((e.joint.trail[size_t(i * 2)] >> 8) - 3 - cam_x, (e.joint.trail[size_t(i * 2 + 1)] >> 8) - 3 - cam_y,
                    6, 6, rgb(110, 110, 120));
   }
+  if (e.kind == EnemyKind::MusketShot && e.aux_state) {  // the shot's grey line, (0x68, 0x68, 0x70)
+    const int y = e.alpha - cam_y;
+    const int a = std::min(e.death_x, e.death_y) - cam_x, b = std::max(e.death_x, e.death_y) - cam_x;
+    fb.fill_rect(a, y, b - a + 1, 1, rgb(0x68, 0x68, 0x70));
+  }
   if (e.kind == EnemyKind::DiploDrool) {
     // A streak from its top (anchor) to the drop, added in: (64, 64, 255)
     // at the drop fading to (0, 0, 16) at the top.

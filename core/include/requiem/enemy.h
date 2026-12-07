@@ -144,6 +144,8 @@ enum class EnemyKind : uint8_t {
   BoneArcher,      // a skeleton archer: keeps its distance, hops ledges, shoots crouching, kneeling or standing
   BoneArcherArrow, // its arrow: flies straight; sticks in Alucard a moment; struck, it snaps in two (params 1, 2: the halves)
   BoneArcherPiece, // a piece of a beaten bone archer, flung up, bursting when it lands
+  BoneMusket,      // one of a file of three musketeers taking turns to fire, fall back and reload (params 0 leads)
+  MusketShot,      // a musket's shot: a flash at the muzzle and a line straight out to Alucard or the screen's edge
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -242,6 +244,10 @@ struct EnemyContext {
   bool player_facing_left = false;  // which way Alucard faces (the bloody zombie checks)
   bool player_dead = false;         // Alucard has fallen (the original's PLAYER_STATUS_DEAD)
   bool player_special = false;      // Alucard is throwing a sub-weapon (the original's SUBWPN status)
+  // The visible screen's edges across (room px; wider than the original's
+  // 256 in a wide view), and the shield's box while he holds one up.
+  int view_left = 0, view_right = 0;
+  Rect guard{};
   // The camera's limits across (the original's g_Tilemap.x and width): the
   // room, or the area a camera lock holds it to.
   int bound_left = 0, bound_right = 0;
