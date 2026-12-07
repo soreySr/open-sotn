@@ -16,6 +16,14 @@ wall across from it (`"room_edits"`: tiles 0-4, rows 24-27), and leaving
 through it enters the Northern Channel (a teleport added to no3's,
 `"add_teleports"`). Its first room leads back the same way.
 
+## Height
+
+The owner's rule: the stage stays low, since the castle's ground level
+(the Castle Entrance's rooms at map rows 38-40) is close above it. Only the
+way in reaches row 42 (level with the unused save room); everything else is
+at row 45 or below, under the entrance's underground passage (row 44).
+Keep new rooms at row 45 or lower.
+
 ## Map (map squares; T0 the trapdoor room, S1 the shaft, SV the save room)
 
 ```

@@ -257,7 +257,9 @@ def check(rooms):
             for sy in range(r.h // SQ):
                 at[(r.map[0] + sx, r.map[1] + sy)] = r
     bad = []
-    for r in rooms:
+    for r in rooms:  # the owner's rule: below the castle's ground (rows 45 on, but the way in)
+        if r.map[1] < 45 and r.id not in ("nch_00", "nch_01"):
+            bad.append(f"{r.id} starts at map row {r.map[1]}: keep the stage at row 45 or lower")
         for side, a, b in r.doors:
             for t in range(a, b + 1):
                 if side in ("left", "right"):
