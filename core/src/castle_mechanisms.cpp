@@ -109,6 +109,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_wall", Kind::OwWall}, {"ow_secret_lift", Kind::OwSecretLift},
       {"chair", Kind::Chair}, {"ow_furniture", Kind::OwFurniture}, {"ow_tower_tiles", Kind::OwTowerTiles},
       {"outer_bg_block", Kind::OwBgBlock},
+      {"ow_mouse", Kind::OwMouse},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -142,6 +143,9 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     case Kind::OwSecretLift:
       spawn_outer_wall_secret(m, room, p, f);
       return true;
+    case Kind::OwMouse:
+      spawn_outer_wall_ambient(m);
+      break;
     case Kind::ClockRoom: {
       // The ram's head, then its hands, birdcage doors, statues, their
       // gears and the floor's stones, each found again by kind and number;
@@ -1046,6 +1050,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwStone:
       case Kind::OwSecretLift:
         update_outer_wall_secret(m, hit, room, p, cam_y, f, random, made);
+        break;
+      case Kind::OwMouse:
+        update_outer_wall_ambient(m, random);
         break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10

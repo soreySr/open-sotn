@@ -1940,32 +1940,8 @@ void update_flea_man(Enemy& e, EnemyContext& c) {
 }
 
 // ---------------------------------------------------------------------------
-// Plays an animation of 16-bit (duration, picture) pairs the way the
-// original's UpdateAnim does (decomp: dra/alu_anim.c). Unlike the byte
-// pairs, a pair's duration is loaded on the frame it starts and counted down
-// from the next; duration 0 jumps back to the pair its picture names, 0xFFFF
-// holds the last picture and leaves pose_timer at -1.
-void play_frames(Enemy& e, const uint16_t* pairs) {
-  if (e.pose_timer == 0) {
-    e.pose_timer = pairs[e.pose * 2];
-  } else if (e.pose_timer > 0 && --e.pose_timer == 0) {
-    const int at = e.pose + 1;
-    switch (pairs[at * 2]) {
-      case 0:  // back to an earlier pair
-        e.pose = pairs[at * 2 + 1];
-        e.pose_timer = pairs[e.pose * 2];
-        break;
-      case 0xFFFF:  // the end: stay on the last picture
-        e.pose_timer = -1;
-        break;
-      default:
-        e.pose = at;
-        e.pose_timer = pairs[at * 2];
-        break;
-    }
-  }
-  e.frame = pairs[e.pose * 2 + 1] & 0x1FF;
-}
+// Plays an animation of 16-bit (duration, picture) pairs (anim_pairs.h).
+void play_frames(Enemy& e, const uint16_t* pairs) { play_frames16(e.pose, e.pose_timer, e.frame, pairs); }
 void start_frames(Enemy& e, int which) {
   e.pose = 0;
   e.pose_timer = 0;

@@ -169,6 +169,8 @@ struct Mechanism {
     // the hanging skeleton, stone tiles, rain on the walls, the mist door's
     // grille and the like, each row of the stage's table by its parameter.
     OwBgBlock,
+    // The mouse by the Doppelganger's exit (st/no1/e_mouse.c).
+    OwMouse,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -314,6 +316,9 @@ class Mechanisms {
   void spawn_outer_wall_secret(Mechanism& m, Room& room, const Player& p, const CastleFlags& f);
   void update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
                                 const std::function<int()>& random, std::vector<Mechanism>& made);
+  // Its small living things (outer_wall_ambient.cpp).
+  void spawn_outer_wall_ambient(Mechanism& m);
+  void update_outer_wall_ambient(Mechanism& m, const std::function<int()>& random);
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);

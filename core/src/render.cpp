@@ -1243,6 +1243,14 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
       // numbers, but that set as imported shows other things; a box for now.
       draw_standin(fb, sx - 8, sy - 8, 16, 16, Standin::Platform);
       break;
+    case K::OwMouse:
+      if (set1 && set1->has_frame(m.frame)) {
+        d.flip = m.facing_left;
+        draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
+      } else {
+        draw_standin(fb, sx - 6, sy - 6, 12, 6, Standin::Enemy, "");
+      }
+      break;
     case K::OwChip:
     case K::OwStone: {
       const int s = std::max(2, m.count);

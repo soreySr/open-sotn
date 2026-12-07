@@ -257,7 +257,9 @@ the core tests guard the importer's output. A developer cache:
   - The background blocks (`outer_bg_block`) take their picture set,
     depth, palette, blend and animation from `no1.bg_blocks` and
     `no1.bg_block_anims`.
-  - Not moving yet: the weather, the birds, the spyglass and the mouse
+  - The mouse (`ow_mouse`) plays `no1.mouse_anims` and runs at
+    `no1.mouse_speeds`.
+  - Not moving yet: the weather, the birds and the spyglass
     (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
