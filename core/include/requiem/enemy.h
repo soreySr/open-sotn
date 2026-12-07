@@ -153,6 +153,9 @@ enum class EnemyKind : uint8_t {
   ApePunch,        // the ape's reach: a hitbox following its punch
   ApeBarrel,       // its barrel: carried overhead, then hurled rolling and bouncing; bursts into staves
   BarrelPiece,     // a stave of a burst barrel, bouncing until it breaks
+  SwordLord,       // a giant armoured swordsman: keeps 64-96 px off, sweeps or lunges and stabs; shatters in a glow
+  SwordLordReach,  // its sword: a hitbox following its picture
+  SwordLordPiece,  // a piece of a beaten sword lord's armour, falling, bursting or fading where it lands
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

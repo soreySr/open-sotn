@@ -137,6 +137,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::ApePunch: return "ape_punch";
     case EnemyKind::ApeBarrel: return "ape_barrel";
     case EnemyKind::BarrelPiece: return "barrel_piece";
+    case EnemyKind::SwordLord: return "sword_lord";
+    case EnemyKind::SwordLordReach: return "sword_lord_reach";
+    case EnemyKind::SwordLordPiece: return "sword_lord_piece";
   }
   return "?";
 }
@@ -159,7 +162,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Waterfall, EnemyKind::MedusaHead,
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
                                               EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue,
-                                              EnemyKind::SkeletonApe};
+                                              EnemyKind::SkeletonApe, EnemyKind::SwordLord};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -231,6 +234,8 @@ EnemyDefs builtin_enemy_defs() {
   d["bone_archer"].shot_h = 2;
   add("axe_knight_blue", EnemyKind::AxeKnightBlue, 32, 6, 8, 26);
   d["axe_knight_blue"].shot_attack = 8;
+  add("sword_lord", EnemyKind::SwordLord, 60, 14, 16, 30);
+  d["sword_lord"].part_attack = 20;  // its sword
   add("skeleton_ape", EnemyKind::SkeletonApe, 40, 10, 12, 20);
   d["skeleton_ape"].shot_attack = 14;  // its barrel
   d["skeleton_ape"].shot_w = d["skeleton_ape"].shot_h = 10;
@@ -9599,6 +9604,302 @@ void update_barrel_piece(Enemy& e, EnemyContext& c) {
   if (wall_ahead(e, c, 0) || !--e.timer) return pop(e, c, 0, sfx::EXPLODE_B);
 }
 
+// ---------------------------------------------------------------------------
+// Sword Lord (decomp: st/e_sword_lord.h). Its pictures face the other way
+// from most, so it faces Alucard with `flip` set when he is to its left.
+// It stands until he is within 96 px, then paces at 1 px a frame, backing
+// off inside 64 px and closing past 96 (turning back at a wall), and after
+// a wait of 64, 80, 112 or 144 frames (by chance) attacks: half the time a
+// sweep, lunging 4 px a frame as the blade comes round and kicking up dust
+// where it lands; otherwise a stab, which lunges 4 px a frame, stamps and
+// strikes up dust twice. Its sword is a hitbox of its own following the
+// picture. Beaten, it reels amid bright bursts, kneels, and comes apart
+// into six pieces as a glow swells about it: the two highest burst where
+// they hit anything, the others fade there. Then it blows up.
+
+const GameTable<uint8_t> kLordWaits("sword_lord.waits", 4);
+const GameTable<uint8_t> kLordPace("sword_lord.pace", 14);
+const GameTable<uint8_t> kLordSweep("sword_lord.sweep", 38);
+const GameTable<uint8_t> kLordStab("sword_lord.stab", 44);
+const GameTable<uint8_t> kLordReel("sword_lord.reel", 14);
+const GameTable<uint8_t> kLordKneel("sword_lord.kneel", 10);
+const GameTable<uint8_t> kLordStand("sword_lord.stand", 12);
+// Each piece's fall (added to its speed each frame) and the point, from
+// its middle, that feels for what it lands on.
+const GameTable<int32_t> kLordPieceFall("sword_lord.piece_fall", 6);
+const GameTable<int16_t> kLordPieceFeel("sword_lord.piece_feel", 12);
+// The sword's boxes (offset x, y, half width, height) and which by picture.
+const GameTable<int8_t> kLordSwordBoxes("sword_lord.sword_boxes", 84);
+const GameTable<uint8_t> kLordSwordBoxOf("sword_lord.sword_box_of", 30);
+
+namespace lord {
+enum Step { INIT, LAND, STAND, PACE, SWEEP, STAB, FALL };
+constexpr int16_t kFeet[] = {0, 30, 24, 0};
+constexpr int16_t kLand[] = {0, 30, 0, 4, 24, -4, -48, 0};
+
+void face(Enemy& e, EnemyContext& c) { e.flip = side(e, c) & 1; }
+fx back_off(const Enemy& e) { return e.flip ? FX(1) : FX(-1); }  // away from him
+
+void wall_stop(Enemy& e, EnemyContext& c) {
+  if (collision2(e, c, kFeet) & 0x60) { e.x -= e.vx; e.vx = 0; }
+}
+
+void resume(Enemy& e, EnemyContext& c) {
+  e.pose = e.pose_timer = 0;
+  e.delay = kLordWaits[size_t(c.rnd() & 3)];
+  e.vx = back_off(e);
+  e.anchor = 0;  // dust not yet raised
+  e.step_s = 0;
+  e.step = PACE;
+}
+
+void dust(Enemy& e, EnemyContext& c, int count, int params, int dx, int index) {
+  spawn_explosion_variants(c, e, count, params, dx, 30, index, e.flip ? 4 : -4);
+}
+
+// The glow it shatters in: a 64 px picture scaled up from nothing (scale
+// in 4096ths in aux_state, size in alpha, shade in pal2, stage in timer2).
+void glow(Enemy& e, EnemyContext& c) {
+  int& scale = e.aux_state;
+  switch (e.timer2) {
+    case 0:
+      scale = 0;
+      e.pal2 = 0x80;
+      c.sfx_at(sfx::NOISE_SWEEP_DOWN_A, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.timer2 = 1;
+      [[fallthrough]];
+    case 1:
+      scale += 0x300;
+      if (scale > 0x1800) { e.pal2 = 0x28; e.timer2 = 2; }
+      break;
+    case 2:
+      scale += 0x180;
+      if (scale > 0x2000) { e.pal2 = 0x40; e.timer2 = 3; }
+      break;
+    case 3:
+      scale += 0x40;
+      if (scale > 0x2800) e.timer2 = 4;
+      [[fallthrough]];
+    case 4:
+      scale += 0x40;
+      if (--e.pal2 <= 0) { e.pal2 = 0; e.timer2 = 5; }
+      break;
+  }
+  e.alpha = 0x40 * scale >> 12;
+}
+
+void shed(Enemy& e, EnemyContext& c, int piece) {
+  Enemy p = child(e, EnemyKind::SwordLordPiece);
+  p.anim_set = e.anim_set;
+  p.palette = e.palette;
+  p.params = piece;
+  p.z = e.z;
+  spawn(c, p);
+}
+}  // namespace lord
+
+void update_sword_lord(Enemy& e, EnemyContext& c) {
+  using namespace lord;
+  if (!kLordPace.loaded()) return;
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (e.defeated && e.step < FALL) {
+    c.sfx_at(sfx::SWORD_LORD_DEATH, sx, sy);
+    e.hitbox_state = 0;
+    e.pose = e.pose_timer = 0;
+    e.step_s = 0;
+    e.step = FALL;
+    e.z -= 1;
+    e.timer2 = 0;
+  }
+  switch (e.step) {
+    case INIT: {
+      const auto* in = c.init_for(0x09);
+      if (in) { e.anim_set = in->at(0); e.palette = in->at(3); e.frame = in->at(1); }
+      face(e, c);
+      Enemy sword = child(e, EnemyKind::SwordLordReach);
+      sword.tag = e.tag;
+      sword.contact_damage = e.alpha;
+      sword.element = e.spin;
+      sword.flags = 0;
+      spawn(c, sword);
+      e.step = LAND;
+      break;
+    }
+    case LAND:
+      if (collision3(e, c, kLand) & 1) e.step = STAND;
+      break;
+    case STAND:
+      animate(e, kLordStand);
+      face(e, c);
+      if (dist_x(e, c) < 0x60) {
+        e.pose = e.pose_timer = 0;
+        e.delay = kLordWaits[size_t(c.rnd() & 3)];
+        e.step = PACE;
+        e.vx = back_off(e);
+      }
+      break;
+    case PACE: {
+      animate(e, kLordPace);
+      if (collision2(e, c, kFeet) & 0x60) { e.x -= e.vx; e.vx = -e.vx; }
+      const int d = dist_x(e, c);
+      if (d > 0x60) e.vx = -back_off(e);
+      if (d < 0x40) e.vx = back_off(e);
+      if (e.timer++ > e.delay) {
+        e.pose = e.pose_timer = 0;
+        e.timer = 0;
+        e.vx = 0;
+        if (c.rnd() % 2) {
+          e.step = SWEEP;
+        } else {
+          e.anchor = 1;  // the stab's dust waits for its lunge
+          e.step = STAB;
+        }
+      }
+      break;
+    }
+    case SWEEP:
+      wall_stop(e, c);
+      if (!animate(e, kLordSweep)) { resume(e, c); break; }
+      if (e.frame == 9 && !e.step_s) {
+        c.sfx_at(sfx::SWORD_LORD_SWIPE_ATTACK, sx, sy);
+        c.sfx_at(sfx::WHIP_TWIRL_SWISH, sx, sy);
+        e.vx = -back_off(e) * 4;
+        e.step_s = 1;
+      }
+      if (e.frame == 13) {
+        e.vx = 0;
+        if (!e.anchor) {
+          dust(e, c, 4, 1, -16, 1);
+          dust(e, c, 4, 1, 16, 1);
+          e.anchor = 1;
+        }
+      }
+      break;
+    case STAB:
+      wall_stop(e, c);
+      e.step_s ^= 1;
+      if (!animate(e, kLordStab)) { resume(e, c); break; }
+      if (e.frame == 19 && e.step_s) {
+        if (!e.pose_timer) c.sfx_at(sfx::STOMP_HARD_E, sx, sy);
+        dust(e, c, 2, 1, e.flip ? 8 : -8, 0);
+      }
+      if (e.frame == 18) {
+        e.vx = -back_off(e) * 4;
+        e.anchor = 0;
+      }
+      if (e.frame == 17) {
+        e.vx = 0;
+        if (!e.anchor) {
+          dust(e, c, 5, 3, -16, 0);
+          dust(e, c, 5, 3, 16, 0);
+          c.sfx_at(sfx::SWORD_LORD_STAB_ATTACK, sx, sy);
+          c.sfx_at(sfx::WEAPON_SWISH_B, sx, sy);
+          c.sfx_at(sfx::STOMP_HARD_D, sx, sy);
+          e.anchor = 1;
+        }
+      }
+      break;
+    case FALL:
+      switch (e.step_s) {
+        case 0:
+          if ((c.rnd() & 7) == 0) {
+            Enemy x = child(e, EnemyKind::IntenseExplosion);
+            set_px(x, px(e) + 0x20 - (c.rnd() & 0x2F));
+            set_py(x, py(e) + 0x20 - (c.rnd() & 0x3F));
+            spawn(c, x);
+          }
+          if (!animate(e, kLordReel)) {
+            Enemy x = child(e, EnemyKind::Explosion);
+            x.params = 3;
+            spawn(c, x);
+            c.sfx_at(sfx::FAST_STUTTER_EXPLODE, sx, sy);
+            e.pose = e.pose_timer = 0;
+            e.step_s = 1;
+          }
+          break;
+        case 1:
+        case 2:
+          if (e.step_s == 1 && e.frame == 29) { shed(e, c, 0); e.step_s = 2; }
+          if (!e.pose_timer && e.pose == 1) c.sfx_at(sfx::ANIME_SWORD_B, sx, sy);
+          if (!animate(e, kLordKneel)) {
+            for (int i = 1; i < 6; ++i) shed(e, c, i);
+            e.frame = 0;
+            e.timer = 0x30;
+            e.step_s = 3;
+          }
+          break;
+        case 3:
+          if (!--e.timer) {
+            c.sfx_at(sfx::SWORD_LORD_EXPLODE, sx, sy);
+            e.gone = true;
+            return;
+          }
+          break;
+      }
+      if (e.step_s) glow(e, c);
+      break;
+  }
+}
+
+void update_sword_reach(Enemy& e, EnemyContext& c) {
+  const Enemy* lord = partner(c, e, EnemyKind::SwordLord);
+  if (!lord) { e.gone = true; return; }
+  e.step = 1;
+  int f = lord->frame;
+  if (f > 29 || f < 0) f = 0;
+  const int b = kLordSwordBoxOf[size_t(f)];
+  e.off_back = kLordSwordBoxes[size_t(b * 4)];
+  e.off_y = kLordSwordBoxes[size_t(b * 4 + 1)];
+  e.half_w = kLordSwordBoxes[size_t(b * 4 + 2)];
+  e.half_h = kLordSwordBoxes[size_t(b * 4 + 3)];
+  e.flip = lord->flip;
+  e.x = lord->x;
+  e.y = lord->y;
+  e.max_hp = e.hp = 0;
+  e.hitbox_state = lord->step >= lord::FALL ? 0 : 1;
+}
+
+void update_sword_piece(Enemy& e, EnemyContext& c) {
+  const int i = std::clamp(e.params, 0, 5);
+  const auto feel = [&] {
+    return std::pair{px(e) + (e.flip ? 1 : -1) * kLordPieceFeel[size_t(i * 2)],
+                     py(e) + kLordPieceFeel[size_t(i * 2 + 1)]};
+  };
+  const auto burst = [&](int x, int y) {
+    Enemy b = child(e, EnemyKind::Explosion);
+    b.params = 2;
+    set_px(b, x);
+    set_py(b, y);
+    spawn(c, b);
+  };
+  switch (e.step) {
+    case 0:
+      e.hitbox_state = 0;
+      e.frame = i + 30;
+      e.flags = eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+      e.z -= 1;
+      e.step = 1;
+      break;
+    case 1: {
+      move(e);
+      e.vy += kLordPieceFall[size_t(i)];
+      const auto [x, y] = feel();
+      if (!col(c, x, y).effects) break;
+      if (i < 2) { burst(x, y); e.gone = true; return; }
+      e.opacity = 0xA0;
+      e.step = 2;
+      break;
+    }
+    case 2: {
+      const auto [x, y] = feel();
+      if (c.rnd() & 0xF) burst(x, y);
+      e.opacity -= 4;
+      if (e.opacity <= 0) e.gone = true;
+      break;
+    }
+  }
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -9702,6 +10003,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::ApePunch: update_ape_punch(*this, c); break;
     case EnemyKind::ApeBarrel: update_ape_barrel(*this, c); break;
     case EnemyKind::BarrelPiece: update_barrel_piece(*this, c); break;
+    case EnemyKind::SwordLord: update_sword_lord(*this, c); break;
+    case EnemyKind::SwordLordReach: update_sword_reach(*this, c); break;
+    case EnemyKind::SwordLordPiece: update_sword_piece(*this, c); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;
@@ -9780,6 +10084,10 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.bite_damage = def.shot_attack;                // the rib
       e.spin = def.shot_element;
       e.sub = (def.shot_w << 8) | def.shot_h;
+      break;
+    case EnemyKind::SwordLord:
+      e.alpha = def.part_attack;                      // its sword
+      e.spin = def.part_element;
       break;
     case EnemyKind::SkeletonApe:
       e.bite_damage = def.shot_attack;                // the barrel

@@ -1758,8 +1758,8 @@ void stroke(Framebuffer& fb, int x0, int y0, int x1, int y1, int width, uint32_t
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 
-// The glow an Outer Wall axe knight goes up in: a square `alpha` px across
-// about it, its shade `pal2` (0x80 full), added in.
+// The glow an Outer Wall axe knight or a sword lord goes up in: `alpha` px
+// across about it, its shade `pal2` (0x80 full), added in.
 // TODO(verify): the original's glow is a 64 x 64 picture from the shared
 // effects page (0x1A, palette 0x19D) not cut yet; a soft white disc stands in.
 void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
@@ -1779,7 +1779,9 @@ void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   draw_enemy_body(fb, e, cam_x, cam_y);
-  if (e.kind == EnemyKind::AxeKnightBlue && e.spin && !e.gone) draw_knight_glow(fb, e, cam_x, cam_y);
+  if (e.gone) return;
+  if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
 }
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {

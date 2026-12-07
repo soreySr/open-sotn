@@ -248,6 +248,7 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
   whirls and when it slams down).
 - `skeleton_ape`: **`shot`** is its barrel, with an optional **`hp`** (the
   hits it takes to burst; at least 1), and **`part`** its punch.
+- `sword_lord`: **`part`** is its sword.
 - `bone_archer`, `bone_musket`, `axe_knight_blue`: **`shot`** is the arrow,
   the musket's shot and the axe (thrown or held).
 - **`defense`**, **`weak`**, **`strong`**, **`immune`** and **`absorb`**

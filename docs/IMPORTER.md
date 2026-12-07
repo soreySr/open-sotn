@@ -211,9 +211,14 @@ the core tests guard the importer's output. A developer cache:
     near, params 2 at once, and hurls it rolling and bouncing until it
     bursts into four staves. Shot entries in `enemies.json` now carry the
     shot's `hp` (the barrel's).
+  - The Sword Lord (kinds SwordLord, SwordLordReach, SwordLordPiece;
+    `sword_lord.*` tables from NO1.BIN): paces 64 to 96 px off, then
+    sweeps or lunges and stabs, raising dust; its sword is a hitbox of
+    its own. Beaten, it reels, kneels and comes apart in six pieces amid a
+    swelling glow (the same stand-in disc as the axe knight's).
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
-  - Not moving yet: Armor Lord, Sword Lord, Wereskeleton, the chairs, the mist door, the
+  - Not moving yet: Armor Lord, Wereskeleton, the chairs, the mist door, the
     stage-name popup and its secrets (`id_*` objects) have no behaviours
     yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
