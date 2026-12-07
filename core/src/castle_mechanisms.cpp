@@ -7,6 +7,7 @@
 #include <string>
 
 #include "requiem/collision.h"
+#include "requiem/input.h"
 #include "requiem/player.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/trig.h"
@@ -29,6 +30,24 @@ constexpr int kRockPieces[2][3] = {{1, 2, 1}, {2, 1, 0}};
 constexpr int kRockFeet[4] = {12, 6, 7, 0};
 
 int animate(Mechanism& m, const uint8_t* f) { return play_pairs(m.pose, m.pose_timer, m.frame, f); }
+
+// The clock room's pieces (clock_room_entities.h): the birdcage doors'
+// x (2) and y (2) in the room; each statue's distance from the clock,
+// blocking (right, left) then aside (right, left); the gears' (right,
+// left); the floor stones', shut (left, right) then parted.
+const GameTable<int16_t> kClockPlaces("no0.clock_places", 14);
+int cage_at(int n, int axis) { return kClockPlaces[size_t(axis * 2 + n)]; }
+int statue_at(int n, bool aside) { return kClockPlaces[size_t(4 + (aside ? 2 : 0) + n)]; }
+int gear_at(int n) { return kClockPlaces[size_t(8 + n)]; }
+int stone_at(int n, bool open) { return kClockPlaces[size_t(10 + (open ? 2 : 0) + n)]; }
+
+// The play time as the original's status timer counts it.
+struct ClockTime { int hours, minutes, seconds, frames; };
+ClockTime clock_time(uint32_t f) {
+  return ClockTime{int(f / 216000), int(f / 3600 % 60), int(f / 60 % 60), int(f % 60)};
+}
+// A place on the dial (3600 a turn) as a turn of 4096.
+int dial_turn(int hand) { return ((hand % 3600 + 3600) % 3600) * 4096 / 3600; }
 
 bool on_box(const Player& p, const Mechanism& m) {
   if (!m.solid_w || !p.contact.ground) return false;
@@ -63,6 +82,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"unk48", Kind::CallButton}, {"unk47", Kind::Elevator},
       {"clock_pendulum", Kind::Pendulum}, {"clock_tick", Kind::ClockTick},
       {"no4_switch", Kind::CavernSwitch}, {"no4_gate", Kind::CavernGate},
+      {"clock_room_controller", Kind::ClockRoom},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -84,6 +104,63 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   };
   m.slot = o.slot;
   switch (m.kind) {
+    case Kind::ClockRoom: {
+      // The ram's head, then its hands, birdcage doors, statues, their
+      // gears and the floor's stones, each found again by kind and number;
+      // and the room's glow.
+      const int cx = o.x, cy = o.y;
+      m.frame = 23;
+      m.z = 0x40;
+      m.shadow_dy = 4;
+      list.push_back(m);
+      auto piece = [&](Kind k, int n, int x, int y, int frame, int z) -> Mechanism& {
+        Mechanism q;
+        q.kind = k;
+        q.object = index;
+        q.params = n;
+        q.x = fx_from_int(x);
+        q.y = fx_from_int(y);
+        q.frame = frame;
+        q.z = z;
+        q.step = 1;
+        list.push_back(q);
+        return list.back();
+      };
+      const ClockTime t = clock_time(play_frames);
+      for (int n = 0; n < 2; ++n) {
+        Mechanism& h = piece(Kind::ClockHand, n, cx, cy, 25 + n, 0x3F - n);
+        h.rotating = true;
+        h.shadow_dy = 4;
+        h.hand = n ? t.hours * 300 + t.minutes * 5 : t.minutes * 60;
+      }
+      for (int n = 0; n < 2; ++n) {
+        Mechanism& c = piece(Kind::Birdcage, n, cage_at(n, 0), cage_at(n, 1), 21, 0x3C);
+        c.open = c.shown_open = n ? (t.minutes >= 30 && t.minutes < 50) : (t.minutes >= 10 && t.minutes < 30);
+        c.frame = c.open ? 22 : 21;
+      }
+      // Entering at the top, by either corner, its statue stands aside.
+      statue_aside[0] = false;
+      if (fx_floor(p.y) - cam_y < 64) {
+        if (fx_floor(p.x) < 64) statue_aside[1] = true;
+        else if (fx_floor(p.x) > 0xC0) statue_aside[0] = true;
+      }
+      for (int n = 0; n < 2; ++n) {
+        const bool aside = statue_aside[n];
+        Mechanism& st = piece(Kind::Statue, n, cx + statue_at(n, aside), cy - 58, 10 + n, 0x40);
+        st.open = aside;
+        st.shadow_dy = 8;
+        room.apply_swap(std::string(n ? "statue_l_" : "statue_r_") + (aside ? "open" : "shut"));
+      }
+      for (int n = 0; n < 2; ++n) piece(Kind::StatueGear, n, cx + gear_at(n), cy - 44, 17, 0x80);
+      for (int n = 0; n < 2; ++n) {
+        Mechanism& d = piece(Kind::StoneDoor, n, cx + stone_at(n, f.cen_open), cy + 88, 27 + n, 0x40);
+        d.open = f.cen_open;
+      }
+      room.apply_swap(f.cen_open ? "cen_floor_open" : "cen_floor_shut");
+      piece(Kind::ClockFlash, 0, 0, 0, 0, 0x1F0);
+      flash = 0;
+      return true;
+    }
     case Kind::LabButton:      // rests on the tile it writes; sinks 4 px under him
       room.apply_swap("lab_button");
       m.rest_y = o.y;
@@ -390,6 +467,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   hazards.clear();
   shake = 0;
   cam_dy = 0;
+  pad_active = hush = false;
   bool ticked = false;  // the pendulums' tick, once a frame however many swing
   // The clock's tick (LOW_CLOCK_TICK) at a volume (0-127, 0 silent) and pan.
   auto tick = [&](int volume, int pan) {
@@ -462,6 +540,107 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         }
         break;
       case Kind::CavernGate:
+        break;
+      case Kind::ClockRoom:
+        update_clock(m, p, cam_y, f, frame);
+        break;
+      case Kind::ClockHand:
+        m.rotate = (dial_turn(m.hand) + (m.params ? 0x400 : 0)) & 0xFFF;
+        break;
+      case Kind::Birdcage:
+        // Changing: it shrinks and fades, slides right, swaps its picture
+        // and drops back down-left, slides up, then grows: 64 frames each.
+        if (m.step == 1) {
+          if (m.shown_open == m.open) break;
+          m.shown_open = m.open;
+          m.timer = 64;
+          m.step = 2;
+          sounds.push_back(sfx::STONE_MOVE_B);
+          break;
+        }
+        if (m.step == 2) {
+          m.scale -= 2;
+          --m.shade;
+        } else if (m.step == 3) {
+          m.x += FX(0.125);
+        } else if (m.step == 4) {
+          m.y -= FX(0.125);
+        } else {
+          m.scale += 2;
+          ++m.shade;
+        }
+        if (--m.timer) break;
+        m.timer = 64;
+        if (m.step == 2) {
+          m.z = 0;  // behind the clock's face while it slides
+        } else if (m.step == 3) {
+          m.frame = m.shown_open ? 22 : 21;
+          m.x -= fx_from_int(8);
+          m.y += fx_from_int(8);
+        } else if (m.step == 4) {
+          m.z = 0x3C;
+        }
+        if (m.step == 5) {
+          m.step = 1;
+          break;
+        }
+        ++m.step;
+        if (m.step <= 5 && m.step > 2) sounds.push_back(sfx::STONE_MOVE_B);
+        break;
+      case Kind::Statue: {
+        Mechanism* gear = clock_part(m.object, Kind::StatueGear, m.params);
+        const char* tiles = m.params ? "statue_l_" : "statue_r_";
+        if (m.step == 1) {
+          if (m.open == statue_aside[m.params]) break;
+          m.open = statue_aside[m.params];
+          if (gear) gear->count = m.open ? 1 : 2;
+          if (m.open) room.apply_swap(std::string(tiles) + "open");
+          m.timer = 96;
+          m.step = 2;
+          m.solid_w = 16;
+          m.solid_h = 32;
+          m.solid_block = true;
+          sounds.push_back(sfx::STONE_MOVE_C);
+          break;
+        }
+        // Aside is outwards: right for the right statue, left for the left.
+        const bool outwards = m.open != (m.params == 1);
+        m.x += outwards ? FX(0.5) : -FX(0.5);
+        if (--m.timer) break;
+        if (!m.open) room.apply_swap(std::string(tiles) + "shut");
+        if (gear) gear->count = 0;
+        m.solid_w = 0;
+        m.step = 1;
+        break;
+      }
+      case Kind::StatueGear:
+        // Turning one way as its statue goes aside, the other as it comes back.
+        if (!m.count) {
+          m.timer = 0;
+          break;
+        }
+        if (++m.timer < 6) break;
+        m.timer = 0;
+        m.frame = 17 + (m.frame - 17 + (m.count == 1 ? 1 : 3)) % 4;
+        break;
+      case Kind::StoneDoor:
+        if (m.step == 1) {
+          if (m.open || !f.cen_open) break;
+          m.open = true;
+          m.timer = 0;
+          m.step = 2;
+        }
+        if (!(m.timer & 0x1F)) sounds.push_back(sfx::STONE_MOVE_A);
+        if (++m.timer & 1) {
+          m.x += fx_from_int(m.params ? 1 : -1);
+          cam_dy = 1;
+        }
+        if (m.timer > 96) {
+          room.apply_swap("cen_floor_open");
+          m.step = 1;
+        }
+        break;
+      case Kind::ClockFlash:
         break;
       case Kind::Lever: {
         Mechanism& pl = list[i + 1];  // its platform
@@ -947,6 +1126,154 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
     if (s.vy > FX(6)) s.alive = false;
   }
   write_solids(room);
+}
+
+Mechanism* Mechanisms::clock_part(int object, Kind kind, int n) {
+  for (Mechanism& q : list)
+    if (q.object == object && q.kind == kind && q.params == n) return &q;
+  return nullptr;
+}
+
+// The clock room's controller: its bell, the statues' rules, the hands and
+// birdcages following the play time, and the gold and silver rings' opening.
+void Mechanisms::update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame) {
+  hush = true;
+  const ClockTime t = clock_time(play_frames);
+  Mechanism* hands[2] = {clock_part(m.object, Kind::ClockHand, 0), clock_part(m.object, Kind::ClockHand, 1)};
+  Mechanism* cages[2] = {clock_part(m.object, Kind::Birdcage, 0), clock_part(m.object, Kind::Birdcage, 1)};
+  if (!hands[0] || !hands[1] || !cages[0] || !cages[1]) return;
+  // Where Alucard is on the original's screen.
+  const int ax = fx_floor(p.x) - cam_x, ay = fx_floor(p.y) - cam_y;
+  if (m.bells) {
+    if (m.bell_gap) {
+      --m.bell_gap;
+    } else {
+      sounds.push_back(sfx::CLOCK_ROOM_BELL);
+      if (--m.bells) m.bell_gap = 64;
+    }
+  }
+  // The right statue goes aside as the stopwatch stops time, the left in
+  // even minutes; below y 128 Alucard finds them back in place.
+  if (time_stopped && !m.was_stopped) statue_aside[0] = true;
+  else if (!time_stopped && ay > 128) statue_aside[0] = false;
+  m.was_stopped = time_stopped;
+  if (!(t.minutes & 1)) statue_aside[1] = true;
+  else if (ay > 128) statue_aside[1] = false;
+  auto show_time = [&] {
+    hands[0]->hand = t.minutes * 60;
+    hands[1]->hand = t.hours * 300 + t.minutes * 5;
+  };
+  auto show_cages = [&] {
+    cages[0]->open = t.minutes >= 10 && t.minutes < 30;
+    cages[1]->open = t.minutes >= 30 && t.minutes < 50;
+  };
+  // The hands turning over 512 frames, the stones grinding every 32.
+  auto spin = [&] {
+    if (!(m.timer & 0x1F)) sounds.push_back(sfx::STONE_MOVE_A);
+    ++m.timer;
+    for (Mechanism* h : hands) h->hand = (h->hand_from + h->hand_turn * m.timer / 512) % 3600;
+  };
+  auto start_spin = [&](int minute_by, int hour_by) {
+    hands[0]->hand_from = hands[0]->hand;
+    hands[0]->hand_turn = minute_by;
+    hands[1]->hand_from = hands[1]->hand;
+    hands[1]->hand_turn = hour_by;
+    m.timer = 0;
+  };
+  if (m.step == 1) {
+    if (t.frames == 0) sounds.push_back(sfx::CLOCK_ROOM_TICK);
+    show_time();
+    // On the hour, a stroke for each hour on the dial.
+    if (t.minutes == 0 && t.seconds == 0 && t.frames == 0) m.bells = (t.hours + 11) % 12 + 1;
+    show_cages();
+    if (!f.cen_open && rings && ax >= 48 && ax < 209) {
+      m.step = 2;
+      m.sub = 0;
+    }
+    return;
+  }
+  statue_aside[0] = statue_aside[1] = false;
+  if (m.step == 3) {
+    // The hands go back to the play time: the minute hand on, the hour back.
+    if (m.sub == 0) {
+      if (--m.timer) return;
+      start_spin(t.minutes * 60 + 1800, -(5400 - (t.hours * 300 + t.minutes * 5)));
+      m.sub = 1;
+    } else {
+      spin();
+      if (m.timer >= 0x200) m.step = 1;
+    }
+    return;
+  }
+  // The opening: Alucard's buttons are the clock's.
+  pad = 0;
+  pad_active = true;
+  const bool transformed = p.state == PlayerState::Bat || p.state == PlayerState::Mist ||
+                           p.state == PlayerState::Wolf || p.state == PlayerState::UnmorphBat ||
+                           p.state == PlayerState::UnmorphMist || p.state == PlayerState::UnmorphWolf;
+  switch (m.sub) {
+    case 0:  // back to himself first
+      if (!transformed) {
+        m.sub = 1;
+      } else if (frame & 1) {
+        if (p.state == PlayerState::Bat) pad = BTN_BAT;
+        else if (p.state == PlayerState::Mist) pad = BTN_MIST;
+        else if (p.state == PlayerState::Wolf) pad = BTN_WOLF;
+      }
+      break;
+    case 1:
+      if (p.contact.ground) m.sub = 2;
+      break;
+    case 2:  // jumping off the stones, to the nearer side
+      if (ax > 64 && ax < 128) pad = BTN_LEFT | BTN_JUMP;
+      else if (ax >= 128 && ax < 192) pad = BTN_RIGHT | BTN_JUMP;
+      else if (p.contact.ground) m.sub = 3;
+      break;
+    case 3:  // facing the clock
+      if (ax < 73) {
+        if (p.facing_left) pad = BTN_RIGHT;
+      } else if (!p.facing_left) {
+        pad = BTN_LEFT;
+      }
+      m.sub = 4;
+      break;
+    case 4:
+      flash += 16;
+      if (flash > 192) m.sub = 5;
+      break;
+    case 5:
+      flash -= 4;
+      if (flash < 8) {
+        flash = 0;
+        m.sub = 6;
+      }
+      break;
+    case 6:
+      cages[0]->open = cages[1]->open = true;
+      m.timer = 1;
+      m.sub = 7;
+      break;
+    case 7:  // both hands to six o'clock: the minute hand on, the hour back
+      if (--m.timer) break;
+      start_spin(5400 - hands[0]->hand % 3600, -(hands[1]->hand % 3600 + 1800));
+      m.sub = 8;
+      break;
+    case 8:
+      spin();
+      if (m.timer >= 0x200) {
+        m.bells = 13;
+        m.timer = 0x380;
+        m.sub = 9;
+      }
+      break;
+    default:
+      if (--m.timer) break;
+      f.cen_open = true;  // TODO(verify): the map's secret passage drawn here, as the original's does
+      m.step = 3;
+      m.sub = 0;
+      m.timer = 0x140;
+      break;
+  }
 }
 
 uint32_t Mechanisms::hash() const {

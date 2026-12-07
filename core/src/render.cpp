@@ -956,13 +956,18 @@ int g_mech_cam_y = 0;
 
 // One frame of the stage's set 1 at (sx, sy): mirrored when it faces left,
 // turned (4096 a turn) and scaled (0x100 as is) about that point.
+// A shadow is a see-through dark copy: what lies under its pixels, halved.
 void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int sx, int sy, bool mirror, int rotate,
-                     int scale, int shade = 0x80) {
+                     int scale, int shade = 0x80, bool shadow = false) {
   // Shaded (the original's opacity, 0x80 as is): each colour scaled.
   auto lit = [shade](uint32_t c) {
     if (shade == 0x80) return c | 0xFF000000u;
     auto f = [shade](int v) { return uint8_t(std::min(255, v * shade / 0x80)); };
     return rgb(f(red(c)), f(green(c)), f(blue(c)));
+  };
+  auto put = [&](int x, int y, uint32_t c) {
+    if (shadow) fb.put(x, y, blend(fb.get(x, y), rgb(0, 0, 0), 0x00));
+    else fb.put(x, y, lit(c));
   };
   if (frame <= 0 || frame >= int(set.frames.size())) return;
   const bool plain = (rotate & 0xFFF) == 0 && scale == 0x100;
@@ -973,7 +978,7 @@ void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int s
       for (int y = 0; y < part.h; ++y)
         for (int x = 0; x < part.w; ++x) {
           const uint32_t c = part.pixels[size_t(y) * part.w + (mirror ? part.w - 1 - x : x)];
-          if (c >> 24) fb.put(sx + px0 + x, sy + part.y + y, lit(c));
+          if (c >> 24) put(sx + px0 + x, sy + part.y + y, c);
         }
       continue;
     }
@@ -985,7 +990,7 @@ void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int s
         const int u = int(std::floor(fx_ / k)) - px0, v = int(std::floor(fy_ / k)) - part.y;
         if (u < 0 || v < 0 || u >= part.w || v >= part.h) continue;
         const uint32_t c = part.pixels[size_t(v) * part.w + (mirror ? part.w - 1 - u : u)];
-        if (c >> 24) fb.put(sx + x, sy + y, lit(c));
+        if (c >> 24) put(sx + x, sy + y, c);
       }
   }
 }
@@ -1085,6 +1090,19 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       draw_cavern_gate(fb, m, sx, sy);
       continue;
     }
+    if (m.kind == Mechanism::Kind::ClockFlash) {
+      // The clock room's glow: white added over the screen.
+      // TODO(verify): the original's blend for it (added assumed).
+      const int k = g_mechs->flash;
+      if (k > 0)
+        for (int y = 0; y < fb.height(); ++y)
+          for (int x = 0; x < fb.width(); ++x) fb.put(x, y, blend(fb.get(x, y), rgb(uint8_t(k), uint8_t(k), uint8_t(k)), 0x20));
+      continue;
+    }
+    if (m.kind == Mechanism::Kind::StatueGear) fb.fill_rect(sx - 6, sy - 16, 12, 32, rgb(0, 0, 0));  // behind the gear
+    if (set && m.frame > 0 && m.shadow_dy)
+      draw_set1_frame(fb, *set, m.frame, sx, sy + m.shadow_dy, m.facing_left, m.rotating ? m.rotate : 0, m.scale, 0x80,
+                      true);
     if (set && m.frame > 0)
       draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, m.rotating ? m.rotate : 0, m.scale, m.shade);
     else if (!set && (m.frame > 0 || m.pic > 0)) {  // stand-in: its hit box, or 16 px

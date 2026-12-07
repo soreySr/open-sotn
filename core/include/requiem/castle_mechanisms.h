@@ -50,7 +50,28 @@
 // - Caverns gates (rooms 7 and 18): shut (four by three solid tiles behind
 //   three stone pieces) until the switch is pressed; entering afterwards,
 //   the tiles are the open ones and the pieces stand aside.
-//
+// - Clock room (room 9; st/no0/clock_room.c): the ram's head at the
+//   clock's middle, its two hands showing the play time (the hour hand
+//   from the hours unwrapped, as the US game has it), two birdcage doors
+//   (the first open from minute 10 to 29 of each hour, the second from 30
+//   to 49; changing, a door shrinks and fades, slides 8 px across, swaps
+//   its picture, slides back up and grows, 64 frames each), a tick each
+//   second and, on the hour, the bell once for each hour (1-12, 64 frames
+//   apart). The music stops in the room.
+//   Two statues block the ways up: the left stands aside in even minutes,
+//   the right once the stopwatch has stopped time; each is put back once
+//   Alucard is below y 128 (one entering from above, at either top corner,
+//   finds its statue aside). Moving, a statue slides 48 px over 96 frames,
+//   pushing Alucard, its gear turning; its two columns of tiles open as it
+//   starts and close as it ends.
+//   Standing between x 48 and 208 wearing two of the gold and silver
+//   rings opens the way down (CEN_OPEN): Alucard is walked off the stone
+//   floor and turned to the clock, the room glows white (up 16 a frame
+//   past 192, down 4), the birdcages open, the hands spin to six o'clock
+//   over 512 frames, the bell rings 13 times and 896 frames later the
+//   floor's two stones part, 48 px in 96 frames, the camera trembling.
+//   The hands then spin back to the time.
+////
 // Positions and speeds as the original's, in room pixels (16.16). Where the
 // original measures from the screen (the doors: how far they have sunk,
 // where their dust and specks start) we do the same with the camera's y.
@@ -93,12 +114,13 @@ struct CastleFlags {
   bool met_maria = false;     // MET_MARIA_IN_NZ0: the laboratory's meeting has played (maria_scene.h)
   bool np3_twins = false;     // SLO_GAI_RETREATED: the twins' first meeting in the second Castle Entrance is over (twin_boss.h)
   bool no4_open = false;      // NO4_OPEN: Marble Gallery's floor switch has opened the way to the Underground Caverns
+  bool cen_open = false;      // CEN_OPEN: the clock room's stone floor has opened the way down to the Center
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
-           uint32_t(no4_open) << 18;
+           uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19;
   }
 };
 
@@ -112,6 +134,8 @@ struct Mechanism {
     ElevButton, Elevator2, CallButton, Elevator,
     // Marble Gallery (decomp: st/no0/42A34.c).
     Pendulum, ClockTick, CavernSwitch, CavernGate,
+    // Its clock room (decomp: st/no0/clock_room.c, st/clock_room_entities.h).
+    ClockRoom, ClockHand, Birdcage, Statue, StatueGear, StoneDoor, ClockFlash,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -149,6 +173,16 @@ struct Mechanism {
   bool pic_set = false;         // pic_dx/pic_dy given
   int solid_dy = 0;             // the standing box's centre below (x, y) (the elevators: 68)
   int ropes = 0;                // rope pieces drawn above it (the elevators)
+  int shadow_dy = 0;            // a dark see-through copy of its picture drawn this far below it first (0: none)
+  // The clock room: a hand's place on the dial (3600 a turn) and the spin
+  // it is making (from, by how much); a birdcage door's state and the one
+  // it shows.
+  int hand = 0, hand_from = 0, hand_turn = 0;
+  bool open = false, shown_open = false;
+  // The clock itself: the step within its opening, bells still to ring and
+  // the frames to the next, whether time stood still last frame.
+  int sub = 0, bells = 0, bell_gap = 0;
+  bool was_stopped = false;
   Rect box() const { return Rect{fx_floor(x) - half_w, fx_floor(y) - half_h, half_w * 2, half_h * 2}; }
 };
 
@@ -184,11 +218,26 @@ class Mechanisms {
   bool cannon_fired = false;  // the lever has stopped: the cannon fires (D_80180ED0)
   int puzzle_bits = 0;
   int puzzle_raised[3] = {0, 0, 0};
+  // The clock room. Set by the game before update: the play time (frames),
+  // both accessories a gold or silver ring, the stopwatch holding time.
+  // Asked of the game: Alucard's buttons while it walks him (pad_active),
+  // no music, a white glow over the screen (0-255). Which statue stands
+  // aside (0 the right, 1 the left; the original's g_Statues).
+  uint32_t play_frames = 0;
+  bool rings = false, time_stopped = false;
+  uint16_t pad = 0;
+  bool pad_active = false, hush = false;
+  int flash = 0;
+  bool statue_aside[2] = {false, false};
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
 
-  void clear() { list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear(); }
+  void clear() {
+    list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
+    pad_active = hush = false;
+    flash = 0;
+  }
   // A room object, if it's one of these: true when it was taken.
   bool spawn(const Room::Object& o, int index, Room& room, const Player& p, int cam_y, const CastleFlags& f);
   // One frame, after the player: the rules, then the solids they put in the
@@ -202,6 +251,11 @@ class Mechanisms {
   // Puts the solids into the room's collision (Room::solids).
   void write_solids(Room& room) const;
   uint32_t hash() const;
+
+ private:
+  // The clock room's piece of a kind and number, from the same object.
+  Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
+  void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);
 };
 
 }  // namespace rq

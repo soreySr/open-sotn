@@ -916,6 +916,15 @@ void Game::update_entities() {
   std::erase_if(enemies_, [](const Enemy& e) { return e.gone; });
 }
 
+// What Marble Gallery's clock room reads: the play time, the rings worn and
+// the stopwatch.
+void Game::set_clock_inputs() {
+  auto ring = [](int id) { return id == item::GOLD_RING || id == item::SILVER_RING; };
+  mechanisms_.play_frames = status_.frames;
+  mechanisms_.rings = ring(status_.equipment[slot::OTHER_1]) && ring(status_.equipment[slot::OTHER_2]);
+  mechanisms_.time_stopped = subs_.time_stop > 0;
+}
+
 uint32_t Game::next_random() {
   rng_ ^= rng_ << 13;
   rng_ ^= rng_ >> 17;
@@ -988,7 +997,7 @@ void Game::spawn_object(int i) {
     RoomForeground fg;
     if (make_room_foreground(i, o.x, o.y, o.params, fg)) room_fgs_.push_back(fg);
   }
-  else if (mechanisms_.spawn(o, i, room_, player_, cam_y_, castle_flags_)) {  // castle_mechanisms.h
+  else if ((set_clock_inputs(), mechanisms_.spawn(o, i, room_, player_, cam_y_, castle_flags_))) {  // castle_mechanisms.h
     // Room 18's elevator button comes with its blood skeleton, at y 344 over it.
     if (o.name == "blood_skel_elev_button") {
       const auto def = enemy_defs_.find("blood_skeleton");
@@ -1449,6 +1458,7 @@ int Game::music_id() const {
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
   if (dialogue_.voice_left > 0 && dialogue_.voice) return dialogue_.voice;
+  if (mechanisms_.hush) return 0;  // the clock room stops the music
   if (room_.stage != "no3" && room_.stage != "np3") {
     if (scene_quiet()) return music_fade_ > 0 ? fading_music_ : 0;
     const auto sd = stage_data_.find(room_.stage);
@@ -1845,6 +1855,7 @@ void Game::step(const InputFrame& input) {
                         : maria_.walker  ? maria_.pad
                         : red            ? red->pad
                         : coffin_frame_.hold_pad ? coffin_frame_.pad
+                        : mechanisms_.pad_active ? mechanisms_.pad
                                          : input.held;
   const uint16_t pressed = held & ~prev_held_;
   const bool was_hit = player_.state == PlayerState::Hit;
@@ -2079,6 +2090,7 @@ void Game::step(const InputFrame& input) {
     if (!e.gone && e.kind == EnemyKind::BloodSkeleton && e.def_name == "blood_skeleton" && e.params == 0x4000)
       mechanisms_.rider_x = fx_floor(e.x);
   mechanisms_.cam_x = cam_x_;
+  set_clock_inputs();
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
   cam_dy_ = mechanisms_.cam_dy;

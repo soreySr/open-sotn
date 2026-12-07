@@ -78,9 +78,17 @@ the core tests guard the importer's output. A developer cache:
     blocks (`marble_bg_block`, type 17: Marble Gallery's own block styles,
     not no3's, from the `no0.bg_block_*` tables; no0 set 1 is cut with
     graphics bank 1; block type 0 uses DRA set 6, not imported, and no room
-    places it). Still to do: the clock room (controller, clock hands,
-    birdcage door, statues and gears, stone door) and the elevator
-    (`elevator`, `elevator_part`). Room 8's view outside (`sky_strip`,
+    places it), and the clock room (`clock_room_controller`: the head, its
+    hands on the play time, the birdcage doors, the bell, the two statues
+    and their gears, and the stone floor the gold and silver rings open,
+    castle flag CEN_OPEN, saved; places from `no0.clock_places`, tiles from
+    room 9's `statue_*` and `cen_floor_*` swaps). Still to do: the elevator
+    (`elevator`, `elevator_part`), and the Center the open floor leads down
+    to. TODO(verify) against the original: the clock room's shadows (a
+    halved darkening here; the head's uses palette 0x4B), the glow's
+    blend (added here), the music coming back after the room, the map's
+    secret passage drawn as the floor opens (not done), and the right
+    statue's stopwatch rule (not tried in play). Room 8's view outside (`sky_strip`,
     `bg_drifter`, `marble_sky.h`) is done: the strip's picture is cut from
     the texture page (`<stage>_sky_strip`, bank 3), the drifter's points
     are `no0.sky_drift_x/y`. TODO(verify) against the original: the pillars

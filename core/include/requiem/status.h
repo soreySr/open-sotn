@@ -60,7 +60,8 @@ constexpr int EMPTY_HAND = 0x00, ALUCARD_SHIELD = 0x10, SHORT_SWORD = 0x13, RED_
               ALUCARD_SWORD = 0x7B, POTION = 0x9F;
 // Body items (their own numbering).
 constexpr int NO_ARMOR = 0x00, ALUCARD_MAIL = 0x0F, EMPTY_HEAD = 0x1A, DRAGON_HELM = 0x2D, NO_CAPE = 0x30,
-              TWILIGHT_CLOAK = 0x38, NO_ACCESSORY = 0x39, NECKLACE_OF_J = 0x4E;
+              TWILIGHT_CLOAK = 0x38, NO_ACCESSORY = 0x39, GOLD_RING = 0x48, SILVER_RING = 0x49,
+              NECKLACE_OF_J = 0x4E;
 // Item categories (hand items).
 enum Category { SHORT_SWORD_C, SWORD, THROWING_SWORD, FIST, CLUB, TWO_HANDED, FOOD, BOMB, PROJECTILE, SHIELD,
                 MEDICINE, OTHER };

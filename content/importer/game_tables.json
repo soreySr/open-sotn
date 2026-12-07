@@ -1711,6 +1711,12 @@
    "type": "u16",
    "count": 19
   },
+  "no0.clock_places": {
+   "file": "ST/NO0/NO0.BIN",
+   "offset": 7220,
+   "type": "s16",
+   "count": 14
+  },
   "no0.gate_quads": {
    "file": "ST/NO0/NO0.BIN",
    "offset": 4148,

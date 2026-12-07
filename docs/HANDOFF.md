@@ -53,20 +53,9 @@ DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
    It's the Center's elevator: Alucard presses down in it and rides out of
    the room's bottom to the Center (cen, not imported yet). It needs
    simulated input like the clock room, so it's low value until cen exists.
-3. **The clock room** (`clock_room_controller`, type 25; `st/no0/clock_room.c`
-   and `st/clock_room_entities.h`). It's one session's work on its own; the
-   plan is in my last message to the user, summarised:
-   - the controller, clock hands showing the play timer, the bells, the
-     birdcage doors by minute, and the two statues
-   - the Gold and Silver Ring sequence that opens the floor to the Center
-     (castle flag CEN_OPEN, also shown on the map)
-   - engine needs: a play-timer clock in Status, simulated input to steer
-     Alucard, and the US version's branches (`VERSION >= VER_EU` is false
-     for US)
-4. **Step 3, no0's enemies**, simplest first: Skelerang, Slinger, the ghosts,
-   Flea Man; Stone Rose, Marionette, Ouija Table; Plate Lord, Diplocephalus,
-   Ctulhu. Each needs its `content/importer/enemies.json` entry once its
-   behaviour exists. Their sets and banks are already in `sprites.json`.
+3. **The clock room** is done (`castle_mechanisms.h`). Left: the map's
+   secret passage drawn as the floor opens, and the Center below it.
+4. **Step 3, no0's enemies** are all done.
 5. **The stage-name popup:** Marble Gallery's has no picture yet (nz0's
    comes from `rects`).
 
