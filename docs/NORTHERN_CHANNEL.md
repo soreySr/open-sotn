@@ -58,6 +58,111 @@ draws the plans running east and turns them round (`mirror`).
 | nch_10 | Long Channel | arches | East along the channel, pits into the water |
 | nch_11 | Channel's End | wall | Dead end at the west end for now: the way on is left for later |
 
+## Enemies (design, not built yet)
+
+Four enemies: the original game's merman and three of the stage's own, to
+be made new (their art generated, their behaviour written for this
+engine). Places are given in each room's tiles (x from the room's left,
+y from its top; one tile is 16 px), for the rooms as they are now (running
+west). Stats are first guesses, around the Castle Entrance's strength,
+to tune in play.
+
+### Merman (the original's)
+
+Lives in the flooded rooms: rises out of the water, spits a fireball at
+the walkways, sinks back. Its behaviour and pictures are the original's
+(`merman`, `merman2`), so it needs only places. It needs water areas for
+the stage first (`alu_water_effect` and the stage's water table), since
+it is placed by where the water is.
+
+| Room | Where |
+| --- | --- |
+| nch_03 Cistern | two in the flooded bottom: (8, 31) and (24, 31) |
+| nch_06 Drowned Passage | one at (30, 6), between the pillars |
+| nch_09 Reservoir | three along the surface: (10, 33), (24, 33), (38, 33) |
+| nch_08 Lower Conduit | one in the sunken middle at (32, 10) |
+
+### Sluice Wraith
+
+A drowned gatekeeper: a tall, ragged shape of dark water bound in rusted
+chains, a lantern-like glow where its face should be.
+
+- **Moves** slowly (about a third of Alucard's walk), floating, and passes
+  through walls and floors. It drifts toward Alucard when he is within
+  about a screen, and keeps its distance at the edge of its hook's reach.
+- **Chain hook:** every 3 seconds or so it raises its arm (a clear half
+  second wind-up with a chain rattle), then throws a hook in a straight
+  line up to about 8 tiles. If the hook catches Alucard it deals damage
+  and pulls him a few tiles toward the wraith over about a third of a
+  second, which can drag him off a ledge. Hitting the hook mid-flight
+  knocks it back.
+- **Touch** hurts, and its body is cold water: no blood, a splash when hit.
+- **Stats:** HP 40, attack 14 (touch) / 12 (hook), weak to fire and holy,
+  resists water. Not stunned by ordinary hits; it flinches and drifts
+  back briefly.
+- **Death:** collapses into a splash, the chains clattering to the floor.
+
+| Room | Where |
+| --- | --- |
+| nch_02 Upper Aqueduct | two over the walkway: (60, 7) and (24, 7) |
+| nch_07 High Gallery | one at (32, 6), between the ledges |
+| nch_10 Long Channel | three: (78, 7), (50, 7), (22, 7), one between each pair of pits |
+
+### Gargoyle Spout
+
+A stone gargoyle's head built into the masonry, water streaming from its
+mouth. Part of the room more than a creature.
+
+- **Jets:** on a fixed rhythm (on for about 1.5 seconds, off for 2) it
+  blasts a jet straight out of its mouth, as far as the next wall or
+  floor. The jet hurts and pushes Alucard along it (hard enough to knock
+  him off a platform). Before each jet the trickle from its mouth thickens
+  for half a second, a warning. Spouts in one room can be set out of step
+  with each other (a delay each) so that the way through is a timing
+  puzzle.
+- **Can't be killed, only broken:** it takes 10 hits (any damage counts as
+  one), cracking at 5. Broken, it falls silent for good in that visit and
+  the waterfall it fed stops.
+- **Facing:** down from a ceiling, or sideways from a wall.
+- **Stats:** attack 10 (the jet), no touch damage, no experience; a small
+  chance of a heart when broken.
+
+| Room | Where | Facing |
+| --- | --- | --- |
+| nch_04 Falls Gallery | in the ceiling over the gaps between platforms: (14, 2), (20, 2), (27, 2), (33, 2), each 0.5 s after the one before | down |
+| nch_05 Lock Tower | in the walls by the ledges: left wall (1, 18) and (1, 34), right wall (14, 14) and (14, 30) | sideways |
+| nch_03 Cistern | one in the left wall at (0, 16), over the ledges | sideways |
+
+### Silt Leech
+
+A pale, eel-like crawler the length of Alucard's forearm, slick and
+segmented, a round mouth of small teeth. The stage's common enemy.
+
+- **On ceilings and the undersides of ledges** it clings and waits,
+  hanging still. When Alucard passes underneath (within about a tile
+  either side) it lets go and drops; on the ground it wriggles toward him
+  for a few seconds, then burrows into the silt (gone).
+- **In water** it swims in short fast darts toward Alucard (a dart, a
+  pause, a dart), turning between darts.
+- **Bite** on touch.
+- **Stats:** HP 8, attack 8, no resistances; dies in one or two hits.
+  Common item drop: a heart; rare: a small item to be decided.
+
+| Room | Where |
+| --- | --- |
+| nch_01 Overflow Shaft | under four of the ledges: (4, 11), (10, 15), (4, 27), (10, 31) |
+| nch_05 Lock Tower | under two ledges: (5, 21), (5, 37) |
+| nch_08 Lower Conduit | three in the water: (20, 11), (28, 11), (44, 11); two on the beam's underside at (37, 9) and (38, 9) |
+| nch_09 Reservoir | under ledges: (11, 19), (27, 19), (15, 26); two in the water at (16, 38) and (34, 38) |
+| nch_06 Drowned Passage | three in the water: (16, 9), (22, 9), (40, 9) |
+
+### Spread through the level
+
+The first rooms stay quiet (the sluice gate has nothing), then each kind
+is introduced on its own before they mix: leeches in the shaft, wraiths on
+the aqueduct, the merman in the cistern, spouts in the falls gallery, and
+all four together in the lock tower, the lower conduit and the reservoir.
+
 ## Not done yet
 
 - **Tile art.** The rooms are grid rooms drawn from their collision. The
@@ -68,6 +173,6 @@ draws the plans running east and turns them round (`mirror`).
 - **Under water.** The `~` tiles are water to look at only: Alucard walks
   through them. Swimming or walking under water (as in Aria of Sorrow), and
   whether the original's deep-water rule applies, are still to decide.
-- **Enemies, items, a save room**, the music (none yet), and the stage on
+- **Enemies** (designed above, not built), **items, a save room**, the music (none yet), and the stage on
   the map screen. Its map squares are its own; room 01 shares square (1, 44)
   with the Castle Entrance's underground passage (no3_18) on the castle map.
