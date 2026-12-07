@@ -135,6 +135,7 @@ enum class EnemyKind : uint8_t {
   GargoyleSpout,   // a stone head in a wall or ceiling: jets water on a rhythm; breaks after 10 hits
   SpoutJet,        // its jet: from the mouth to the next wall, hurts and pushes along it
   SiltLeech,       // hangs under ledges and drops on Alucard, wriggles after him; darts about in water
+  Waterfall,       // scenery: falling water, behind the room's tiles or in front of everything
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

@@ -51,5 +51,6 @@
    "tiles": "art/nch.tiles",
    "sprites_like": "no3"
   }
- }
+ },
+ "sprite_sets": "sprites"
 }

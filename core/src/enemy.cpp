@@ -120,6 +120,7 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::GargoyleSpout: return "gargoyle_spout";
     case EnemyKind::SpoutJet: return "spout_jet";
     case EnemyKind::SiltLeech: return "silt_leech";
+    case EnemyKind::Waterfall: return "waterfall";
   }
   return "?";
 }
@@ -138,7 +139,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
-                                              EnemyKind::GargoyleSpout, EnemyKind::SiltLeech};
+                                              EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
+                                              EnemyKind::Waterfall};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -8022,6 +8024,23 @@ void update_silt_leech(Enemy& e, EnemyContext& c) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Waterfall (scenery; the Northern Channel's). Its spawn is its top-left
+// corner; params: bits 0-7 its width and 8-15 its height in tiles, bit 16 in
+// front of everything (else behind the room's tiles). It never touches
+// anything; it only counts frames for its pictures (render.cpp).
+
+void update_waterfall(Enemy& e) {
+  if (e.step == 0) {
+    e.hitbox_state = 0;
+    e.half_w = e.half_h = 0;
+    e.flags = eflag::NOT_AN_ENEMY;
+    e.z = (e.params & 0x10000) ? 0xC0 : 0x10;
+    e.step = 1;
+  }
+  ++e.timer;
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -8108,6 +8127,7 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::GargoyleSpout: update_gargoyle_spout(*this, c); break;
     case EnemyKind::SpoutJet: update_spout_jet(*this); break;
     case EnemyKind::SiltLeech: update_silt_leech(*this, c); break;
+    case EnemyKind::Waterfall: update_waterfall(*this); break;
     case EnemyKind::JumpBubble: update_jump_bubble(*this); break;
     case EnemyKind::WaterSplash: update_water_splash(*this, c); break;
     case EnemyKind::HighSplash: update_high_splash(*this); break;

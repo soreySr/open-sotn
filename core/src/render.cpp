@@ -1215,6 +1215,34 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
     if (s.alive && s.z >= z0 && s.z < z1) fb.put(fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, rgb(64, 96, 128));
 }
 
+// A waterfall (EnemyKind::Waterfall): its pack's pictures when it has them
+// (the set named after its definition: frames 1-8 a 16 x 32 run of falling
+// water, 9-12 a 32 x 16 splash, 13 the 16 x 8 lip it pours over), else a
+// stand-in: a see-through box. Behind the tiles it is drawn darker.
+void draw_waterfall(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int w = std::max(1, e.params & 0xFF), h = std::max(2, (e.params >> 8) & 0xFF);
+  const int x0 = fx_floor(e.x) - cam_x, y0 = fx_floor(e.y) - cam_y;
+  const bool front = e.params & 0x10000;
+  const SpriteSet* set = g_sprite_bank && !e.def_name.empty() ? g_sprite_bank->find(e.def_name) : nullptr;
+  if (!set || !set->has_frame(13)) {
+    for (int y = 0; y < h * TILE_SIZE; ++y)
+      for (int x = (y & 1); x < w * TILE_SIZE; x += 2) fb.put(x0 + x, y0 + y, front ? rgb(150, 200, 240) : rgb(60, 90, 130));
+    return;
+  }
+  SpriteDraw d;
+  d.palette = 0x8000 | e.palette;
+  d.blend = 0x10;  // the see-through colours average with what is behind
+  if (!front) d.opacity = 0x58;
+  const int t = int(e.timer);
+  for (int c = 0; c < w; ++c) {
+    for (int y = 0; y < h * TILE_SIZE; y += 32) draw_sprite(fb, g_sprite_bank->palettes, *set, 1 + (t / 2 + c * 3) % 8, x0 + c * TILE_SIZE, y0 + y, d);
+    draw_sprite(fb, g_sprite_bank->palettes, *set, 13, x0 + c * TILE_SIZE, y0 - 4, d);
+  }
+  for (int x = -8, k = 0; x < w * TILE_SIZE; x += 24, ++k)
+    draw_sprite(fb, g_sprite_bank->palettes, *set, 9 + (t / 4 + k) % 4, x0 + x, y0 + h * TILE_SIZE - 10, d);
+}
+const std::vector<Enemy>* g_falls = nullptr;  // the room's entities, for the falls behind its tiles
+
 void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool lit,
                    const std::vector<int>* alive, const std::vector<Prop>* props,
                    const std::vector<BgBlock>* blocks, const StageSprites* sprites) {
@@ -1244,6 +1272,10 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
       draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
     draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
   }
+  // Waterfalls behind the room's tiles.
+  if (g_falls)
+    for (const Enemy& e : *g_falls)
+      if (e.kind == EnemyKind::Waterfall && !e.gone && e.z < 0x40) draw_waterfall(fb, e, cam_x, cam_y);
   // The laboratory's purple brick wall (decomp: st/nz0/e_purple_brick.c):
   // a 128 x 64 brick picture tiled behind the room's tiles (priority 0x20),
   // fixed to the room, wherever the room places the object.
@@ -1503,6 +1535,7 @@ void draw_channel_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y)
     else fb.fill_rect(mx - 1, my, 2, len, rgb(150, 200, 240));
   }
 }
+
 }  // namespace
 
 namespace {
@@ -1823,6 +1856,10 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       }
     return;
   }
+  if (e.kind == EnemyKind::Waterfall) {
+    if (e.z >= 0x40) draw_waterfall(fb, e, cam_x, cam_y);  // those behind were drawn with the room
+    return;
+  }
   // The Northern Channel's enemies: their pack's pictures when it has them
   // (a set named after the definition), else stand-in shapes.
   const bool channel = e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook ||
@@ -1961,6 +1998,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
                   const StageSprites* stage_sprites, const CastleBridge* bridge, bool hide_player,
                   const CastleDoor* castle_door, const std::vector<Critter>* critters,
                   const std::vector<SkyFlash>* sky_flashes) {
+  g_falls = enemies;
   auto draw_actors = [&]() {
     if (props)
       for (const Prop& p : *props) draw_prop(fb, p, candle_sprites, cam_x, cam_y);

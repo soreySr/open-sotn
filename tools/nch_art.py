@@ -292,8 +292,10 @@ def background_arches():
         def gloom(x, y, cx=cx, top=top, bottom=bottom):
             depth = (y - top) / (bottom - top)
             c = GLOOM if (x + y) % 3 else FAR[0]
-            if y > bottom - 40 and (x // 6 + y // 6) % 2 == 0:
-                c = FAR[1]  # far colonnade feet catching some light
+            if y > bottom - 36 and (y - bottom) % 9 == 0:
+                c = FAR[1]  # far steps going down to the water
+            if y > bottom - 12 and (x * 3 + y) % 7 == 0:
+                c = (30, 48, 70)  # a glint of the far channel
             if abs(x - cx) < 6 and y > top + 50:
                 c = FAR[1] if x - cx < 0 else FAR[0]  # a far pillar
             pic.put(x, y, c)
@@ -416,6 +418,130 @@ def bg_rows(ts, kind):
     return ["".join("%04x" % ts.index[("bg", name, tx, ty)] for tx in range(16)) for ty in range(16)]
 
 
+# --- sprites: indexed pictures (RQIX) and their palettes (RQPL) --------------------
+#
+# A sprite set is frames of parts; a part is a w x h block of 4-bit colour
+# indices (0 see-through) in a 16-colour palette. Palettes are 15-bit
+# PlayStation colours; bit 15 marks a colour see-through where the picture is
+# drawn blended. The Northern Channel's palettes are numbered from 0x6000 (a
+# shared range no stage uses).
+
+def ps1(c, semi=False):
+    v = (c[0] >> 3) | ((c[1] >> 3) << 5) | ((c[2] >> 3) << 10)
+    if semi:
+        v |= 0x8000
+    return v if v else 0x0421  # 0 would be see-through
+
+
+class Palettes:
+    def __init__(self):
+        self.table = {}
+
+    def add(self, n, colours):
+        """colours: up to 15 entries for indices 1-15, each (r, g, b) or ((r, g, b), semi)."""
+        p = [0] * 16
+        for i, c in enumerate(colours):
+            p[i + 1] = ps1(c[0], c[1]) if isinstance(c[0], tuple) else ps1(c)
+        self.table[n] = p
+
+    def write(self, path):
+        with open(path, "wb") as f:
+            f.write(b"RQPL")
+            f.write(struct.pack("<I", len(self.table)))
+            for n in sorted(self.table):
+                f.write(struct.pack("<H16H", n, *self.table[n]))
+
+
+class Frame:
+    def __init__(self, w, h, x=0, y=0):
+        self.w, self.h, self.x, self.y = w, h, x, y
+        self.idx = [0] * (w * h)
+
+    def put(self, x, y, i):
+        if 0 <= x < self.w and 0 <= y < self.h and i:
+            self.idx[y * self.w + x] = i
+
+    def get(self, x, y):
+        return self.idx[y * self.w + x] if 0 <= x < self.w and 0 <= y < self.h else 0
+
+
+def write_sprites(path, frames):
+    """frames: a list (frame 1 first) of Frame or None; frame 0 is left empty."""
+    with open(path, "wb") as f:
+        f.write(b"RQIX")
+        f.write(struct.pack("<I", len(frames) + 1))
+        f.write(struct.pack("<H", 0))
+        for fr in frames:
+            if fr is None:
+                f.write(struct.pack("<H", 0))
+                continue
+            f.write(struct.pack("<H", 1))
+            f.write(struct.pack("<hhHHH", fr.x, fr.y, fr.w, fr.h, 0))
+            f.write(bytes(fr.idx))
+
+
+# --- waterfalls ----------------------------------------------------------------
+
+WATERFALL_PAL = 0x6000
+
+
+def waterfall_palette(pals):
+    pals.add(WATERFALL_PAL, [((26, 54, 96), True), ((40, 84, 136), True), ((62, 118, 172), True),
+                             ((104, 160, 208), True), ((168, 210, 238), True), ((236, 248, 255), False),
+                             ((16, 34, 62), True)])
+
+
+def waterfall_frames():
+    """Frames 1-8: a 16 x 32 run of falling water that loops every 8 frames
+    (each one 4 px further down); 9-12: a splash, 32 x 16; 13: the lip."""
+    rnd = random.Random(42)
+    period = 32
+    # Per column: the brightness down one period, built from a few streaks.
+    cols = []
+    for x in range(TILE):
+        col = [2] * period
+        for _ in range(rnd.randint(2, 3)):
+            start, length = rnd.randrange(period), rnd.randint(5, 14)
+            level = rnd.choice([3, 3, 4, 4, 5])
+            for k in range(length):
+                fade = level - (1 if k in (0, length - 1) else 0)
+                col[(start + k) % period] = max(col[(start + k) % period], fade)
+        if rnd.random() < 0.35:  # a dark seam between sheets
+            start = rnd.randrange(period)
+            for k in range(rnd.randint(3, 8)):
+                col[(start + k) % period] = 1
+        cols.append(col)
+    frames = []
+    for k in range(8):
+        f = Frame(TILE, 32)
+        for y in range(32):
+            for x in range(TILE):
+                f.put(x, y, cols[x][(y - k * 4) % period])
+        frames.append(f)
+    for k in range(4):
+        f = Frame(32, 16)
+        r = random.Random(100 + k)
+        for _ in range(26):
+            cx, cy, rad = r.randint(2, 29), r.randint(5, 14), r.randint(1, 3)
+            for y in range(cy - rad, cy + rad + 1):
+                for x in range(cx - rad, cx + rad + 1):
+                    d = (x - cx) ** 2 + (y - cy) ** 2
+                    if d <= rad * rad:
+                        f.put(x, y, 6 if d < rad * rad // 3 and r.random() < 0.7 else 5)
+        for _ in range(18):  # spray thrown up
+            f.put(r.randint(1, 30), r.randint(0, 6), r.choice([4, 5, 6]))
+        frames.append(f)
+    lip = Frame(TILE, 8)
+    for x in range(TILE):
+        lip.put(x, 2, 5)
+        lip.put(x, 3, 6 if x % 5 else 5)
+        lip.put(x, 4, 5)
+        for y in range(5, 8):
+            lip.put(x, y, 4)
+    frames.append(lip)
+    return frames
+
+
 # --- PNG previews ----------------------------------------------------------------
 
 def write_png(path, pic, scale=2):
@@ -451,10 +577,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PACK = os.path.join(HERE, "..", "content", "packs", "northern-channel")
 
 
+def build_sprites():
+    """The pack's sprite sets and palettes, written to its sprites/ folder."""
+    out = os.path.join(PACK, "sprites")
+    os.makedirs(out, exist_ok=True)
+    pals = Palettes()
+    waterfall_palette(pals)
+    write_sprites(os.path.join(out, "nch_waterfall.isprites"), waterfall_frames())
+    pals.write(os.path.join(out, "northern_channel.palettes"))
+    return pals
+
+
 def main():
     ts = build_tiles()
     os.makedirs(os.path.join(PACK, "art"), exist_ok=True)
     ts.write(os.path.join(PACK, "art", "nch.tiles"))
+    build_sprites()
     print(f"{len(ts.pics)} tile pictures written")
     if "--preview" in sys.argv:
         out = sys.argv[sys.argv.index("--preview") + 1]

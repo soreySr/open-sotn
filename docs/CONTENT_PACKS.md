@@ -227,7 +227,11 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
   it floats through walls and throws a chain hook, whose damage, element and
   size are its `shot`), `gargoyle_spout` (its jet is its `shot`; a room's
   enemy may give `"params"`: 0 down, 1 left, 2 right, plus 4 times a delay
-  in frames) and `silt_leech`.
+  in frames), `silt_leech`, and `waterfall` (scenery: no hitbox; its spawn is its
+  top-left corner and its `params` its width in tiles, plus 256 times its
+  height, plus 65536 to draw it in front of everything rather than behind
+  the room's tiles; pictures: frames 1-8 a 16 x 32 run of water, 9-12 a
+  32 x 16 splash, 13 the lip).
 - **`hp`** is its hit points (0 means it can't be defeated). **`attack`**
   is the damage it deals on contact, before Alucard's defence; **`element`**
   its attack's element bits.

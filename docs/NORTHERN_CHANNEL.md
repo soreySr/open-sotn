@@ -196,8 +196,10 @@ all four together in the lock tower, the lower conduit and the reservoir.
   rooms fall back to their collision and the stand-in backdrops. The
   backdrops (`"backdrop"`: a plain wall, or two rows of far arches scrolling
   at a quarter and half of the room's speed) are stand-ins for the scenery.
-- **Waterfalls** in front of and behind the rooms (the falls gallery, the
-  cistern, the reservoir), and other details.
+- **Waterfalls**: done (2026-12-07) as `waterfall` scenery: animated falls
+  behind the tiles (drawn darker) and a few in front of everything, in the
+  falls gallery, the cistern and the reservoir. Still to add: other details
+  (chains, grates, pipes).
 - **Under water.** The `~` tiles are water to look at only: Alucard walks
   through them. Decided (2026-12-07): deep water hurts until Alucard has
   the Holy Symbol. Done: a stage with no water table of its own (a pack's)

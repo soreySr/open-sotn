@@ -60,5 +60,18 @@
   "exp": 12,
   "flags": 5120,
   "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). flags 5120 = most likely to drop something (0x400) | counts as a kill (0x1000); it stays when off screen."
+ },
+ "nch_waterfall": {
+  "behavior": "waterfall",
+  "hp": 0,
+  "attack": 0,
+  "hitbox": [
+   0,
+   0
+  ],
+  "hitbox_state": 0,
+  "flags": 0,
+  "palette": 24576,
+  "_about": "Scenery: falling water (no hitbox). A spawn's params: bits 0-7 width and 8-15 height in tiles, bit 16 (65536) in front of everything. Palette 0x6000 is in sprites/northern_channel.palettes."
  }
 }

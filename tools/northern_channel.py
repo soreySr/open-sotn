@@ -85,7 +85,8 @@ class Room:
                                               for y in range(self.h)]}
             out["bg"] = {"width": 16, "height": 16, "scroll": 5, "flags": 0x1000, "rows": nch_art.bg_rows(ART, self.backdrop)}
         if self.enemies:  # at the middle of their tile (a floater's centre)
-            out["enemies"] = [{"kind": k, "x": x * 16 + 8, "y": y * 16 + 8, **({"params": p} if p is not None else {})}
+            out["enemies"] = [{"kind": k, "x": x * 16 + (0 if k == "nch_waterfall" else 8),
+                               "y": y * 16 + (0 if k == "nch_waterfall" else 8), **({"params": p} if p is not None else {})}
                               for k, x, y, p in self.enemies]
         return out
 
@@ -329,9 +330,24 @@ ENEMIES = {
 }
 
 
+# Waterfalls (scenery, drawn by the "nch_waterfall" definition): top-left
+# tile, width and height in tiles (height even), and in front of everything
+# or behind the room's tiles.
+def fall(x, y, w, h, front=False):
+    assert h % 2 == 0, "a waterfall's height is a whole number of 32 px runs"
+    return ("nch_waterfall", x, y, w | (h << 8) | (0x10000 if front else 0))
+
+
+FALLS = {
+    "nch_03": [fall(24, 3, 4, 28)],
+    "nch_04": [fall(6, 3, 2, 12), fall(22, 3, 3, 12), fall(40, 3, 2, 12), fall(30, 3, 1, 12, front=True)],
+    "nch_09": [fall(6, 2, 2, 32), fall(38, 2, 3, 32), fall(30, 2, 1, 32, front=True)],
+}
+
+
 def place_enemies(rooms):
     for r in rooms:
-        for k, x, y, *params in ENEMIES.get(r.id, []):
+        for k, x, y, *params in ENEMIES.get(r.id, []) + FALLS.get(r.id, []):
             assert r.g[y][x] != "#", f"{r.id}: {k} at ({x}, {y}) is in a wall"
             if k == "gargoyle_spout":
                 facing = params[0] & 3
@@ -380,6 +396,7 @@ def main():
     ART = nch_art.build_tiles()
     os.makedirs(os.path.join(PACK, "art"), exist_ok=True)
     ART.write(os.path.join(PACK, "art", "nch.tiles"))
+    nch_art.build_sprites()
     out = os.path.join(PACK, "rooms")
     os.makedirs(out, exist_ok=True)
     for r in rooms:
