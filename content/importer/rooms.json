@@ -5,7 +5,8 @@
   "np3",
   "nz0",
   "no0",
-  "cen"
+  "cen",
+  "no1"
  ],
  "start": "no3_18",
  "dra": {
@@ -2114,6 +2115,11 @@
   "cen": {
    "door_tiles": {
     "red_door": "0x801804A4"
+   }
+  },
+  "no1": {
+   "door_tiles": {
+    "red_door": "0x80180C9C"
    }
   },
   "no0": {

@@ -45,7 +45,17 @@ no0_10 shows the clock faces drawn on the grandfather clocks. Not yet done:
 Then update `docs/IMPORTER.md` (step 2 list) and commit. Block type 0 uses
 DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
 
-## Current: the Northern Channel (original stage, docs/NORTHERN_CHANNEL.md)
+## Current: the Outer Wall (no1)
+
+Imported (rooms, tiles, music, map, red doors, sprite sets; see
+IMPORTER.md). Its enemies and objects have no behaviours yet. To build,
+by where Alucard meets them: room 13 the tower (Axe Knight, Skeleton Ape,
+Bone Musket, Sword Lord, Bone Archer, Spear Guard, Skeleton, Medusa
+Heads, the relic orb), room 4 (Armor Lord, Medusa Heads, mist door),
+room 9 (Axe Knights), the chairs, the stage-name popup, and the stage's
+secrets (`id_*`, decomp `st/no1/e_secrets.c`, `unk_*.c`).
+
+## The Northern Channel (original stage, docs/NORTHERN_CHANNEL.md)
 
 The owner's own new stage under the Castle Entrance, a pack in
 `content/packs/northern-channel` built by `tools/northern_channel.py`. Done:
@@ -53,9 +63,10 @@ the layout (12 grid rooms), the way in from the trapdoor shaft, the
 trapdoor open from the start. Next is whatever the owner picks from the
 "Not done yet" list there (tile art, waterfalls, under water, enemies).
 
-## Paused (2026-12-07): Marble Gallery and the Center
+## Back burner (2026-12-07): Marble Gallery and the Center
 
-The owner set this work aside here. Marble Gallery's list below is done
+The owner put these on the back burner: they come later in the game. Next
+is the Outer Wall (no1). Marble Gallery's list below is done
 (last commit: the lift, 8a9bf3d). What's left when it's picked up again:
 
 1. **The Center (cen)**: its rooms and the lift work; nothing else does.

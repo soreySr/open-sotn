@@ -157,5 +157,13 @@ the core tests guard the importer's output. A developer cache:
   - Nothing else in it moves yet: `boss_maria`, `cutscene`, `platform`,
     `room_darkness` and `background_block` have no behaviours, and it has
     no set 1 pictures.
+- **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
+  tower, room 4 the Armor Lord's room), tiles, music, map squares and its
+  red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for
+  most, the tower's; set 11 the Armor Lord from bank 3). Nothing in it
+  moves yet: Axe Knight (blue), Armor Lord, Medusa Head spawner, Skeleton
+  Ape, Bone Musket, Sword Lord, Bone Archer, Spear Guard, Skeleton,
+  Wereskeleton, the chairs, the mist door, the stage-name popup and its
+  secrets (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.
