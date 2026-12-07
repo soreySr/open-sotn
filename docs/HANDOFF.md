@@ -65,11 +65,6 @@ DRA set 6, which isn't imported. No room places type 0, so that's fine for now.
 - The Owl Knight's melt window (we cut his kneeling frame; the original cuts
   straight from its texture page).
 
-## Known issue noted, not fixed
-
-`Game::apply_save` sets the castle flags after the room's objects have
-spawned. It's harmless while saves are made only in save rooms.
-
 ## How to work here (things that cost time to find out)
 
 - **Build:** `cmake --build build-xcode --config Debug --target requiem_headless requiem_core_tests requiem_disc`.

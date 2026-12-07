@@ -93,9 +93,6 @@ the core tests guard the importer's output. A developer cache:
     the texture page (`<stage>_sky_strip`, bank 3), the drifter's points
     are `no0.sky_drift_x/y`. TODO(verify) against the original: the pillars
     sliding behind the room's own, and where the drifter shows.
-  - Loading a save sets the castle flags after the room's objects have
-    spawned (`Game::apply_save`); harmless while saves are made only in save
-    rooms, which have no mechanisms.
   - Step 3, enemies, simplest first. Done: Slinger (`update_slinger`: its
     rib flies flat; it hops only a wall at a ledge; seven pieces) and
     Skelerang (`update_skelerang`, with its two boomerangs sharing its tag;

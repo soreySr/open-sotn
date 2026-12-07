@@ -1676,10 +1676,17 @@ void Game::reset() {
   effects_.clear();
   rng_ = 0x2545F491u;
   beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
+  // A loaded game: what it remembers is in place before the room's objects
+  // come alive, so they see what has been opened.
+  if (loading_) take_saved_state(*loading_);
   start_room_scenery();
   spawn_room_enemies();
   hits_landed_ = 0;
   player_.spawn(room_);
+  if (loading_) {
+    place_player(loading_->x, loading_->y);
+    player_.facing_left = loading_->facing_left;
+  }
   prev_held_ = 0;
   raw_prev_ = 0;
   held_for_.fill(0);
@@ -2949,12 +2956,8 @@ SaveData Game::make_save() const {
   return s;  // the place is filled in by a save room (none yet: a new file starts a new game)
 }
 
-void Game::apply_save(const SaveData& s) {
-  save_name_ = s.name;
-  save_icon_ = s.icon;
-  if (!s.room.empty())
-    for (int i = 0; i < int(world_.size()); ++i)
-      if (world_[size_t(i)].id == s.room) { enter_room(i); break; }
+// What a save remembers, put back.
+void Game::take_saved_state(const SaveData& s) {
   status_ = s.status;
   status_.make_all(items_);
   player_.weapon_item = status_.equipment[slot::HAND_1];
@@ -2965,12 +2968,32 @@ void Game::apply_save(const SaveData& s) {
   set_robbed(s.robbed);
   castle_music_ = s.castle_turned_on;
   opening_done_ = s.opening_done;
-  if (!s.room.empty()) {
+}
+
+// Loading a game: entering its room with its state already in place, so
+// the room's objects (doors, switches, the clock room's floor) start as
+// the save left them; Alucard where it was made.
+void Game::apply_save(const SaveData& s) {
+  save_name_ = s.name;
+  save_icon_ = s.icon;
+  int room = -1;
+  if (!s.room.empty())
+    for (int i = 0; i < int(world_.size()); ++i)
+      if (world_[size_t(i)].id == s.room) { room = i; break; }
+  if (room >= 0) {
+    loading_ = &s;
+    enter_room(room);
+    loading_ = nullptr;
+  } else {
+    // Its room isn't in the castle (a lone test room): the state, and
+    // Alucard placed in the room there is.
+    take_saved_state(s);
+    if (s.room.empty()) return;
     place_player(s.x, s.y);
     player_.facing_left = s.facing_left;
     update_camera(true);
-    if (room_.save_room) coffin_.start_loaded();  // the coffin opens round him
   }
+  if (room_.save_room) coffin_.start_loaded();  // the coffin opens round him
 }
 
 bool Game::load_save_coffin(const std::string& path, std::string& error) {

@@ -453,6 +453,8 @@ class Game {
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
   void start_twin_fight();
   bool* stage_name_flag();  // the current stage's name banner flag
+  void take_saved_state(const SaveData& s);
+  const SaveData* loading_ = nullptr;  // the save being loaded, while its room is entered
   void set_clock_inputs();  // castle_mechanisms.h: the clock room
   void start_twin_meeting(int object);  // the first meeting (np3), from the ground boss's object
   SubweaponTable subweapon_table_;
