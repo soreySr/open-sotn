@@ -1765,6 +1765,12 @@
    "type": "s16",
    "count": 48
   },
+  "player.stone_wobble": {
+   "file": "DRA.BIN",
+   "offset": 53140,
+   "type": "s16",
+   "count": 16
+  },
   "pickups.gold": {
    "file": "BOSS/MAR/MAR.BIN",
    "offset": 3844,

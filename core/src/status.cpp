@@ -299,17 +299,36 @@ int deal_damage(const Status& s, const EnemyDef& e, int attack, int element, int
   return std::min(std::max(damage - e.defense, 1), 9999);
 }
 
-PlayerDamage handle_player_damage(Status& s, int amount, int element) {
+PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone) {
   PlayerDamage r;
-  const int effects = element & ~0x1F;
+  int effects = element & ~0x1F;
   int kind = element & 0x1F;
   if (s.weak & effects) amount *= 2;
   if (s.resist & effects) amount /= 2;
-  if (s.immune & effects) { r.immune = true; r.taken = 0; return r; }
+  if (s.immune & effects) {
+    // Immune to stone: the hit still lands, only without turning him to stone.
+    if (s.immune & effects & ELEMENT_STONE) effects &= ~ELEMENT_STONE;
+    else { r.immune = true; r.taken = 0; return r; }
+  }
   if (s.absorb & effects) {
     // Absorbed: heals instead (at least 1).
     s.hp = std::min(s.hp_max, s.hp + std::max(amount, 1));
     r.immune = true;
+    return r;
+  }
+  // Already stone: an eighth of his most HP. A stone hit: his defence
+  // counts twice and it may take nothing.
+  if (is_stone || (effects & ELEMENT_STONE)) {
+    const int taken = is_stone ? s.hp_max / 8 : std::max(0, amount - s.defense * 2);
+    r.taken = taken;
+    r.stone = !is_stone;
+    r.struck_stone = is_stone;
+    if (s.hp <= taken) {
+      s.hp = 0;
+      r.dead = is_stone;  // turned to stone at 0 HP, he crumbles once he lands
+    } else {
+      s.hp -= taken;
+    }
     return r;
   }
   int taken = amount - s.defense;

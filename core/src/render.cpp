@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -198,7 +199,8 @@ bool draw_player_standin(Framebuffer& fb, const Player& pl, int cx, int cy) {
   b.y = int16_t(b.y + frame_drop(pl, set));
   const int x0 = pl.facing_left ? cx - b.x - b.w + 1 : cx + b.x;
   const int y0 = cy + b.y;
-  const uint32_t fill = rgb(70, 150, 170), edge = rgb(20, 50, 60), mark = rgb(240, 230, 140);
+  const bool stone = pl.state == PlayerState::Stone;  // grey while turned to stone
+  const uint32_t fill = stone ? rgb(150, 150, 150) : rgb(70, 150, 170), edge = rgb(20, 50, 60), mark = rgb(240, 230, 140);
   const int r = b.w < 8 || b.h < 8 ? 1 : 3;  // rounded corners
   for (int y = 0; y < b.h; ++y)
     for (int x = 0; x < b.w; ++x) {
@@ -226,10 +228,36 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
   const PlayerAnimData::Picture& pic = (*pics)[size_t(f)];
   const int x0 = pl.facing_left ? cx - b.x - b.w + 1 : cx + b.x;
   const int y0 = cy + b.y + frame_drop(pl, set);
+  // Turned to stone: his colours swapped for the stone palette's, colour by
+  // colour from his own (palette 0x100), and a wriggle's tilt about a point
+  // 20 px below his centre (24 when level).
+  std::map<uint32_t, uint32_t> swap;
+  if (pl.tint && g_sprite_bank) {
+    const auto* own = g_sprite_bank->palettes.find(0x100);
+    const auto* stone = g_sprite_bank->palettes.find(pl.tint);
+    const auto argb = [](uint16_t c) -> uint32_t {
+      const uint32_t r = c & 31, g = (c >> 5) & 31, bl = (c >> 10) & 31;
+      return 0xFF000000u | (r * 255 / 31) << 16 | (g * 255 / 31) << 8 | (bl * 255 / 31);
+    };
+    if (own && stone)
+      for (int k = 15; k > 0; --k)  // the first index wins where two share a colour
+        if ((*own)[size_t(k)]) swap[argb((*own)[size_t(k)])] = argb((*stone)[size_t(k)]);
+  }
+  const double turn = pl.tilt() * 6.283185307179586 / 4096.0;
+  const double cs = std::cos(turn), sn = std::sin(turn);
+  const int pivot_y = cy + 0x14;
   for (int y = 0; y < pic.h; ++y)
     for (int x = 0; x < pic.w; ++x) {
-      const uint32_t c = pic.pixels[size_t(y) * size_t(pic.w) + size_t(x)];
-      if (c >> 24) fb.put(x0 + (pl.facing_left ? pic.w - 1 - x : x), y0 + y, c);
+      uint32_t c = pic.pixels[size_t(y) * size_t(pic.w) + size_t(x)];
+      if (!(c >> 24)) continue;
+      if (!swap.empty()) { const auto it = swap.find(c | 0xFF000000u); if (it != swap.end()) c = it->second; }
+      int px = x0 + (pl.facing_left ? pic.w - 1 - x : x), py = y0 + y;
+      if (turn != 0) {
+        const double dx = px - cx, dy = py - pivot_y;
+        px = cx + int(std::lround(dx * cs - dy * sn));
+        py = pivot_y + int(std::lround(dx * sn + dy * cs));
+      }
+      fb.put(px, py, c);
     }
   return true;
 }

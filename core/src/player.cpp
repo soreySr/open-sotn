@@ -11,6 +11,7 @@
 // All player character sprites and animations are allowed to be imported for the
 //test purpose of this project
 #include "requiem/player.h"
+#include "requiem/game_tables.h"
 #include "requiem/sfx_ids.h"
 
 #include <cstdlib>
@@ -192,6 +193,7 @@ const char* player_state_name(PlayerState s) {
     case PlayerState::UnmorphWolf: return "UNWOLF";
     case PlayerState::Stuck: return "STUCK";
     case PlayerState::Robbed: return "ROBBED";
+    case PlayerState::Stone: return "STONE";
   }
   return "?";
 }
@@ -1724,7 +1726,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   switch (state) {
     case PlayerState::Stand: case PlayerState::Walk: case PlayerState::Crouch: case PlayerState::Fall:
     case PlayerState::Jump: case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stuck:
-    case PlayerState::Robbed:
+    case PlayerState::Robbed: case PlayerState::Stone:
       low_ceiling = ceiling_level(room);
       break;
     default:
@@ -1737,11 +1739,11 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   if (hit_pending) {
     start_hit();  // the hit's setup replaces this frame's normal step
   } else {
-    if (state != PlayerState::Hit) {
+    if (state != PlayerState::Hit && state != PlayerState::Stone) {
       if (!check_gravity_boots(held, pressed, relics)) check_qcf(held);
     }
     if (transform_lockout > 0) --transform_lockout;
-    try_transform(pressed, relics);
+    if (state != PlayerState::Stone) try_transform(pressed, relics);
     switch (state) {
       case PlayerState::Stand:    step_stand(held, pressed, relics, start); break;
       case PlayerState::Walk:     step_walk(held, pressed, relics, start); break;
@@ -1758,6 +1760,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
       case PlayerState::UnmorphWolf: step_unmorph_wolf(room); break;
       case PlayerState::Stuck:    step_stuck(held, pressed, room); break;
       case PlayerState::Robbed:   step_robbed(); break;
+      case PlayerState::Stone:    step_stone(pressed); break;
     }
   }
   if (state == start && state_timer == timer_before) ++state_timer;
@@ -2458,6 +2461,107 @@ void Player::step_robbed() {
   if (!ended) return;
   sound = sfx::VO_ALU_WHAT;
   start_stand(0);
+}
+
+
+// ---------------------------------------------------------------------------
+// Turned to stone (decomp: dra/71830.c PlayerStepStoned). Thrown up (4 px a
+// frame, 2 if he was in the air) and back 1.25 px, he lands as a statue with
+// a thud: one of two standing poses, or one time in 64 crouched. Each tap of
+// a direction, or a hit, is a wriggle: he rocks for 16 frames (the tilt
+// from player.stone_wobble), and the last breaks him out into the ground
+// stagger. Turned to stone at 0 HP, he crumbles 32 frames after landing.
+// Crouched, nothing can hit him.
+// ---------------------------------------------------------------------------
+namespace {
+const GameTable<int16_t> kStoneWobble("player.stone_wobble", 16);
+constexpr int STONE_FLY = 1, STONE_STILL = 2, STONE_ROCK = 3;
+constexpr fx STONE_GRAVITY = FX(44.0 / 256);
+}  // namespace
+
+void Player::petrify(int wriggles, int roll, bool doomed) {
+  swing.active = false;
+  guarding = false;
+  hit_pending = false;
+  stuck = false;
+  transform_stage = 0;
+  bat_drift = 0;
+  mist_grown = false;
+  wolf_body.reset();
+  set_state(PlayerState::Stone, STONE_FLY);
+  vy = contact.ground ? FX(-4) : FX(-2);
+  vx = facing_left ? FX(1.25) : FX(-1.25);  // backwards
+  anim.set(Anim::HitAir);
+  tint = 0x19E;  // TODO(verify): the original's colour effect while he turns (PAL_CC_STONE_EFFECT)
+  stone_wriggles = wriggles;
+  stone_shake = -1;
+  stone_tilt = 0;
+  stone_doom = doomed ? 0x20 : 0;
+  // The picture: one of the two standing poses, or (1 in 64) crouched;
+  // at 0 HP always the first.
+  stone_look = doomed ? 0 : (roll ? (roll & 1) : 2);
+  stone_struck = stone_crumbled = false;
+  if (invincible_timer < 4) invincible_timer = 4;
+}
+
+void Player::step_stone(uint16_t pressed) {
+  const bool struck = stone_struck;
+  stone_struck = stone_thud = false;
+  const auto keep_safe = [this](int frames) { if (invincible_timer < frames) invincible_timer = frames; };
+  switch (sub) {
+    case STONE_FLY: {
+      keep_safe(4);
+      const bool near_top = vy < phys::APEX_HIGH && vy > phys::APEX_LOW;
+      vy += (near_top ? phys::HIT_GRAVITY_APEX : phys::GRAVITY) / (water_depth >= phys::WATER_LIGHT_DEPTH ? 4 : 1);
+      if (vy > phys::MAX_FALL_SPEED) vy = phys::MAX_FALL_SPEED;
+      if (!(vy >= 0 && contact.ground)) break;
+      vx = vy = 0;
+      land_sound = sfx::WALL_DEBRIS_B;
+      stone_thud = true;
+      static constexpr Anim kLooks[3] = {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched};
+      anim.set(kLooks[stone_look]);
+      tint = 0x19E + (stone_look == 1 ? 1 : 0);
+      sub = STONE_STILL;
+      break;
+    }
+    case STONE_STILL: {
+      if (!contact.ground) {
+        vy += water_depth > 0x28 ? STONE_GRAVITY / 4 : STONE_GRAVITY;
+        if (vy > FX(7)) vy = FX(7);
+        keep_safe(4);
+        break;
+      }
+      if (!prev_contact.ground) { land_sound = sfx::WALL_DEBRIS_B; stone_thud = true; }
+      vy = 0;
+      if (stone_doom > 0) {
+        if (--stone_doom == 0) stone_crumbled = true;
+        keep_safe(4);
+        break;
+      }
+      if ((pressed & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)) || struck) {
+        --stone_wriggles;
+        stone_shake = 0x10;
+        sound = sfx::STONE_MOVE_B;
+        if (stone_wriggles <= 0) {
+          anim.set(Anim::StoneBreak);
+          sound = sfx::VO_ALU_PAIN_A;
+          tint = 0;
+          stone_tilt = 0;
+          set_state(PlayerState::Hit, sub::HIT_GROUND);
+          vx = 0;
+          return;
+        }
+        keep_safe(0x1C);
+        sub = STONE_ROCK;
+      }
+      break;
+    }
+    case STONE_ROCK:
+      if (--stone_shake < 0) { sub = STONE_STILL; stone_tilt = 0; break; }
+      stone_tilt = kStoneWobble.loaded() ? kStoneWobble[stone_shake & 15] >> 4 : 0;
+      break;
+  }
+  if (stone_look == 2 && sub != STONE_FLY) keep_safe(4);  // crouched: nothing reaches him
 }
 
 // Stuck, following the original: drops if the floor goes; otherwise, once the

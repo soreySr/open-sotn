@@ -201,6 +201,7 @@ class Game {
 
   uint32_t frame() const { return frame_; }
   const Player& player() const { return player_; }
+  Player& mutable_player() { return player_; }  // tests and probes
   const TransformFx& transform_fx() const { return transform_fx_; }
   const std::vector<RedDoor>& red_doors() const { return red_doors_; }
   const DeathEncounter& death_encounter() const { return death_; }

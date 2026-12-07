@@ -169,7 +169,11 @@ int deal_damage(const Status& s, const EnemyDef& e, int attack, int element, int
 // What a hit does to the player (HandleDamage's main path): the damage after
 // defence, weaknesses and resistances, and how hard it knocks them back
 // (2 light, 3 normal, 4 a big hit), or 0 for an immune hit.
-struct PlayerDamage { int taken = 0, kind = 2; bool immune = false, dead = false; };
-PlayerDamage handle_player_damage(Status& s, int amount, int element);
+// `stone`: the hit turns Alucard to stone (the stone element); `struck_stone`:
+// it hit him while he is stone (an eighth of his most HP, and it counts as a
+// wriggle toward breaking out).
+struct PlayerDamage { int taken = 0, kind = 2; bool immune = false, dead = false, stone = false, struck_stone = false; };
+constexpr int ELEMENT_STONE = 0x200;
+PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone = false);
 
 }  // namespace rq

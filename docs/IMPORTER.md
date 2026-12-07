@@ -165,7 +165,14 @@ the core tests guard the importer's output. A developer cache:
     each spawner's row of `no1.medusa_spawners` gives its camera range,
     delay, how many heads at once and the yellow chance; heads come in at
     Alucard's height just off the picture's edge. The yellow head's touch
-    has the stone element, but Alucard can't be turned to stone yet.
+    turns him to stone (PlayerState::Stone, PlayerStepStoned): thrown up
+    and back, he lands as a statue drawn in the stone palettes (0x19E,
+    0x19F, swapped colour by colour from his own 0x100), and taps of a
+    direction (8 less his CON's share; a hit counts too and takes an eighth
+    of his most HP) rock him free. Left out: the stone's dust, cracks and
+    pieces (the original's effect blueprints 13, 16, 29-32, 39, 47), and
+    the crumbling death (he dies the usual way). TODO(verify): the colour
+    while he turns, and the shake's length.
   - Not moving yet: Axe Knight (blue), Armor Lord, Skeleton
   Ape, Bone Musket, Sword Lord, Bone Archer, Spear Guard, Skeleton,
   Wereskeleton, the chairs, the mist door, the stage-name popup and its

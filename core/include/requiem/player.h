@@ -230,6 +230,7 @@ enum class Anim : uint16_t {
   Crunch = 0x2B, CrunchFall = 0x2D, HitAir = 0x2E, HitGround = 0x31, HitThrown = 0x40,
   BatFly = 0xC3, BatFlapLoop = 0xC4, BatFireball = 0xC9, FormChange = 0xCA, UnmorphMist = 0xCB,
   Backdash = 0xDB,
+  StoneA = 0x38, StoneB = 0x39, StoneCrouched = 0x3A, StoneBreak = 0x3B,
   // Stuck after turning back in a gap too low to stand in ("What?").
   StuckWhat = 0xC7, StuckStruggle = 0xC8, StuckRise = 0xF6,
   WolfIdle = 0xDE, WolfIdleAtLedge = 0xDF, WolfWalk = 0xE0, WolfTurn = 0xE1, WolfRun = 0xE2,
@@ -318,7 +319,7 @@ struct AnimTimer {
   int hitbox() const;
 };
 
-enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed };
+enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone };
 const char* player_state_name(PlayerState s);
 
 // Sub-states, numbered like the original's where it has numbers.
@@ -388,6 +389,18 @@ struct Player {
   // hit's recovery, and stays protected like the reaction itself.
   bool hit_landing = false;
   bool hit_pending = false;
+  // Turned to stone (the original's Player_StatusStone, PlayerStepStoned):
+  // wriggles left before he breaks out, the frames a wriggle shakes him,
+  // his tilt while it does (4096 a turn), which stone picture (0, 1, or 2
+  // the crouched one), and, turned to stone at 0 HP, the frames left once
+  // he lands before he crumbles (then `stone_crumbled`).
+  int stone_wriggles = 0, stone_shake = -1, stone_tilt = 0, stone_look = 0, stone_doom = 0;
+  bool stone_struck = false, stone_crumbled = false, stone_thud = false;
+  // The palette he is drawn with: 0 his own, or a palette number (the stone
+  // greys, 0x19E and 0x19F).
+  int tint = 0;
+  // His tilt as drawn (4096 a turn), mirrored when he faces left.
+  int tilt() const { return facing_left ? -stone_tilt : stone_tilt; }
   bool hit_from_right = false;
   int hit_kind = 2;           // how hard the queued hit is (2 light, 3 normal, 4 big)
   // How deep the player stands in water (the original's D_80097448: px from
@@ -471,6 +484,9 @@ struct Player {
   // player step 48): he reels in animation 0x33, held still, and when it has
   // played out cries "What?!" and stands again.
   void start_robbed();
+  // Turned to stone: `wriggles` taps to break free; `roll` (0-63, the
+  // original's rand() % 64) picks the picture; `doomed`: at 0 HP.
+  void petrify(int wriggles, int roll, bool doomed);
   // Shields (shield.h): a hand holding one guards while its button is held.
   // Pressing it raises the shield; standing he takes the guard pose
   // (animation 0x63, 0x64 at a ledge, 0x65 crouching) and keeps it until
@@ -558,6 +574,7 @@ struct Player {
   bool wolf_hind_unsupported(const Room& room) const;
   void step_stuck(uint16_t held, uint16_t pressed, const Room& room);
   void step_robbed();
+  void step_stone(uint16_t pressed);
   void check_qcf(uint16_t held);
   void wolf_idle();
   void wolf_start_moving(uint16_t held);

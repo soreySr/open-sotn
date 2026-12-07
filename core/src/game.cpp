@@ -727,8 +727,22 @@ void Game::break_prop(Prop& p) {
 // (HandleDamage), how hard it hits, his voice; at 0 HP, death.
 void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (dying_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
-  const PlayerDamage d = handle_player_damage(status_, amount, element);
+  const bool stone = player_.state == PlayerState::Stone;
+  const PlayerDamage d = handle_player_damage(status_, amount, element, stone);
   if (d.immune) return;
+  if (d.stone || d.struck_stone) {
+    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    if (d.struck_stone) {
+      if (d.dead) { dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); return; }
+      player_.stone_struck = true;  // counts as a wriggle
+      return;
+    }
+    // GetStatusAilmentTimer: 8 wriggles, up to 4 fewer with CON.
+    const int con = status_.stats_total[stat::CON];
+    const int fewer = std::clamp((con + rand8() % 12 - 9) / 10, 0, 4);
+    player_.petrify(8 - fewer, rand8() % 64, d.dead);
+    return;
+  }
   player_.hit(from_right, d.kind);
   // The original: a hit while guarding knocks the shield out of his hand.
   if (shield_.up()) shield_.knock_away(player_);
@@ -2067,6 +2081,8 @@ void Game::step(const InputFrame& input) {
   }
   transform_fx_.update(player_);
   prev_held_ = held;
+  if (player_.stone_thud) shake_ = 16;  // TODO(verify): the original's small shake (SHAKE_Y_SMALL) may be shorter
+  if (player_.stone_crumbled && !dying_) { player_.stone_crumbled = false; dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); }
   if (player_.sound) play_sfx(player_.sound);  // voices ("What?" when stuck)
   if (player_.land_sound) play_sfx(player_.land_sound);
   update_sparkles();
@@ -2551,7 +2567,8 @@ void draw_sonar(Framebuffer& fb, const Effect& e, int cx, int cy) {
 
 // While invincible after a hit the player blinks, hidden 2 frames in 4 (ours).
 bool Game::blink_hidden() const {
-  return !dying_ && player_.invincible_timer > 0 && player_.state != PlayerState::Hit && (frame_ & 2);
+  return !dying_ && player_.invincible_timer > 0 && player_.state != PlayerState::Hit &&
+         player_.state != PlayerState::Stone && (frame_ & 2);  // a statue doesn't blink
 }
 
 // The transformation effect between forms is TransformFx (transform_fx.h),

@@ -137,6 +137,43 @@ static void test_stands_on_floor() {
   }
 }
 
+
+// A stone hit turns Alucard to stone: thrown up and back, he lands as a
+// statue, and four taps of a direction break him out into the stagger.
+// Already stone, a hit takes an eighth of his most HP and counts as a tap.
+static void test_turned_to_stone() {
+  Status st;
+  st.hp = st.hp_max = 80;
+  st.defense = 2;
+  PlayerDamage d = handle_player_damage(st, 7, 1 | ELEMENT_STONE);
+  CHECK(d.stone && d.taken == 3 && st.hp == 77, "stone hit: stone %d taken %d hp %d", d.stone, d.taken, st.hp);
+  d = handle_player_damage(st, 7, 1, true);
+  CHECK(d.struck_stone && d.taken == 10, "struck while stone: taken %d", d.taken);
+  st.immune = ELEMENT_STONE;
+  d = handle_player_damage(st, 7, 1 | ELEMENT_STONE);
+  CHECK(!d.immune && !d.stone, "immune to stone: hurt, not turned");
+
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  Player& p = g.mutable_player();
+  p.petrify(4, 1, false);
+  CHECK(p.state == PlayerState::Stone && p.vy < 0, "thrown up");
+  int landed = -1;
+  for (int i = 0; i < 120 && landed < 0; ++i) {
+    g.step(InputFrame{0});
+    if (p.sub == 2) landed = i;
+  }
+  CHECK(landed > 0 && p.contact.ground && p.vx == 0, "lands as a statue (frame %d)", landed);
+  CHECK(p.anim.anim == Anim::StoneB, "the picture picked by the roll");
+  for (int tap = 0; tap < 4; ++tap) {
+    g.step(InputFrame{BTN_LEFT});
+    for (int i = 0; i < 20; ++i) g.step(InputFrame{0});
+  }
+  CHECK(p.state == PlayerState::Hit || p.state == PlayerState::Stand, "broke out: %s", player_state_name(p.state));
+  CHECK(p.tint == 0, "his own colours back");
+}
+
 static void test_walk_starts_and_stops_instantly() {
   Game g;
   g.set_room(make_room(kHall));
@@ -4716,6 +4753,7 @@ int main() {
   if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 17);
 
   test_room_parsing();
+  test_turned_to_stone();
   test_cue_sheet();
   test_import_manifest();
   if (have_tables) test_room_transition();
