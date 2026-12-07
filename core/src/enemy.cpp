@@ -5,6 +5,7 @@
 #include "requiem/anim_pairs.h"
 #include "requiem/collision.h"
 #include "requiem/game_tables.h"
+#include "requiem/doppelganger.h"
 #include "requiem/giant_brothers.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/json.h"
@@ -144,6 +145,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::ArmorLordReach: return "armor_lord_reach";
     case EnemyKind::ArmorLordFlame: return "armor_lord_flame";
     case EnemyKind::ArmorLordBurn: return "armor_lord_burn";
+    case EnemyKind::Doppelganger: return "doppelganger";
+    case EnemyKind::DopKnife: return "dop_knife";
   }
   return "?";
 }
@@ -167,7 +170,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
                                               EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue,
                                               EnemyKind::SkeletonApe, EnemyKind::SwordLord,
-                                              EnemyKind::ArmorLord};
+                                              EnemyKind::ArmorLord, EnemyKind::Doppelganger};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -301,6 +304,19 @@ EnemyDefs builtin_enemy_defs() {
   d["skeleton"].shot_attack = 8;
   d["slinger"].shot_attack = 10;
   d["skelerang"].shot_attack = 10;  // its boomerangs
+  // The Doppelganger (doppelganger.h): STAND-IN numbers; your disc's come
+  // from its enemy table. His punches, knife and wing smash are his part,
+  // big shot, shot and bite.
+  add("doppelganger10", EnemyKind::Doppelganger, 150, 10, 6, 18);
+  d["doppelganger10"].part_attack = 12;
+  d["doppelganger10"].big_shot_attack = 14;
+  d["doppelganger10"].shot_attack = 10;
+  d["doppelganger10"].shot_w = 8;
+  d["doppelganger10"].shot_h = 5;
+  d["doppelganger10"].bite_attack = 15;
+  d["doppelganger10"].level = 10;
+  d["doppelganger10"].exp = 400;
+  d["doppelganger10"].flags = eflag::KEEP_ALIVE | 0x400000;  // FLAG_SUPPRESS_STUN
   return d;
 }
 
@@ -7706,6 +7722,7 @@ int prize::gold(int item) {
 }
 
 Rect Enemy::bite_box() const {
+  if (kind == EnemyKind::Doppelganger) return defeated ? Rect{} : reach;
   if (kind != EnemyKind::Warg || defeated || !frame) return Rect{};
   const int i = warg_box_index(frame);
   if (i < 0 || kWargBoxes[i][6] <= 0 || kWargBoxes[i][7] <= 0) return Rect{};
@@ -10314,6 +10331,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Gurkha: case EnemyKind::Hammer: case EnemyKind::Blade: case EnemyKind::GiantPart:
     case EnemyKind::GiantWeapon:
       update_giant_entity(*this, c); break;
+    case EnemyKind::Doppelganger: case EnemyKind::DopKnife:
+      update_dop_entity(*this, c); break;
   }
   hit_flags = 0;
 }

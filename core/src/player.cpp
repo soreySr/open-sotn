@@ -845,7 +845,10 @@ void Player::step_bat(uint16_t held, uint16_t pressed, const Relics& relics) {
   // Specials, checked in the original's order: wing smash, sonar, fireball.
   if (sub != sub::BAT_SMASH) {
     const bool flying = sub == sub::BAT_HOVER || sub == sub::BAT_FLY;
-    if (check_wing_smash_input(held) && !jump_held && sub != sub::BAT_ENTER && relics.wing_smash) {
+    // The Doppelganger's bat charges at a press of attack (his CheckWingSmashInput).
+    const bool smash = smash_on_attack ? (pressed & BTN_ATTACK) != 0
+                                       : check_wing_smash_input(held) && !jump_held && relics.wing_smash;
+    if (smash && sub != sub::BAT_ENTER) {
       set_speed_x(bat::SMASH_SPEED);
       sub = sub::BAT_SMASH;
       smash_timer = bat::SMASH_FRAMES;

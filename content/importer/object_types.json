@@ -45,8 +45,8 @@
    "24": "granfaloon"
   },
   "bo4": {
-   "24": "id_18",
-   "27": "id_1b"
+   "24": "dop_arena",
+   "27": "dop_entrance"
   },
   "bo5": {
    "31": "clouds",
@@ -255,7 +255,7 @@
    "50": "ow_lift_gear",
    "51": "ow_lift_lever",
    "53": "ow_secret_lift",
-   "55": "id_37",
+   "55": "dop_door_shut",
    "59": "ow_furniture",
    "61": "id_3d",
    "62": "skeleton",
@@ -265,7 +265,7 @@
    "74": "armor_lord",
    "79": "spear_guard",
    "83": "skeleton_ape",
-   "87": "id_57",
+   "87": "dop_blocks_idle",
    "89": "medusa_head_spawner",
    "93": "mist_door"
   },

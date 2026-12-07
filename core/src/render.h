@@ -75,6 +75,13 @@ void set_marble_sky(const MarbleSky* sky);
 // The room's twin boss fight (twin_boss.h): its sealing blocks are drawn with the mechanisms.
 struct TwinBossFight;
 void set_twin_fight(const TwinBossFight* t);
+// The Doppelganger's room (doppelganger.h): its blocks and door drawn with the
+// mechanisms, him with the enemies, and its light and flash over the
+// finished picture (draw_dop_overlay, after render_world). The camera is
+// the view's left and top the world is drawn with.
+struct DopFight;
+void set_dop_fight(const DopFight* f, int cam_x, int cam_y);
+void draw_dop_overlay(Framebuffer& fb);
 // Thrown sub-weapons (subweapons.h), over the world.
 class Subweapons;
 void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);

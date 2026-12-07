@@ -1,0 +1,147 @@
+#pragma once
+// The Doppelganger: Alucard's double, met in the Outer Wall's boss room
+// (BO4). He is a second Player, with Alucard's own moves and physics, whose
+// buttons come from a small mind of his own instead of a pad. What he does
+// follows the original (decomp: boss/bo4, DopplegangerThinking and the
+// Dop_* steps); the structure here is Requiem's.
+//
+// The room (the original's EntityUnkId1B and EntityUnkId18-1D):
+//   - Walking in, Alucard is walked a little way from the door, and stone
+//     blocks drop one by one into both doorways and seal them.
+//   - Near the middle of the room he is turned back from any other form and
+//     held still for a while. A door in the far wall opens, layer after
+//     layer; a light swells to white and the Doppelganger stands in it.
+//     As the hold ends his theme starts and the fight is on.
+//   - Beaten, he is thrown back, drawn into the middle of the room and
+//     dissolves. The time attack records it (so the way in never leads here
+//     again), the stage's music returns, the door closes and a Life Max Up
+//     appears; the blocks slide out of the doorways.
+//
+// His moves: he walks at Alucard and keeps near him, punches when close
+// (low when ducking), throws knives from further off, jumps clear when
+// Alucard swings or ducks, leaps at him when he is above or throwing
+// things, backs off with a backdash, and, cornered against a wall, turns
+// into a bat and charges across the room with a wing smash. When Alucard
+// casts a spell he turns to mist until it passes.
+//
+// Without pictures for him he is drawn as a plain stand-in shape over his
+// body's box.
+#include <array>
+#include <cstdint>
+#include <vector>
+#include "requiem/fixed.h"
+#include "requiem/player.h"
+
+namespace rq {
+
+struct Room;
+struct Enemy;
+struct EnemyContext;
+struct WeaponData;
+
+namespace dop {
+constexpr int BOSS_MUSIC = 0x31D;   // his theme (its loop follows)
+constexpr int STAGE_MUSIC = 0x313;  // the Outer Wall's, back once he is beaten
+constexpr int DEFEAT_EVENT = 2;     // the time attack's event (TIMEATTACK_EVENT_DOPPLEGANGER_10_DEFEAT)
+// What his entity shows (Enemy::frame) for the stand-in.
+enum Pose : int { P_NONE, P_BODY, P_DYING, P_DISSOLVING };
+}  // namespace dop
+
+// A stone block that seals a doorway: drops into place, stands as a solid,
+// and slides out sideways once the fight is over.
+struct DopBlock {
+  int x = 0;           // middle across (room px)
+  fx y = 0, vy = 0;    // top
+  fx slide = 0;        // how far it has slid out
+  int target = 0;      // where its top lands
+  int dir = 0;         // which way it slides out (-1 left, +1 right)
+  int step = 0;        // 0 waiting, 1 shaking, 2 falling, 3 in place, 4 sliding out, 5 gone
+  int timer = 0;
+  bool armed = false;  // the block before it has landed
+};
+
+// A layer of the door in the far wall: pairs that part outward, upright
+// and sideways in turn, the next pair fading in as one opens.
+struct DopDoorPiece {
+  int pair = 0;        // 1-5
+  bool reverse = false;// the second of the pair: parts the other way
+  int step = 0;        // 0 waiting, 1 shaking, 2 charging, 3 parting, 4 spinning away, 5 gone
+  int timer = 0;
+  int charge = 0;      // the lightning colour climbing (0-9)
+  fx dist = 0, speed = 0;
+  int opacity = 0x80;
+  int spin = 0;        // turn while it flies off (4096 a turn)
+  bool armed = false;
+  int dx() const;      // where it has moved to (px from the door's middle)
+  int dy() const;
+};
+
+struct DopFight {
+  bool active = false;
+  int x = 256, y = 128;   // the room's middle, where the door and the light are
+  int room_w = 512;
+
+  // The way in: Alucard walked in from the door, then the blocks.
+  int enter_step = 0;     // 0 off, 1 walking in, 2 sealing, 3 sealed
+  int enter_timer = 0;
+  uint16_t enter_dir = 0;
+  std::array<DopBlock, 8> blocks{};
+
+  // The room's own steps (EntityUnkId18).
+  int step = 0;           // see doppelganger.cpp
+  int timer = 0;
+  int hold = 0;           // frames the player's buttons stay held (the original's demo_timer)
+  uint16_t pad = 0;       // the buttons the player is given while held
+  std::array<DopDoorPiece, 10> door{};
+  int light_step = 0, light = 0;  // the light in the doorway: its step and brightness (8-248)
+  int flash = 0;          // the white flash as he appears (fading)
+  int swirl = 0;          // the swirl round the door (0 off; then frames)
+  int swirl_fade = 0;     // and its shrinking once he stands there
+  int music = -1;         // -1 the stage's own; 0 silence; else this track
+  int close = -1;         // the door closing again after the fight: frames since (-1 not yet)
+
+  // The Doppelganger.
+  Player body;
+  Relics relics;
+  bool present = false;
+  bool spawn_due = false;  // the game makes his entity this frame
+  uint16_t prev_pad = 0;
+  int plan = 0, plan_timer = 0, punch_wait = 0;
+  int hp_seen = 0;
+  int knives = 0;          // his knives in flight
+  int throw_anim = 0;      // the throwing animation (the dagger's, from the sub-weapon table)
+  const WeaponData* weapons = nullptr;
+  // His attacks' numbers (his definition: punches, knife, wing smash).
+  int punch_attack = 0, punch2_attack = 0, punch_element = 0, punch2_element = 0;
+  int knife_attack = 0, knife_element = 0, smash_attack = 0, smash_element = 0;
+  int punch_hand = 0;      // which punch is out
+  // Beaten: thrown back, drawn into the middle, dissolving.
+  int dying = 0;           // 0 alive; else frames since
+  fx die_x = 0, die_y = 0, die_vx = 0, die_vy = 0;
+  bool beaten = false;     // flag 2: he has fallen
+  bool dissolved = false;  // flag 4: he is gone
+  bool pulled_in = false;
+  int dissolve = 0;        // frames of dissolving (0-64)
+
+  // What the game does with this frame.
+  std::vector<int> sounds;
+  bool record_due = false;  // the time attack records his defeat
+  bool prize_due = false;   // the Life Max Up appears at (x, y)
+  bool hold_player = false; // the player's buttons are `pad` this frame
+  bool hide_hud = false;
+
+  void start(int room_x, int room_y, int width);
+  void start_entrance(int player_x);
+  // The room's step for the frame, after the entities have run. `form`:
+  // the player's form button to press to turn back (0: he is himself).
+  void update(int player_x, uint16_t form, uint32_t frame);
+  // The doorway blocks in place, as solids for the next frame's collision.
+  void write_solids(Room& room) const;
+  uint32_t hash() const;
+};
+
+// One frame of the Doppelganger's entity or his knife (EnemyKind::Doppelganger,
+// DopKnife). The game hands him the fight in the context.
+void update_dop_entity(Enemy& e, EnemyContext& c);
+
+}  // namespace rq

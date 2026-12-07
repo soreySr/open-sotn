@@ -430,6 +430,7 @@ struct Player {
   int sound = 0;              // a voice or effect this frame (effect id), 0: none
   int bat_drift = 0;          // px still to drift after turning into a bat from a crouch
   int smash_stage = 0, smash_input_timer = 0, smash_timer = 0;
+  bool smash_on_attack = false;  // the bat's wing smash at an attack press (the Doppelganger's)
   int mist_timer = 0;
   int wolf_mode = 0;           // mode within the wolf's current sub-state
   int wolf_run_window = 0;     // a second press within this many frames starts a dash

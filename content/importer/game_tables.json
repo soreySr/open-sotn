@@ -211,6 +211,12 @@
    "type": "u16",
    "count": 66
   },
+  "bo4.door_accel": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 1448,
+   "type": "s16",
+   "count": 6
+  },
   "bone_archer.walk": {
    "file": "ST/NO1/NO1.BIN",
    "offset": 11256,

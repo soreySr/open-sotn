@@ -28,6 +28,7 @@
 #include "requiem/red_door.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
+#include "requiem/doppelganger.h"
 #include "requiem/subweapons.h"
 #include "requiem/hand_items.h"
 #include "requiem/shield.h"
@@ -217,6 +218,7 @@ class Game {
   const Mechanisms& mechanisms() const { return mechanisms_; }
   // The room's twin boss fight (twin_boss.h), when one is on.
   const TwinBossFight& twin_fight() const { return twin_; }
+  const DopFight& dop_fight() const { return dop_; }
   // Thrown sub-weapons (subweapons.h) and their table from your disc.
   const Subweapons& subweapons() const { return subs_; }
   // Food lying about and a drink taking effect (hand_items.h).
@@ -462,6 +464,10 @@ class Game {
   SpriteGlyphs glyphs_;   // the dialogue's letters (pointers into sprites_)
   Mechanisms mechanisms_;     // the room's doors, switches and the like
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
+  DopFight dop_;              // the Doppelganger's room (doppelganger.h)
+  int threw_timer_ = 0;       // frames since a sub-weapon left Alucard's hand, counting down from 4
+  void start_dop_fight(int object);
+  void update_dop_fight();
   void start_twin_fight();
   bool* stage_name_flag();  // the current stage's name banner flag
   void take_saved_state(const SaveData& s);

@@ -256,10 +256,15 @@ the core tests guard the importer's output. A developer cache:
     disc's BOSS folder): its one room covers room 11's squares, and the
     stage's boss teleports (DRA.BIN's table, `dra.boss_teleports` in
     rooms.json) send Alucard there instead until the Doppelganger is beaten
-    (time-attack event 2, kept in the save's `time_attack` line). The fight
-    itself isn't built yet.
-  - Waiting for the Doppelganger boss: its room's objects (room 11: 0x37
-    and its parts, 0x57 the falling blocks).
+    (time-attack event 2, kept in the save's `time_attack` line).
+  - The Doppelganger's fight (`dop_entrance`, `dop_arena`; see
+    `core/include/requiem/doppelganger.h`): his stats from the enemy
+    table (`doppelganger10` in enemies.json, with his punches, knife and
+    wing smash), and how fast each layer of the door parts from
+    `bo4.door_accel`. He is drawn as a stand-in shape for now.
+  - Room 11's copy of the door (`dop_door_shut`) is only ever shown shut,
+    and its copy of the blocks (`dop_blocks_idle`) never falls: their code
+    in NO1.BIN waits on a flag nothing sets.
   - The background blocks (`outer_bg_block`) take their picture set,
     depth, palette, blend and animation from `no1.bg_blocks` and
     `no1.bg_block_anims`.

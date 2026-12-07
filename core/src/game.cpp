@@ -961,6 +961,9 @@ void Game::update_entities() {
   if (sd != stage_data_.end() && !sd->second.prize_drops.empty()) c.prizes = &sd->second.prize_drops;
   c.relics_found = relics_.found;
   c.twin = twin_.active ? &twin_.link : nullptr;
+  c.dop = dop_.active ? &dop_ : nullptr;
+  c.player_crouching = player_.state == PlayerState::Crouch;
+  c.player_threw = threw_timer_ > 0;
   c.everyone = &enemies_;
   bool shake = false;
   c.shake = &shake;
@@ -1078,6 +1081,7 @@ void Game::start_room_scenery() {
   sky_swirl_ = false;
   mechanisms_.clear();
   twin_ = TwinBossFight{};
+  dop_ = DopFight{};
   room_.solids.clear();
   subs_.clear();
   hand_items_.food.clear();
@@ -1188,6 +1192,22 @@ void Game::spawn_object(int i) {
     if (!twin_.active && !castle_flags_.np3_twins) start_twin_meeting(i);
   }
   else if (o.name == "gaibon") {}  // comes with "slogra"
+  else if (o.name == "dop_entrance") {
+    // The Doppelganger's room: walked in, sealed (until he is beaten).
+    if (!dop_.enter_step && !status_.recorded(dop::DEFEAT_EVENT)) dop_.start_entrance(fx_floor(player_.x));
+  }
+  else if (o.name == "dop_door_shut") {
+    // The same door in the Outer Wall's room 11: never opened (its copy of
+    // the room's code waits on a flag nothing sets), so only shown shut.
+    if (!dop_.active) {
+      dop_.start(o.x, o.y, room_.pixel_width());
+      dop_.step = 0;
+    }
+  }
+  else if (o.name == "dop_blocks_idle") {}  // room 11's copy of the blocks: never set off
+  else if (o.name == "dop_arena") {
+    if (!dop_.step && !status_.recorded(dop::DEFEAT_EVENT)) start_dop_fight(i);
+  }
   else if (const auto def = enemy_defs_.find(o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::Skelerang) {
     // The skelerang comes with its two boomerangs, sharing its tag.
@@ -1514,6 +1534,61 @@ void Game::start_twin_meeting(int object) {
   enemies_.push_back(make_enemy(def("twin_flyer"), a.flyer_start_x, a.flyer_start_y));
 }
 
+// The Doppelganger's room (doppelganger.h): the door, the light and the
+// fight, from the room's "dop_arena" object at the room's middle.
+void Game::start_dop_fight(int object) {
+  const Room::Object& o = room_.objects[size_t(object)];
+  dop_.start(o.x, o.y, room_.pixel_width());
+}
+
+// The room's step for the frame: its sounds, the blocks as solids, the
+// Doppelganger appearing (his body given Alucard's animations and the
+// bare hands), the time attack, the prize.
+void Game::update_dop_fight() {
+  if (!dop_.active) return;
+  uint16_t form = 0;
+  switch (player_.state) {
+    case PlayerState::Bat: case PlayerState::UnmorphBat: form = BTN_BAT; break;
+    case PlayerState::Mist: case PlayerState::UnmorphMist: form = BTN_MIST; break;
+    case PlayerState::Wolf: case PlayerState::UnmorphWolf: form = BTN_WOLF; break;
+    default: break;
+  }
+  dop_.update(fx_floor(player_.x), form, frame_);
+  for (int id : dop_.sounds) play_sfx(id);
+  dop_.write_solids(room_);
+  if (dop_.spawn_due) {
+    const EnemyDefs builtin = builtin_enemy_defs();
+    const auto it = enemy_defs_.find("doppelganger10");
+    const EnemyDef& d = it != enemy_defs_.end() ? it->second : builtin.at("doppelganger10");
+    Player& b = dop_.body;
+    b.anim.data = player_.anim.data;
+    b.weapons = player_.weapons;
+    b.weapon_item = b.weapon_item2 = items::EMPTY_HAND;
+    b.x = fx_from_int(dop_.x);
+    b.y = fx_from_int(dop_.y);
+    b.facing_left = dop_.x >= fx_floor(player_.x);
+    b.smash_on_attack = true;
+    Relics& r = dop_.relics;
+    r = Relics{};
+    r.gravity_boots = r.fire_of_bat = r.echo_of_bat = r.soul_of_wolf = r.skill_of_wolf = false;
+    dop_.weapons = player_.weapons;
+    dop_.throw_anim = subweapon_table_.loaded ? subweapon_table_.defs[size_t(subweapon::DAGGER)].anim : 1;
+    dop_.punch_attack = d.part_attack;
+    dop_.punch_element = d.part_element;
+    dop_.punch2_attack = d.big_shot_attack;
+    dop_.punch2_element = d.big_shot_element;
+    dop_.knife_attack = d.shot_attack;
+    dop_.knife_element = d.shot_element;
+    dop_.smash_attack = d.bite_attack;
+    Enemy e = make_enemy(d, dop_.x, dop_.y);
+    e.flags = eflag::KEEP_ALIVE | 0x400000;  // FLAG_SUPPRESS_STUN; no drop
+    e.z = 0x94;
+    enemies_.push_back(e);
+  }
+  if (dop_.record_due) status_.record(dop::DEFEAT_EVENT);
+  if (dop_.prize_due) enemies_.push_back(make_drop(prize::LIFE_VESSEL, dop_.x, dop_.y, true, false));
+}
+
 void Game::despawn_object(int i) {
   const int slot = object_slot_[size_t(i)];
   if (slot < 0) return;
@@ -1635,6 +1710,7 @@ void Game::update_maria_scene() {
 int Game::music_id() const {
   if (front_) return front_->music();
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
+  if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   // A cutscene's spoken line has the stream; once the scene has stopped the
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
@@ -2144,7 +2220,12 @@ void Game::step(const InputFrame& input) {
   // dying, nothing does.
   // A red door walking the player through holds his buttons too.
   const RedDoor* red = red_door_control();
+  // The Doppelganger's room holds his buttons while it walks him in and the
+  // door opens (the original's demo_timer: counted down as it's used).
+  const bool dop_hold = dop_.active && dop_.hold > 0;
+  if (dop_hold) --dop_.hold;
   const uint16_t held = dying_         ? 0
+                        : dop_hold       ? dop_.pad
                         : run_.active    ? run_.pad
                         : door_.active   ? door_.pad
                         : death_.active  ? death_.pad
@@ -2213,6 +2294,9 @@ void Game::step(const InputFrame& input) {
       play_sfx(sfx::TRANSFORM);
   } else if (player_.threw && subs_.throw_from(sub, player_, shot_ids_)) {
     status_.hearts -= subweapon_table_.defs[size_t(sub)].hearts;
+    threw_timer_ = 4;
+  } else if (threw_timer_ > 0) {
+    --threw_timer_;
   }
   // Food eaten, drinks taking effect: health back, shown in green.
   hand_items_.update(room_, player_.hurtbox(), fx_floor(player_.x), fx_floor(player_.y));
@@ -2453,6 +2537,7 @@ void Game::step(const InputFrame& input) {
     if (twin_.won) castle_flags_.lab_twins = true;
     if (twin_.link.meeting && (twin_.link.flags & twin::RETREATED)) castle_flags_.np3_twins = true;
   }
+  update_dop_fight();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
   if (door_.finished) opening_done_ = true;
@@ -2803,6 +2888,7 @@ void Game::draw_health(Framebuffer& fb) const {
       }
   }
   draw_spyglass_view(fb);
+  draw_dop_overlay(fb);
   draw_stage_name(fb);
   // The original's HUD from your disc's pictures, with the announcements over it.
   if (hud_layout_.loaded && sprites_ && sprites_->find("hud")) {
@@ -2868,6 +2954,7 @@ void Game::render(Framebuffer& fb) const {
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
   set_marble_sky(&marble_sky_);
   set_twin_fight(&twin_);
+  set_dop_fight(&dop_, vx, cam_y_);
   set_red_doors(&red_doors_);
   if (room_.save_room) {
     static const SaveCoffinData kBuiltin = builtin_save_coffin();

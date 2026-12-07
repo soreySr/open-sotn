@@ -30,6 +30,7 @@ namespace rq {
 
 struct Room;
 struct TwinLink;
+struct DopFight;
 
 enum class EnemyKind : uint8_t {
   Dummy,   // stands still; for testing hits
@@ -161,6 +162,9 @@ enum class EnemyKind : uint8_t {
   ArmorLordReach,  // its sword (and its fireballs): a hitbox following its picture
   ArmorLordFlame,  // a column of its fire wave, rising as it creeps along the floor and lighting the next
   ArmorLordBurn,   // where a flame column caught Alucard: a short-lived hitbox
+  // The Doppelganger's room (decomp boss/bo4; doppelganger.h).
+  Doppelganger,    // Alucard's double: a second Player driven by its own mind (his fists are his bite box)
+  DopKnife,        // his thrown knife: flies straight; glances off a wall or Alucard and falls away
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -277,6 +281,10 @@ struct EnemyContext {
   const std::vector<int>* prizes = nullptr;  // the stage's room items (PrizeDrops)
   uint32_t relics_found = 0;                 // Relics::found (a relic jar doesn't release one already had)
   TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
+  DopFight* dop = nullptr;                   // the Doppelganger's fight (doppelganger.h), when one is on
+  bool player_crouching = false;             // Alucard is ducking (the original's PLAYER_STATUS_CROUCH)
+  bool player_threw = false;                 // a sub-weapon left his hand in the last 4 frames (ALU_T_USE_SUBWPN)
+  bool player_casting = false;               // he is casting a spell (ALU_T_USE_SPELL)
   bool* shake = nullptr;                     // set to shake the camera (the hammer's blow)
   std::vector<Enemy>* everyone = nullptr;    // all the room's enemies (partners find each other by tag)
   // The entry for an enemy id, or nullptr.
@@ -392,6 +400,7 @@ struct Enemy {
   // A second box (the warg's jaws): hurts on contact for bite_damage and,
   // like the body, takes hits. Empty when there is none.
   Rect bite_box() const;
+  Rect reach{};           // the Doppelganger's fists or wing smash while they're out (his bite box)
 
   void update(EnemyContext& ctx);
   // A hit from the given side for `damage` HP (the test enemies' and the

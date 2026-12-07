@@ -40,6 +40,7 @@ add_library(requiem_core STATIC
   src/outer_wall_lift.cpp
   src/outer_wall_secret.cpp
   src/outer_wall_ambient.cpp
+  src/doppelganger.cpp
   src/twin_boss.cpp
   src/twin_enemies.cpp
   src/subweapons.cpp
