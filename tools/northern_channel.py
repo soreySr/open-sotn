@@ -4,7 +4,7 @@
 The Northern Channel is an original stage (stage id "nch"): a gothic aqueduct
 under the Castle Entrance, reached through an opening cut in the left wall of
 the trapdoor shaft (no3_01), across from the unused save room. This script is
-its layout: every room is drawn from boxes of the grid characters in
+its layout, running west from the shaft: every room is drawn from boxes of the grid characters in
 core/include/requiem/room.h ('#' block, '.' empty, '-' drop-through ledge,
 '~' water), with a plain wall or far arches behind (backdrop), so the rooms can be reshaped by editing the plans below and
 running it again:
@@ -249,6 +249,28 @@ def build():
     return rooms
 
 
+def mirror(rooms):
+    """The level runs west from the shaft (the owner's choice: other stages
+    will take the ground to the east). The plans above are drawn running
+    east; every room but the first is turned left for right, about the
+    overflow shaft's column (map x 1), so x becomes 3 - x - width. The first
+    room stays as drawn: its doorway faces the trapdoor shaft on its right,
+    and its hole (columns 2-4) still drops into the shaft, which is open
+    across its whole top."""
+    sides = {"left": "right", "right": "left", "top": "top", "bottom": "bottom"}
+    for r in rooms:
+        if r.id == "nch_00":
+            continue
+        r.g = [row[::-1] for row in r.g]
+        if r.spawn:
+            r.spawn = (r.w - 1 - r.spawn[0], r.spawn[1])
+        r.doors = [(sides[sd], a, b) if sd in ("left", "right")
+                   else (sd, a, b) if (r.id, sd) == ("nch_01", "top")  # under the first room's hole
+                   else (sd, r.w - 1 - b, r.w - 1 - a)
+                   for sd, a, b in r.doors]
+        r.map[0] = 3 - r.map[0] - r.w // SQ
+
+
 def check(rooms):
     """Every doorway must meet an opening in the room beside it."""
     at = {}
@@ -279,6 +301,7 @@ def check(rooms):
 
 def main():
     rooms = build()
+    mirror(rooms)
     bad = check(rooms)
     if bad:
         print("\n".join(bad))

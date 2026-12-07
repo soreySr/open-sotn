@@ -26,16 +26,21 @@ Keep new rooms at row 45 or lower.
 
 ## Map (map squares; T0 the trapdoor room, S1 the shaft, SV the save room)
 
+The stage runs west from the shaft (the owner's choice: other stages will
+take the ground to the east), past the left edge of the original castle
+map, so most of its squares have negative x. `tools/northern_channel.py`
+draws the plans running east and turns them round (`mirror`).
+
 ```
-38  .  . T0 T0
-41  .  . S1
-42  . 00 S1 SV
-43  . 01
-44  . 01
-45  . 01 02 02 02 02 02 02 03 03  .  .  . 05 07 07 07 07 09 09 09
-46  .  .  .  .  .  .  .  . 03 03 04 04 04 05  .  .  .  . 09 09 09 10 10 10 10 10 10 11
-47  .  .  .  .  .  .  .  . 03 03 06 06 06 05 08 08 08 08 09 09 09
-    0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27
+38  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  . T0 T0
+41  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  . S1  .
+42  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  . 00 S1 SV
+43  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  . 01  .  .
+44  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  .  . 01  .  .
+45  .  .  .  .  .  .  . 09 09 09 07 07 07 07 05  .  .  . 03 03 02 02 02 02 02 02 01  .  .
+46 11 10 10 10 10 10 10 09 09 09  .  .  .  . 05 04 04 04 03 03  .  .  .  .  .  .  .  .  .
+47  .  .  .  .  .  .  . 09 09 09 08 08 08 08 05 06 06 06 03 03  .  .  .  .  .  .  .  .  .
+   -25-24-23-22-21-20-19-18-17-16-15-14-13-12-11-10 -9 -8 -7 -6 -5 -4 -3 -2 -1  0  1  2  3
 ```
 
 | Room | Name | Backdrop | What it is |
@@ -51,7 +56,7 @@ Keep new rooms at row 45 or lower.
 | nch_08 | Lower Conduit | wall | The lower route: a half-flooded pipe, a low beam to duck under |
 | nch_09 | Reservoir | arches | A great flooded hall, ledges across; in from both routes, out halfway up |
 | nch_10 | Long Channel | arches | East along the channel, pits into the water |
-| nch_11 | Channel's End | wall | Dead end for now: the way on is left for later |
+| nch_11 | Channel's End | wall | Dead end at the west end for now: the way on is left for later |
 
 ## Not done yet
 
