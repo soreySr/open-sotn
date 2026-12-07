@@ -601,7 +601,10 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
     if (w.state == 1) {  // closing: shrinks to its middle line
       cy += ch / 16 * w.t;
       ch -= ch / 16 * w.t;
-      const int m = cw / 2 * (128 - kOpenCurve[16 - w.t]) / 128;
+      // A window hidden after this frame's tick is drawn once at t 0, still
+      // fully open (the original counts before it draws, so never reads past
+      // the curve's 16 steps).
+      const int m = cw / 2 * (128 - kOpenCurve[size_t(std::min(15, 16 - w.t))]) / 128;
       cx += m;
       cw -= m * 2;
     } else if (w.state == 3) {  // opening
