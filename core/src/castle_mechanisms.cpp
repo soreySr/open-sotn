@@ -22,6 +22,10 @@ constexpr int kItemDrop = 0x80;          // make_drop: equipment from 0x80
 constexpr int ITEM_POT_ROAST = 0x43, ITEM_TURKEY = 0x45;
 constexpr int kSpecks = 64;              // each door's prims
 
+// The Outer Wall's furniture pictures: each one's depth and shade.
+const GameTable<uint16_t> kFurnitureZ("no1.furniture_z", 10);
+const GameTable<uint16_t> kFurnitureShade("no1.furniture_shade", 10);
+
 // The trapdoor swinging open (trapdoor_anim): frames to hold, picture.
 const GameTable<uint8_t> kTrapdoorOpens("castle_mechanisms.trapdoor_opens", 10);
 // The merman rocks' flying pieces (newRockParams), three per hit.
@@ -92,6 +96,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_lift", Kind::OwLift}, {"ow_lift_door", Kind::OwLiftDoor}, {"ow_lift_lever", Kind::OwLiftLever},
       {"ow_lift_gear", Kind::OwLiftGear}, {"mist_door", Kind::MistDoor},
       {"ow_wall", Kind::OwWall}, {"ow_secret_lift", Kind::OwSecretLift},
+      {"chair", Kind::Chair}, {"ow_furniture", Kind::OwFurniture},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -470,6 +475,13 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       }
       m.hit_state = 2;
       room.apply_swap("stair_intact");
+      break;
+    case Kind::OwFurniture:
+      // A picture of the stage's set 8 by its parameter, at its own depth
+      // and shade.
+      m.frame = m.params + 1;
+      m.z = kFurnitureZ[size_t(std::clamp(m.params, 0, 9))];
+      m.shade = kFurnitureShade[size_t(std::clamp(m.params, 0, 9))];
       break;
     case Kind::MistDoor:
       // Nothing to see (the grille is the room's tiles): a box 24 x 48
@@ -1008,6 +1020,41 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwStone:
       case Kind::OwSecretLift:
         update_outer_wall_secret(m, hit, room, p, cam_y, f, random, made);
+        break;
+      case Kind::Chair: {
+        // Pressing up (only up) within 4 px of it: he holds up for 10
+        // frames and is walked a pixel a frame onto its spot, sitting
+        // down the way it says; it waits while he stays sitting.
+        if (m.count > 0) {
+          --m.count;
+          pad = BTN_UP;
+          pad_active = true;
+        }
+        const int dx = sx - fx_floor(p.x), dy = fx_floor(m.y) - fx_floor(p.y);
+        const bool sitting = p.state == PlayerState::Stand && p.sub == sub::CHAIR_SIT;
+        switch (m.step) {
+          case 1:
+            if (pressed == BTN_UP && std::abs(dx) <= 4 && std::abs(dy) <= 4) {
+              m.count = 10;
+              p.chair = m.params;
+              m.step = 2;
+            }
+            break;
+          case 2:
+            p.chair = m.params;
+            if (dx) p.x += fx_from_int(dx > 0 ? 1 : -1);
+            else m.step = 3;
+            break;
+          case 3:
+          case 4:
+            p.chair = m.params;
+            if (m.step == 3 && p.anim.timer < 0) m.step = 4;
+            if (!sitting) m.step = 1;
+            break;
+        }
+        break;
+      }
+      case Kind::OwFurniture:
         break;
       case Kind::MistDoor:
         if (hit) {

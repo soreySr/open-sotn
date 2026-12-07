@@ -2298,9 +2298,31 @@ void Game::step(const InputFrame& input) {
     e.peak = relics_.force_of_echo ? 0x100 : 0xA0;
     effects_.push_back(e);
   }
+  if (player_.nodded) {
+    // Up and away from him at 1/4 px a frame across and 3/8 up, starting
+    // 16 px up and 8 px along that way. The Outer Wall's snore with it.
+    if (room_.stage == "no1") play_sfx(sfx::ALU_ZZZ_SNORE);
+    Effect z{Effect::Zzz, 0, 0, 0};
+    z.fx_vx = dir * FX(0.25);
+    z.fx_vy = -FX(0.375);
+    z.fx_x = player_.x + 32 * z.fx_vx;
+    z.fx_y = player_.y - fx_from_int(16);
+    z.x = fx_floor(z.fx_x);
+    z.y = fx_floor(z.fx_y);
+    effects_.push_back(z);
+  }
   const bool is_bat = player_.state == PlayerState::Bat;
+  const bool sitting = player_.state == PlayerState::Stand && player_.sub == sub::CHAIR_SIT;
   for (Effect& e : effects_) {
     ++e.age;
+    if (e.kind == Effect::Zzz) {
+      e.fx_x += e.fx_vx;
+      e.fx_y += e.fx_vy;
+      e.x = fx_floor(e.fx_x);
+      e.y = fx_floor(e.fx_y);
+      e.frame = std::min(4, 1 + (e.age - 1) / 8);
+      continue;
+    }
     if (e.kind == Effect::Fireball) {
       e.fx_x += e.fx_vx;
       e.x = fx_floor(e.fx_x);
@@ -2546,6 +2568,7 @@ void Game::step(const InputFrame& input) {
   }
   std::erase_if(effects_, [&](const Effect& e) {
     if (e.kind == Effect::Sonar) return e.strength < 0 || !is_bat;  // ends with bat form
+    if (e.kind == Effect::Zzz) return e.age > 32 || !sitting;     // gone when he gets up
     // The fireball goes on through walls until it hits something or leaves
     // the screen (the original's off-camera flag; no timer of its own).
     const int sx = e.x - cam_x_;
@@ -2956,6 +2979,15 @@ void Game::render(Framebuffer& fb) const {
       } else {
         fb.fill_rect(sx - 4, sy - 3, 9, 7, rgb(250, 140, 40));
         fb.fill_rect(sx - 2, sy - 1, 5, 3, rgb(255, 230, 120));
+      }
+    } else if (e.kind == Effect::Zzz) {
+      const SpriteSet* set = sprites_ ? sprites_->find("dra17") : nullptr;
+      if (set && set->has_frame(e.frame)) {
+        SpriteDraw d;
+        d.palette = 0x19F;
+        draw_sprite(fb, sprites_->palettes, *set, e.frame, sx, sy, d);
+      } else {
+        draw_text_shadowed(fb, sx - 2, sy - 4, "z", rgb(220, 220, 255));
       }
     } else {
       draw_sonar(fb, e, fx_floor(player_.x) - vx, fx_floor(player_.y) - cam_y_);

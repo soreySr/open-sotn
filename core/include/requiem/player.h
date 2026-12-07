@@ -237,6 +237,8 @@ enum class Anim : uint16_t {
   WolfCrouchDown = 0xE3, WolfStandUp = 0xE4, WolfLand = 0xE5, WolfJump = 0xE6,
   WolfLeap = 0xE7,  // jumping while moving, or running off an edge at a dash
   WolfFall = 0xE8, WolfSit = 0xE9, WolfDrop = 0xEA, WolfCharge = 0xED,
+  // Sitting on a chair: leaning back (he nods off in it), or upright.
+  ChairLean = 0xF2, ChairUpright = 0xF3,
   // Aliases kept for readability where the code means a specific use.
   BackdashEnd = StandAfterWalk, HitAirEnd = Fall, BatRecoil = BatFly,
 };
@@ -324,7 +326,7 @@ const char* player_state_name(PlayerState s);
 
 // Sub-states, numbered like the original's where it has numbers.
 namespace sub {
-constexpr int STAND = 0, STAND_PRESS_UP = 1, BACKDASH = 3;
+constexpr int STAND = 0, STAND_PRESS_UP = 1, BACKDASH = 3, CHAIR_SIT = 4;
 constexpr int CROUCH_HOLD = 0, CROUCH_DOWN = 1, CROUCH_STAND_UP = 2, CROUCH_DIVE_LAND = 3, CROUCH_HARD_LAND = 4,
               CROUCH_SQUEEZE = 5;
 constexpr int JUMP_RISE = 0, JUMP_FALL = 1, JUMP_DIVE_KICK = 0x70;
@@ -433,6 +435,11 @@ struct Player {
   int wolf_run_window = 0;     // a second press within this many frames starts a dash
   int wolf_skid_timer = 0;
   int wolf_idle_timer = 0;     // frames standing still before sitting down
+  // A chair he stands at (the original's g_Player.unk14: 1-4, how he sits
+  // in it; 0 none). A chair sets it for his next update; he clears it.
+  int chair = 0;
+  int chair_sleep = 0;         // frames left before he nods off in it (and between nods)
+  bool nodded = false;         // he nodded off this frame (a Zzz)
   bool wolf_bark = false;      // attack pressed this frame: the head barks
   WolfBody wolf_body;
   uint32_t wolf_old_flags = 0; // ground/slope flags from three collisions ago (slope launches)
@@ -549,6 +556,7 @@ struct Player {
   bool check_gravity_boots(uint16_t held, uint16_t pressed, const Relics& relics);
 
   void step_stand(uint16_t held, uint16_t pressed, const Relics& r, PlayerState start);
+  void sit();
   void step_walk(uint16_t held, uint16_t pressed, const Relics& r, PlayerState start);
   void step_crouch(uint16_t held, uint16_t pressed, const Relics& r, PlayerState start);
   void step_jump(uint16_t held, uint16_t pressed, const Relics& r, PlayerState start);

@@ -1219,6 +1219,11 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
         draw_standin(fb, sx - 16, sy - m.solid_h, 32, m.solid_h * 2, Standin::Platform, "lift");
       }
       break;
+    case K::OwFurniture:
+      // TODO(verify): its pictures are the stage's set 8 by the decomp's
+      // numbers, but that set as imported shows other things; a box for now.
+      draw_standin(fb, sx - 8, sy - 8, 16, 16, Standin::Platform);
+      break;
     case K::OwChip:
     case K::OwStone: {
       const int s = std::max(2, m.count);

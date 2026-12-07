@@ -63,7 +63,7 @@ constexpr int TICKS_PER_SECOND = 60;
 // out the same way. Force of Echo raises the peak (longer and brighter) and
 // gives it a 40x12 hitbox centred 64 px ahead.
 struct Effect {
-  enum Kind : uint8_t { Fireball, Sonar } kind;
+  enum Kind : uint8_t { Fireball, Sonar, Zzz } kind;
   int x, y;           // px (fireball only; the sonar follows the player)
   int vx;             // px/frame (the sonar's; the fireball keeps fx_x / fx_vx)
   int age = 0;
@@ -78,6 +78,9 @@ struct Effect {
   int peak = 0;
   bool fading = false;
   bool facing_left = false;
+  // A Zzz drifting up from Alucard asleep in a chair (the original's
+  // EntityPlayerSleepZ): its 4 pictures (DRA set 17) 8 frames each.
+  int32_t fx_y = 0, fx_vy = 0;
 };
 
 class Game {

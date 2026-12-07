@@ -158,6 +158,9 @@ struct Mechanism {
     // the two blocks that take its hits, the chips and stones it throws,
     // and the lift hidden behind it.
     OwWall, OwWallPiece, OwChip, OwStone, OwSecretLift,
+    // A chair Alucard can sit in (decomp: st/e_chair.h), and the Outer
+    // Wall's tables and chairs drawn by the save room (st/no1/unk_39028.c).
+    Chair, OwFurniture,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)

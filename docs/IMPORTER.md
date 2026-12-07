@@ -244,7 +244,12 @@ the core tests guard the importer's output. A developer cache:
     and `ow_lift_{open,shut}` (room 6) and `ow_lift_hole_{open,shut}`
     (room 5) in `rooms.json`; the chips' and stones' numbers are the
     `no1.chip_*` and `no1.stone_*` tables.
-  - Not moving yet: the chairs, the weather, the birds, the spyglass and the
+  - Chairs: pressing up at one sits Alucard down; leaning back he nods off
+    (a Zzz, and the Outer Wall's snore). The tables and chairs by the save
+    room (`ow_furniture`) take their depth and shade from
+    `no1.furniture_*`, but their pictures (set 8) don't import right yet,
+    so they draw as boxes.
+  - Not moving yet: the weather, the birds, the spyglass and the
     background blocks (`id_*` objects) have no behaviours yet.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

@@ -438,12 +438,34 @@ void Player::step_stand(uint16_t held, uint16_t pressed, const Relics& r, Player
     if (anim.pose >= 7 || anim.timer < 0) local = 7;
   } else if (sub == sub::STAND_PRESS_UP) {
     // Holding up (the original's Player_Stand_PressUp: what the save coffin
-    // and the like wait for); letting go goes back to plain standing.
-    local = (held & BTN_UP) ? 1 : 5;
+    // and the like wait for); letting go goes back to plain standing. At a
+    // chair, he sits down instead.
+    local = 1;
+    if (chair) sit();
+    else if (!(held & BTN_UP)) local = 5;
+  } else if (sub == sub::CHAIR_SIT) {
+    // Sitting until he moves. Leaning back, he nods off after 6144 frames,
+    // then every 512.
+    if (anim.anim == Anim::ChairLean && --chair_sleep == 0) {
+      nodded = true;
+      chair_sleep = 0x200;
+    }
+    local = 1;
   }
   if (local & 4) start_stand(0);
   if ((local & 1) && check_move_direction(held)) { start_walk(); return; }
-  if ((local & 2) && (held & BTN_UP) && state == PlayerState::Stand && sub == sub::STAND) sub = sub::STAND_PRESS_UP;
+  if ((local & 2) && (held & BTN_UP) && state == PlayerState::Stand && sub == sub::STAND) {
+    sub = sub::STAND_PRESS_UP;
+    if (chair) sit();
+  }
+}
+
+// Down into the chair he stands at, facing the way it says.
+void Player::sit() {
+  anim.set(chair <= 2 ? Anim::ChairLean : Anim::ChairUpright);
+  facing_left = chair == 2 || chair >= 4;
+  sub = sub::CHAIR_SIT;
+  chair_sleep = 0x1800;
 }
 
 // The rising pose held at the ceiling's level, as in the stuck step: pose 0
@@ -1640,6 +1662,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   if (input_lock_timer > 0) { --input_lock_timer; held = pressed = 0; }
   sound = 0;
   land_sound = 0;
+  nodded = false;
 
   swing_sound = 0;
   if (swing.active && (hit_pending || !can_swing())) swing.active = false;
@@ -1784,6 +1807,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   collide(room);
   if (state == PlayerState::Wolf) update_wolf_body(room);
   if (contact.spikes) hit(!facing_left);  // hazards knock you backwards
+  chair = 0;
   prev_held = held;
 }
 
