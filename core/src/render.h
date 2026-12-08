@@ -42,6 +42,8 @@ void set_screen_offset(int x);
 // The Long Library's backdrops (render_library_bg.cpp): the colour behind
 // a room that has them, and those whose priority is in [z0, z1).
 uint32_t library_backdrop_colour(const Room& room, uint32_t sky);
+struct Mechanism;
+void draw_lib_shelf(Framebuffer& fb, const Mechanism& m, int sx, int sy);  // the turning bookcase (library_shelf.h)
 void draw_library_backdrop(Framebuffer& fb, const Room& room, int cam_x, int cam_y, const std::vector<int>* slots,
                            int z0, int z1);
 

@@ -1539,6 +1539,7 @@ void Game::spawn_object(int i) {
       p.drop = 1;
       p.lamp_anim = pairs(kCandleTableGlow);
       p.lamp_set = p.set;
+      p.lamp_palette = p.palette;
       p.lamp_blend = blend_mode::QUARTER;
       p.lamp_opacity = 0xC0;
       p.lamp_remains = -1;

@@ -1440,6 +1440,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       continue;
     }
     if (m.kind == Mechanism::Kind::MistDoor) continue;  // not drawn
+    if (m.kind == Mechanism::Kind::LibShelf) {
+      draw_lib_shelf(fb, m, sx, sy);
+      continue;
+    }
     if (m.kind >= Mechanism::Kind::OwWall) {
       draw_outer_wall_secret(fb, m, sx, sy);
       continue;
@@ -2668,6 +2672,7 @@ void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int
       const SpriteSet* lamp = stage_overlay_set(p.lamp_set & 0x7FFF);
       if (lamp && lamp->has_frame(p.lamp_frame)) {
         SpriteDraw l;
+        l.palette = p.lamp_palette;
         l.blend = p.lamp_blend;
         l.opacity = p.lamp_opacity;
         draw_sprite(fb, g_sprite_bank->palettes, *lamp, p.lamp_frame, p.x - cam_x, p.y - cam_y, l);

@@ -112,7 +112,7 @@ struct Prop {
   // blended; once the breakable is gone it shows `lamp_remains` (-1: it
   // plays on, as a candle table's glow).
   std::vector<std::array<int, 2>> lamp_anim;
-  int lamp_set = 0, lamp_blend = 0, lamp_remains = 0, lamp_opacity = -1;
+  int lamp_set = 0, lamp_palette = 0, lamp_blend = 0, lamp_remains = 0, lamp_opacity = -1;
   int lamp_frame = 0, lamp_step = 0, lamp_timer = 0;
 
   bool breakable() const { return kind == Kind::Candle || kind == Kind::Breakable; }

@@ -8,6 +8,8 @@
 #include <string>
 
 #include "render.h"
+#include "requiem/castle_mechanisms.h"
+#include "requiem/library_shelf.h"
 #include "requiem/game_tables.h"
 #include "requiem/sprites.h"
 
@@ -141,6 +143,79 @@ void distant_shelves(Framebuffer& fb, int kind, int cam_x, int cam_y) {
 bool alive(const std::vector<int>* slots, size_t i) { return !slots || (i < slots->size() && (*slots)[i] >= 0); }
 
 }  // namespace
+
+namespace {
+// A picture over a quad (corners top left, top right, bottom left, bottom
+// right) with each corner's brightness blended across it (0x80 as is).
+struct Corner { int x, y, u, v, shade; };
+void shaded_quad(Framebuffer& fb, const Framebuffer& pic, const Corner (&q)[4]) {
+  auto tri = [&](const Corner& a, const Corner& b, const Corner& c) {
+    const long area = long(b.x - a.x) * (c.y - a.y) - long(c.x - a.x) * (b.y - a.y);
+    if (area == 0) return;
+    const int x0 = std::max(0, std::min({a.x, b.x, c.x})), x1 = std::min(fb.width() - 1, std::max({a.x, b.x, c.x}));
+    const int y0 = std::max(0, std::min({a.y, b.y, c.y})), y1 = std::min(fb.height() - 1, std::max({a.y, b.y, c.y}));
+    for (int y = y0; y <= y1; ++y)
+      for (int x = x0; x <= x1; ++x) {
+        const double wb = (double(x - a.x) * (c.y - a.y) - double(c.x - a.x) * (y - a.y)) / double(area);
+        const double wc = (double(b.x - a.x) * (y - a.y) - double(x - a.x) * (b.y - a.y)) / double(area);
+        const double wa = 1 - wb - wc;
+        if (wa < 0 || wb < 0 || wc < 0) continue;
+        const int u = std::clamp(int(wa * a.u + wb * b.u + wc * c.u), 0, pic.width() - 1);
+        const int v = std::clamp(int(wa * a.v + wb * b.v + wc * c.v), 0, pic.height() - 1);
+        const uint32_t t = pic.get(u, v);
+        if (!(t >> 24)) continue;
+        const int k = int(wa * a.shade + wb * b.shade + wc * c.shade);
+        auto ch = [k](int v) { return uint8_t(std::min(255, v * k / 0x80)); };
+        fb.put(x, y, rgb(ch(red(t)), ch(green(t)), ch(blue(t))));
+      }
+  };
+  tri(q[0], q[1], q[2]);
+  tri(q[1], q[3], q[2]);
+}
+}  // namespace
+
+void draw_lib_shelf(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
+  // Its shadow on the wall to its right (the turning one only), darker
+  // the more squarely it faces us: taken away from what is behind.
+  if (m.step == 1) {
+    const int dark = shelf::shadow(m.hand), right = fb.width();
+    for (int x = std::max(0, sx); x < right; ++x) {
+      const int top = sy - 0x58 + (x - sx) * 0x18 / std::max(1, 256 + g_screen_off - sx);
+      for (int y = std::max(0, std::min(top, sy - 0x40)); y < std::min(fb.height(), sy); ++y) {
+        const uint32_t c = fb.get(x, y);
+        auto sub = [dark](int v) { return uint8_t(std::max(0, v - dark)); };
+        fb.put(x, y, rgb(sub(red(c)), sub(green(c)), sub(blue(c))));
+      }
+    }
+  }
+  const shelf::Corners c = shelf::place(m.hand, m.home_x);
+  const Framebuffer* ends = cut("shelf_end", 0x32);
+  const Framebuffer* sides = cut("shelf_side", 0x33);
+  for (int n = 0; n < 4; ++n) {
+    const auto f = shelf::face(n);
+    Corner q[4];
+    for (size_t k = 0; k < 4; ++k) {
+      const size_t i = size_t(f[k]);
+      q[k] = Corner{sx + c.x[i], sy + c.y[i], 0, 0, c.shade[i]};
+    }
+    // Facing away: not drawn.
+    if (long(q[1].x - q[0].x) * (q[2].y - q[0].y) - long(q[2].x - q[0].x) * (q[1].y - q[0].y) <= 0) continue;
+    const Framebuffer* pic = n < 2 ? ends : sides;
+    if (!pic) {  // stand-in: the face's outline
+      const uint32_t col = rgb(120, 90, 60);
+      for (int k = 0; k < 4; ++k) fb.fill_rect(q[k].x - 1, q[k].y - 1, 2, 2, col);
+      fb.fill_rect(std::min(q[0].x, q[1].x), q[0].y, std::abs(q[1].x - q[0].x), 1, col);
+      fb.fill_rect(std::min(q[2].x, q[3].x), q[2].y - 1, std::abs(q[3].x - q[2].x), 1, col);
+      continue;
+    }
+    const int w = pic->width() - 1, h = pic->height() - 1;
+    q[0].u = q[2].u = 0;
+    q[1].u = q[3].u = w;
+    q[0].v = q[1].v = 0;
+    q[2].v = q[3].v = h;
+    shaded_quad(fb, *pic, q);
+  }
+}
 
 uint32_t library_backdrop_colour(const Room& room, uint32_t sky) {
   for (const Room::Object& o : room.objects) {

@@ -2,6 +2,7 @@
 #include "requiem/anim_pairs.h"
 #include "requiem/game_tables.h"
 #include "requiem/castle_mechanisms.h"
+#include "requiem/library_shelf.h"
 
 #include <algorithm>
 #include <string>
@@ -116,6 +117,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_spyglass", Kind::OwSpyglass},
       {"ow_sky", Kind::OwSky},
       {"ow_weather", Kind::OwWeather},
+      {"lib_id_1a", Kind::LibShelf},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -157,6 +159,17 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     case Kind::OwSky:
     case Kind::OwWeather:
       spawn_outer_wall_ambient(m, f);
+      break;
+    case Kind::LibShelf:
+      // Turning (hand: its turn; hand_turn: its spin; count: how fast the
+      // spin wears off, of 256; timer: leaning frames left), or standing
+      // still (step 4) at its parameter's turn, set back (home_x).
+      m.hand = shelf::rest_turn(o.params);
+      m.home_x = shelf::set_back(o.params);
+      m.count = 0x40;
+      m.timer = 0x60;
+      m.z = 0x70 - o.params;
+      if (o.params) m.step = 4;
       break;
     case Kind::ClockRoom: {
       // The ram's head, then its hands, birdcage doors, statues, their
@@ -1071,6 +1084,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwSpyglass:
       case Kind::OwFish:
       case Kind::OwSky:
+      case Kind::LibShelf:
+        update_lib_shelf(m, p, f, frame);
+        break;
       case Kind::OwWeather:
         update_outer_wall_ambient(m, touched, p, cam_y, f, random, made);
         break;

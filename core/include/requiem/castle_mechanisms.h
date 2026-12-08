@@ -122,6 +122,7 @@ struct CastleFlags {
   bool no1_rising = false;    // the hidden lift has gone down and not yet come back (forgotten when the stage is left)
   int no1_birds = 0;          // NO1_BIRD_CYCLE: how many times the Outer Wall's bird has left its nest (0-8)
   int no1_weather = 0;        // NO1_WEATHER: 0x80 + 0 rain, 1 clear, 2 fog (0: never chosen yet: rain)
+  bool lib_shelf = false;     // LIB_BOOKSHELF_SECRET: the Long Library's turning bookcase has given way once
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -129,7 +130,8 @@ struct CastleFlags {
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |
            uint32_t(no4_open) << 18 | uint32_t(cen_open) << 19 | uint32_t(no0_name) << 20 |
            uint32_t(no1_name) << 21 | uint32_t(no1_lift) << 22 | uint32_t(no1_wall) << 23 |
-           uint32_t(no1_rising) << 24 | uint32_t(no1_birds & 0xF) << 25 | uint32_t(no1_weather & 3) << 29;
+           uint32_t(no1_rising) << 24 | uint32_t(no1_birds & 0xF) << 25 | uint32_t(no1_weather & 3) << 29 |
+           uint32_t(lib_shelf) << 31;
   }
 };
 
@@ -187,6 +189,8 @@ struct Mechanism {
     // rain, a clear night or fog (st/no1/unk_36490.c). Pictures only.
     OwSky,
     OwWeather,
+    // The Long Library's turning bookcases (library_shelf.h).
+    LibShelf,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -376,6 +380,7 @@ class Mechanisms {
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);
+  void update_lib_shelf(Mechanism& m, Player& p, CastleFlags& f, uint32_t frame);
 };
 
 }  // namespace rq
