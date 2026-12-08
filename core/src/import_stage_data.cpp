@@ -148,8 +148,8 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
       auto at = [&](const char* key, int fallback) { return lay && lay->has(key) ? (*lay)[key].as_int() : fallback; };
       const size_t types = size_t(at("types", 8));
       const int col_h = at("hitbox_h", 32), col_x = at("explosion", 40), col_set = at("set", 48),
-                col_blend = at("blend", 64), col_pal = at("palette", -1);
-      const size_t end = size_t(std::max({col_h, col_x, col_set + 16, col_blend, col_pal}) + int(types) * 2);
+                col_blend = at("blend", 64), col_pal = at("palette", -1), col_y = at("hitbox_y", -1);
+      const size_t end = size_t(std::max({col_h, col_x, col_set + 16, col_blend, col_pal, col_y}) + int(types) * 2);
       if (found && p + end <= ovl.size()) {
         auto anim_of = [&](size_t k) {
           JsonOut anim = JsonOut::array();
@@ -168,6 +168,7 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
               .add("set", JsonOut::of(u16_at(ovl, p + size_t(col_set) + 2 * k)))
               .add("blend", JsonOut::of(ovl[p + size_t(col_blend) + k]));
           if (col_pal >= 0) b.add("palette", JsonOut::of(u16_at(ovl, p + size_t(col_pal) + 2 * k)));
+          if (col_y >= 0) b.add("hitbox_y", JsonOut::of(int(int16_t(u16_at(ovl, p + size_t(col_y) + 2 * k)))));
           // What the stage's code adds for some types (breakable_extras):
           // a lamp drawn with it, what it leaves, what it drops.
           const std::string key = std::to_string(k);

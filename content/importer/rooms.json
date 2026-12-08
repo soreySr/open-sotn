@@ -8,6 +8,7 @@
   "cen",
   "no1",
   "lib",
+  "nz1",
   "bo4"
  ],
  "start": "no3_18",
@@ -2118,6 +2119,11 @@
   "cen": {
    "door_tiles": {
     "red_door": "0x801804A4"
+   }
+  },
+  "nz1": {
+   "door_tiles": {
+    "red_door": "0x80180D80"
    }
   },
   "lib": {

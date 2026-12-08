@@ -1623,6 +1623,7 @@ void Game::spawn_object(int i) {
       p.set = t.set;
       p.blend = t.blend;
       p.hitbox_h = t.hitbox_h;
+      p.hitbox_dy = t.hitbox_y;
       p.explosion = t.explosion;
       p.remains = t.remains;
       p.drop = t.drop;

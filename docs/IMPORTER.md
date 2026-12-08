@@ -196,6 +196,14 @@ the core tests guard the importer's output. A developer cache:
     furniture and the columns' shadows, cut from texture page 0xF
     (`shelves`, `bookcase`, `furniture` rects) and set back by
     `lib.backdrop_depths`.
+- **The Clock Tower (nz1)** is imported: its 15 rooms (room 0 Karasuman's
+  room, room 10 the bridge, room 11 the way in from Marble Gallery), tiles,
+  music, map squares and red door tiles, overlay sets 1, 3-12
+  (`sprites.json`), its prizes and set-up table (which, like the Long
+  Library's, starts with its breakables' entry). Its breakable table has ten
+  types and adds a column of hitbox offsets (`hitbox_y`). Next: its gears,
+  pendulums, water, bridge, secret walls and spikes, then its enemies and
+  Karasuman.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

@@ -172,6 +172,7 @@ class Game {
       std::vector<std::array<int, 2>> anim;  // [frames, picture]
       int hitbox_h = 8, explosion = 0, set = 3, blend = 0;
       int palette = -1;  // its own palette (-1: the one its set's entity set-up gives)
+      int hitbox_y = 0;  // its hitbox's offset down from its place
       // A lamp drawn with it (the Long Library's hanging lamps): animation,
       // set, blend and the picture it shows once the breakable is gone.
       std::vector<std::array<int, 2>> lamp_anim;

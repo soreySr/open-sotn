@@ -225,6 +225,7 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
         if (b.has("set")) t.set = b["set"].as_int();
         if (b.has("blend")) t.blend = b["blend"].as_int();
         if (b.has("palette")) t.palette = b["palette"].as_int();
+        if (b.has("hitbox_y")) t.hitbox_y = b["hitbox_y"].as_int();
         if (b.has("remains")) t.remains = b["remains"].as_int();
         if (b.has("drop")) t.drop = b["drop"].as_int();
         if (b.has("lamp") && b["lamp"].is_object()) {

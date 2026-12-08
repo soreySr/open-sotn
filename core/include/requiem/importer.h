@@ -17,7 +17,7 @@ inline std::string stage_folder(const std::string& upper) {
 
 // Bumped whenever the importer's output changes; a cache made by another
 // version is imported again.
-constexpr int IMPORTER_VERSION = 10;
+constexpr int IMPORTER_VERSION = 11;
 
 // The release the importer knows how to read.
 constexpr const char* SUPPORTED_SERIAL = "SLUS-00067";
