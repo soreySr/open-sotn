@@ -11,10 +11,16 @@
 //           F11 fullscreen, Esc quit.
 // Gamepad:  d-pad/left stick move, South (A/Cross) jump, West (X/Square) attack,
 //           North (Y/Triangle) backdash, R1 bat, L1 mist, R2 wolf.
+// Touch:    on iPhone and iPad (or --touch on a computer, the mouse as a
+//           finger), on-screen controls (touch_controls.h); they hide while
+//           a gamepad is connected. On a foldable held part way open, the
+//           picture goes above the fold and the controls below it.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <chrono>
 #include <cstdlib>
 #include <iterator>
@@ -30,6 +36,10 @@
 #include "requiem/import_screen.h"
 #include "requiem/importer.h"
 #include "requiem/sound.h"
+#include "requiem/touch_controls.h"
+#if defined(SDL_PLATFORM_IOS)
+#include "ios/ios_device.h"
+#endif
 
 using namespace rq;
 namespace fs = std::filesystem;
@@ -237,6 +247,13 @@ void SDLCALL feed_audio(void* user, SDL_AudioStream* stream, int additional_amou
 }
 
 int main(int argc, char** argv) {
+#if defined(SDL_PLATFORM_IOS)
+  const bool touch_mode = true;
+#else
+  const bool touch_mode = has_flag(argc, argv, "--touch");
+  if (touch_mode) SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");  // the mouse as a finger
+#endif
+  SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
     SDL_Log("SDL_Init failed: %s", SDL_GetError());
     return 1;
@@ -248,8 +265,12 @@ int main(int argc, char** argv) {
   // the window, its logical size and the texture follow whenever it changes.
   const Aspect start_aspect = find_aspect(argc, argv);
   const int start_w = view_width_for(start_aspect);
-  if (!SDL_CreateWindowAndRenderer("Requiem", start_w * 3, SCREEN_H * 3, SDL_WINDOW_RESIZABLE,
-                                   &window, &renderer)) {
+#if defined(SDL_PLATFORM_IOS)
+  const SDL_WindowFlags window_flags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#else
+  const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE;
+#endif
+  if (!SDL_CreateWindowAndRenderer("Requiem", start_w * 3, SCREEN_H * 3, window_flags, &window, &renderer)) {
     SDL_Log("window creation failed: %s", SDL_GetError());
     return 1;
   }
@@ -267,11 +288,51 @@ int main(int argc, char** argv) {
       screen_w = w;
     }
     if (view_w != logical_w) {
-      SDL_SetRenderLogicalPresentation(renderer, view_w, SCREEN_H, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+      // With touch controls the picture's place is worked out here (below),
+      // so the renderer draws in the window's own pixels.
+      if (touch_mode) SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+      else SDL_SetRenderLogicalPresentation(renderer, view_w, SCREEN_H, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
       logical_w = view_w;
     }
   };
   fit_screen(start_w, start_w);
+
+  // The touch controls: laid out again whenever the window, its safe area,
+  // the picture's width or a foldable's fold changes.
+  TouchControls touch;
+  Framebuffer touch_fb(1, 1);
+  SDL_Texture* touch_tex = nullptr;
+  int touch_view_w = 0;
+  bool touch_dirty = true;
+#if defined(SDL_PLATFORM_IOS)
+  ios::Fold last_fold;
+#endif
+  auto layout_touch = [&](int view_w) {
+    int ow = 0, oh = 0;
+    SDL_GetCurrentRenderOutputSize(renderer, &ow, &oh);
+    if (ow <= 0 || oh <= 0) return;
+    float density = SDL_GetWindowPixelDensity(window);
+    if (density <= 0) density = 1;
+    SDL_Rect safe_pt{};
+    TouchRect safe{0, 0, float(ow), float(oh)};
+    if (SDL_GetWindowSafeArea(window, &safe_pt) && safe_pt.w > 0)
+      safe = {safe_pt.x * density, safe_pt.y * density, safe_pt.w * density, safe_pt.h * density};
+    TouchRect fold{};
+#if defined(SDL_PLATFORM_IOS)
+    last_fold = ios::fold(window);
+    if (last_fold.status == 2)  // part way open: the picture above the fold
+      fold = {last_fold.band.x * density, last_fold.band.y * density, last_fold.band.w * density, last_fold.band.h * density};
+#endif
+    touch.layout(ow, oh, density, safe, fold, double(view_w) / SCREEN_H);
+    if (!touch_tex || touch_fb.width() != ow || touch_fb.height() != oh) {
+      if (touch_tex) SDL_DestroyTexture(touch_tex);
+      touch_fb.resize(ow, oh);
+      touch_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, ow, oh);
+      SDL_SetTextureBlendMode(touch_tex, SDL_BLENDMODE_BLEND);
+    }
+    touch_view_w = view_w;
+    touch_dirty = false;
+  };
 
   const std::string content = find_content_dir(argc, argv);
   const std::string rooms_dir = arg_value(argc, argv, "--rooms");
@@ -498,6 +559,27 @@ int main(int argc, char** argv) {
           if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEUP || e.key.scancode == SDL_SCANCODE_LEFTBRACKET))
             game->enter_room(game->room_index() - 1);
           break;
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+          if (touch_mode && touch_fb.width() > 1)
+            touch.touch(int64_t(e.tfinger.fingerID), e.tfinger.x * touch_fb.width(), e.tfinger.y * touch_fb.height());
+          break;
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+          if (touch_mode) touch.lift(int64_t(e.tfinger.fingerID));
+          break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
+          touch_dirty = true;
+          break;
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:  // the app goes away: let go, and hush
+          touch.lift_all();
+          if (audio_stream) SDL_PauseAudioStreamDevice(audio_stream);
+          break;
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
+          if (audio_stream) SDL_ResumeAudioStreamDevice(audio_stream);
+          break;
         case SDL_EVENT_GAMEPAD_ADDED:
           if (!pad) pad = SDL_OpenGamepad(e.gdevice.which);
           break;
@@ -529,11 +611,29 @@ int main(int argc, char** argv) {
         }
         check_import();
         if (!importer) continue;  // the import finished: the title screen is next
-        switch (importer->step(read_input(pad))) {
+        const uint16_t touch_held = touch_mode && !pad ? touch.held() : 0;
+        switch (importer->step(read_input(pad) | touch_held)) {
           case ImportScreen::Action::ChooseFile: {
+#if defined(SDL_PLATFORM_IOS)
+            // The player copies their .cue and .bin into the app's shared
+            // folder (Files: On My iPhone > Requiem); the first .cue there is used.
+            std::string cue;
+            std::error_code ec;
+            for (const auto& f : fs::directory_iterator(ios::documents_dir(), ec)) {
+              std::string ext = f.path().extension().string();
+              std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+              if (ext == ".cue") { cue = f.path().string(); break; }
+            }
+            if (cue.empty())
+              importer->failed("Copy your disc's .cue and .bin files into Requiem's folder in the Files app "
+                               "(On My iPhone > Requiem), then try again.");
+            else
+              begin_import(cue);
+#else
             importer->choosing();
             static const SDL_DialogFileFilter kCue[] = {{"Disc image (.cue)", "cue"}};
             SDL_ShowOpenFileDialog(file_chosen, &choice, window, kCue, 1, nullptr, false);
+#endif
             break;
           }
           case ImportScreen::Action::Back:
@@ -556,7 +656,8 @@ int main(int argc, char** argv) {
         if (typing) SDL_StartTextInput(window); else SDL_StopTextInput(window);
         text_input = typing;
       }
-      game->step(InputFrame{read_input(pad, typing)});
+      const uint16_t touch_held = touch_mode && !pad ? touch.held() : 0;
+      game->step(InputFrame{uint16_t(read_input(pad, typing) | touch_held)});
       const std::vector<int> sounds = game->take_sound_events_with_levels();
       if (audio_stream && !sounds.empty()) {
         std::lock_guard<std::mutex> hold(audio->lock);
@@ -616,7 +717,30 @@ int main(int argc, char** argv) {
     SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
-    SDL_RenderTexture(renderer, screen, nullptr, nullptr);
+    if (touch_mode) {
+      const int view_w = (game && !importer) ? game->view_width() : fb.width();
+#if defined(SDL_PLATFORM_IOS)
+      if (!(ios::fold(window) == last_fold)) touch_dirty = true;
+#endif
+      if (touch_dirty || view_w != touch_view_w) layout_touch(view_w);
+      // The picture in its place: a whole number of times its size when
+      // that fills most of the space, else as large as fits.
+      const TouchRect p = touch.picture();
+      float scale = p.h / SCREEN_H;
+      if (std::floor(scale) >= 1 && std::floor(scale) >= scale * 0.85f) scale = std::floor(scale);
+      const float pw = view_w * scale, ph = SCREEN_H * scale;
+      const SDL_FRect dst{std::round(p.x + (p.w - pw) / 2), std::round(p.y + (p.h - ph) / 2), pw, ph};
+      SDL_RenderTexture(renderer, screen, nullptr, &dst);
+      if (!pad && touch_tex) {
+        if (touch.changed()) {
+          touch.draw(touch_fb);
+          SDL_UpdateTexture(touch_tex, nullptr, touch_fb.data(), touch_fb.pitch_bytes());
+        }
+        SDL_RenderTexture(renderer, touch_tex, nullptr, nullptr);
+      }
+    } else {
+      SDL_RenderTexture(renderer, screen, nullptr, nullptr);
+    }
     SDL_RenderPresent(renderer);
     if (!stepped) SDL_Delay(1);  // if vsync is unavailable, don't spin a core
   }
@@ -625,6 +749,7 @@ int main(int argc, char** argv) {
   stop_game();
   if (pad) SDL_CloseGamepad(pad);
   SDL_DestroyTexture(screen);
+  if (touch_tex) SDL_DestroyTexture(touch_tex);
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   SDL_Quit();

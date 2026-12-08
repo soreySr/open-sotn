@@ -29,3 +29,4 @@ _to_delete/
 # original art, but kept out of git like every binary picture file (tools/check_clean.py).
 content/packs/northern-channel/art/
 content/packs/northern-channel/sprites/
+build-ios/

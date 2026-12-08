@@ -6,8 +6,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(REQUIEM_BUILD_SDL      "Build the SDL3 desktop app"                  ON)
-option(REQUIEM_BUILD_HEADLESS "Build the headless test runner"              ON)
-option(REQUIEM_BUILD_TESTS    "Build core unit tests"                       ON)
+# On iOS only the app is built (the test runners are desktop tools).
+if(IOS)
+  set(_requiem_tools OFF)
+else()
+  set(_requiem_tools ON)
+endif()
+option(REQUIEM_BUILD_HEADLESS "Build the headless test runner"              ${_requiem_tools})
+option(REQUIEM_BUILD_TESTS    "Build core unit tests"                       ${_requiem_tools})
 option(REQUIEM_FETCH_SDL      "Download SDL3 automatically if not installed" ON)
 set(REQUIEM_SDL3_TAG "release-3.2.0" CACHE STRING "SDL3 git tag used when downloading")
 
