@@ -13,8 +13,8 @@
 //  - Folded part way (a foldable held like a small laptop): the picture
 //    above the fold, the panel below it, nothing under the fold itself.
 //
-// The look is our own, after the game's gothic style: a stone cross with a
-// gold edge and pointed arms, crimson buttons ringed in gold with pale bone
+// The look is our own, after the game's gothic style: a stone plus-shaped pad with a
+// gold edge and a pointed mark on each arm, crimson buttons ringed in gold with pale bone
 // marks (a rising arrow for jump, a sword, a turning arrow for backdash, a
 // shield for the other hand, wings, mist and a wolf's head), and a dark
 // panel with a gold rule and a row of pointed arches.

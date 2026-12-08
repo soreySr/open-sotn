@@ -15,7 +15,7 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 // Sizes in points.
-constexpr float kCrossR = 64, kButtonR = 29, kButtonSpread = 50, kShapeR = 24, kPillH = 13, kPillHalfW = 30;
+constexpr float kCrossR = 72, kButtonR = 29, kButtonSpread = 50, kShapeR = 24, kPillH = 13, kPillHalfW = 30;
 
 // The palette: stone, gold, crimson, bone.
 struct Rgba { int r, g, b, a; };
@@ -153,30 +153,38 @@ void draw_mark(Framebuffer& fb, int mark, float cx, float cy, float s, Rgba c) {
   }
 }
 
-// The stone cross: four pointed arms round a quatrefoil boss.
+// The pad: a plus of stone with rounded ends and a gold edge, a pointed
+// mark on each arm, a gold ring and a crimson stud in the middle. A held
+// direction lights its arm.
 void draw_cross(Framebuffer& fb, const TouchControls::Control& c, uint16_t held, float unit) {
-  const float r = c.r, arm = r * 0.36f;
+  const float r = c.r, half = r * 0.34f, round = r * 0.12f;
+  // The plus, shrunk by the rounding and grown back: soft corners.
+  auto plus_at = [&](float ox, float oy) {
+    const float a = half - round, e = r - round;
+    return Poly{{ox + a, oy - e}, {ox + a, oy - a}, {ox + e, oy - a}, {ox + e, oy + a}, {ox + a, oy + a}, {ox + a, oy + e},
+                {ox - a, oy + e}, {ox - a, oy + a}, {ox - e, oy + a}, {ox - e, oy - a}, {ox - a, oy - a}, {ox - a, oy - e}};
+  };
+  const Poly shape = plus_at(c.x, c.y), shadow = plus_at(c.x + unit * 2, c.y + unit * 3);
+  const float x0 = c.x - r - unit * 4, y0 = c.y - r - unit * 4, x1 = c.x + r + unit * 4, y1 = c.y + r + unit * 4;
+  auto d = [&](float x, float y) { return poly_d(x, y, shape) - round; };
+  fill(fb, x0, y0, x1 + unit * 3, y1 + unit * 3, kShadow, [&](float x, float y) { return poly_d(x, y, shadow) - round; });
+  fill(fb, x0, y0, x1, y1, kStone, d);
   struct Arm { uint16_t b; float dx, dy; };
   const Arm arms[4] = {{BTN_UP, 0, -1}, {BTN_DOWN, 0, 1}, {BTN_LEFT, -1, 0}, {BTN_RIGHT, 1, 0}};
-  fill_circle(fb, c.x + unit * 2, c.y + unit * 3, r * 0.98f, kShadow);
-  for (const Arm& a : arms) {
-    // Along the arm (u) and across it (v).
-    auto at = [&](float u, float v) { return std::pair<float, float>{c.x + a.dx * u - a.dy * v, c.y + a.dy * u + a.dx * v}; };
-    const Poly shape = {at(arm * 0.2f, -arm), at(r * 0.72f, -arm), at(r, 0), at(r * 0.72f, arm), at(arm * 0.2f, arm)};
-    fill_poly(fb, shape, (held & a.b) ? kStoneLit : kStone);
-    for (size_t i = 0; i + 1 < shape.size(); ++i)
-      line(fb, shape[i].first, shape[i].second, shape[i + 1].first, shape[i + 1].second, unit * 1.6f, kGold);
-    // A small pointed mark near the tip.
-    const auto t0 = at(r * 0.82f, 0), t1 = at(r * 0.62f, -arm * 0.38f), t2 = at(r * 0.62f, arm * 0.38f);
-    fill_poly(fb, {t0, t1, t2}, (held & a.b) ? kBone : kGoldDim);
+  for (const Arm& arm : arms) {
+    const bool down = (held & arm.b) != 0;
+    if (down)  // the arm beyond the middle square
+      fill(fb, x0, y0, x1, y1, kStoneLit, [&](float x, float y) {
+        return std::max(d(x, y), half - ((x - c.x) * arm.dx + (y - c.y) * arm.dy));
+      });
+    // A pointed mark near the tip, pointing out.
+    auto at = [&](float u, float v) { return std::pair<float, float>{c.x + arm.dx * u - arm.dy * v, c.y + arm.dy * u + arm.dx * v}; };
+    fill_poly(fb, {at(r * 0.84f, 0), at(r * 0.6f, -half * 0.5f), at(r * 0.6f, half * 0.5f)}, down ? kBone : kGoldDim);
   }
-  // The boss: four lobes and a ring.
-  for (int k = 0; k < 4; ++k) {
-    const float ang = kPi / 4 + k * kPi / 2;
-    fill_circle(fb, c.x + std::cos(ang) * arm * 0.55f, c.y + std::sin(ang) * arm * 0.55f, arm * 0.55f, kStone);
-  }
-  ring(fb, c.x, c.y, arm * 0.82f, unit * 1.6f, kGold);
-  fill_circle(fb, c.x, c.y, arm * 0.28f, kCrimson);
+  // The gold edge, and a fine inner line framing the middle.
+  fill(fb, x0, y0, x1, y1, kGold, [&](float x, float y) { return std::abs(d(x, y) + unit * 0.8f) - unit * 0.8f; });
+  ring(fb, c.x, c.y, half * 0.62f, unit * 1.6f, kGold);
+  fill_circle(fb, c.x, c.y, half * 0.28f, kCrimson);
 }
 
 void draw_round(Framebuffer& fb, const TouchControls::Control& c, bool down, float unit) {
