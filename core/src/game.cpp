@@ -1126,11 +1126,14 @@ uint32_t Game::next_random() {
   return rng_;
 }
 
+// Room 18's elevator button's own blood skeleton (Enemy::tag).
+constexpr int kButtonSkeleton = 0x4000;
+
 void Game::start_room_scenery() {
-  apply_shape();  // fitting the window: no wider than this room
   stage_name_ = StageNameBanner{};  // the banner goes with its room
   // A save room sets its coffin's colours on the way in (func_801042C4).
   if (room_.save_room) palette_fx_.start(SaveCoffin::kRoomColours);
+  else loaded_quiet_ = false;
   coffin_.reset();  // spent only until the room is entered again
   message_box_ = MessageBox{};
   zombie_spawner_ = ZombieSpawner{};
@@ -1225,7 +1228,8 @@ void Game::spawn_object(int i) {
       const auto def = enemy_defs_.find("blood_skeleton");
       if (def != enemy_defs_.end()) {
         Enemy e = make_enemy(def->second, o.x, 344);
-        e.params = 0x4000;  // marks the button's skeleton (its palette offset stays 0)
+        e.params = o.params;  // the button's own (0: a skeleton like the rest)
+        e.tag = kButtonSkeleton;
         enemies_.push_back(e);
       }
     }
@@ -1930,6 +1934,7 @@ int Game::music_id() const {
   // castle's music on; the laboratory's script gives the stage's back).
   if (dialogue_.voice_left > 0 && dialogue_.voice) return dialogue_.voice;
   if (room_.loading_room) return music_fade_ > 0 ? fading_music_ : 0;  // the song fading out, then quiet
+  if (loaded_quiet_) return 0;  // a game loaded in a save room: quiet until he leaves it
   if (mechanisms_.hush) return 0;  // the clock room stops the music
   if (room_.stage != "no3" && room_.stage != "np3") {
     if (scene_quiet()) return music_fade_ > 0 ? fading_music_ : 0;
@@ -2187,8 +2192,10 @@ int Game::music_volume() const {
   const int level = front_settings_.music;  // the options' music volume, 0-10
   if (front_) return 128 * level / 10;
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
-  if (music_hushed() && music_fade_ > 0) return 128 * music_fade_ / fade_frames_ * level / 10;
-  return 128 * level / 10;
+  // A save room and the map screen: the music at half its volume.
+  const int half = (room_.save_room || map_screen_.active()) ? 2 : 1;
+  if (music_hushed() && music_fade_ > 0) return 128 * music_fade_ / fade_frames_ * level / 10 / half;
+  return 128 * level / 10 / half;
 }
 
 void Game::reset() {
@@ -2224,6 +2231,7 @@ void Game::reset() {
   if (!world_.empty() && room_index_ >= 0) room_ = world_[size_t(room_index_)];
   opening_done_ = false;
   coffin_.reset();
+  loaded_quiet_ = false;
   effects_.clear();
   rng_ = 0x2545F491u;
   armor_lord_beaten_ = false;
@@ -2718,7 +2726,7 @@ void Game::step(const InputFrame& input) {
   mechanisms_.pressed = pressed_now_;
   mechanisms_.rider_x = -100000;
   for (const Enemy& e : enemies_)
-    if (!e.gone && e.kind == EnemyKind::BloodSkeleton && e.def_name == "blood_skeleton" && e.params == 0x4000)
+    if (!e.gone && e.kind == EnemyKind::BloodSkeleton && e.tag == kButtonSkeleton)
       mechanisms_.rider_x = fx_floor(e.x);
   mechanisms_.cam_x = cam_x_;
   set_clock_inputs();
@@ -2975,13 +2983,14 @@ void Game::step(const InputFrame& input) {
 // but catches up at only 4 px per frame when the player moves up. On entering
 // a room it starts in place.
 // The options' picture shape. Fitting the window takes its shape (told by
-// the platform; until then 16:9) but never shows past a room's sides.
+// the platform; until then 16:9).
 void Game::apply_shape() {
   if (!settings_read_) return;  // no front end: the platform's own width stands
   if (front_settings_.shape == FrontSettings::Classic) { set_aspect(Aspect{4, 3}); return; }
   if (front_settings_.shape == FrontSettings::Wide || screen_shape_ <= 0) { set_aspect(Aspect{16, 9}); return; }
-  int w = int(SCREEN_H * screen_shape_ / 2 + 0.5) * 2;
-  if (!front_ && room_.pixel_width() > 0) w = std::min(w, room_.pixel_width());
+  // (A room narrower than that sits in the middle with black at its
+  // sides, the HUD still at the screen's left edge.)
+  const int w = int(SCREEN_H * screen_shape_ / 2 + 0.5) * 2;
   if (std::clamp(w, MIN_VIEW_W, MAX_VIEW_W) / 2 * 2 != view_w_) set_view_width(w);
 }
 
@@ -3874,7 +3883,10 @@ void Game::apply_save(const SaveData& s) {
     player_.facing_left = s.facing_left;
     update_camera(true);
   }
-  if (room_.save_room) coffin_.start_loaded();  // the coffin opens round him
+  if (room_.save_room) {
+    coffin_.start_loaded();  // the coffin opens round him
+    loaded_quiet_ = true;    // and the stage's music waits until he leaves
+  }
 }
 
 bool Game::load_palette_effects(const std::string& path, std::string& error) {

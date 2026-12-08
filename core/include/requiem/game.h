@@ -188,6 +188,8 @@ class Game {
   // The pause menu (START): while it is open the game stands still.
   const PauseMenu& menu() const { return menu_; }
   bool paused() const { return menu_.active() || map_screen_.active(); }
+  // The music held where it is: the pause menu (the map only lowers it).
+  bool music_held() const { return menu_.active(); }
   // The picture's size. Its width follows the aspect ratio (default 16:9,
   // framebuffer.h); render() always draws this size, the 384-wide menu
   // included (centred, or squeezed if the view is narrower). Changing it
@@ -195,8 +197,9 @@ class Game {
   void set_aspect(Aspect a) { set_view_width(view_width_for(a)); }
   void set_view_width(int w);
   // The window's (or the picture area's) shape, width over height, for the
-  // options' "fit to screen": the picture is then as wide as that allows,
-  // but no wider than the room. Platforms tell it whenever it changes.
+  // options' "fit to screen": the picture is then as wide as that allows
+  // (a narrower room in its middle, black at its sides). Platforms tell it
+  // whenever it changes.
   void set_screen_shape(double width_over_height);
   int view_width() const { return view_w_; }
   int view_height() const { return SCREEN_H; }
@@ -693,7 +696,8 @@ private:
   int view_w_ = view_width_for(DEFAULT_ASPECT);
   double screen_shape_ = 0;  // set_screen_shape (0: not told)
   bool settings_read_ = false;
-  bool tap_to_start_ = false;  // the options' shape applies (open_front_end)
+  bool tap_to_start_ = false;
+  bool loaded_quiet_ = false;  // loaded in a save room: no stage music until he leaves  // the options' shape applies (open_front_end)
   void apply_shape();
   uint32_t rng_ = 0x2545F491u;
   uint16_t prev_held_ = 0;

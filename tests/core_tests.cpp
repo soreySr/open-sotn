@@ -1703,7 +1703,7 @@ static void test_front_end_and_saves() {
 // plays out; a game loaded there starts with the coffin opening. Made-up
 // room, the built-in stand-in shapes; saves in a temporary folder.
 // The options' "fit to screen" (the default): the picture takes the
-// window's shape, but no wider than the room it shows.
+// window's shape.
 static void test_fit_screen() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / "requiem_test_fit";
@@ -1738,9 +1738,9 @@ static void test_fit_screen() {
   run(g, 30, 0);
   CHECK(!g.front_end_active() && g.view_width() == 320, "in the 512-wide room: 320 (%d)", g.view_width());
   g.enter_room(1);
-  CHECK(g.view_width() == 256, "a 256-wide room: no wider than it (%d)", g.view_width());
+  CHECK(g.view_width() == 320, "a 256-wide room: the screen's width, the room in the middle (%d)", g.view_width());
   g.set_screen_shape(2.0);
-  CHECK(g.view_width() == 256, "still 256 (%d)", g.view_width());
+  CHECK(g.view_width() == 480, "480 (%d)", g.view_width());
   fs::remove_all(dir);
 }
 
@@ -1853,6 +1853,8 @@ static void test_save_coffin() {
           px(g.player().x));
     const int step = g.save_coffin().step();
     CHECK(step >= SaveCoffin::Open && step <= SaveCoffin::Launch, "the coffin opens round him (step %d)", step);
+    CHECK(g.music_id() == 0, "loaded in a save room: no stage music yet (%d)", g.music_id());
+    CHECK(g.music_volume() == 64, "a save room: the music at half volume (%d)", g.music_volume());
     Framebuffer fb;
     g.render(fb);
   }
@@ -4145,11 +4147,17 @@ static void test_status_and_menu() {
   CHECK(g.paused(), "START opens the menu");
   run(g, 30, 0);
   CHECK(g.frame() == f0 && g.menu().showing(), "the game waits");
-  {  // the 384-wide menu, centred in the 426-wide picture with black either side
+  {  // the 384-wide menu, centred in the 426-wide picture, its background window spread over all of it
     Framebuffer fb(10, 10);
     g.render(fb);
-    CHECK(fb.width() == g.view_width() && fb.width() == 426, "menu picture %d wide", fb.width());
-    CHECK((fb.get(0, 120) & 0xFFFFFF) == 0 && (fb.get(425, 120) & 0xFFFFFF) == 0, "black beyond the menu");
+    CHECK(fb.width() == g.view_width() && fb.width() == 426 && fb.height() == 240, "menu picture %dx%d", fb.width(),
+          fb.height());
+    CHECK((fb.get(0, 120) & 0xFFFFFF) != 0 && (fb.get(425, 120) & 0xFFFFFF) != 0, "the background to the edges");
+    g.set_view_width(320);  // narrower than the menu: taller, never squeezed
+    g.render(fb);
+    CHECK(fb.width() == 384 && fb.height() == 288, "a 4:3 view: the menu in a 384 x 288 picture (%dx%d)", fb.width(),
+          fb.height());
+    g.set_view_width(426);
   }
   g.take_sound_events();
   g.step(InputFrame{BTN_DOWN});

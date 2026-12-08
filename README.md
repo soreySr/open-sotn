@@ -274,8 +274,8 @@ playing and the original's sounds for moving, deciding, typing and errors:
 - **load file** (greyed until a file exists): the same screen with every
   save; pick one to carry on.
 - **options**: music and sound volume (ten steps each) and the aspect ratio
-  (fit to screen, the default: as wide as the window, but never past the
-  room's own sides; or 16:9 or 4:3), kept between runs.
+  (fit to screen, the default: as wide as the window, a narrower room in
+  the middle with black at its sides; or 16:9 or 4:3), kept between runs.
 
 Saves are text files (`core/include/requiem/save.h`), 30 of them (two cards
 of 15), in SDL's per-user folder for the app (`saves` inside it; `--saves DIR`

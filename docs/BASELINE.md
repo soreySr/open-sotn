@@ -60,7 +60,7 @@ packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
 no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_disc: hash f971688b56600ace frames:705b65cd6d74b83b n=22
 packs_disc_r5: hash 550ac226d8a78349 frames:efd1b3da0a3f27c3 n=22
-front: hash aa109be43bebab88 frames:a0e5de8ea0d25f22 n=22
+front: hash aa109be43bebab88 frames:627bb6b0489b9a9c n=22
 layered: hash 33652e979a184fc4 frames:ea041062ffe67e48 n=22
-default_layers: hash aa109be43bebab88 frames:a0e5de8ea0d25f22 n=22
+default_layers: hash aa109be43bebab88 frames:627bb6b0489b9a9c n=22
 ```

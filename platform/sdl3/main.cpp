@@ -761,7 +761,7 @@ int main(int argc, char** argv) {
         }
         // The pause menu holds the music; its Mono setting mixes both sides.
         std::lock_guard<std::mutex> hold(a.lock);
-        a.mixer.music_paused = game->paused();
+        a.mixer.music_paused = game->music_held();
         a.mixer.music_gain = float(game->music_volume()) / 128.0f;
         a.mixer.sfx_gain = float(game->sound_volume()) / 128.0f;
         a.mixer.mono = game->menu().settings.mono;

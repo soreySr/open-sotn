@@ -48,8 +48,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error);
 // The settings the front end's options change.
 struct FrontSettings {
   int music = 10, sound = 10;  // 0-10
-  // The picture's shape: fit to the window (as wide as it is, up to the
-  // room's own width), 16:9 or 4:3.
+  // The picture's shape: fit to the window (as wide as it is), 16:9 or 4:3.
   enum Shape : int { Fit = 0, Wide = 1, Classic = 2 };
   int shape = Fit;
 };
