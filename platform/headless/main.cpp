@@ -46,6 +46,7 @@ struct Options {
   std::string tables;              // optional: a tables.json to load first           // load no pictures: everything draws as its stand-in             // load the usual layers (stand-ins, disc cache, examples, mods)
   bool room_set = false;
   Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
+  bool tap = false;       // --tap-to-start: the title as with no controller
   std::string front_end;  // --front-end DIR: start at the title screen, saves in DIR
   std::string menu;       // --menu FILE: the front end's pictures (menu.rqmn)
 };
@@ -78,6 +79,7 @@ void usage() {
       "  --aspect W:H          picture shape (default 16:9); 'original' for 256 x 240\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
+      "  --tap-to-start        (with --front-end) the title as on a touch screen\n"
       "  --menu FILE           the front end's pictures (menu.rqmn from the importer)");
 }
 
@@ -119,6 +121,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--tables") o.tables = next();
     else if (a == "--check-determinism") o.check_determinism = true;
     else if (a == "--front-end") o.front_end = next();
+    else if (a == "--tap-to-start") o.tap = true;
     else if (a == "--menu") o.menu = next();
     else if (a == "-h" || a == "--help") { usage(); std::exit(0); }
     else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); usage(); return false; }
@@ -183,6 +186,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: %s\n", err.c_str());
         return false;
       }
+      game.set_tap_to_start(o.tap);
       game.open_front_end(o.front_end, 12345);
     }
     if (o.place) game.place_player(o.place_x, o.place_y);

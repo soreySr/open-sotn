@@ -3377,6 +3377,7 @@ void Game::render(Framebuffer& fb) const {
     // the game's 256): drawn at that scale across the view's width.
     const int w = view_w_ * front_->canvas_width() / 256;
     if (fb.width() != w || fb.height() != SCREEN_H) fb.resize(w, SCREEN_H);
+    front_->set_cover_title(front_settings_.shape == FrontSettings::Fit);
     front_->draw(fb, &menu_gfx_, sprites_.get());
     return;
   }
@@ -3766,6 +3767,7 @@ void Game::open_front_end(const std::string& saves_dir, uint32_t seed) {
   settings_read_ = true;
   apply_shape();
   front_ = std::make_unique<FrontEnd>(&saves_, &front_settings_, seed);
+  front_->set_tap_to_start(tap_to_start_);
   save_slot_ = -1;
 }
 

@@ -395,6 +395,9 @@ class Game {
   void open_front_end(const std::string& saves_dir, uint32_t seed = 1);
   bool front_end_active() const { return front_ != nullptr; }
   const FrontEnd* front_end() const { return front_.get(); }
+  bool on_title_screen() const { return front_ && front_->screen() == FrontEnd::Screen::Title; }
+  // Touch only, no controller: the title asks for a tap (front_end.h).
+  void set_tap_to_start(bool on) { tap_to_start_ = on; if (front_) front_->set_tap_to_start(on); }
   // The front end's pictures from your disc (import_menus.cpp); without
   // them it draws plain stand-ins.
   bool load_menu_graphics(const std::string& path, std::string& error);
@@ -689,7 +692,8 @@ private:
   void enter_linked_room(int next, int dx, int dy, int dir_y);
   int view_w_ = view_width_for(DEFAULT_ASPECT);
   double screen_shape_ = 0;  // set_screen_shape (0: not told)
-  bool settings_read_ = false;  // the options' shape applies (open_front_end)
+  bool settings_read_ = false;
+  bool tap_to_start_ = false;  // the options' shape applies (open_front_end)
   void apply_shape();
   uint32_t rng_ = 0x2545F491u;
   uint16_t prev_held_ = 0;

@@ -379,28 +379,130 @@ void FrontEnd::draw(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* ba
     if (g && g->loaded()) draw_title(fb, *g, ox);
     else {
       draw_text_shadowed(fb, ox + 150, 100, "REQUIEM", rgb(200, 30, 40), 4);
-      if ((timer_ & 0x30) != 0) draw_text(fb, ox + 190, 168, "PRESS START BUTTON", rgb(230, 200, 120));
+      if ((timer_ & 0x30) != 0)
+        draw_text(fb, ox + (tap_ ? 210 : 190), 168, tap_ ? "TAP TO START" : "PRESS START BUTTON", rgb(230, 200, 120));
     }
     return;
   }
   draw_menus(fb, g, bank, ox);
 }
 
-void FrontEnd::draw_title(Framebuffer& fb, const MenuGraphics& g, int ox) const {
-  Pen P{fb, &g, nullptr, ox};
+// "tap to start" in the letters of "press start button": the three
+// pictures side by side, cut into letters where a column is empty (two
+// letters touching are parted at their thinnest column).
+namespace {
+struct TitleLetter { int pic, sx, w; };
+std::vector<TitleLetter> title_letters(const MenuGraphics& g) {
+  std::vector<TitleLetter> out;
+  for (int k = 0; k < 3; ++k) {
+    const MenuImage* m = g.find("title_press" + std::to_string(k));
+    if (!m) return {};
+    auto ink = [&](int x) {
+      int n = 0;
+      for (int y = 0; y < m->h; ++y) {
+        const uint8_t i = m->index[size_t(y * m->w + x)];
+        n += i != 0 && i < m->colours.size() && m->colours[i] != 0;
+      }
+      return n;
+    };
+    for (int x = 0; x < m->w;) {
+      if (!ink(x)) { ++x; continue; }
+      int e = x;
+      while (e < m->w && ink(e)) ++e;
+      if (e - x > 24) {  // two letters touching
+        int cut = x + (e - x) / 3;
+        for (int c = cut; c < x + (e - x) * 2 / 3; ++c)
+          if (ink(c) < ink(cut)) cut = c;
+        out.push_back({k, x, cut - x});
+        out.push_back({k, cut, e - cut});
+      } else {
+        out.push_back({k, x, e - x});
+      }
+      x = e;
+    }
+  }
+  return out;
+}
+}  // namespace
+
+// The title, as the original's 512 x 240 screen is seen on a television:
+// 4:3 (640 of our 2-to-1 front-end pixels). Its background fills that much
+// of the picture, or with "fit to screen" is zoomed to cover all of it; the
+// logo and the words over it keep the 4:3 shape, centred.
+void FrontEnd::draw_title(Framebuffer& fb, const MenuGraphics& g, int) const {
+  // The background alone, and the whole screen as the original draws it
+  // (the logo's shimmer mixes with what is under it); what differs is
+  // the words over the background.
+  Framebuffer bg(kTitleWidth, SCREEN_H);
+  bg.clear(rgb(0, 0, 0));
   MenuDraw d;
   d.shade = fade_;
-  P.image("title_bg", 0, 0, d);
+  if (const MenuImage* img = g.find("title_bg")) draw_menu_image(bg, *img, 0, 0, d);
+  // (The shimmer only where the words are: over the bare background it
+  // would show the background at the words' scale.)
+  Framebuffer fg = bg, plain = bg;
+  draw_title_words(fg, g, true);
+  draw_title_words(plain, g, false);
+  for (int y = 0; y < SCREEN_H; ++y)
+    for (int x = 0; x < kTitleWidth; ++x)
+      if (plain.get(x, y) == bg.get(x, y)) fg.put(x, y, 0);
+  const int W = fb.width(), H = fb.height(), tv = kTitleWidth * 5 / 4;
+  // Where a 512 x 240 layer goes: its left, top, width and height.
+  struct Place { int x, y, w, h; };
+  auto contain = [&] {
+    const int w = std::min(W, tv), h = H * w / tv;
+    return Place{(W - w) / 2, (H - h) / 2, w, h};
+  };
+  auto cover = [&] {
+    const int w = std::max(W, tv), h = H * w / tv;
+    return Place{(W - w) / 2, (H - h) / 2, w, h};
+  };
+  auto spread = [&](const Framebuffer& src, Place at, bool see_through) {
+    for (int y = std::max(0, at.y); y < std::min(H, at.y + at.h); ++y)
+      for (int x = std::max(0, at.x); x < std::min(W, at.x + at.w); ++x) {
+        const uint32_t c = src.get((x - at.x) * kTitleWidth / at.w, (y - at.y) * SCREEN_H / at.h);
+        if (!see_through || (c >> 24)) fb.put(x, y, c);
+      }
+  };
+  spread(bg, cover_ ? cover() : contain(), false);
+  spread(fg, contain(), true);
+}
+
+void FrontEnd::draw_title_words(Framebuffer& fb, const MenuGraphics& g, bool shimmer) const {
+  Pen P{fb, &g, nullptr, 0};
+  MenuDraw d;
+  d.shade = fade_;
   P.image("title_logo", 0, 24, d);
   // The shimmer over the logo, mixed half and half where its colour says so.
   MenuDraw s = d;
   s.blend = true;
   const std::string shine = "title_shine" + std::to_string(shine_pic_);
-  P.image(shine.c_str(), 257, 96, s);
+  if (shimmer) P.image(shine.c_str(), 257, 96, s);
   if (step_ == 1 && (timer_ & 0x30) != 0) {  // "press start button", hidden 16 frames in 64
-    P.image("title_press0", 112, 168, d);
-    P.image("title_press1", 240, 168, d);
-    P.image("title_press2", 368, 168, d);
+    const std::vector<TitleLetter> letters = tap_ ? title_letters(g) : std::vector<TitleLetter>{};
+    if (letters.size() == 16) {
+      // P R E S S  S T A R T  B U T T O N
+      const int pick[] = {6, 7, 0, -1, 6, 14, -1, 3, 6, 7, 8, 9};
+      const int gap = 1, space = 11;
+      int w = 0;
+      for (int k : pick) w += k < 0 ? space : letters[size_t(k)].w + gap;
+      int x = 112 + 192 - w / 2;  // centred where "press start button" is
+      for (int k : pick) {
+        if (k < 0) { x += space; continue; }
+        const TitleLetter& L = letters[size_t(k)];
+        MenuDraw ld = d;
+        ld.sx = L.sx;
+        ld.w = L.w;
+        P.image(("title_press" + std::to_string(L.pic)).c_str(), x, 168, ld);
+        x += L.w + gap;
+      }
+    } else if (tap_) {
+      P.text16("tap to start", 160, 168, g.palette("font"));
+    } else {
+      P.image("title_press0", 112, 168, d);
+      P.image("title_press1", 240, 168, d);
+      P.image("title_press2", 368, 168, d);
+    }
   }
   for (int i = 0; i < 4; ++i) P.image(("title_line" + std::to_string(i)).c_str(), 12 + 128 * i, 214, d);
 }

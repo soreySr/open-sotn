@@ -5,7 +5,9 @@
 // - Title (512 px wide, as the original's): the background and logo fade in
 //   over 16 frames; "press start button" blinks (hidden 16 frames in 64);
 //   the logo's shimmer runs the original's little state machine. No music.
-//   Start plays the original's slam and fades out over 16 frames.
+//   Start plays the original's slam and fades out over 16 frames. Shown
+//   4:3 as on a television; with "fit to screen" its background is zoomed
+//   to cover the picture. Touch only: "tap to start", and a tap starts.
 // - The menus (384 px wide, as the original's) play "Prayer" and are
 //   lettered in the name-entry screen's 16 x 16 font (lowercase, & ! - . '
 //   ? and space; digits from the menu's 8 x 8 digits, doubled). The main
@@ -51,6 +53,12 @@ class FrontEnd {
   void type_char(char c, std::vector<int>& sounds);
 
   Screen screen() const { return screen_; }
+  // No controller, only the touch screen: the title says "tap to start"
+  // (its own letters, taken from "press start button").
+  void set_tap_to_start(bool on) { tap_ = on; }
+  // "Fit to screen": the title's background zoomed to cover the whole
+  // picture (else the whole of it is shown, bars at the sides).
+  void set_cover_title(bool on) { cover_ = on; }
   int music() const;                 // 0 or MU_PRAYER
   int canvas_width() const { return screen_ == Screen::Title ? kTitleWidth : kMenuWidth; }
   // Draws the screen into fb, its picture centred across the width.
@@ -83,6 +91,7 @@ class FrontEnd {
   void step_shine();
 
   void draw_title(Framebuffer& fb, const MenuGraphics& g, int ox) const;
+  void draw_title_words(Framebuffer& fb, const MenuGraphics& g, bool shimmer) const;
   void draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox) const;
 
   SaveStore* saves_;
@@ -95,6 +104,7 @@ class FrontEnd {
   int cursor_ = 0;         // main menu / options row
   int grid_ = 0;           // the selected block (card * 15 + block)
   bool load_ = false;      // the grid is for loading
+  bool tap_ = false, cover_ = false;
   std::string name_ = std::string(kNameLength, ' ');
   int name_pos_ = 0, letter_ = 0;  // field position, grid letter (row * 8 + column)
   int slot_ = -1, icon_ = 0;

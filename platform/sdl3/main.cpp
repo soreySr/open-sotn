@@ -469,6 +469,8 @@ int main(int argc, char** argv) {
 #if defined(SDL_PLATFORM_IOS)
   bool tapped = false;  // the import screen was tapped (off the controls): choose a file
 #endif
+  bool title_tap = false;  // the title was tapped (touch only): Start
+  bool was_title = false;
   const bool first_run = disc_cache.empty() && !standins && rooms_dir.empty() && !user_cache.empty();
   if (has_flag(argc, argv, "--import") || first_run) importer = std::make_unique<ImportScreen>(!first_run);
   else start_game();
@@ -603,6 +605,10 @@ int main(int argc, char** argv) {
           [[fallthrough]];
 #endif
         case SDL_EVENT_FINGER_MOTION:
+          // Touch only, the title screen: a tap anywhere starts (its
+          // controls are hidden there).
+          if (e.type == SDL_EVENT_FINGER_DOWN && touch_mode && !pad && !importer && game && game->on_title_screen())
+            title_tap = true;
           if (touch_mode && touch_fb.width() > 1)
             touch.touch(int64_t(e.tfinger.fingerID), e.tfinger.x * touch_fb.width(), e.tfinger.y * touch_fb.height());
           break;
@@ -694,7 +700,13 @@ int main(int argc, char** argv) {
         if (typing) SDL_StartTextInput(window); else SDL_StopTextInput(window);
         text_input = typing;
       }
-      const uint16_t touch_held = touch_mode && !pad ? touch.held() : 0;
+      game->set_tap_to_start(touch_mode && !pad);
+      const bool title = game->on_title_screen();
+      if (was_title && !title) touch.lift_all();  // the starting tap presses nothing on the next screen
+      was_title = title;
+      uint16_t touch_held = touch_mode && !pad && !title ? touch.held() : 0;
+      if (title_tap) touch_held |= BTN_START;  // a tap is Start for one frame
+      title_tap = false;
       game->step(InputFrame{uint16_t(read_input(pad, typing) | touch_held)});
       const std::vector<int> sounds = game->take_sound_events_with_levels();
       if (audio_stream && !sounds.empty()) {
@@ -779,7 +791,8 @@ int main(int argc, char** argv) {
       const float pw = view_w * scale, ph = SCREEN_H * scale;
       const SDL_FRect dst{std::round(p.x + (p.w - pw) / 2), std::round(p.y + (p.h - ph) / 2), pw, ph};
       SDL_RenderTexture(renderer, screen, nullptr, &dst);
-      if (!pad && touch_tex) {
+      const bool title = game && !importer && game->on_title_screen();  // a tap starts: no controls
+      if (!pad && touch_tex && !title) {
         if (touch.generation() != touch_drawn) {
           touch.draw_released(touch_fb);
           SDL_UpdateTexture(touch_tex, nullptr, touch_fb.data(), touch_fb.pitch_bytes());
