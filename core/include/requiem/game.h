@@ -22,6 +22,7 @@
 #include "requiem/menu_graphics.h"
 #include "requiem/save.h"
 #include "requiem/palette_anims.h"
+#include "requiem/enemy_book.h"
 #include "requiem/save_coffin.h"
 #include "requiem/hud.h"
 #include "requiem/mist_cloud.h"
@@ -411,6 +412,7 @@ class Game {
   // ones the original runs all game start at once.
   bool load_palette_effects(const std::string& path, std::string& error);
   const PaletteEffects& palette_effects() const { return palette_fx_; }
+  const EnemyBook& enemy_book() const { return enemy_book_; }
 
   // Draw the room from its collision codes even when it has artwork.
   bool show_collision() const { return show_collision_; }
@@ -426,6 +428,7 @@ class Game {
   std::unique_ptr<SaveCoffinData> coffin_data_;
   std::map<int, PaletteProgram> palette_programs_;
   PaletteEffects palette_fx_;
+  EnemyBook enemy_book_;  // the librarian's enemy list (enemy_book.h)
   SaveCoffin coffin_;
   mutable SaveCoffin::Picture coffin_pic_;
   SaveCoffin::Frame coffin_frame_;

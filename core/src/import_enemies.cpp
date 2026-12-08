@@ -65,6 +65,7 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
       if (def.has(k) && !dra.has(entry(def[k]), size)) { error = "enemy table entry for " + name + " is outside DRA.BIN"; return false; }
     JsonOut d = JsonOut::record();
     d.add("behavior", JsonOut::of(def["behavior"].as_string()))
+        .add("table_id", JsonOut::of(static_cast<long long>(num(def["id"]))))
         .add("title", JsonOut::of(enemy_name(dra, dra.u32(e))))
         .add("hp", JsonOut::of(s16(e + 4)))
         .add("attack", JsonOut::of(s16(e + 6)))
@@ -103,6 +104,67 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
   f << text;
   if (!f) { error = "cannot write enemies.json"; return false; }
   std::printf("enemies.json: %zu enemies\n", all.fields.size());
+
+  // The librarian's enemy list (enemy_book.h): its entries in order, each
+  // an enemy table entry, written whole (the list shows every enemy, not
+  // only the ones the engine has a behaviour for).
+  if (!cfg.has("book")) return true;
+  const Json& book = cfg["book"];
+  std::vector<uint8_t> list_file;
+  if (!disc.read_file(book["file"].as_string(), list_file, error)) return false;
+  const uint32_t at = num(book["offset"]), count = num(book["count"]);
+  if (size_t(at) + size_t(count) * 2 > list_file.size()) { error = "importer/enemies.json: the book's list is outside its file"; return false; }
+  JsonOut entries = JsonOut::array();
+  size_t named = 0;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t id = uint32_t(list_file[at + 2 * i]) | uint32_t(list_file[at + 2 * i + 1]) << 8;
+    const uint32_t e = table + id * size;
+    if (id == 0xFFFF || !dra.has(e, size)) {  // none: an empty record
+      entries.list.push_back(JsonOut::record());
+      continue;
+    }
+    JsonOut d = JsonOut::record();
+    d.add("table_id", JsonOut::of(static_cast<long long>(id)))
+        .add("name", JsonOut::of(enemy_name(dra, dra.u32(e))))
+        .add("level", JsonOut::of(u16(e + 22)))
+        .add("hp", JsonOut::of(s16(e + 4)))
+        .add("exp", JsonOut::of(u16(e + 24)))
+        .add("strong", JsonOut::of(u16(e + 16)))
+        .add("immune", JsonOut::of(u16(e + 18)))
+        .add("weak", JsonOut::of(u16(e + 14)))
+        .add("absorb", JsonOut::of(u16(e + 20)))
+        .add("rare_item", JsonOut::of(u16(e + 26)))
+        .add("uncommon_item", JsonOut::of(u16(e + 28)));
+    entries.list.push_back(std::move(d));
+    ++named;
+  }
+  JsonOut top = JsonOut::record();
+  top.add("entries", std::move(entries));
+  std::string bt;
+  json_emit(bt, top, 0, 2);
+  bt += "\n";
+  std::ofstream bf(fs::path(pack_dir) / "enemy_book.json", std::ios::binary | std::ios::trunc);
+  bf << bt;
+  if (!bf) { error = "cannot write enemy_book.json"; return false; }
+  std::printf("enemy_book.json: %zu entries\n", named);
+
+  // The pictures, as they are (16-bit colour), in our own small container.
+  if (!book.has("pictures")) return true;
+  const Json& pics = book["pictures"];
+  std::vector<uint8_t> raw;
+  if (!disc.read_file(pics["file"].as_string(), raw, error)) return false;
+  const uint32_t stride = num(pics["stride"]), w = num(pics["width"]), h = num(pics["height"]);
+  if (stride == 0 || w * h * 2 > stride) { error = "importer/enemies.json: bad picture size"; return false; }
+  const uint32_t n = uint32_t(raw.size() / stride);
+  std::ofstream pf(fs::path(pack_dir) / "enemy_pictures.bin", std::ios::binary | std::ios::trunc);
+  auto u16out = [&](uint32_t v) { const char b2[2] = {char(v & 0xFF), char(v >> 8 & 0xFF)}; pf.write(b2, 2); };
+  pf.write("RQEP", 4);
+  u16out(w);
+  u16out(h);
+  u16out(n);
+  for (uint32_t i = 0; i < n; ++i) pf.write(reinterpret_cast<const char*>(&raw[size_t(i) * stride]), std::streamsize(w * h * 2));
+  if (!pf) { error = "cannot write enemy_pictures.bin"; return false; }
+  std::printf("enemy_pictures.bin: %u pictures\n", n);
   return true;
 }
 

@@ -39,7 +39,8 @@
 // screen's title (left and down for the first two rows, down for the rest,
 // narrower for the first three), waits for the screen to hand it back the
 // "open" flag, then unfolds again over 24 frames.
-// TODO(verify): Tactics, Enemy list and Sound test (picking one does nothing yet).
+// Tactics, Enemy list and Sound test fold the card the same way and open
+// their screens (librarian_lists.h).
 // The librarian's music and voice lines (no sound work yet).
 // The menu's letters use the menu font; the original types them with the
 // BIOS font into a texture (func_us_801B0FBC).
@@ -49,6 +50,7 @@
 #include <vector>
 
 #include "requiem/fixed.h"
+#include "requiem/librarian_lists.h"
 #include "requiem/librarian_shop.h"
 
 namespace rq {
@@ -122,6 +124,11 @@ struct LibrarianScene {
   // filled in by the room before each frame.
   LibrarianShop shop;
   ShopHoldings holdings;
+  // The other screens (librarian_lists.h), what they change, and the
+  // music they ask for (-1 the stage's own, 0 none, else a song's id).
+  LibrarianLists lists;
+  Status* lists_status = nullptr;
+  int music = -1;
 
   void place_chair(int room_x, int room_y, bool alucard);
   void spawn(int id, bool met);  // an actor the script brings in

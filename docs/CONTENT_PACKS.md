@@ -79,6 +79,8 @@ Each folder is scanned for subfolders that contain a `pack.json`.
 | `items` | Item data (`core/src/import_items.cpp`): names, descriptions and stats of hand items, armour and relics, the menu's words, the experience table. Without it, built-in basics are used. |
 | `player_anims` | Alucard's animation data. The pictures are read from the `.sprites` file of the same name beside it, and the hand equipment and weapon data from `weapons.txt` in the same folder (`core/src/import_player.cpp`). |
 | `enemy_defs` | A JSON file of enemy definitions (see Enemies below). |
+| `enemy_book` | The librarian's enemy list: `{"entries": [...]}`, one record per entry in the list's order (`{}` for none), each `{"table_id", "name", "level", "hp", "exp", "strong", "immune", "weak", "absorb", "rare_item", "uncommon_item"}` (`core/src/import_enemies.cpp`). A later pack's file replaces the earlier one. |
+| `enemy_pictures` | Each enemy list entry's picture (RQEP: `RQEP`, then width, height and count as 16-bit numbers, then each picture's pixels as 16-bit colours, 0 clear). A later pack's file replaces the earlier one. |
 | `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`core/src/import_sounds.cpp`). Without it, the game is silent. |
 | `music` | Folder of songs and voice lines with `music.txt` (entry, file, volume, then). A song file is a WAV (your own) or, as the game's importer writes them, `.rqxa`: the disc's compressed streamed audio, decoded when the song starts (`core/include/requiem/xa_audio.h`). |
 | `menu` | The title screen and file menu's pictures (RQMN, `core/src/import_menus.cpp`). |
@@ -232,6 +234,8 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
   height, plus 65536 to draw it in front of everything rather than behind
   the room's tiles; pictures: frames 1-8 a 16 x 32 run of water, 9-12 a
   32 x 16 splash, 13 the lip).
+- **`table_id`** is its entry in the original's enemy table (the importer
+  writes it): striking it counts it in the librarian's enemy list.
 - **`hp`** is its hit points (0 means it can't be defeated). **`attack`**
   is the damage it deals on contact, before Alucard's defence; **`element`**
   its attack's element bits.

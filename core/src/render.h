@@ -140,6 +140,9 @@ void draw_librarian_card(Framebuffer& fb, const LibrarianScene& l, const SpriteB
 // The shop's list, description and panel (librarian_shop.h).
 void draw_librarian_shop(Framebuffer& fb, const LibrarianScene& l, const SpriteBank* bank, const struct ItemDb& db,
                          const struct Status& st, int ox);
+// The librarian's Tactics, Enemy list and Sound test (librarian_lists.h).
+void draw_librarian_lists(Framebuffer& fb, const LibrarianScene& l, const SpriteBank* bank, const struct ItemDb& db,
+                          const struct EnemyBook& book, const struct Status& st, int ox);
 // The laboratory meeting's visitor (maria_scene.h) from the stage's set 15,
 // her screen position moved `ox` pixels into the picture.
 struct MariaScene;

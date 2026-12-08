@@ -12,6 +12,7 @@
 #include "requiem/sprites.h"
 #include "requiem/standin.h"
 #include "requiem/status.h"
+#include "requiem/enemy_book.h"
 
 namespace rq {
 
@@ -196,6 +197,11 @@ struct Text {
     n = std::max(0, n);
     do { chr('0' - 0x20 + n % 10, x, y, palette); n /= 10; x -= 8; } while (n);
   }
+  // Left-aligned: the first digit at x.
+  void lnum(int n, int x, int y, int palette = kFont) {
+    const std::string d = std::to_string(std::max(0, n));
+    for (char c : d) { chr(c - 0x20, x, y, palette); x += 8; }
+  }
   void icon(int n, int palette, int x, int y) {
     x += ox;
     if (!icons || n < 0 || n >= int(icons->frames.size()) || icons->frames[size_t(n)].empty()) {
@@ -212,10 +218,10 @@ struct Text {
 
 // A window: its colours half-blended, top to bottom, spread from its middle.
 // Returns false while it is not fully open.
-bool shop_window(Framebuffer& fb, const LibrarianShop::Window& w, int x0, int y0, int x1, int y1, int ox,
-                 const int (&top)[3], const int (&bottom)[3]) {
-  if (!w.shown && w.t == 0) return false;
-  const double spread = std::sin(w.angle * (3.14159265358979 / 2) / 0x400);
+bool shop_window(Framebuffer& fb, int wt, int wangle, int x0, int y0, int x1, int y1, int ox, const int (&top)[3],
+                 const int (&bottom)[3]) {
+  if (wt == 0) return false;
+  const double spread = std::sin(wangle * (3.14159265358979 / 2) / 0x400);
   const double mid = (y0 + y1) / 2.0, half = (y1 - y0) / 2.0 * spread;
   if (half < 0.5) return false;
   Corner q[4];
@@ -229,7 +235,11 @@ bool shop_window(Framebuffer& fb, const LibrarianShop::Window& w, int x0, int y0
   const int t = int(mid - half), b = int(mid + half);
   for (int x = x0; x <= x1; ++x) { fb.put(x + ox, t, rgb(0xC0, 0xC0, 0xC0)); fb.put(x + ox, b, rgb(0xC0, 0xC0, 0xC0)); }
   for (int y = t; y <= b; ++y) { fb.put(x0 + ox, y, rgb(0xC0, 0xC0, 0xC0)); fb.put(x1 + ox, y, rgb(0xC0, 0xC0, 0xC0)); }
-  return w.t == shop::kOpenFrames;
+  return wt == shop::kOpenFrames;
+}
+bool shop_window(Framebuffer& fb, const LibrarianShop::Window& w, int x0, int y0, int x1, int y1, int ox,
+                 const int (&top)[3], const int (&bottom)[3]) {
+  return shop_window(fb, w.t, w.angle, x0, y0, x1, y1, ox, top, bottom);
 }
 
 // A line's name, description and icon from your disc's item list, or the shop's own text.
@@ -353,6 +363,141 @@ void draw_librarian_shop(Framebuffer& fb, const LibrarianScene& l, const SpriteB
           }
       }
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tactics, the Enemy list, an enemy's page and the Sound test
+// (librarian_lists.h). TODO(verify): the page's picture and notes places
+// (the original draws its notes with the dialogue's font into a texture).
+// ---------------------------------------------------------------------------
+void draw_librarian_lists(Framebuffer& fb, const LibrarianScene& l, const SpriteBank* bank, const ItemDb& db,
+                          const EnemyBook& book, const Status& st, int ox) {
+  const LibrarianLists& ls = l.lists;
+  if (!ls.active()) return;
+  Text T{fb, bank, bank ? bank->find("menu") : nullptr, bank ? bank->find("items") : nullptr, ox};
+  const int green_top[3] = {0x00, 0x40, 0x10}, green_bottom[3] = {0x00, 0x18, 0x08};
+  const int blue_top[3] = {0x10, 0x20, 0x40}, blue_bottom[3] = {0x00, 0x08, 0x20};
+  const bool choosing = ls.step() == LibrarianLists::S_CHOOSE;
+  auto bar = [&](int x0, int x1) {
+    if (choosing) fb.fill_rect(x0 + ox, 0x1F + ls.row() * 12, x1 - x0, 12, rgb(0x40, 0x10, 0x10));
+  };
+  auto arrows = [&](int x) {  // more above or below: our own small triangles
+    for (int k = 0; k < 4; ++k) {
+      if (ls.scroll() > 0) fb.fill_rect(x - k + ox, 0x16 + k, 2 * k + 2, 1, rgb(0xE0, 0xE0, 0xE0));
+      if (ls.scroll() < ls.max_scroll()) fb.fill_rect(x - k + ox, 0x77 - k, 2 * k + 2, 1, rgb(0xE0, 0xE0, 0xE0));
+    }
+  };
+  const std::string dashes(14, '-');
+  switch (ls.screen()) {
+    case LibrarianLists::TACTICS: {
+      if (!shop_window(fb, ls.t(), ls.angle(), 0x20, 0x16, 0xE0, 0x7A, ox, green_top, green_bottom)) break;
+      bar(0x21, 0xDF);
+      for (int r = 0; r < std::min(lists::kRows, ls.rows()); ++r) {
+        const int i = ls.scroll() + r, boss = LibrarianLists::tactics_item(i), y = 0x21 + r * 12;
+        if (st.bosses_met >> boss & 1) {
+          const int price = (st.tactics_bought >> boss & 1) ? 0 : LibrarianLists::tactics_price(i);
+          const int pal = st.gold < price ? 0x183 : kFont;
+          T.str(LibrarianLists::boss_name(boss), 0x24, y, pal);
+          T.num(price, 0xD4, y, pal);
+        } else {
+          T.str(dashes, 0x24, y, kFontRed);
+          T.str(std::string(8, '-'), 0x9C, y, kFontRed);
+        }
+      }
+      arrows(0x7F);
+      break;
+    }
+    case LibrarianLists::ENEMIES: {
+      if (!shop_window(fb, ls.t(), ls.angle(), 0x08, 0x16, 0xF8, 0x7A, ox, green_top, green_bottom)) break;
+      if (ls.column()) bar(0x80, 0xF7);
+      else bar(0x09, 0x80);
+      for (int r = 0; r < lists::kRows; ++r)
+        for (int c = 0; c < 2; ++c) {
+          const int entry = (ls.scroll() + r) * 2 + c, x = c ? 0x84 : 0x0C, y = 0x21 + r * 12;
+          if (entry >= lists::kBookEntries || LibrarianLists::book_enemy(entry) < 0) continue;
+          const EnemyBook::Entry* e = book.entry(entry);
+          if (LibrarianLists::known(st, entry)) T.str(e ? e->name.substr(0, 14) : "?", x, y);
+          else T.str(dashes, x, y, kFontRed);
+        }
+      arrows(0x7F);
+      break;
+    }
+    case LibrarianLists::PAGE: {
+      if (!shop_window(fb, ls.t(), ls.angle(), 0x08, 0x16, 0xF8, 0xDA, ox, blue_top, blue_bottom)) break;
+      const int entry = ls.page();
+      const EnemyBook::Entry* e = book.entry(entry);
+      if (!e) break;
+      T.str(e->name, 0x18, 0x28);
+      T.str(LibrarianLists::book_word(5), 0xB8, 0x28);
+      T.num(entry + 1, 0xE0, 0x28);
+      T.str(LibrarianLists::book_word(0), 0x1C, 0x34);
+      if (entry) T.lnum(e->level, 0x2E, 0x34);
+      else T.str(LibrarianLists::book_word(6).empty() ? "??" : LibrarianLists::book_word(6), 0x2E, 0x34);
+      T.str(LibrarianLists::book_word(1), 0x44, 0x34);
+      if (e->hp > 9999) T.str(LibrarianLists::unknown_mark(1), 0x56, 0x34);
+      else T.lnum(e->hp, 0x56, 0x34);
+      // The picture (your disc's), or its box.
+      const int px = 0x16, py = 0x44;
+      if (const std::vector<uint16_t>* pic = book.picture(entry)) {
+        for (int y = 0; y < book.pic_h; ++y)
+          for (int x = 0; x < book.pic_w; ++x)
+            if (const uint16_t c = (*pic)[size_t(y * book.pic_w + x)]) fb.put(px + x + ox, py + y, psx_rgb(c));
+      } else {
+        draw_standin(fb, px + ox, py, 96, 112, Standin::Enemy, "");
+      }
+      // Strong, immune, weak, absorb: the element names, or "None".
+      const int sides[4] = {e->strong, e->immune, e->weak, e->absorb};
+      for (int k = 0; k < 4; ++k) {
+        const int y = 0x34 + k * 0x14;
+        T.str(LibrarianLists::book_word(7 + k), 0x80, y);
+        int x = 0x84;
+        bool any = false;
+        for (int i = 0; i < LibrarianLists::element_count(); ++i)
+          if (sides[k] & LibrarianLists::element_bit(i)) {
+            T.str(LibrarianLists::element_name(i), x, y + 9, 0x15C);
+            x += 0x1C;
+            any = true;
+          }
+        if (!any) T.str(LibrarianLists::drop_name(0), 0x84, y + 9, 0x159);
+      }
+      // The drops: the uncommon one, then the rare one once seen.
+      auto item_name = [&](int id) -> std::string {
+        if (id < 0x80) return LibrarianLists::drop_name(id);
+        id -= 0x80;
+        return id < item::NUM_HAND ? db.hand_item(id).name : db.body_item(id - item::NUM_HAND).name;
+      };
+      T.str(LibrarianLists::book_word(4), 0x80, 0x85);
+      const int pal = e->uncommon_item ? kFont : 0x159;
+      T.str(item_name(e->uncommon_item), 0x84, 0x8F, pal);
+      if (LibrarianLists::rare_known(st, entry) || !e->rare_item) T.str(item_name(e->rare_item), 0x84, 0x99, pal);
+      else T.str(LibrarianLists::unknown_mark(0), 0x84, 0x99);
+      T.str(LibrarianLists::book_word(3), 0x80, 0xA6);
+      T.num(e->exp, 0xB4, 0xA6);
+      // The notes, a line at a time.
+      int y = 0xB8;
+      std::string notes = LibrarianLists::enemy_notes(entry), line;
+      notes.push_back('\n');
+      for (char c : notes) {
+        if (c != '\n') { line.push_back(c); continue; }
+        T.str(line.substr(0, 28), 0x14, y);
+        y += 10;
+        line.clear();
+      }
+      break;
+    }
+    case LibrarianLists::SOUNDS: {
+      if (!shop_window(fb, ls.t(), ls.angle(), 0x10, 0x16, 0xF0, 0x7A, ox, green_top, green_bottom)) break;
+      bar(0x11, 0xEF);
+      for (int r = 0; r < lists::kRows; ++r) {
+        const int i = ls.scroll() + r;
+        if (i < LibrarianLists::song_count()) T.str(LibrarianLists::song_name(i), 0x1C, 0x21 + r * 12);
+      }
+      arrows(0x7F);
+      break;
+    }
+    default:
+      break;
   }
 }
 

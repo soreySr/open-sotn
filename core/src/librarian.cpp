@@ -109,6 +109,15 @@ LibrarianScene::Asks LibrarianScene::update(const View& p, uint32_t& flags, uint
   update_chair(p, flags, prizes, inverted_open, a);
   if (menu) update_menu(flags, tapped, repeat, a);
   if (shop.active()) shop.update(flags, tapped, repeat, p.gold, a.deals, a.sounds);
+  if (lists.active()) {
+    LibrarianLists::Io io;
+    io.status = lists_status;
+    lists.update(flags, tapped, repeat, io);
+    a.sounds.insert(a.sounds.end(), io.sounds.begin(), io.sounds.end());
+    if (io.stop_music) music = 0;
+    if (io.play_song >= 0) music = io.play_song;
+    if (!lists.active()) music = -1;  // the stage's music again once the screen has shut
+  }
   return a;
 }
 
@@ -376,8 +385,14 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
           shop.open(e == librarian::SELL_GEM, holdings);
           m_step = M_FOLD;
           m_t = 0;
+        } else if (e == librarian::TACTICS || e == librarian::ENEMY_LIST || e == librarian::SOUND_TEST) {
+          flags |= librarian::F_SCREEN;
+          lists.open(e == librarian::TACTICS      ? LibrarianLists::TACTICS
+                     : e == librarian::ENEMY_LIST ? LibrarianLists::ENEMIES
+                                                  : LibrarianLists::SOUNDS);
+          m_step = M_FOLD;
+          m_t = 0;
         }
-        // TODO(verify): Tactics, Enemy list and Sound test (see librarian.h).
       } else if (tapped & BTN_BACKDASH) {
         a.sounds.push_back(sfx::UI_CONFIRM);
         m_step = M_FAREWELL;
@@ -476,6 +491,7 @@ uint32_t LibrarianScene::hash() const {
                uint32_t(m_step) << 16 | uint32_t(m_sel) << 20 | uint32_t(guide) << 24 | uint32_t(menu) << 25;
   h = h * 31 + uint32_t(y) * 7 + uint32_t(anim.frame) + uint32_t(total_hits) * 131 + uint32_t(m_t) * 17;
   if (shop.active()) h = h * 31 + shop.hash();
+  if (lists.active()) h = h * 31 + lists.hash();
   return h;
 }
 

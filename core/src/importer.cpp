@@ -186,6 +186,8 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
     pj << "{\n  \"format\": 1,\n  \"id\": \"disc\",\n  \"name\": \"Your disc (" << id.serial
        << ")\",\n  \"start\": \"" << start << "\",\n  \"stages\": " << stages
        << ",\n  \"enemy_defs\": \"enemies.json\""
+       << ",\n  \"enemy_book\": \"enemy_book.json\""
+       << ",\n  \"enemy_pictures\": \"enemy_pictures.bin\""
        << ",\n  \"candle_sprites\": \"objects/dra3.sprites\""
        << ",\n  \"castle_map\": \"map/castle.rqmap\""
        << ",\n  \"save_coffin\": \"objects/save_coffin.txt\""

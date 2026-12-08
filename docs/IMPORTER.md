@@ -183,8 +183,14 @@ the core tests guard the importer's output. A developer cache:
     desk, return visits, his chair's prizes (life vessel, Axe Lord Armor,
     Ring of Arcana, Dracula Tunic; castle flags `met_librarian` and
     `librarian_drops`), and the shop's first menu (its lists and labels
-    from LIB.BIN). Still to come: the shop's screens (buy item, sell gem,
-    tactics, enemy list, sound test); picking one leaves the card up.
+    from LIB.BIN). The shop's screens (`librarian_shop.cpp`,
+    `librarian_lists.cpp`): Buy item and Sell gem (the stock, `librarian.shop_*`
+    and `librarian.gems` tables), Tactics (bosses met and bought), the Enemy
+    list with each enemy's page (`enemy_book.json` and `enemy_pictures.bin`
+    from the enemy table and MONSTER.BIN; an enemy counts once struck,
+    `enemy.book_lookup`), and the Sound test. TODO(verify): the tactics'
+    recorded fights (no demo player), the page's picture and notes places,
+    and bosses met only counted when beaten.
   - Objects: breakables and candle tables (`lib.candle_table*`), and the
     backdrops (`render_library_bg.cpp`): distant shelves, bookcases,
     furniture and the columns' shadows, cut from texture page 0xF

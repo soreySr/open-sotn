@@ -93,6 +93,12 @@ struct Status {
   std::array<uint8_t, item::NUM_BODY> body_count{}, body_order{};
   int subweapon = 0;
   uint32_t spells = 0;  // the spells learnt (bit n: the original's spell n; spellsLearnt)
+  // The librarian's lists (librarian_lists.h): the bestiary entries struck
+  // (ENEMY_LIST) and their rare drops seen (ENEMY_LIST_RAREDROP), the
+  // bosses met (bit per tactics item; the original's D_8003CB00) and the
+  // tactics bought (ENEMY_TACTICS).
+  std::array<uint8_t, 19> enemies_struck{}, rare_drops_seen{};
+  uint32_t bosses_met = 0, tactics_bought = 0;
   int kills = 0, rooms = 0;
   uint32_t frames = 0;  // play time
   // The time-attack records (the original's timeAttackRecords): for each
@@ -101,6 +107,9 @@ struct Status {
   std::array<int, 32> time_attack{};
   void record(int event) {
     if (event >= 0 && event < 32 && !time_attack[size_t(event)]) time_attack[size_t(event)] = int(std::max(frames, 1u));
+    // A boss beaten has been met (TODO(verify): the original also marks a
+    // boss met as its fight starts, TIMEATTACK_SET_VISITED).
+    if (event >= 0 && event < 32) bosses_met |= 1u << event;
   }
   bool recorded(int event) const { return event >= 0 && event < 32 && time_attack[size_t(event)] != 0; }
   // Level-ups and vessel pick-ups waiting to be announced (the original's

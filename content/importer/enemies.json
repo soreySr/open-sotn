@@ -2,6 +2,7 @@
  "_about": "The enemy table in DRA.BIN: 0x28 bytes an entry (name pointer, hit points, attack, element, defence, hitbox state, weaknesses, strengths, immunities, absorptions, level, experience, rare and uncommon drops and their rates, hitbox half-width and half-height, flags). Only the enemies the engine has a behaviour for are written, by their pack name; ids are the table's entry numbers. bite, shot, big_shot and part name another entry whose attack (and for shots, element and hitbox) the enemy also uses (Blade's big_shot is his kick; Diplocephalus's part is its tail). Output: enemies.json at the pack's top.",
  "table": "0x800A8900",
  "entry_size": "0x28",
+ "book": {"_about": "The librarian's enemy list: one enemy table id (u16) for each of its entries, in the list's order. Output: enemy_book.json.", "file": "ST/LIB/LIB.BIN", "offset": "0xE90", "count": 146, "pictures": {"_about": "Each entry's picture: 16-bit colour, 96x112, one every 0x5800 bytes. Output: enemy_pictures.bin (RQEP, width, height, count, then the pixels).", "file": "BIN/MONSTER.BIN", "stride": "0x5800", "width": 96, "height": 112}},
  "enemies": {
   "zombie": {"id": "0x06E", "behavior": "zombie"},
   "bat": {"id": "0x040", "behavior": "bat"},

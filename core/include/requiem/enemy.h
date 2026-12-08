@@ -229,6 +229,7 @@ struct EnemyDef {
   int bite_element = -1;  // and its element (-1: the body's)
   int weak = 0, strong = 0, immune = 0, absorb = 0;  // element bits
   int hitbox_state = 3;
+  int table_id = -1;   // the original's enemy table entry (the librarian's list counts it when struck)
   int palette = 0;     // a pack's own enemy: the colours its pictures start in (0: the behaviour's own)
   int rare_item = 0, uncommon_item = 0;  // drop ids (under 0x80 prizes, from 0x80 items)
   int rare_rate = 0, uncommon_rate = 0;  // out of 256

@@ -65,6 +65,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   std::string candle_file, anim_file, start, sprite_sets, items_file, map_file;
   std::string coffin_file;  // the save rooms' coffin (import_extras.cpp)
   std::string palette_fx_file;  // the shared palette effects (import_extras.cpp)
+  std::string book_file, book_pictures_file;  // the librarian's enemy list (enemy_book.h)
   std::vector<std::string> more_sprite_sets;
   bool trapdoor_open = false;
   PackMedia media;
@@ -139,6 +140,8 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
     if (j.has("castle_map") && !pack_path(p, j["castle_map"], "castle_map", map_file, error)) return 0;
     if (j.has("save_coffin") && !pack_path(p, j["save_coffin"], "save_coffin", coffin_file, error)) return 0;
     if (j.has("palette_anims") && !pack_path(p, j["palette_anims"], "palette_anims", palette_fx_file, error)) return 0;
+    if (j.has("enemy_book") && !pack_path(p, j["enemy_book"], "enemy_book", book_file, error)) return 0;
+    if (j.has("enemy_pictures") && !pack_path(p, j["enemy_pictures"], "enemy_pictures", book_pictures_file, error)) return 0;
     if (j.has("sounds") && !pack_path(p, j["sounds"], "sounds", media.sounds, error)) return 0;
     if (j.has("music") && !pack_path(p, j["music"], "music", media.music, error)) return 0;
     if (j.has("menu") && !pack_path(p, j["menu"], "menu", media.menu, error)) return 0;
@@ -239,6 +242,12 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   if (!palette_fx_file.empty()) {
     std::string fx_error;
     load_palette_effects(palette_fx_file, fx_error);  // optional: without them the colours stand still
+  }
+  enemy_book_ = EnemyBook{};
+  {
+    std::string book_error;  // optional: without them the list shows plain boxes
+    if (!book_file.empty()) load_enemy_book(book_file, enemy_book_, book_error);
+    if (!book_pictures_file.empty()) load_enemy_pictures(book_pictures_file, enemy_book_, book_error);
   }
   if (!coffin_file.empty()) {
     std::string coffin_error;

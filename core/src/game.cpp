@@ -599,6 +599,9 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   EnemyDef fallback;
   fallback.defense = 0;
   const EnemyDef& def = def_it != enemy_defs_.end() ? def_it->second : fallback;
+  // Struck once, it is in the librarian's enemy list.
+  if (const int entry = LibrarianLists::book_entry_of(def.table_id); entry >= 0 && entry < 19 * 8)
+    status_.enemies_struck[size_t(entry >> 3)] |= uint8_t(1 << (entry & 7));
   struct Rng { Game* g; } rng{this};
   bool critical = false;
   const int result = deal_damage(status_, def, attack, element, crit,
@@ -680,6 +683,9 @@ void Game::defeat_enemy(Enemy& e) {
     int item;
     if (r < def.rare_rate) {
       item = def.rare_item;
+      // Its rare drop, seen: the enemy list shows it from now on.
+      if (const int entry = LibrarianLists::book_entry_of(def.table_id); entry >= 0 && entry < 19 * 8)
+        status_.rare_drops_seen[size_t(entry >> 3)] |= uint8_t(1 << (entry & 7));
     } else {
       r -= def.rare_rate;
       r -= (status_.stats_total[stat::LCK] + (rand8() & 0x1F)) / 20;
@@ -1862,6 +1868,7 @@ int Game::music_id() const {
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
+  if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
   // A cutscene's spoken line has the stream; once the scene has stopped the
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
@@ -2961,6 +2968,7 @@ void Game::update_librarian() {
   hold.spells = status_.spells;
   hold.map_bought = castle_flags_.bought_map;
   hold.unlock_level = int(relics_.has(0)) + int(castle_flags_.inverted_open);
+  librarian_.lists_status = &status_;
   // The menu's buttons: presses, and repeats while held (after 16 frames, every 4).
   const uint16_t tapped = pressed_now_;
   uint16_t repeat = 0;
@@ -3325,6 +3333,7 @@ void Game::render(Framebuffer& fb) const {
   }
   if (librarian_.menu) draw_librarian_card(fb, librarian_, sprites_.get(), (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (librarian_.here) draw_librarian_shop(fb, librarian_, sprites_.get(), items_, status_, (fb.width() - ORIGINAL_SCREEN_W) / 2);
+  if (librarian_.here) draw_librarian_lists(fb, librarian_, sprites_.get(), items_, enemy_book_, status_, (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (transition_.fade > 0) {  // the room change's fade: subtracted from every pixel
     const int k = transition_.fade;
     for (int y = 0; y < fb.height(); ++y)
