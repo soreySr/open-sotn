@@ -99,7 +99,9 @@ void set_transform_fx(const TransformFx* fx);
 // What render_world draws entities from: the indexed animation sets (null:
 // placeholders), the stage whose overlay sets "0x8000 | n" means, and the
 // item data (equipment drops draw their icons).
-void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items);
+// gfx_bank: the room's graphics bank (Room::gfx_bank), for the overlay sets
+// cut again for it; -1 for none.
+void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items, int gfx_bank = -1);
 // An entity: its frame from its animation set, as the original draws it
 // (palette, flip, blend, scale, rotation); a plain box without the sets.
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);

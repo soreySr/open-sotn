@@ -136,6 +136,11 @@ struct Room {
   // ("layer_z FG BG"): objects below it are drawn behind the room's tiles.
   // -1: unknown; background scenery then goes behind the tiles.
   int fg_z = -1, bg_z = -1;
+  // The graphics bank the original loads with this room (its objGfxId - 1;
+  // "gfx_bank N"), or -1. An enemy's pictures can sit differently in video
+  // memory from one bank to the next, so the importer cuts a set again for
+  // each bank that changes it (render.cpp's enemy_set).
+  int gfx_bank = -1;
   // Texture pages the room's scenery objects draw from (background bushes
   // and trees), when the importer wrote them.
   const ScenePages* pages = nullptr;
@@ -185,6 +190,7 @@ struct Room {
 //   save_room         (optional: the save coffin floats here)
 //   swap door_open 5 34 00 06a3   (optional, repeatable: name, tile x y, code, picture, hex)
 //   layer_z 96 32     (optional: the foreground and background layers' draw priorities)
+//   gfx_bank 18       (optional: the graphics bank the room loads)
 //   ---codes
 //   <height lines of width two-digit hex codes>
 //   ---fg FLAGS       (optional: tile picture ids, four hex digits each)

@@ -77,10 +77,15 @@ int load_sprite_dir(const std::string& dir, SpriteBank& out, std::string& error)
   int n = 0;
   for (const fs::path& p : files) {
     if (p.extension() == ".palettes") {
+      // A stage's colour table: a three-character stage name with a digit
+      // (no3, nz0) or one with its own sets beside it (cen, with cen_ovl11);
+      // any other is shared (hud, items) and lies over every stage's.
       const std::string stem = p.stem().string();
-      const bool stage_table = stem.size() == 3 && std::any_of(stem.begin(), stem.end(), [](char c) {
-        return c >= '0' && c <= '9';
+      const bool has_digit = std::any_of(stem.begin(), stem.end(), [](char c) { return c >= '0' && c <= '9'; });
+      const bool has_sets = std::any_of(files.begin(), files.end(), [&](const fs::path& q) {
+        return q.filename().string().rfind(stem + "_ovl", 0) == 0;
       });
+      const bool stage_table = stem.size() == 3 && (has_digit || has_sets);
       if (!load_palette_table(p.string(), stage_table ? out.stage_palettes[stem] : out.shared, error)) return 0;
     } else if (p.extension() == ".isprites") {
       SpriteSet s;

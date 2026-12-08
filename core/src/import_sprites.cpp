@@ -55,6 +55,17 @@ std::vector<Frame> read_set(const Memory& m, uint32_t list, const Vram& vram, in
 }
 
 bool write_set(const fs::path& path, const std::vector<Frame>& frames) { return write_index_set(path.string(), frames); }
+bool same_frames(const std::vector<Frame>& a, const std::vector<Frame>& b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (a[i].size() != b[i].size()) return false;
+    for (size_t k = 0; k < a[i].size(); ++k) {
+      const IndexPart &p = a[i][k], &q = b[i][k];
+      if (p.x != q.x || p.y != q.y || p.w != q.w || p.h != q.h || p.palette != q.palette || p.index != q.index) return false;
+    }
+  }
+  return true;
+}
 
 // One of the stage program's graphics banks drawn into video memory: a kind
 // word (4: compressed; 1, 2, 3: raw 4, 8 or 16 bits a pixel), then entries
@@ -90,7 +101,9 @@ void apply_stage_bank(Vram& vram, const Memory& ovl, uint32_t banks, int index) 
 // The first graphics bank (0-63) that writes every 128 x 128 block of
 // video memory the set's frames read (blocks F_GAME.BIN or the stage's tile
 // pages fill need none); -1 if none does.
-int find_bank(const Memory& ovl, uint32_t list, int shift, uint32_t banks) {
+// Whether graphics bank g fills every video-memory block the set's frames
+// read (blocks the stage's own tile pages cover aside) and at least one.
+bool bank_fills(const Memory& ovl, uint32_t list, int shift, uint32_t banks, int g) {
   std::set<std::pair<int, int>> need;
   for (int i = 0; i < kMaxFrames && ovl.has(list + 4 * uint32_t(i), 4); ++i) {
     const uint32_t fp = ovl.u32(list + 4 * uint32_t(i));
@@ -104,20 +117,25 @@ int find_bank(const Memory& ovl, uint32_t list, int shift, uint32_t banks) {
       need.insert({(page % 16) * 64 + ((q & 1) ? 0x20 : 0), (page / 16) * 256 + ((q & 2) ? 0x80 : 0)});
     }
   }
-  for (int g = 0; g < 64 && ovl.has(banks + 4 * uint32_t(g), 4); ++g) {
-    const uint32_t b = ovl.u32(banks + 4 * uint32_t(g));
-    if (!ovl.has(b, 4)) continue;
-    std::set<std::pair<int, int>> got;
-    for (uint32_t e = b + 4; ovl.has(e, 12) && ovl.u32(e) != 0xFFFFFFFF; e += 12)
-      got.insert({int(ovl.u32(e) >> 16), int(ovl.u32(e) & 0xFFFF)});
-    bool all = true, any = need.empty();
-    for (const auto& [x, y] : need) {
-      const bool filled = got.count({x, y}) != 0;
-      any = any || filled;
-      if (!filled && !(y >= 256 && x < 0x200) && !(y < 256 && x >= 0x200)) all = false;
-    }
-    if (all && any) return g;
+  if (!ovl.has(banks + 4 * uint32_t(g), 4)) return false;
+  const uint32_t b = ovl.u32(banks + 4 * uint32_t(g));
+  if (!ovl.has(b, 4)) return false;
+  std::set<std::pair<int, int>> got;
+  for (uint32_t e = b + 4; ovl.has(e, 12) && ovl.u32(e) != 0xFFFFFFFF; e += 12)
+    got.insert({int(ovl.u32(e) >> 16), int(ovl.u32(e) & 0xFFFF)});
+  bool all = true, any = need.empty();
+  for (const auto& [x, y] : need) {
+    const bool filled = got.count({x, y}) != 0;
+    any = any || filled;
+    if (!filled && !(y >= 256 && x < 0x200) && !(y < 256 && x >= 0x200)) all = false;
   }
+  return all && any;
+}
+
+// The first graphics bank that fills the set's blocks, or -1.
+int find_bank(const Memory& ovl, uint32_t list, int shift, uint32_t banks) {
+  for (int g = 0; g < 64 && ovl.has(banks + 4 * uint32_t(g), 4); ++g)
+    if (bank_fills(ovl, list, shift, banks, g)) return g;
   return -1;
 }
 
@@ -282,15 +300,27 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
     auto stage_vram = [&](int bank) -> const Vram& {
       auto it = by_bank.find(bank);
       if (it != by_bank.end()) return it->second;
-      Vram staged;
-      for (int y = 0; y < 256; ++y)
-        for (int x = 0x200; x < 0x400; ++x) staged.set(x, y, gfx.vram_word(x, y));
-      apply_stage_bank(staged, ovl, ovl.u32(kStageBase + gfx_banks_at), bank);
       Vram v = game_vram;
+      for (int y = 0; y < 256; ++y)
+        for (int x = 0x200; x < 0x400; ++x)
+          if (const uint16_t w = gfx.vram_word(x, y)) v.set(x, y, w);
+      // The bank replaces every word it loads, clear (0) ones too: what F_GAME
+      // left under a picture's see-through texels must not show. Loaded once
+      // over 0s and once over 1s, a word either changes is one it wrote.
+      Vram over0, over1;
+      std::fill(over1.words.begin(), over1.words.end(), uint16_t(0xFFFF));
+      apply_stage_bank(over0, ovl, ovl.u32(kStageBase + gfx_banks_at), bank);
+      apply_stage_bank(over1, ovl, ovl.u32(kStageBase + gfx_banks_at), bank);
       for (size_t i = 0; i < v.words.size(); ++i)
-        if (staged.words[i]) v.words[i] = staged.words[i];
+        if (over0.words[i] != 0 || over1.words[i] != 0xFFFF) v.words[i] = over0.words[i];
       return by_bank.emplace(bank, std::move(v)).first->second;
     };
+
+    // The graphics banks the stage's rooms load (each room's objGfxId - 1,
+    // from the room table the header points to; 0 loads none).
+    std::set<int> room_banks;
+    for (uint32_t a = ovl.u32(kStageBase + 16); ovl.has(a, 8) && ovl.u8(a) != 0x40; a += 8)
+      if (ovl.u8(a + 6)) room_banks.insert(ovl.u8(a + 6) - 1);
 
     const uint32_t sets = ovl.u32(kStageBase + sprite_banks_at);
     for (const auto& [key, s] : scfg["sets"].o) {
@@ -300,9 +330,27 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       const int shift = int(num(s.a[1]));
       int bank = s.a[0].is_number() ? s.a[0].as_int() : find_bank(ovl, list, shift, ovl.u32(kStageBase + gfx_banks_at));
       if (bank < 0) continue;
-      if (!write_set(out / (stage + "_ovl" + key + ".isprites"), read_set(ovl, list, stage_vram(bank), shift))) {
+      const std::vector<Frame> main = read_set(ovl, list, stage_vram(bank), shift);
+      if (!write_set(out / (stage + "_ovl" + key + ".isprites"), main)) {
         error = "cannot write " + stage + "_ovl" + key + ".isprites";
         return false;
+      }
+      // The set as each room's own bank leaves video memory, where that bank
+      // loads all of the set's pictures and they differ:
+      // <stage>_ovl<n>_b<bank>, which a room with that bank uses. (A bank
+      // that loads only some of them holds other things there: the set
+      // isn't seen in its rooms.)
+      for (int b : room_banks) {
+        if (b == bank || !bank_fills(ovl, list, shift, ovl.u32(kStageBase + gfx_banks_at), b)) continue;
+        Vram over = stage_vram(bank);
+        apply_stage_bank(over, ovl, ovl.u32(kStageBase + gfx_banks_at), b);
+        const std::vector<Frame> other = read_set(ovl, list, over, shift);
+        if (same_frames(other, main)) continue;
+        const std::string name = stage + "_ovl" + key + "_b" + std::to_string(b) + ".isprites";
+        if (!write_set(out / name, other)) {
+          error = "cannot write " + name;
+          return false;
+        }
       }
     }
     // Pictures cut straight from the texture pages: frame 0 empty, then one

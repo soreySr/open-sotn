@@ -37,6 +37,7 @@ namespace rq {
 
 extern const SpriteBank* g_sprite_bank;  // defined below
 extern std::string g_sprite_stage;
+const SpriteSet* stage_overlay_set(int n);
 
 // Where the original's screen sits in the picture (set_screen_offset).
 int g_screen_off = 0;
@@ -1284,9 +1285,9 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
             const uint32_t c = fb.get(x, y);
             fb.put(x, y, rgb(uint8_t((red(c) + 16) / 2), uint8_t((green(c) + 16) / 2), uint8_t((blue(c) + 16) / 2)));
           }
-      const std::string name = (m.set & 0x8000) ? g_sprite_stage + "_ovl" + std::to_string(m.set & 0x7FFF)
-                                                : "dra" + std::to_string(m.set);
-      const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(name) : nullptr;
+      const SpriteSet* set = !g_sprite_bank        ? nullptr
+                             : (m.set & 0x8000) ? stage_overlay_set(m.set & 0x7FFF)
+                                                : g_sprite_bank->find("dra" + std::to_string(m.set));
       if (set && m.frame && set->has_frame(m.frame)) {
         d.palette = m.palette;
         d.blend = m.blend;
@@ -1729,11 +1730,25 @@ void set_screen_offset(int x) { g_screen_off = x; }
 void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
 std::string g_sprite_stage = "no3";
+int g_sprite_gfx_bank = -1;
 
-void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items) {
+void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items, int gfx_bank) {
   g_sprite_bank = bank;
   g_item_db = items;
   g_sprite_stage = stage.empty() ? "no3" : stage;
+  g_sprite_gfx_bank = gfx_bank;
+}
+
+// The stage overlay's animation set n as the room's graphics bank leaves
+// video memory: the importer's copy cut with that bank where one differs
+// (<stage>_ovl<n>_b<bank>), otherwise the stage's usual one.
+const SpriteSet* stage_overlay_set(int n) {
+  if (!g_sprite_bank) return nullptr;
+  if (g_sprite_gfx_bank >= 0)
+    if (const SpriteSet* own = g_sprite_bank->find(g_sprite_stage + "_ovl" + std::to_string(n) + "_b" +
+                                                   std::to_string(g_sprite_gfx_bank)))
+      return own;
+  return g_sprite_bank->find(g_sprite_stage + "_ovl" + std::to_string(n));
 }
 
 namespace {
@@ -1746,10 +1761,8 @@ const SpriteSet* enemy_set(const Enemy& e) {
   if (e.anim_set == 0 && !e.def_name.empty())
     if (const SpriteSet* own = g_sprite_bank->find(e.def_name)) return own;
   const int n = e.anim_set & 0x7FFF;
-  char name[48];
-  if (e.anim_set & 0x8000) std::snprintf(name, sizeof name, "%s_ovl%d", g_sprite_stage.c_str(), n);
-  else std::snprintf(name, sizeof name, "dra%d", n);
-  return g_sprite_bank->find(name);
+  if (e.anim_set & 0x8000) return stage_overlay_set(n);
+  return g_sprite_bank->find("dra" + std::to_string(n));
 }
 
 // Without the pictures: a plain box over the hitbox (white while flashing).
@@ -2443,9 +2456,7 @@ void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int
         draw_sprite(fb, g_sprite_bank->palettes, *glow, 1, p.x - 23 - cam_x, p.y - 23 - cam_y, g);
       }
     }
-    char name[48];
-    std::snprintf(name, sizeof name, "%s_ovl%d", g_sprite_stage.c_str(), p.set & 0x7FFF);
-    const SpriteSet* set = g_sprite_bank->find(name);
+    const SpriteSet* set = stage_overlay_set(p.set & 0x7FFF);
     if (!set) { draw_standin(fb, p.x - 8 - cam_x, p.y - 8 - cam_y, 16, 16, Standin::Item); return; }
     if (!set->has_frame(p.frame)) return;
     SpriteDraw d;

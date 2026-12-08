@@ -112,6 +112,15 @@ bool parse_room_text(std::string_view text, Room& out, std::string& error) {
         room.swaps.push_back(t);
         continue;
       }
+      if (line.substr(0, 9) == "gfx_bank ") {
+        const std::string v(line.substr(9));
+        if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos) {
+          error = "line " + std::to_string(line_no) + ": expected 'gfx_bank N'";
+          return false;
+        }
+        room.gfx_bank = std::stoi(v);
+        continue;
+      }
       if (line.substr(0, 8) == "layer_z ") {
         int z[2] = {-1, -1}, n = 0;
         std::string_view rest = line.substr(8);

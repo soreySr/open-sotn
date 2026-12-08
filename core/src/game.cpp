@@ -2952,7 +2952,9 @@ void Game::render(Framebuffer& fb) const {
   const int vx = view_x();
   set_screen_offset(scenery_offset());
   if (sprites_) sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
-  set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_);
+  // A stage drawn with another's sets (stage_look_) has no bank copies of its own.
+  set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_,
+                    sprite_look(room_.stage) == room_.stage ? room_.gfx_bank : -1);
   WeaponPicture weapon;
   set_weapon_picture(weapon_picture(weapon) ? &weapon : nullptr);
   WeaponPicture shield;

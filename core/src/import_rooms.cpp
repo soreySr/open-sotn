@@ -222,6 +222,7 @@ std::string quote(const std::string& s) {
 struct RoomOut {
   std::string id, stage, name;
   int w = 0, h = 0, spawn_x = 0, spawn_y = 0, map_x = 0, map_y = 0, fg_z = 0, bg_z = 0;
+  int gfx_bank = -1;
   bool save_room = false, lightning = false;
   std::string exit_right;
   std::vector<Swap> swaps;
@@ -241,6 +242,7 @@ struct RoomOut {
     o << "{\n  \"id\": " << quote(id) << ",\n  \"stage\": " << quote(stage) << ",\n  \"name\": " << quote(name)
       << ",\n  \"size\": [" << w << ", " << h << "],\n  \"spawn\": [" << spawn_x << ", " << spawn_y
       << "],\n  \"map\": [" << map_x << ", " << map_y << "],\n  \"layer_z\": [" << fg_z << ", " << bg_z << "]";
+    if (gfx_bank >= 0) o << ",\n  \"gfx_bank\": " << gfx_bank;
     if (save_room) o << ",\n  \"save_room\": true";
     if (!swaps.empty()) {
       o << ",\n  \"swaps\": [";
@@ -362,6 +364,7 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
       ro.name = up + " room " + std::to_string(i) + (flags.empty() ? "" : " (" + flags + ")");
       ro.map_x = r.left;
       ro.map_y = r.top;
+      ro.gfx_bank = r.gfx - 1;  // objGfxId 0: none
       ro.fg_z = fg.z;
       ro.bg_z = set.has_bg ? set.bg.z : 0;
       ro.save_room = fg.save_room;
