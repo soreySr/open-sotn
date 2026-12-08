@@ -1809,7 +1809,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   if (swing.active && swing.data) finish_data_swing();
   collide(room);
   if (state == PlayerState::Wolf) update_wolf_body(room);
-  if (contact.spikes) hit(!facing_left);  // hazards knock you backwards
+  if (contact.spikes && !spike_proof) hit(!facing_left);  // hazards knock you backwards
   chair = 0;
   prev_held = held;
 }

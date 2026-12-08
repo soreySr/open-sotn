@@ -123,7 +123,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"wall_gear", Kind::CtWallGear}, {"secret_area_door", Kind::CtSecretDoor},
       {"pendulum_anchor", Kind::CtPendulum}, {"breakable_wall", Kind::CtWall},
       {"breakable_wall_partial", Kind::CtSmallWall}, {"bridge_trigger", Kind::CtBridge},
-      {"background_gears", Kind::CtBgGears}, {"water_foreground", Kind::CtWater},
+      {"background_gears", Kind::CtBgGears}, {"water_foreground", Kind::CtWater}, {"clouds", Kind::CtClouds},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -1107,6 +1107,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CtSmallWall:
       case Kind::CtBridge:
       case Kind::CtBgGears:
+      case Kind::CtClouds:
         update_clock_tower(i, hit, room, p, f, random);
         break;
       case Kind::OwWeather:

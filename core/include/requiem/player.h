@@ -391,6 +391,7 @@ struct Player {
   // hit's recovery, and stays protected like the reaction itself.
   bool hit_landing = false;
   bool hit_pending = false;
+  bool spike_proof = false;  // spikes don't hurt (the Spike Breaker worn; set by the game each frame)
   // Turned to stone (the original's Player_StatusStone, PlayerStepStoned):
   // wriggles left before he breaks out, the frames a wriggle shakes him,
   // his tilt while it does (4096 a turn), which stone picture (0, 1, or 2

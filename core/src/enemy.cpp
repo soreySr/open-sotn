@@ -1,4 +1,5 @@
 #include "requiem/enemy.h"
+#include "requiem/karasuman.h"
 #include "requiem/lesser_demon.h"
 
 #include <cmath>
@@ -168,6 +169,33 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::ArmorLordBurn: return "armor_lord_burn";
     case EnemyKind::Doppelganger: return "doppelganger";
     case EnemyKind::DopKnife: return "dop_knife";
+    case EnemyKind::PhantomSkull: return "phantom_skull";
+    case EnemyKind::PhantomSkullTrail: return "phantom_skull_trail";
+    case EnemyKind::FlailGuard: return "flail_guard";
+    case EnemyKind::FlailGuardFlail: return "flail_guard_flail";
+    case EnemyKind::FlailGuardBone: return "flail_guard_bone";
+    case EnemyKind::Harpy: return "harpy";
+    case EnemyKind::HarpyKick: return "harpy_kick";
+    case EnemyKind::HarpyDagger: return "harpy_dagger";
+    case EnemyKind::HarpyFlame: return "harpy_flame";
+    case EnemyKind::HarpyFeather: return "harpy_feather";
+    case EnemyKind::SkullLord: return "skull_lord";
+    case EnemyKind::SkullLordOutline: return "skull_lord_outline";
+    case EnemyKind::SkullLordEye: return "skull_lord_eye";
+    case EnemyKind::SkullLordShard: return "skull_lord_shard";
+    case EnemyKind::CloakedKnight: return "cloaked_knight";
+    case EnemyKind::CloakedKnightCloak: return "cloaked_knight_cloak";
+    case EnemyKind::CloakedKnightSword: return "cloaked_knight_sword";
+    case EnemyKind::CloakedKnightAura: return "cloaked_knight_aura";
+    case EnemyKind::Karasuman: return "karasuman";
+    case EnemyKind::KaraFeatherShot: return "karasuman_feather_shot";
+    case EnemyKind::KaraOrb: return "karasuman_orb";
+    case EnemyKind::KaraRaven: return "karasuman_raven";
+    case EnemyKind::KaraFeather: return "karasuman_feather_piece";
+    case EnemyKind::KaraRavenAbsorb: return "karasuman_raven_absorb";
+    case EnemyKind::KaraDoor: return "karasuman_door";
+    case EnemyKind::SpikePiece: return "spike_piece";
+    case EnemyKind::SpikeDust: return "spike_dust";
   }
   return "?";
 }
@@ -194,7 +222,12 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
                                               EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue,
                                               EnemyKind::SkeletonApe, EnemyKind::SwordLord,
-                                              EnemyKind::ArmorLord, EnemyKind::Doppelganger};
+                                              EnemyKind::ArmorLord, EnemyKind::Doppelganger,
+                                              EnemyKind::PhantomSkull, EnemyKind::FlailGuard, EnemyKind::FlailGuardFlail,
+                                              EnemyKind::Harpy, EnemyKind::HarpyKick, EnemyKind::HarpyDagger, EnemyKind::HarpyFlame,
+                                              EnemyKind::SkullLord, EnemyKind::CloakedKnight, EnemyKind::CloakedKnightSword,
+                                              EnemyKind::Karasuman, EnemyKind::KaraFeatherShot, EnemyKind::KaraOrb,
+                                              EnemyKind::KaraRaven};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -242,6 +275,21 @@ EnemyDefs builtin_enemy_defs() {
   add("corpseweed", EnemyKind::Corpseweed, 34, 15, 5, 8);
   d["corpseweed"].shot_attack = 16;
   add("ectoplasm", EnemyKind::Ectoplasm, 10, 12, 8, 8);
+  add("phantom_skull", EnemyKind::PhantomSkull, 15, 12, 8, 8);
+  add("flail_guard", EnemyKind::FlailGuard, 40, 15, 6, 20);
+  add("flail_guard_flail", EnemyKind::FlailGuardFlail, 0, 20, 6, 6);
+  add("harpy", EnemyKind::Harpy, 26, 18, 8, 14);
+  add("harpy_kick", EnemyKind::HarpyKick, 0, 18, 0, 0);
+  add("harpy_dagger", EnemyKind::HarpyDagger, 1, 15, 3, 3);
+  add("harpy_flame", EnemyKind::HarpyFlame, 1, 16, 4, 4);
+  add("skull_lord", EnemyKind::SkullLord, 30, 18, 12, 12);
+  add("cloaked_knight", EnemyKind::CloakedKnight, 32, 15, 6, 12);
+  add("cloaked_knight_sword", EnemyKind::CloakedKnightSword, 0, 18, 4, 4);
+  add("karasuman", EnemyKind::Karasuman, 500, 30, 4, 19);
+  d["karasuman"].flags = eflag::COUNTS_KILL;
+  add("karasuman_feather", EnemyKind::KaraFeatherShot, 1, 20, 4, 4);
+  add("karasuman_orb", EnemyKind::KaraOrb, 0, 25, 6, 6);
+  add("karasuman_raven", EnemyKind::KaraRaven, 1, 22, 6, 6);
   add("lesser_demon", EnemyKind::LesserDemon, 400, 20, 12, 22);
   d["lesser_demon"].bite_attack = 24;
   d["lesser_demon"].shot_attack = 22;
@@ -11734,6 +11782,1274 @@ void update_armor_burn(Enemy& e, EnemyContext&) {
   if (++e.step > 5) e.gone = true;
 }
 
+// ---------------------------------------------------------------------------
+// The Clock Tower's enemies (decomp: src/st/nz1/e_phantom_skull.c,
+// e_flail_guard.c, and the shared src/st/e_harpy.h, e_skull_lord.h,
+// e_cloaked_knight.h). Their animations and tables are nz1.* game tables;
+// a weapon that is an enemy of its own in the original's table (the harpy's
+// dagger, flame and kick, the flail, the knight's sword) takes its numbers
+// from its own definition.
+
+namespace ct {
+// Takes its pictures and palette from the stage's set-up for an enemy id.
+void look(Enemy& e, const EnemyContext& c, int id) {
+  const auto* in = c.init_for(id);
+  if (!in) return;
+  e.anim_set = in->at(0);
+  e.frame = in->at(1);
+  e.palette = in->at(3);
+}
+// A weapon or shot with the stats of the definition `name`, where `at` is,
+// in its pictures, sharing its tag.
+Enemy armed(const EnemyContext& c, const Enemy& at, EnemyKind kind, const char* name) {
+  Enemy n = child(at, kind);
+  if (c.defs) {
+    if (const auto d = c.defs->find(name); d != c.defs->end()) {
+      n = make_enemy(d->second, px(at), py(at));
+      n.kind = kind;
+      n.x = at.x;
+      n.y = at.y;
+      n.flip = at.flip;
+      n.z = at.z;
+    }
+  }
+  n.tag = at.tag;
+  n.anim_set = at.anim_set;
+  n.palette = at.palette;
+  return n;
+}
+// A picture-only piece (no hitbox) where `at` is, in its pictures.
+Enemy piece(const Enemy& at, EnemyKind kind) {
+  Enemy n = child(at, kind);
+  n.tag = at.tag;
+  n.anim_set = at.anim_set;
+  n.palette = at.palette;
+  return n;
+}
+void boom(EnemyContext& c, const Enemy& at, int kind, int dx = 0, int dy = 0, int z = -1) {
+  Enemy x = child(at, EnemyKind::Explosion);
+  x.params = kind;
+  set_px(x, px(at) + dx);
+  set_py(x, py(at) + dy);
+  if (z >= 0) x.z = z;
+  spawn(c, x);
+}
+void noise(EnemyContext& c, const Enemy& e, int id) { c.sfx_at(id, px(e) - c.cam_x, py(e) - c.cam_y); }
+// Which way face_player() would turn it (the original's facingLeft).
+bool toward_player(const Enemy& e, const EnemyContext& c) { return !(side(e, c) & 1); }
+// The original's angle from one point to another: -0x800..0x7FF.
+int signed_angle(int dy, int dx) { return ((iatan2(dy, dx) + 0x800) & 0xFFF) - 0x800; }
+// Moves `v` toward `target` by `step`, landing on it once it is closer
+// than that; true once there.
+bool approach(int& v, int target, int step) {
+  if (std::abs(v - target) < step) { v = target; return true; }
+  v += v > target ? -step : step;
+  return false;
+}
+// The picture's animation from its start (the original's SetSubStep).
+void restart(Enemy& e, int step_s) { e.step_s = step_s; e.pose = e.pose_timer = 0; }
+}  // namespace ct
+
+// ---------------------------------------------------------------------------
+// A broken spike (e_spikes.h, the parts and the dust). The piece is the
+// stage's set 1 frame 14, thrown off away from the wall the spike grew from
+// with a little random spread, turning, falling at 0.15625 px a frame more
+// each frame; it bounces off floors (half the speed back, spinning four
+// times as fast) and walls, and is gone once a bounce leaves it slower than
+// 0.1875 px a frame or it leaves the screen.
+namespace spike {
+enum : int { RIGHT = 1, LEFT = 2, CEILING = 4, FLOOR = 8 };  // the way the spike pointed
+void throw_off(Enemy& e, EnemyContext& c) {
+  const int side = (e.params >> 8) & 0xFF, way = e.params & 0xFF;
+  e.anim_set = OVL | 1;
+  e.palette = 0;
+  e.frame = 14;
+  e.z = 0xA0;
+  e.flags |= eflag::DESTROY_OFF;
+  e.vx = e.vy = 0;
+  e.rotate = 0;
+  int spin = 0;
+  if (side & 1) { e.vx += FX(0.5); e.rotate += 16; spin += 8; }
+  if (side & 2) { e.vx -= FX(0.5); e.rotate -= 16; spin -= 8; }
+  if (way & LEFT) { e.vx -= FX(0.75); e.rotate -= 0x400; spin += 0x40; }
+  if (way & RIGHT) { e.vx += FX(0.75); e.rotate += 0x400; spin -= 0x40; }
+  if (way & CEILING) { e.vy += FX(0.75); e.rotate -= 0x800; }
+  if (way & FLOOR) e.vy -= FX(2.5);
+  e.vx += fx(c.rnd() & 3) * 0x2000 - FX(0.1875);
+  e.vy += fx(c.rnd() & 3) * 0x2000 - FX(0.1875);
+  spin += (c.rnd() & 3) * 16 - 24;
+  e.spin = spin;
+  e.step = 1;
+}
+}  // namespace spike
+
+void update_spike_piece(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    spike::throw_off(e, c);
+    return;
+  }
+  e.x += e.vx;
+  e.y += e.vy;
+  e.vy += FX(0.15625);
+  e.rotate += e.spin;
+  const Collider at = col(c, px(e), py(e));
+  if (!at.effects) return;
+  if (at.effects & fx_bits::SOLID) {
+    e.vy = -e.vy / 2;
+    e.spin *= 4;
+  }
+  if (at.effects & fx_bits::SIDE) e.vx = -e.vx;
+  if (std::abs(e.vy) < FX(0.1875)) e.gone = true;
+}
+
+// The dust: DRA's set 8, frames 1-6 (two frames each, the last four) in
+// palette 0x161, drifting toward Alucard at 40/16 px a frame.
+void update_spike_dust(Enemy& e, EnemyContext& c) {
+  constexpr int kLife = 14;  // frames 1-5 two each, then frame 6 for four
+  if (e.step != 0) {
+    e.x += e.vx;
+    e.y += e.vy;
+    const int age = kLife - --e.timer;
+    e.frame = age >= 10 ? 6 : 1 + age / 2;
+    if (e.timer <= 0) e.gone = true;
+    return;
+  }
+  e.step = 1;
+  e.timer = kLife;
+  e.frame = 1;
+  e.anim_set = 8;
+  e.palette = 0x8000 | 0x161;
+  e.z = 0xA0;
+  const int toward = heading_to(c.player_x - px(e), c.player_y - py(e));
+  fly_heading(e, toward, 40);
+}
+
+// ---------------------------------------------------------------------------
+// Phantom Skull (e_phantom_skull.c). A glowing skull that lunges: it picks
+// a heading at Alucard (a little to one side or the other) and one of four
+// accelerations, speeds up to 24/16 px a frame and back down to nothing,
+// shedding a fading copy of itself every 6 frames, then turns to him and
+// chatters before the next lunge. Struck, it heads straight away from him
+// and speeds off. Beaten, it howls and bursts.
+
+const GameTable<uint8_t> kSkullChatter("nz1.phantom_skull_chatter", 36);
+const GameTable<int16_t> kSkullPush("nz1.phantom_skull_push", 4);
+
+namespace phantom {
+enum Step { SETUP, AIM, LUNGE, CHATTER };
+constexpr int ID = 0x043;
+constexpr int TOP_SPEED = 24 << 12;  // its speed is in 1/4096ths
+// Its heading at Alucard, as the original keeps it (a quarter turn on).
+int heading_at_player(const Enemy& e, const EnemyContext& c) {
+  return (heading_to(c.player_x - px(e), c.player_y - py(e)) + 0x40) & 0xFF;
+}
+}  // namespace phantom
+
+// e.turn: heading; e.timer: speed and e.delay its change (1/4096 px);
+// e.sub: slowing down; e.cycle: frames since the last copy.
+namespace phantom {
+// Picks its next lunge: a heading near Alucard's and how hard it pushes.
+void take_aim(Enemy& e, EnemyContext& c) {
+  face_player(e, c);
+  const int skew = (c.rnd() & 3) * 0x10 - 0x15;
+  e.turn = (heading_at_player(e, c) + skew) & 0xFF;
+  e.delay = kSkullPush[size_t(c.rnd() & 3)];
+  e.sub = 0;
+}
+// Travels a frame at its speed, then gains or sheds speed; true once it
+// has slowed to a stop.
+bool travel(Enemy& e) {
+  move(e);
+  const int whole = e.timer >> 12;
+  e.vx = fx(isin(e.turn << 4) * whole);
+  e.vy = fx(isin(((e.turn - 0x40) & 0xFF) << 4) * whole);
+  if (!e.sub) {
+    e.timer += e.delay;
+    if (e.timer > TOP_SPEED) {  // past the top: held there, and easing off from the next frame
+      e.timer = TOP_SPEED;
+      e.sub = 1;
+    }
+    return false;
+  }
+  e.timer -= e.delay;
+  if (e.timer >= 0) return false;
+  e.timer = 0;
+  e.sub = 0;
+  return true;
+}
+}  // namespace phantom
+
+void update_phantom_skull(Enemy& e, EnemyContext& c) {
+  using namespace phantom;
+  if (e.defeated) {
+    ct::noise(c, e, sfx::GHOST_ENEMY_HOWL);
+    ct::boom(c, e, 2);
+    e.gone = true;
+    return;
+  }
+  if (e.hit_flags & 0x1F) {  // struck: off directly away from him
+    e.turn = (heading_at_player(e, c) + 0x80) & 0xFF;
+    e.delay = 0x1800;
+    e.sub = 0;
+    e.step = LUNGE;
+  }
+  if (e.step == SETUP) {
+    ct::look(e, c, ID);
+    e.blend |= 0x30;
+    e.step = AIM;
+  } else if (e.step == AIM) {
+    take_aim(e, c);
+    e.step = LUNGE;
+  } else if (e.step == LUNGE) {
+    if (travel(e)) {
+      face_player(e, c);
+      e.step = CHATTER;
+    }
+    if (++e.cycle > 5) {
+      e.cycle = 0;
+      spawn(c, ct::piece(e, EnemyKind::PhantomSkullTrail));
+    }
+  } else {
+    const bool looped = !animate(e, kSkullChatter);
+    if (e.pose_timer == 0 && e.pose % 4 == 0) ct::noise(c, e, sfx::SKULL_BONK);
+    if (looped) e.step = AIM;
+  }
+}
+
+void update_phantom_trail(Enemy& e, EnemyContext&) {
+  if (e.step == 0) {
+    e.frame = 0x12;
+    e.blend |= 0x30;
+    e.opacity = 0x40;
+    e.step = 1;
+    return;
+  }
+  e.opacity -= 2;
+  if (e.opacity < 5) e.gone = true;
+}
+
+// ---------------------------------------------------------------------------
+// Flail Guard (e_flail_guard.c). A skeleton with a ball and chain. Once
+// Alucard is within 80 px across it shuffles 4 px a step, four strides one
+// way, then whirls the flail overhead and slams it down ahead of it, and
+// shuffles back the other way. Beaten, it clatters apart into eight bones
+// that fly up and each burst after a while.
+
+const GameTable<int32_t> kGuardFling("nz1.flail_guard_fling", 16);
+const GameTable<uint8_t> kGuardFuse("nz1.flail_guard_fuse", 8);
+const GameTable<uint8_t> kGuardShuffle("nz1.flail_guard_shuffle", 12);
+const GameTable<uint8_t> kGuardSwing("nz1.flail_guard_swing", 13);
+const GameTable<int16_t> kGuardBoneBurst("nz1.flail_guard_bone_burst", 16);
+const GameTable<int16_t> kGuardFeet("nz1.flail_guard_feet", 8);
+const GameTable<int16_t> kGuardHold("nz1.flail_guard_hold", 4);
+
+namespace guard {
+enum Step { SETUP, WAIT, SHUFFLE, SWING, BREAK };
+constexpr int ID = 0x044;
+}  // namespace guard
+
+// e.anchor: which way it shuffles (1: back from where it faces); e.timer:
+// strides taken.
+void update_flail_guard(Enemy& e, EnemyContext& c) {
+  using namespace guard;
+  if (e.defeated && e.step < BREAK) {
+    ct::noise(c, e, sfx::SKELETON_DEATH_A);
+    e.step = BREAK;
+  }
+  switch (e.step) {
+    case SETUP: {
+      ct::look(e, c, ID);
+      e.off_y = 2;
+      face_player(e, c);
+      e.off_back = 4;
+      e.blend |= 0x10;
+      spawn(c, ct::armed(c, e, EnemyKind::FlailGuardFlail, "flail_guard_flail"));
+      e.step = WAIT;
+      break;
+    }
+    case WAIT:
+      collision3(e, c, kGuardFeet);
+      if (dist_x(e, c) < 0x50) {
+        e.anchor = e.flip;
+        e.timer = 0;
+        e.step = SHUFFLE;
+      }
+      break;
+    case SHUFFLE:
+      if (!animate(e, kGuardShuffle)) ++e.timer;
+      if (e.pose_timer == 0) set_px(e, px(e) + (e.anchor ? -4 : 4));
+      if (e.timer >= 4) {
+        e.timer = 0;
+        e.pose = e.pose_timer = 0;
+        e.anchor ^= 1;
+        e.step = SWING;
+      }
+      break;
+    case SWING:
+      if (!animate(e, kGuardSwing)) {
+        e.pose = e.pose_timer = 0;
+        e.step = SHUFFLE;
+      }
+      if (e.pose_timer == 0 && e.pose == 1) ct::noise(c, e, sfx::BONE_THROW);
+      if (e.pose_timer == 0 && e.pose == 3) ct::noise(c, e, sfx::FAST_SWORD_SWISHES);
+      break;
+    case BREAK: {
+      const bool left = ct::toward_player(e, c);
+      for (int i = 0; i < 8; ++i) {
+        Enemy b = ct::piece(e, EnemyKind::FlailGuardBone);
+        b.params = i;
+        const fx across = kGuardFling[size_t(i * 2)];
+        b.vx = left ? -across : across;
+        b.vy = -kGuardFling[size_t(i * 2 + 1)];
+        b.timer = kGuardFuse[size_t(i)];
+        spawn(c, b);
+      }
+      ct::boom(c, e, 3);
+      e.gone = true;  // its flail goes with it
+      break;
+    }
+  }
+}
+
+void update_flail_guard_bone(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.frame = e.params + 8;
+    e.step = 1;
+    return;
+  }
+  move(e);
+  e.vy += FX(0.25);
+  if (e.timer-- > 0) return;
+  const size_t at = size_t(std::clamp(e.frame - 8, 0, 7) * 2);
+  const int dx = kGuardBoneBurst[at];
+  ct::boom(c, e, 1, e.flip ? -dx : dx, kGuardBoneBurst[at + 1]);
+  c.sfx(sfx::EXPLODE_B);
+  e.gone = true;
+}
+
+// The flail follows the guard's picture: held behind its back (pictures 2
+// to 4) it swings on a 16 px chain; whirled overhead (7) it is wound back;
+// slammed down (6) it sweeps a 20 px arc out ahead. It hurts by a quarter,
+// an eighth, a half or all of its attack as it goes.
+// e.turn: the chain's angle and e.anchor its swing; e.delay how that
+// changes; e.attack_timer the full attack. path: the chain's root and
+// reach (x, y, dx, dy), empty while it is hidden.
+namespace guard {
+struct Chain { int root_x, root_y, len; bool reach_out; };
+// Where the chain hangs from for the guard's picture, and how long it is.
+Chain chain_for(const Enemy& g) {
+  const int ahead = g.flip ? 1 : -1;
+  if (g.frame == 6) return {px(g) + 64 * ahead, py(g), 20, g.flip};
+  return {px(g) - 51 * ahead, py(g) + kGuardHold[size_t(g.frame - 2)], 16, !g.flip};
+}
+// Held: the swing gathers pace, and once it has swung past the bottom it
+// rocks back and forth.
+void rock(Enemy& e) {
+  e.turn += e.anchor;
+  e.anchor += e.delay;
+  if (e.anchor > 0) e.step_s |= 1;
+  const bool far = e.anchor < -0x70 || e.anchor > 0x70;
+  if (e.step_s && far) e.delay = -e.delay;
+}
+}  // namespace guard
+
+void update_guard_flail(Enemy& e, EnemyContext& c) {
+  using namespace guard;
+  const Enemy* g = partner(c, e, EnemyKind::FlailGuard);
+  if (!g) { e.gone = true; return; }
+  if (e.step == 0) {
+    e.step = 1;
+    e.attack_timer = e.contact_damage;
+    e.contact_damage /= 4;
+    e.delay = 8;
+    e.turn = 0x100;
+  }
+  e.path.clear();
+  const int pose = g->frame;
+  const bool slam = pose == 6, held = pose >= 2 && pose <= 4;
+  if (!slam && !held) {
+    e.frame = 0;
+    e.hitbox_state = 0;
+    if (pose == 5) e.anchor = 0x200;
+    if (pose == 7) {  // wound back for the slam
+      e.contact_damage = e.attack_timer / 2;
+      e.turn = 0x360;
+      e.anchor = -0x110;
+      e.delay = 8;
+      e.step_s = 0;
+    }
+    return;
+  }
+  if (slam) e.turn += g->flip ? e.anchor : -e.anchor;
+  const Chain ch = chain_for(*g);
+  int dx = (icos(e.turn) * ch.len) >> 12;
+  if (ch.reach_out) dx = -dx;
+  const int dy = (isin(e.turn) * ch.len) >> 12;
+  if (slam) {
+    e.anchor -= 8;
+    e.contact_damage = e.attack_timer;
+  } else {
+    rock(e);
+    e.contact_damage = e.attack_timer / 8;
+  }
+  e.frame = 17;
+  e.hitbox_state = 1;
+  set_px(e, ch.root_x + dx);
+  set_py(e, ch.root_y + dy);
+  e.path = {ch.root_x, ch.root_y, dx, dy};
+}
+
+// ---------------------------------------------------------------------------
+// Harpy (e_harpy.h). It bobs in the air until Alucard comes within 112 px
+// across and 64 up or down, then shows off: a flourish, a full turn, and a
+// dagger flung at him. From then on it circles a point 96 px from him,
+// every so often (64, 32, 128 or 192 frames) either swooping at him feet
+// first or, when he is further off up or down than across, darting ahead
+// and spitting three flames. Struck, it is knocked back in a burst of
+// feathers. Beaten, it shrieks, turns over and falls, bursting into flame.
+
+const GameTable<uint8_t> kHarpyCircle("nz1.harpy_circle", 12);
+const GameTable<uint8_t> kHarpyDart("nz1.harpy_dart", 12);
+const GameTable<uint8_t> kHarpyHover("nz1.harpy_hover", 12);
+const GameTable<uint8_t> kHarpyFlourish("nz1.harpy_flourish", 18);
+const GameTable<uint8_t> kHarpyThrow("nz1.harpy_throw", 12);
+const GameTable<uint8_t> kHarpyKick("nz1.harpy_kick", 20);
+const GameTable<uint8_t> kHarpyHurt("nz1.harpy_hurt", 12);
+const GameTable<uint8_t> kHarpyFall("nz1.harpy_fall", 10);
+const GameTable<uint8_t> kHarpyFlame("nz1.harpy_flame", 10);
+const GameTable<int8_t> kHarpyKickBoxes("nz1.harpy_kick_boxes", 24);
+const GameTable<uint8_t> kHarpyKickBoxOf("nz1.harpy_kick_box_of", 16);
+const GameTable<int16_t> kHarpyWaits("nz1.harpy_waits", 4);
+
+namespace harpy {
+enum Step { SETUP, HOVER = 2, SHOW_OFF = 4, CIRCLE, SWOOP = 7, FLAMES = 11, HURT, FALL = 14 };
+constexpr int ID = 0x0EF;
+void flap(Enemy& e, EnemyContext& c) {
+  if (e.pose == 1 && e.pose_timer == 0) ct::noise(c, e, sfx::HARPY_WING_FLAP);
+}
+void feather(Enemy& e, EnemyContext& c, int dx, int dy) {
+  Enemy f = ct::piece(e, EnemyKind::HarpyFeather);
+  set_px(f, px(e) + dx);
+  set_py(f, py(e) + dy);
+  f.z = e.z + 1;
+  spawn(c, f);
+}
+}  // namespace harpy
+
+// e.turn: its bob's angle; e.timer: frames to its next attack; e.delay:
+// frames before it picks a new spot on its circle, e.anchor that spot's
+// angle, e.timer2 its speed; e.cycle: wingbeats; aux_x/aux_y: where it
+// swoops to (room px).
+void update_harpy(Enemy& e, EnemyContext& c) {
+  using namespace harpy;
+  if ((e.step & 1) && (e.hit_flags & 3)) set_step(e, HURT);
+  if (e.defeated && e.step != FALL) {
+    ct::noise(c, e, sfx::HARPY_DEATH);
+    set_step(e, FALL);
+  }
+  switch (e.step) {
+    case SETUP:
+      ct::look(e, c, ID);
+      e.z = 0x9C;
+      e.timer = 0x80;
+      spawn(c, ct::armed(c, e, EnemyKind::HarpyKick, "harpy_kick"));
+      set_step(e, HOVER);
+      [[fallthrough]];
+    case HOVER:
+      face_player(e, c);
+      animate(e, kHarpyHover);
+      flap(e, c);
+      move(e);
+      e.turn = (e.turn + 0x20) & 0xFFF;
+      e.vx = fx(icos(e.turn) * 2);
+      e.vy = fx(isin(e.turn) * 8);
+      if (dist_x(e, c) < 0x70 && dist_y(e, c) < 0x40) set_step(e, SHOW_OFF);
+      break;
+    case SHOW_OFF:
+      if (e.step_s == 0) {
+        if (!animate(e, kHarpyFlourish)) {
+          e.frame = 8;
+          e.rotate = 0;
+          ++e.step_s;
+        }
+        flap(e, c);
+      } else if (e.step_s == 1) {
+        e.rotate += 0x100;
+        if (e.rotate > 0x1000) {
+          e.rotate = 0;
+          e.frame = 10;
+          ct::restart(e, 2);
+        }
+      } else {
+        if (!animate(e, kHarpyThrow)) set_step(e, CIRCLE);
+        if (e.pose_timer == 0 && e.pose == 3) {
+          ct::noise(c, e, sfx::GUARD_TINK);
+          Enemy d = ct::armed(c, e, EnemyKind::HarpyDagger, "harpy_dagger");
+          set_px(d, px(e) + (e.flip ? 0x10 : -0x10));
+          set_py(d, py(e) + 0x20);
+          int dx = c.player_x - px(d);
+          const int dy = c.player_y - py(d);
+          if (!e.flip) dx = -dx;
+          d.rotate = std::clamp(ct::signed_angle(-dy, dx), -0x300, 0x100);
+          d.z = e.z;
+          spawn(c, d);
+        }
+      }
+      break;
+    case CIRCLE: {
+      if (e.step_s == 0) {
+        e.timer2 = 0;
+        e.delay = 0;
+        ++e.step_s;
+      }
+      face_player(e, c);
+      animate(e, kHarpyCircle);
+      flap(e, c);
+      move(e);
+      if (!e.delay) {
+        e.delay = 64;
+        e.timer2 = 0;
+        e.anchor = (c.rnd() & 0x3F) * 0x10;
+      } else {
+        --e.delay;
+      }
+      const int a = e.anchor + 0x200;
+      const int dx = c.player_x - px(e) + ((icos(a) * 0x60) >> 12);
+      const int dy = c.player_y - py(e) - ((isin(a) * 0x60) >> 12);
+      if (std::abs(dx) < 6) e.delay = 0;
+      const int toward = iatan2(dy, dx);
+      e.vx = fx((int64_t(e.timer2) * icos(toward)) >> 12);
+      e.vy = fx((int64_t(e.timer2) * isin(toward)) >> 12);
+      e.turn = (e.turn + 0x20) & 0xFFF;
+      e.vy += isin(e.turn) * 8;
+      e.timer2 = std::min(e.timer2 + FX(3.0 / 64), FX(1.25));
+      if (!--e.timer) {
+        e.timer = kHarpyWaits[size_t(c.rnd() & 3)];
+        set_step(e, dist_x(e, c) < dist_y(e, c) ? FLAMES : SWOOP);
+      }
+      break;
+    }
+    case FLAMES:
+      if (e.step_s == 0) {
+        face_player(e, c);
+        e.cycle = 0;
+        ++e.step_s;
+      }
+      if (e.step_s == 1) {
+        e.vx = e.flip ? FX(1.25) : -FX(1.25);
+        move(e);
+        flap(e, c);
+        if (!animate(e, kHarpyDart)) ++e.cycle;
+        if (e.cycle > 2) ++e.step_s;
+      } else {
+        ct::noise(c, e, sfx::FM_EXPLODE_SWISHES);
+        for (int i = 0; i < 3; ++i) {
+          Enemy f = ct::armed(c, e, EnemyKind::HarpyFlame, "harpy_flame");
+          f.params = i;
+          f.z = e.z - 1;
+          spawn(c, f);
+        }
+        set_step(e, CIRCLE);
+      }
+      break;
+    case SWOOP:
+      if (e.step_s == 0) {
+        face_player(e, c);
+        const int tx = c.player_x + (e.flip ? 0x20 : -0x20), ty = c.player_y;
+        e.aux_x = tx;
+        e.aux_y = ty;
+        const int a = iatan2(ty - py(e), tx - px(e));
+        e.vx = fx(icos(a) * 48);
+        e.vy = fx(isin(a) * 48);
+        e.frame = 1;
+        ++e.step_s;
+      }
+      move(e);
+      if (e.step_s == 1) {
+        if (std::abs(int(e.aux_x) - px(e)) < 24 && std::abs(int(e.aux_y) - py(e)) < 24) ct::restart(e, 2);
+      } else {
+        e.vx -= e.vx / 32;
+        e.vy -= e.vy / 32;
+        if (e.pose == 3 && e.pose_timer == 0) ct::noise(c, e, sfx::AXE_KNIGHT_WEAPON_BREAK);
+        if (!animate(e, kHarpyKick)) set_step(e, CIRCLE);
+      }
+      break;
+    case HURT:
+      if (e.step_s == 0) {
+        e.vx = ct::toward_player(e, c) ? FX(2) : -FX(2);
+        ct::noise(c, e, sfx::HARPY_ATTACK);
+        ++e.step_s;
+      }
+      move(e);
+      e.vx -= e.vx / 32;
+      e.vy -= e.vy / 32;
+      if (e.pose < 4 && (c.timer & 1)) feather(e, c, e.flip ? 0x10 : -0x10, -8);
+      if (!animate(e, kHarpyHurt)) set_step(e, CIRCLE);
+      break;
+    case FALL:
+      if (e.step_s == 0) {
+        e.hitbox_state = 0;
+        e.flags |= eflag::DESTROY_OFF;
+        ++e.step_s;
+      }
+      if (e.step_s == 1) {
+        if (!animate(e, kHarpyFall)) {
+          e.flags |= eflag::DESTROY_BARELY_OFF;
+          ++e.step_s;
+        }
+        e.rotate += 0x10;
+        if (c.timer & 1) feather(e, c, 0, 0);
+      } else {
+        move(e);
+        e.vy += FX(1.0 / 16);
+        e.rotate += 0x20;
+        if (!(c.timer & 3)) {
+          const int dx = (c.rnd() & 0x1F) - 0x10;
+          const int dy = (c.rnd() & 0x1F) - 0x10;
+          ct::boom(c, e, 1, dx, dy, e.z + 1);
+        }
+      }
+      break;
+  }
+}
+
+// Its feet: a hitbox that follows its pictures.
+void update_harpy_kick(Enemy& e, EnemyContext& c) {
+  const Enemy* h = partner(c, e, EnemyKind::Harpy);
+  if (!h || h->step == harpy::FALL) { e.gone = true; return; }
+  e.step = 1;
+  e.flip = h->flip;
+  e.x = h->x;
+  e.y = h->y;
+  const int f = h->frame > 13 || h->frame < 0 ? 0 : h->frame;
+  const size_t b = size_t(kHarpyKickBoxOf[size_t(f)]) * 4;
+  e.off_back = kHarpyKickBoxes[b];
+  e.off_y = kHarpyKickBoxes[b + 1];
+  e.half_w = kHarpyKickBoxes[b + 2];
+  e.half_h = kHarpyKickBoxes[b + 3];
+  e.frame = 0;
+}
+
+// The dagger: flies spinning along the angle it was thrown at (rotate);
+// struck down, it bounces back up and falls away.
+void update_harpy_dagger(Enemy& e, EnemyContext&) {
+  if (e.defeated && e.step != 2) set_step(e, 2);
+  switch (e.step) {
+    case 0: {
+      e.frame = 18;
+      const int a = e.flip ? -e.rotate : 0x800 + e.rotate;
+      e.flip = false;
+      e.vx = fx(icos(a) * 48);
+      e.vy = fx(isin(a) * 48);
+      e.step = 1;
+      [[fallthrough]];
+    }
+    case 1:
+      move(e);
+      e.rotate += 0x80;
+      break;
+    case 2:
+      if (e.step_s == 0) {
+        e.vx = -e.vx;
+        e.vy = -FX(4);
+        e.hitbox_state = 0;
+        e.flags |= eflag::DESTROY_BARELY_OFF;
+        ++e.step_s;
+      }
+      move(e);
+      e.vy += FX(3.0 / 16);
+      e.rotate -= 0xC0;
+      break;
+  }
+}
+
+// A flame: one of a fan of three (params 0..2), flying out and leaving a
+// fading copy of itself every frame (params picture << 8).
+void update_harpy_flame(Enemy& e, EnemyContext& c) {
+  if (e.defeated) {
+    ct::boom(c, e, 0);
+    e.gone = true;
+    return;
+  }
+  switch (e.step) {
+    case 0: {
+      e.scale_x = e.scale_y = 0x200;
+      if (e.params & 0xFF00) {
+        e.frame = e.params >> 8;
+        e.hitbox_state = 0;
+        e.opacity = 0x40;
+        e.blend = 0x30;
+        e.step = 2;
+        return;
+      }
+      e.frame = 0x13;
+      int a = e.params * 0x180 - 0x180;
+      a = e.flip ? -a : a + 0x800;
+      e.rotate = a + 0x800;
+      e.flip = false;
+      e.step = 1;
+      [[fallthrough]];
+    }
+    case 1: {
+      const int a = e.rotate - 0x800;
+      e.vx = fx(icos(a) * 56);
+      e.vy = fx(isin(a) * 56);
+      move(e);
+      animate(e, kHarpyFlame);
+      Enemy copy = ct::piece(e, EnemyKind::HarpyFlame);
+      copy.params = e.frame << 8;
+      copy.rotate = e.rotate;
+      spawn(c, copy);
+      break;
+    }
+    case 2:
+      e.opacity -= 8;
+      if (e.opacity <= 0) e.gone = true;
+      break;
+  }
+}
+
+void update_harpy_feather(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.frame = 0x18;
+    e.flip = c.rnd() & 1;
+    const int speed = (c.rnd() & 0x1F) + 0x10;
+    const int a = c.rnd() * 6 + 0x900;
+    e.vx = fx(speed * icos(a));
+    e.vy = fx(speed * isin(a));
+    e.step = 1;
+  }
+  move(e);
+  e.rotate += 0x20;
+  e.vy += FX(1.0 / 8);
+}
+
+// ---------------------------------------------------------------------------
+// Skull Lord (e_skull_lord.h). A giant skull with a flickering outline and
+// a red eye that follows Alucard. Once he is within 128 px up or down it
+// drifts after him, rising or sinking to his height and turning when he
+// gets more than 32 px behind it, then coasting to a stop and setting off
+// again. Struck, it reels; touching him, it bounces back up. Its colours
+// cycle through five palettes every four frames. Beaten, it bursts into
+// two dozen shards and fades.
+
+const GameTable<uint8_t> kLordOutline("nz1.skull_lord_outline", 10);
+
+namespace skull {
+enum Step { SETUP, WAIT, DRIFT, BOUNCE, BREAK };
+constexpr int ID = 0x105;
+}  // namespace skull
+
+// e.timer: frames left of this drift or bounce; e.cycle: frames left
+// reeling, e.sub its wobble (and whether it is turning); e.alpha: its
+// palette's step; e.pal2: its first palette.
+void update_skull_lord(Enemy& e, EnemyContext& c) {
+  using namespace skull;
+  if (e.defeated && e.step != BREAK) {
+    ct::noise(c, e, sfx::SKULL_LORD_DEATH);
+    set_step(e, BREAK);
+  }
+  switch (e.step) {
+    case SETUP: {
+      ct::look(e, c, ID);
+      e.pal2 = e.palette;
+      e.off_back = 4;
+      Enemy outline = ct::piece(e, EnemyKind::SkullLordOutline);
+      outline.z = e.z - 4;
+      spawn(c, outline);
+      Enemy eye = ct::piece(e, EnemyKind::SkullLordEye);
+      eye.z = e.z - 2;
+      spawn(c, eye);
+      e.step = WAIT;
+      break;
+    }
+    case WAIT:
+      e.step_s = 0;
+      if (dist_y(e, c) < 0x80) set_step(e, DRIFT);
+      break;
+    case DRIFT:
+      if (e.step_s == 0) {
+        e.vy = 0;
+        e.timer = (c.rnd() & 7) * 0x10 + 0x10;
+        e.cycle = 0;
+        ++e.step_s;
+      }
+      if (e.step_s == 1) {
+        move(e);
+        const int above = py(e) - c.player_y;
+        if (e.hit_flags & 3) {
+          e.vx >>= 1;
+          e.vy >>= 1;
+          e.cycle = 0x40;
+        }
+        if (e.cycle) {
+          --e.cycle;
+          e.sub ^= 1;
+        }
+        e.vy = above > 0 ? std::max(e.vy - 0x400, -FX(0.5)) : std::min(e.vy + 0x400, FX(0.5));
+        if (e.flip != bool(e.sub)) e.vx = std::min(e.vx + FX(3.0 / 64), FX(1.25));
+        else e.vx = std::max(e.vx - FX(3.0 / 64), -FX(1.25));
+        if (ct::toward_player(e, c) != e.flip) {
+          e.sub = 1;
+          if (dist_x(e, c) > 0x20) e.flip = !e.flip;
+        } else {
+          e.sub = 0;
+        }
+        if (!--e.timer) ++e.step_s;
+      } else {
+        move(e);
+        e.vx -= e.vx / 16;
+        e.vy -= e.vy / 16;
+        if (std::abs(e.vx) < FX(0.125)) e.step_s = 0;
+      }
+      // Its jaw: shut a while (a knock as it shuts), open a moment.
+      if (e.pose_timer == 0) {
+        if (e.pose == 0) {
+          ct::noise(c, e, sfx::SKULL_KNOCK_B);
+          e.frame = 1;
+          e.pose_timer = (c.rnd() & 0x7F) | 7;
+          e.pose = 1;
+        } else {
+          e.frame = 2;
+          e.pose_timer = (c.rnd() & 0xF) | 3;
+          e.pose = 0;
+        }
+      } else {
+        --e.pose_timer;
+      }
+      if (e.hit_flags & 0x80) set_step(e, BOUNCE);
+      break;
+    case BOUNCE:
+      if (e.step_s == 0) {
+        e.vx = (side(e, c) & 1) ? FX(0.75) : -FX(0.75);
+        e.vy = -FX(2);
+        e.frame = 1;
+        e.timer = 0x60;
+        ++e.step_s;
+      }
+      move(e);
+      e.vx -= e.vx >> 5;
+      e.vy -= e.vy >> 5;
+      if (!--e.timer) set_step(e, DRIFT);
+      break;
+    case BREAK:
+      switch (e.step_s) {
+        case 0:
+          e.hitbox_state = 0;
+          e.timer = 0x10;
+          ++e.step_s;
+          [[fallthrough]];
+        case 1:
+          if (!--e.timer) ++e.step_s;
+          break;
+        case 2:
+          e.frame = 3;
+          for (int i = 0; i < 24; ++i) {
+            Enemy s = ct::piece(e, EnemyKind::SkullLordShard);
+            const int a = (c.rnd() & 0x7F) * 16;
+            const int r = (c.rnd() & 0x1F) + 8;
+            s.anchor = a;
+            set_px(s, px(e) + ((r * icos(a)) >> 12));
+            set_py(s, py(e) - ((r * isin(a)) >> 12));
+            s.z = (c.rnd() & 1) ? e.z + 1 : e.z - 1;
+            spawn(c, s);
+          }
+          ct::noise(c, e, sfx::SKELETON_DEATH_B);
+          e.opacity = 0xC0;
+          ++e.step_s;
+          break;
+        case 3:
+          e.opacity -= 4;
+          if (e.opacity <= 0) {
+            e.frame = 0;
+            e.opacity = -1;
+            e.timer = 0x100;
+            ct::noise(c, e, sfx::NOISE_SWEEP_DOWN_A);
+            ++e.step_s;
+          }
+          break;
+        case 4:
+          if (!--e.timer) { e.gone = true; return; }
+          break;
+      }
+      break;
+  }
+  e.palette = e.pal2 + e.alpha;
+  e.blend = e.flash ? 0 : 0x30;
+  if ((c.timer & 3) == 0 && ++e.alpha > 4) e.alpha = 0;
+}
+
+// Its outline: stretched over it, shimmering 3 px side to side and
+// swelling up and down, leaving a fading copy every 16 frames (params: a
+// copy's picture). When the skull breaks it brightens, then shrinks away.
+// e.timer: its age; e.cycle: its brightness (the copies take it).
+void update_skull_outline(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.hitbox_state = 0;
+    e.blend = 0x70;
+    if (e.params) {
+      e.frame = e.params;
+      e.step = 2;
+      return;
+    }
+    e.scale_x = e.scale_y = 480;
+    e.cycle = 0x80;
+    e.step = 1;
+  }
+  if (e.step == 2) {
+    e.opacity -= 4;
+    if (e.opacity <= 0) e.gone = true;
+    return;
+  }
+  animate(e, kLordOutline);
+  const Enemy* s = partner(c, e, EnemyKind::SkullLord);
+  if (!s) { e.gone = true; return; }
+  e.flip = s->flip;
+  set_px(e, px(*s) + ((++e.timer & 2) ? 3 : -3));
+  set_py(e, py(*s));
+  int shade = e.cycle;
+  if (e.step_s == 0) {
+    e.scale_y = ((icos(e.timer) * 64) >> 12) + 480;
+    shade = 0x80;
+    if (s->defeated) {
+      e.scale_x = e.scale_y = 480;
+      e.cycle = 0x80;
+      ++e.step_s;
+    }
+  } else if (e.step_s == 1) {
+    shade = e.cycle;
+    e.cycle += 2;
+    if (e.cycle > 0xF0) ++e.step_s;
+  } else {
+    bool done = --e.cycle == 0;
+    e.scale_x -= 8;
+    e.scale_y -= 8;
+    if (e.scale_x < 0 || e.scale_y < 0) done = true;
+    if (done) { e.gone = true; return; }
+  }
+  if ((e.timer & 0xF) == 0) {
+    Enemy copy = ct::piece(e, EnemyKind::SkullLordOutline);
+    copy.params = e.frame;
+    copy.scale_x = e.scale_x;
+    copy.scale_y = e.scale_y;
+    copy.opacity = shade;
+    spawn(c, copy);
+  }
+}
+
+// Its eye: in the socket (lower when the jaw is shut), looking toward
+// Alucard; a red spot drawn from death_x, death_y (room px). It bursts
+// when the skull is beaten.
+void update_skull_eye(Enemy& e, EnemyContext& c) {
+  if (e.step == 2) {
+    ct::boom(c, e, 2, 0, 0, e.z);
+    e.gone = true;
+    return;
+  }
+  if (e.step == 0) {
+    e.palette = 0x1CF;
+    e.frame = 4;
+    e.step = 1;
+  }
+  const Enemy* s = partner(c, e, EnemyKind::SkullLord);
+  if (!s) { e.gone = true; return; }
+  e.flip = s->flip;
+  const bool shut = s->frame == 1;
+  set_px(e, px(*s) + (e.flip ? 1 : -1) * (shut ? 2 : 1));
+  set_py(e, py(*s) - (shut ? 5 : 9));
+  if (s->defeated) e.step = 2;
+  const int a = iatan2(c.player_y - py(e), c.player_x - px(e));
+  const int look = (icos(a) * 4) >> 12;
+  set_px(e, px(e) + look / 2);
+  e.death_x = px(e) + look;
+  e.death_y = py(e) + (isin(a) >> 12);
+}
+
+void update_skull_shard(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.flags |= eflag::DESTROY_OFF;
+    const int r = c.rnd() & 3;
+    e.frame = std::min(r, 2) + 9;
+    const int speed = (c.rnd() & 0xF) + 2;
+    e.vx = fx(speed * icos(e.anchor));
+    const int up = 0x20 - (c.rnd() & 0x1F);
+    e.vy = fx(-up * isin(e.anchor));
+    e.blend = 0x30;
+    e.step = 1;
+    return;
+  }
+  move(e);
+  e.vy += FX(1.0 / 8);
+  e.rotate += e.vx > 0 ? 0x80 : -0x80;
+}
+
+// ---------------------------------------------------------------------------
+// Cloaked Knight (e_cloaked_knight.h). An empty suit of armour in a cloak,
+// floating, its sword circling it 32 px out. Once Alucard is within 80 px
+// across it darts to spots 96 px from him (above him, on one side or the
+// other), one to four times, its sword's circle spinning faster the further
+// it has to go. Then it stops, spins the sword up to full speed and slows
+// it until the sword points at him, raises it a quarter turn and thrusts it
+// out to 160 px. Struck mid-dart it is knocked back. It sheds a swelling
+// glow every 16 frames. Beaten, it bursts and its sword falls.
+
+const GameTable<uint8_t> kKnightCloak("nz1.cloaked_knight_cloak", 10);
+
+namespace knight {
+enum Step { SETUP, WAIT = 2, DART, STRIKE, KNOCKED, BREAK };
+constexpr int ID = 0x10F;
+}  // namespace knight
+
+// e.spin: its sword's angle round it, e.turn how fast that turns, e.anchor
+// the circle's radius; e.delay: the spin it wants for this dart; e.cycle:
+// darts left; e.timer: frames left; e.sub: thrusting (its glow swells
+// faster); death_x, death_y: the spot it darts to (room px).
+void update_cloaked_knight(Enemy& e, EnemyContext& c) {
+  using namespace knight;
+  if (e.defeated && e.step != BREAK) set_step(e, BREAK);
+  Enemy* sword = nullptr;
+  if (c.everyone)
+    for (Enemy& o : *c.everyone)
+      if (!o.gone && o.kind == EnemyKind::CloakedKnightSword && o.tag == e.tag && o.params == 0) sword = &o;
+  switch (e.step) {
+    case SETUP: {
+      ct::look(e, c, ID);
+      e.frame = 1;
+      e.off_y = 11;
+      Enemy cloak = ct::piece(e, EnemyKind::CloakedKnightCloak);
+      cloak.z = e.z - 1;
+      spawn(c, cloak);
+      Enemy s = ct::armed(c, e, EnemyKind::CloakedKnightSword, "cloaked_knight_sword");
+      s.z = e.z + 1;
+      spawn(c, s);
+      set_step(e, WAIT);
+      break;
+    }
+    case WAIT:
+      if (dist_x(e, c) < 0x50) {
+        e.anchor = 0x20;
+        set_step(e, DART);
+      }
+      break;
+    case DART:
+      if (e.step_s == 0) {
+        e.cycle = (c.rnd() & 3) + 1;
+        ++e.step_s;
+      }
+      if (e.step_s == 1) {
+        const int a = c.rnd() * 4 + 0x200;
+        const int ox = (icos(a) * 0x60) >> 12;
+        const int oy = (isin(a) * -0x60) >> 12;
+        e.death_x = c.player_x + ox;
+        e.death_y = c.player_y + oy;
+        const int d = int(isqrt(ox * ox + oy * oy));
+        e.delay = ox < 0 ? -d : d;
+        e.timer = 0x80;
+        ++e.step_s;
+      }
+      if (e.step_s == 2) {
+        if (ct::approach(e.turn, e.delay, 4)) ++e.step_s;
+      } else if (e.step_s == 3) {
+        move(e);
+        if (!--e.timer) e.step_s = 1;
+        const int dx = e.death_x - px(e), dy = e.death_y - py(e);
+        int d = std::min(int(isqrt(dx * dx + dy * dy)) * 2, 48);
+        const int a = iatan2(dy, dx);
+        e.vx = fx(d * icos(a));
+        e.vy = fx(d * isin(a));
+        if (d < 6) {
+          e.step_s = 1;
+          if (!--e.cycle) set_step(e, STRIKE);
+        }
+        if (dx < 0) d = -d;
+        ct::approach(e.turn, d, 4);
+        if (e.hit_flags & 3) set_step(e, KNOCKED);
+      }
+      break;
+    case STRIKE:
+      switch (e.step_s) {
+        case 0:
+          e.sub = 1;
+          e.vx = e.vy = 0;
+          if (ct::approach(e.turn, 0x80, 4)) ++e.step_s;
+          if (!(c.timer & 7)) ct::noise(c, e, sfx::WEAPON_SWISH_A);
+          if (sword) sword->rotate = (sword->rotate + 0x100) & 0xFFF;
+          break;
+        case 1: {
+          const int off = (iatan2(c.player_y - py(e), c.player_x - px(e)) & 0xFFF) - (e.spin & 0xFFF);
+          if (std::abs(off) < 0x20) e.turn = 0;
+          if (!(c.timer & 7)) ct::noise(c, e, sfx::WEAPON_SWISH_A);
+          if (ct::approach(e.turn, 0, 1)) {
+            e.timer = 32;
+            ++e.step_s;
+          }
+          if (sword) sword->rotate = (sword->rotate + 0x100) & 0xFFF;
+          break;
+        }
+        case 2:
+          if (sword) ct::approach(sword->rotate, (e.spin - 0x400) & 0xFFF, 0xC0);
+          if (!--e.timer) {
+            ct::noise(c, e, sfx::WEAPON_SCRAPE_ECHO);
+            ct::noise(c, e, sfx::CLOAKED_KNIGHT_ATTACK);
+            ++e.step_s;
+          }
+          break;
+        case 3:
+          e.anchor += 8;
+          if (e.anchor > 0xA0) {
+            e.sub = 0;
+            ++e.step_s;
+          }
+          break;
+        case 4:
+          if (ct::approach(e.anchor, 0x20, 1)) set_step(e, DART);
+          break;
+      }
+      break;
+    case KNOCKED:
+      if (e.step_s == 0) {
+        e.vx = e.flip ? FX(2) : -FX(2);
+        e.vy = 0;
+        e.timer = 24;
+        e.frame = 2;
+        ct::noise(c, e, sfx::UNK_CLOAKED_KNIGHT_71F);
+        ++e.step_s;
+      }
+      move(e);
+      e.vx -= e.vx / 32;
+      e.vy -= e.vy / 32;
+      if (!--e.timer) {
+        e.frame = 1;
+        set_step(e, DART);
+      }
+      break;
+    case BREAK:
+      e.hitbox_state = 0;
+      ct::noise(c, e, sfx::CLOAKED_KNIGHT_DEATH);
+      ct::noise(c, e, sfx::FM_THUNDER_EXPLODE);
+      ct::boom(c, e, 2);
+      e.gone = true;
+      return;
+  }
+  // The sword's place on its circle, and a glow now and then.
+  e.spin += e.turn;
+  if (sword) {
+    const int64_t r = e.anchor;
+    sword->aux_x = e.x + fx(r * icos(e.spin) * 16);
+    sword->aux_y = e.y + fx(r * isin(e.spin) * 16);
+    ct::approach(sword->rotate, (e.spin - 0x400) & 0xFFF, 0x10);
+  }
+  if (!(c.timer & 0xF) && e.step != KNOCKED) {
+    Enemy glow = ct::piece(e, EnemyKind::CloakedKnightAura);
+    glow.z = e.z + 1;
+    spawn(c, glow);
+  }
+}
+
+// The cloak: hangs from the knight and swings against the way it moves.
+void update_knight_cloak(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.hitbox_state = 0;
+    e.step = 1;
+  }
+  animate(e, kKnightCloak);
+  const Enemy* k = partner(c, e, EnemyKind::CloakedKnight);
+  if (!k) { e.gone = true; return; }
+  set_px(e, px(*k));
+  set_py(e, py(*k));
+  const int along = int16_t(ct::signed_angle(k->vx, -k->vy) - e.rotate);
+  const int ix = k->vx >> 16, iy = k->vy >> 16;
+  const int speed = int(isqrt(ix * ix + iy * iy));
+  e.rotate += int16_t((along * speed) >> 4);
+  ct::approach(e.rotate, 0, 0x20);
+}
+
+// A glow: the knight's picture, swelling and fading as it follows him
+// (twice as fast while he thrusts).
+void update_knight_aura(Enemy& e, EnemyContext& c) {
+  const Enemy* k = partner(c, e, EnemyKind::CloakedKnight);
+  if (e.step == 0) {
+    e.step = 1;
+    e.frame = 1;
+    ++e.palette;
+    e.blend = 0x30;
+    e.opacity = 0x80;
+    e.scale_x = 0x100;
+  }
+  if (!k) { e.gone = true; return; }
+  e.x = k->x;
+  e.y = k->y;
+  e.scale_x += 6 * (k->sub ? 2 : 1);
+  e.scale_y = e.scale_x;
+  e.opacity -= 4;
+  e.gone = e.opacity < 32;
+}
+
+// The sword (params 0): idle by him until he wakes, then homes in on its
+// spot on his circle (aux_x, aux_y), up to 3.5 px a frame, and stays on it;
+// with him gone it falls away spinning. Its blade (params 1) is a second
+// hitbox 24 px along it.
+void update_knight_sword(Enemy& e, EnemyContext& c) {
+  const Enemy* k = partner(c, e, EnemyKind::CloakedKnight);
+  if (e.params == 0 && (!k || k->defeated) && e.step != 4) {
+    e.hitbox_state = 0;
+    set_step(e, 4);
+  }
+  switch (e.step) {
+    case 0:
+      e.frame = 7;
+      if (e.params == 0) {
+        Enemy blade = e;
+        blade.params = 1;
+        blade.step = 0;
+        spawn(c, blade);
+        e.step = 1;
+      } else {
+        e.frame = 0;
+        e.step = 8;
+      }
+      break;
+    case 1:
+      if (!k) { e.gone = true; return; }
+      if (k->step > knight::WAIT) ++e.step;
+      break;
+    case 2: {
+      move(e);
+      const int dx = fx_floor(e.aux_x) - px(e), dy = fx_floor(e.aux_y) - py(e);
+      const int d = std::min(int(isqrt(dx * dx + dy * dy)), 0x38);
+      if (d < 4) set_step(e, 3);
+      const int a = iatan2(dy, dx);
+      e.vx = fx(d * icos(a));
+      e.vy = fx(d * isin(a));
+      break;
+    }
+    case 3:
+      set_px(e, fx_floor(e.aux_x));
+      set_py(e, fx_floor(e.aux_y));
+      break;
+    case 4:
+      e.flags |= eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+      move(e);
+      e.vy += FX(1.0 / 8);
+      e.rotate += 0x80;
+      break;
+    case 8: {
+      const Enemy* s = nullptr;
+      if (c.everyone)
+        for (const Enemy& o : *c.everyone)
+          if (!o.gone && o.kind == EnemyKind::CloakedKnightSword && o.tag == e.tag && o.params == 0) s = &o;
+      if (!s) { e.gone = true; return; }
+      e.hitbox_state = s->hitbox_state;
+      set_px(e, px(*s));
+      set_py(e, py(*s));
+      const int r = s->rotate + 0x400;
+      e.off_back = (icos(r) * 24) >> 12;
+      e.off_y = (isin(r) * 24) >> 12;
+      break;
+    }
+  }
+}
+
 }  // namespace
 
 void Enemy::update(EnemyContext& c) {
@@ -11806,6 +13122,29 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::CorpseweedSpit: update_corpseweed_spit(*this, c); break;
     case EnemyKind::Ectoplasm: update_ectoplasm(*this, c); break;
     case EnemyKind::EctoplasmWisp: update_ectoplasm_wisp(*this, c); break;
+    case EnemyKind::PhantomSkull: update_phantom_skull(*this, c); break;
+    case EnemyKind::PhantomSkullTrail: update_phantom_trail(*this, c); break;
+    case EnemyKind::FlailGuard: update_flail_guard(*this, c); break;
+    case EnemyKind::FlailGuardFlail: update_guard_flail(*this, c); break;
+    case EnemyKind::FlailGuardBone: update_flail_guard_bone(*this, c); break;
+    case EnemyKind::Harpy: update_harpy(*this, c); break;
+    case EnemyKind::HarpyKick: update_harpy_kick(*this, c); break;
+    case EnemyKind::HarpyDagger: update_harpy_dagger(*this, c); break;
+    case EnemyKind::HarpyFlame: update_harpy_flame(*this, c); break;
+    case EnemyKind::HarpyFeather: update_harpy_feather(*this, c); break;
+    case EnemyKind::SkullLord: update_skull_lord(*this, c); break;
+    case EnemyKind::SkullLordOutline: update_skull_outline(*this, c); break;
+    case EnemyKind::SkullLordEye: update_skull_eye(*this, c); break;
+    case EnemyKind::SkullLordShard: update_skull_shard(*this, c); break;
+    case EnemyKind::CloakedKnight: update_cloaked_knight(*this, c); break;
+    case EnemyKind::CloakedKnightCloak: update_knight_cloak(*this, c); break;
+    case EnemyKind::CloakedKnightSword: update_knight_sword(*this, c); break;
+    case EnemyKind::CloakedKnightAura: update_knight_aura(*this, c); break;
+    case EnemyKind::Karasuman: case EnemyKind::KaraFeatherShot: case EnemyKind::KaraOrb: case EnemyKind::KaraRaven:
+    case EnemyKind::KaraFeather: case EnemyKind::KaraRavenAbsorb: case EnemyKind::KaraDoor:
+      update_karasuman_entity(*this, c); break;
+    case EnemyKind::SpikePiece: update_spike_piece(*this, c); break;
+    case EnemyKind::SpikeDust: update_spike_dust(*this, c); break;
     case EnemyKind::LesserDemon: case EnemyKind::DemonSpit: case EnemyKind::DemonBlast: case EnemyKind::DemonWall:
     case EnemyKind::Mudman: case EnemyKind::MudmanPiece:
       update_lib_fight_entity(*this, c); break;

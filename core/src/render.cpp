@@ -1259,6 +1259,8 @@ void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
   }
 }
 
+void draw_ct_clouds(Framebuffer& fb, const Mechanism& m, const ObjectSprites* set);
+
 void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
   using K = Mechanism::Kind;
   const SpriteSet* set1 = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
@@ -1460,6 +1462,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
         }
       continue;
     }
+    if (m.kind == Mechanism::Kind::CtClouds) continue;  // drawn before the background layer (draw_room_art)
     if (m.kind == Mechanism::Kind::LibShelf) {
       draw_lib_shelf(fb, m, sx, sy);
       continue;
@@ -1542,6 +1545,84 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
     if (s.alive && s.z >= z0 && s.z < z1) fb.put(fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, rgb(64, 96, 128));
 }
 
+// The Clock Tower's sky (Mechanism::Kind::CtClouds): columns 128 px apart
+// drifting left to right, each five points from 0x90 up to 0x10 that sway
+// with the two angles, joined to the next column by four strips of the
+// <stage>_clouds picture (32 rows each). Screen-fixed. Then the moon: set 1
+// frame 2 at (0x50, 0x30), a quarter of half its colour added.
+// Stand-in: nothing (it is all sky).
+void draw_ct_clouds(Framebuffer& fb, const Mechanism& m, const ObjectSprites* set) {
+  const SpriteSet* sky = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_clouds") : nullptr;
+  if (sky && sky->has_frame(1)) {
+    const SpriteSet::Part& tex = sky->frames[1].front();
+    struct Column { int x[5], y[5]; };
+    std::vector<Column> cols;
+    int up = m.timer, side = m.count;
+    for (int left = (m.sub >> 16) - 0xC0; left < 0x1C0; left += 0x80) {
+      Column c;
+      int y = 0x90;
+      for (int i = 4; i >= 0; --i) {
+        c.y[i] = y;
+        y -= (icos(up) * 4 >> 12) + 0x1C;
+        c.x[i] = left + ((8 - i * 3) * icos(side) >> 12) + g_screen_off;
+        up += 0x80;
+        side += 0x1C0;
+      }
+      c.y[0] = 0x10;
+      up += 0x280;
+      cols.push_back(c);
+    }
+    // Each strip: a four-cornered picture split into two triangles the
+    // way the PlayStation draws it (0-1-2, 1-3-2), unwarped.
+    auto strip = [&](const double (&qx)[4], const double (&qy)[4], int v0) {
+      const int qu[4] = {0, 0x7F, 0, 0x7F}, qv[4] = {v0, v0, v0 + 0x20, v0 + 0x20};
+      auto tri = [&](int a, int b, int c) {
+        const double area = (qx[b] - qx[a]) * (qy[c] - qy[a]) - (qx[c] - qx[a]) * (qy[b] - qy[a]);
+        if (area == 0) return;
+        const int x0 = std::max(0, int(std::floor(std::min({qx[a], qx[b], qx[c]}))));
+        const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({qx[a], qx[b], qx[c]}))));
+        const int y0 = std::max(0, int(std::floor(std::min({qy[a], qy[b], qy[c]}))));
+        const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({qy[a], qy[b], qy[c]}))));
+        for (int py = y0; py <= y1; ++py)
+          for (int px = x0; px <= x1; ++px) {
+            const double cx = px + 0.5, cy = py + 0.5;
+            const double wb = ((cx - qx[a]) * (qy[c] - qy[a]) - (qx[c] - qx[a]) * (cy - qy[a])) / area;
+            const double wc = ((qx[b] - qx[a]) * (cy - qy[a]) - (cx - qx[a]) * (qy[b] - qy[a])) / area;
+            const double wa = 1 - wb - wc;
+            if (wa < 0 || wb < 0 || wc < 0) continue;
+            const int u = int(wa * qu[a] + wb * qu[b] + wc * qu[c]), v = int(wa * qv[a] + wb * qv[b] + wc * qv[c]);
+            if (u < 0 || v < 0 || u >= tex.w || v >= tex.h) continue;
+            const uint8_t ix = tex.index[size_t(v) * size_t(tex.w) + size_t(u)];
+            const auto* pal = g_sprite_bank->palettes.find(tex.palette);
+            const uint16_t col = pal ? (*pal)[ix & 15] : 0;
+            if (col) fb.put(px, py, psx_rgb(col) | 0xFF000000u);
+          }
+      };
+      tri(0, 1, 2);
+      tri(1, 3, 2);
+    };
+    for (size_t k = 0; k + 1 < cols.size(); ++k)
+      for (int i = 0; i < 4; ++i) {
+        const double qx[4] = {double(cols[k].x[i]), double(cols[k + 1].x[i]), double(cols[k].x[i + 1]),
+                              double(cols[k + 1].x[i + 1])};
+        const double qy[4] = {double(cols[k].y[i]), double(cols[k + 1].y[i]), double(cols[k].y[i + 1]),
+                              double(cols[k + 1].y[i + 1])};
+        strip(qx, qy, i * 0x20);
+      }
+  }
+  if (set && 2 < int(set->frames.size()))
+    for (const ObjectSprites::Part& part : set->frames[2])
+      for (int y = 0; y < part.h; ++y)
+        for (int x = 0; x < part.w; ++x) {
+          const uint32_t c = part.pixels[size_t(y) * part.w + size_t(x)];
+          if (!(c >> 24)) continue;
+          const int px = 0x50 + g_screen_off + part.x + x, py = 0x30 + part.y + y;
+          const uint32_t b = fb.get(px, py);
+          auto add = [](int dst, int src) { return uint8_t(std::min(255, dst + src / 8)); };
+          fb.put(px, py, rgb(add(red(b), red(c)), add(green(b), green(c)), add(blue(b), blue(c))));
+        }
+}
+
 // A waterfall (EnemyKind::Waterfall): its pack's pictures when it has them
 // (the set named after its definition: frames 1-8 a 16 x 32 run of falling
 // water, 9-12 a 32 x 16 splash, 13 the 16 x 8 lip it pours over), else a
@@ -1587,6 +1668,11 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
                     g_screen_off);
   };
   marble_sky(0, bg_z);
+  // The Clock Tower's clouds: priority 0x16, under the background layer.
+  if (g_mechs)
+    for (const Mechanism& m : g_mechs->list)
+      if (m.kind == Mechanism::Kind::CtClouds && !m.gone)
+        draw_ct_clouds(fb, m, g_mech_set ? g_mech_set->find(0, 0) : nullptr);
   const Tileset& ts = (lit && room.lit_tiles) ? *room.lit_tiles : *room.tiles;
   // Death's swirling sky (priority 0x1F), in place of background layer 0.
   if (g_sky_angle >= 0) draw_sky_swirl(fb, g_sky_angle);
@@ -2509,6 +2595,25 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     for (int i = 0; i < 10; ++i)
       fb.fill_rect((e.joint.trail[size_t(i * 2)] >> 8) - 3 - cam_x, (e.joint.trail[size_t(i * 2 + 1)] >> 8) - 3 - cam_y,
                    6, 6, rgb(110, 110, 120));
+  }
+  if (e.kind == EnemyKind::FlailGuardFlail && e.path.size() == 4) {
+    // Its chain: three links out from the guard's hand toward the ball.
+    // TODO(verify): the original draws them as 3 px squares of a texture
+    // on page 0x1A, darkened (0x30); a dark grey square stands in.
+    const int x = e.path[0], y = e.path[1], dx = e.path[2] / 4, dy = e.path[3] / 4;
+    for (int k = 1; k <= 3; ++k) fb.fill_rect(x + dx * k - 3 - cam_x, y + dy * k - 3 - cam_y, 3, 3, rgb(0x50, 0x50, 0x58));
+  }
+  if (e.kind == EnemyKind::SkullLordEye && e.step == 1 && e.frame > 0) {
+    // The red spot it looks with (page 0x13 in the red effect palette;
+    // a red square without it), drawn over the socket.
+    const SpriteSet* spot = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_skull_eye") : nullptr;
+    const int x = e.death_x - 3 - cam_x, y = e.death_y - 3 - cam_y;
+    if (spot && spot->has_frame(1)) {
+      SpriteDraw d;
+      draw_sprite(fb, g_sprite_bank->palettes, *spot, 1, x, y, d);
+    } else {
+      fb.fill_rect(x, y, 6, 6, rgb(0xD0, 0x20, 0x20));
+    }
   }
   if (e.kind == EnemyKind::MusketShot && e.aux_state) {  // the shot's grey line, (0x68, 0x68, 0x70)
     const int y = e.alpha - cam_y;

@@ -1006,6 +1006,7 @@ void Game::update_entities() {
   c.relics_found = relics_.found;
   c.twin = twin_.active ? &twin_.link : nullptr;
   c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
+  c.kara_fight = kara_.active ? &kara_.flags : nullptr;
   std::vector<std::string> tile_swaps;
   c.tile_swaps = &tile_swaps;
   c.dop = dop_.active ? &dop_ : nullptr;
@@ -1084,6 +1085,7 @@ bool* Game::stage_name_flag() {
   if (room_.stage == "nz0") return &castle_flags_.lab_name;
   if (room_.stage == "no0") return &castle_flags_.no0_name;
   if (room_.stage == "no1") return &castle_flags_.no1_name;
+  if (room_.stage == "nz1") return &castle_flags_.nz1_name;
   return nullptr;
 }
 
@@ -1133,6 +1135,7 @@ void Game::start_room_scenery() {
   mechanisms_.clear();
   twin_ = TwinBossFight{};
   lib_demon_ = LibDemonFight{};
+  kara_ = KarasumanFight{};
   librarian_ = LibrarianScene{};
   dop_ = DopFight{};
   room_.solids.clear();
@@ -1264,6 +1267,19 @@ void Game::spawn_object(int i) {
     librarian_.walls.push_back({o.x, o.y});  // the chair's alcove's sides
   }
   else if (o.name == "lib_shop_2b") {}  // the door's trigger: part of the librarian's scene
+  else if (o.name == "boss_door_trigger" && room_.stage == "nz1") {
+    // Karasuman's fight (karasuman.h): him crouched in the middle of the
+    // room, until he has been beaten.
+    if (!kara_.active && !castle_flags_.nz1_karasuman) {
+      kara_.start();
+      const EnemyDefs builtin = builtin_enemy_defs();
+      const auto it = enemy_defs_.find("karasuman");
+      Enemy k = make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("karasuman"), kara_fight::BOSS_X,
+                           kara_fight::BOSS_Y);
+      k.tag = ++tags_;
+      enemies_.push_back(k);
+    }
+  }
   else if (o.name == "lib_id_41") {
     // The Lesser Demon's fight (lesser_demon.h): the demon in the middle of
     // the room and a camera lock over the arena, until it has been beaten.
@@ -1453,6 +1469,9 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::Dhuron || def->second.behavior == EnemyKind::Spellbook ||
             def->second.behavior == EnemyKind::MagicTome || def->second.behavior == EnemyKind::Thornweed ||
             def->second.behavior == EnemyKind::Ectoplasm ||
+            def->second.behavior == EnemyKind::PhantomSkull || def->second.behavior == EnemyKind::FlailGuard ||
+            def->second.behavior == EnemyKind::Harpy || def->second.behavior == EnemyKind::SkullLord ||
+            def->second.behavior == EnemyKind::CloakedKnight ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
@@ -1470,6 +1489,9 @@ void Game::spawn_object(int i) {
       if (e.kind == EnemyKind::Spellbook || e.kind == EnemyKind::MagicTome) e.tag = ++tags_;  // its spell finds it by this
       if (e.kind == EnemyKind::Thornweed) e.tag = ++tags_;  // a Corpseweed's head finds its weed by this
       if (e.kind == EnemyKind::Ectoplasm) e.tag = ++tags_;  // its wisps find it by this
+      if (e.kind == EnemyKind::FlailGuard || e.kind == EnemyKind::Harpy || e.kind == EnemyKind::SkullLord ||
+          e.kind == EnemyKind::CloakedKnight)
+        e.tag = ++tags_;  // its weapon and pieces find it by this
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
       if (is_giant(e.kind)) {
@@ -1558,7 +1580,7 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "stage_name_popup") {
-    // Shown once: the stage's flag (the laboratory's, Marble Gallery's and the Outer Wall's).
+    // Shown once: the stage's flag (the laboratory's, Marble Gallery's, the Outer Wall's and the Clock Tower's).
     const bool* shown = stage_name_flag();
     if (shown && !*shown && !stage_name_.active()) stage_name_.start();
   }
@@ -1872,6 +1894,7 @@ int Game::music_id() const {
   if (front_) return front_->music();
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
+  if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
   // A cutscene's spoken line has the stream; once the scene has stopped the
@@ -2450,7 +2473,9 @@ void Game::step(const InputFrame& input) {
   player_.shield_lost = shield_.flying();
   player_.fireball_ready = !subweapon_table_.spells_loaded ||
                            status_.mp >= subweapon_table_.spells[spell::BAT_FIREBALL].mp;
+  player_.spike_proof = status_.equipment[slot::BODY] == item::SPIKE_BREAKER;
   player_.update(held, pressed, room_, relics_);
+  break_spikes();
   explore_map();
   if (weapons_) shield_.update(player_, *weapons_);
   if (player_.threw && using_hand_ >= 0) {
@@ -2712,6 +2737,7 @@ void Game::step(const InputFrame& input) {
   }
   update_dop_fight();
   update_lib_demon_fight();
+  update_kara_fight();
   update_librarian();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
@@ -3045,6 +3071,93 @@ void Game::update_lib_demon_fight() {
     cam_bounds_[0] = 0;
     cam_bounds_[2] = 0x500;
   }
+}
+
+// Karasuman's fight's controller (karasuman.h), after the entities: the
+// doors, the music, the prize, the win remembered. The doors push Alucard
+// out of their way as they slide in (the original's GetPlayerCollisionWith).
+// The Spike Breaker at work (e_spikes.h, EntitySpikes): in a room with the
+// stage's spikes object, each spike tile in Alucard's column (from the row
+// above him to the row below) breaks as he wears it, turning into the
+// stage's broken tile (the "spikes_broken" tile set), with two pieces thrown
+// off away from the walls it grew from, dust and a burst.
+void Game::break_spikes() {
+  if (!player_.spike_proof) return;
+  if (std::none_of(room_.objects.begin(), room_.objects.end(), [](const Room::Object& o) { return o.name == "spikes"; }))
+    return;
+  const Room::TileSwap* broken = nullptr;
+  for (const Room::TileSwap& t : room_.swaps)
+    if (t.name == "spikes_broken") broken = &t;
+  if (!broken) return;
+  const int tx = fx_floor(player_.x) >> 4, row = fx_floor(player_.y) >> 4;
+  for (int ty = row - 1; ty <= row + 1; ++ty) {
+    const uint8_t code = room_.code(tx, ty);
+    if (code < col::SPIKES || code > col::SPIKES + 3) continue;
+    const size_t at = size_t(ty) * size_t(room_.width) + size_t(tx);
+    room_.codes[at] = broken->code;
+    if (!room_.fg.empty()) room_.fg[at] = broken->picture;
+    // Which way it pointed: away from each solid block around it.
+    int way = 0;
+    for (int dy = -1; dy <= 1; ++dy)
+      for (int dx = -1; dx <= 1; ++dx) {
+        if (room_.code(tx + dx, ty + dy) != 3) continue;
+        if (dx < 0) way |= 1;
+        if (dx > 0) way |= 2;
+        if (dy < 0) way |= 4;
+        if (dy > 0) way |= 8;
+      }
+    const int cx = tx * 16 + 8, cy = ty * 16 + 8;
+    for (int side = 1; side <= 2; ++side) {
+      Enemy piece;
+      piece.kind = EnemyKind::SpikePiece;
+      piece.x = fx_from_int(cx);
+      piece.y = fx_from_int(cy);
+      piece.params = way | side << 8;
+      piece.hitbox_state = 0;
+      piece.half_w = piece.half_h = 0;
+      piece.flags = 0;
+      enemies_.push_back(piece);
+    }
+    enemies_.push_back(make_intense_explosion(cx, cy, 0x10));
+    Enemy dust;
+    dust.kind = EnemyKind::SpikeDust;
+    dust.x = fx_from_int(cx);
+    dust.y = fx_from_int(cy);
+    dust.hitbox_state = 0;
+    dust.half_w = dust.half_h = 0;
+    dust.flags = 0;
+    enemies_.push_back(dust);
+    play_sfx(sfx::EXPLODE_FAST_A);
+  }
+}
+
+void Game::update_kara_fight() {
+  if (!kara_.active) return;
+  kara_.update();
+  if (kara_.doors_due) {
+    for (int side = 0; side < 2; ++side) {
+      Enemy d;
+      d.kind = EnemyKind::KaraDoor;
+      d.params = side;
+      d.x = fx_from_int(side ? kara_fight::DOOR_RIGHT_X : kara_fight::DOOR_LEFT_X);
+      d.y = fx_from_int(kara_fight::DOOR_Y);
+      d.hitbox_state = 0;
+      d.half_w = d.half_h = 0;
+      d.flags = 0;
+      enemies_.push_back(d);
+    }
+  }
+  for (const Enemy& d : enemies_) {
+    if (d.kind != EnemyKind::KaraDoor || d.gone || d.step != 2) continue;
+    const int dx = fx_floor(d.x), dy = fx_floor(d.y);
+    const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+    if (std::abs(py - dy) >= 32 + 24) continue;
+    if (d.params == 0 && px - 8 < dx + 8) player_.x = fx_from_int(dx + 16) | (player_.x & 0xFFFF);
+    if (d.params == 1 && px + 8 > dx - 8) player_.x = fx_from_int(dx - 16) | (player_.x & 0xFFFF);
+  }
+  if (kara_.prize_due)
+    enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
+  if (kara_.won) castle_flags_.nz1_karasuman = true;
 }
 
 void Game::update_camera(bool snap) {
@@ -3535,7 +3648,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);

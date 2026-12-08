@@ -187,6 +187,37 @@ enum class EnemyKind : uint8_t {
   DemonWall,       // a stone piece that drops to seal the arena (and bursts when the fight is over)
   Mudman,          // rises out of a mound of mud, shambles at Alucard and swings an arm; slumps back at a wall
   MudmanPiece,     // a clod of a beaten Mudman, flung up and falling
+  // The Clock Tower's (enemy.cpp).
+  PhantomSkull,       // lunges at Alucard and back to a stop, chattering, leaving fading copies
+  PhantomSkullTrail,  // one of those copies
+  FlailGuard,         // shuffles back and forth, slamming down its flail
+  FlailGuardFlail,    // the flail: follows its pictures on a chain
+  FlailGuardBone,     // a bone of a beaten Flail Guard, flung up and bursting
+  Harpy,              // circles him, swoops feet first and spits flames
+  HarpyKick,          // its feet: a hitbox following its pictures
+  HarpyDagger,        // the dagger it throws when it first sees him
+  HarpyFlame,         // one of its three flames (or a fading copy of one)
+  HarpyFeather,       // a feather shed when it is struck or falls
+  SkullLord,          // a giant drifting skull
+  SkullLordOutline,   // its shimmering outline (and the copies it leaves)
+  SkullLordEye,       // its eye, following Alucard
+  SkullLordShard,     // a shard of a beaten Skull Lord
+  CloakedKnight,      // darts round Alucard with its sword circling it, and thrusts it out
+  CloakedKnightCloak, // its cloak, swinging as it moves
+  CloakedKnightSword, // its sword (params 1: the blade's second hitbox)
+  CloakedKnightAura,  // a glow it sheds
+  // Karasuman's fight (karasuman.h).
+  Karasuman,          // the boss
+  KaraFeatherShot,    // a feather he fans out
+  KaraOrb,            // an orb that homes in on Alucard
+  KaraRaven,          // a raven he sends out (params 1: one he gathers)
+  KaraFeather,        // a loose feather
+  KaraRavenAbsorb,    // as he burns: a raven scattering (params 1: his dark shape)
+  KaraDoor,           // a door sealing the arena
+  // A spike the Spike Breaker broke (e_spikes.h): a piece of it thrown off
+  // (params: low byte the way it pointed, high byte 1 or 2 the side it
+  // flies to), and the puff of dust it leaves.
+  SpikePiece, SpikeDust,
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -291,6 +322,7 @@ struct EnemyContext {
   bool player_striking = false;     // Alucard's attack began in the last 4 frames (the original's status 0x400)
   bool attack_tapped = false;       // the attack button went down this frame (the original's PAD_SQUARE tap)
   uint32_t* lib_fight = nullptr;    // the Lesser Demon's fight's flags (lesser_demon.h), when one is on
+  uint32_t* kara_fight = nullptr;   // Karasuman's fight's flags (karasuman.h), when one is on
   std::vector<std::string>* tile_swaps = nullptr;  // room tile swaps an entity asks for (applied after the frame)
   // The visible screen's edges across (room px; wider than the original's
   // 256 in a wide view), and the shield's box while he holds one up.

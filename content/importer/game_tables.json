@@ -3469,6 +3469,282 @@
    "type": "s16",
    "count": 28
   },
+  "nz1.phantom_skull_chatter": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8500,
+   "type": "u8",
+   "count": 36
+  },
+  "nz1.phantom_skull_push": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8536,
+   "type": "s16",
+   "count": 4
+  },
+  "nz1.flail_guard_fling": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8544,
+   "type": "s32",
+   "count": 16
+  },
+  "nz1.flail_guard_fuse": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8608,
+   "type": "u8",
+   "count": 8
+  },
+  "nz1.flail_guard_shuffle": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8616,
+   "type": "u8",
+   "count": 12
+  },
+  "nz1.flail_guard_swing": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8628,
+   "type": "u8",
+   "count": 13
+  },
+  "nz1.flail_guard_bone_burst": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8644,
+   "type": "s16",
+   "count": 16
+  },
+  "nz1.flail_guard_feet": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8676,
+   "type": "s16",
+   "count": 8
+  },
+  "nz1.flail_guard_hold": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8692,
+   "type": "s16",
+   "count": 4
+  },
+  "nz1.harpy_circle": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 7940,
+   "type": "u8",
+   "count": 12
+  },
+  "nz1.harpy_dart": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 7952,
+   "type": "u8",
+   "count": 12
+  },
+  "nz1.harpy_hover": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 7964,
+   "type": "u8",
+   "count": 12
+  },
+  "nz1.harpy_flourish": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 7976,
+   "type": "u8",
+   "count": 18
+  },
+  "nz1.harpy_throw": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 7996,
+   "type": "u8",
+   "count": 12
+  },
+  "nz1.harpy_kick": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8008,
+   "type": "u8",
+   "count": 20
+  },
+  "nz1.harpy_hurt": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8028,
+   "type": "u8",
+   "count": 12
+  },
+  "nz1.harpy_fall": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8040,
+   "type": "u8",
+   "count": 10
+  },
+  "nz1.harpy_flame": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8052,
+   "type": "u8",
+   "count": 10
+  },
+  "nz1.harpy_kick_boxes": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8064,
+   "type": "s8",
+   "count": 24
+  },
+  "nz1.harpy_kick_box_of": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8088,
+   "type": "u8",
+   "count": 16
+  },
+  "nz1.harpy_waits": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8104,
+   "type": "s16",
+   "count": 4
+  },
+  "nz1.skull_lord_outline": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 7920,
+   "type": "u8",
+   "count": 10
+  },
+  "nz1.cloaked_knight_cloak": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8112,
+   "type": "u8",
+   "count": 10
+  },
+  "kara.feet": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4444,
+   "type": "s16",
+   "count": 8
+  },
+  "kara.breathe": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4468,
+   "type": "u8",
+   "count": 6
+  },
+  "kara.unfurl": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4476,
+   "type": "u8",
+   "count": 22
+  },
+  "kara.crouch": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4500,
+   "type": "u8",
+   "count": 10
+  },
+  "kara.rise": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4512,
+   "type": "u8",
+   "count": 8
+  },
+  "kara.flap": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4520,
+   "type": "u8",
+   "count": 16
+  },
+  "kara.fold": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4536,
+   "type": "u8",
+   "count": 6
+  },
+  "kara.land": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4544,
+   "type": "u8",
+   "count": 10
+  },
+  "kara.fan": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4556,
+   "type": "u8",
+   "count": 10
+  },
+  "kara.fan_done": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4568,
+   "type": "u8",
+   "count": 6
+  },
+  "kara.orbs_ready": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4576,
+   "type": "u8",
+   "count": 8
+  },
+  "kara.orbs_glow": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4584,
+   "type": "u8",
+   "count": 8
+  },
+  "kara.orbs_loose": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4592,
+   "type": "u8",
+   "count": 14
+  },
+  "kara.orb_spin": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4608,
+   "type": "u8",
+   "count": 42
+  },
+  "kara.call_ravens": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4652,
+   "type": "u8",
+   "count": 12
+  },
+  "kara.settle": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4664,
+   "type": "u8",
+   "count": 6
+  },
+  "kara.send_ravens": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4672,
+   "type": "u8",
+   "count": 12
+  },
+  "kara.ravens_sent": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4684,
+   "type": "u8",
+   "count": 8
+  },
+  "kara.raven_flap": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4692,
+   "type": "u8",
+   "count": 14
+  },
+  "kara.flinch": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4708,
+   "type": "u8",
+   "count": 14
+  },
+  "kara.fall": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4724,
+   "type": "u8",
+   "count": 6
+  },
+  "kara.boxes": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4732,
+   "type": "s8",
+   "count": 60
+  },
+  "kara.box_of": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4792,
+   "type": "u8",
+   "count": 64
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,

@@ -30,6 +30,7 @@
 #include "requiem/red_door.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
+#include "requiem/karasuman.h"
 #include "requiem/lesser_demon.h"
 #include "requiem/librarian.h"
 #include "requiem/doppelganger.h"
@@ -483,6 +484,9 @@ class Game {
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
   LibDemonFight lib_demon_;   // the Long Library's Lesser Demon fight (lesser_demon.h)
   void update_lib_demon_fight();
+  KarasumanFight kara_;       // the Clock Tower's Karasuman fight (karasuman.h)
+  void update_kara_fight();
+  void break_spikes();
   LibrarianScene librarian_;  // the Master Librarian and his shop (librarian.h)
   void update_librarian();
   void take_shop_deal(const ShopDeal& d);

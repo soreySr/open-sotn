@@ -279,6 +279,12 @@ bool Mechanisms::spawn_clock_tower(Mechanism& m, const Room::Object& o, Room& ro
       m.z = 0x20;
       play_bytes(m, kBgGearsAnim);
       break;
+    case Kind::CtClouds:
+      // One sky for the room, drawn at 0x16 (the moon at 0x1C).
+      for (const Mechanism& other : list)
+        if (other.kind == Kind::CtClouds) return true;
+      m.z = 0x16;
+      break;
     case Kind::CtWater: {
       // A box of see-through blue over a pool (parameter: its row of
       // nz1.water_boxes: x, y, width, height).
@@ -551,6 +557,18 @@ void Mechanisms::update_clock_tower(size_t i, bool hit, Room& room, Player& p, C
     }
     case Kind::CtBgGears:
       play_bytes(m, kBgGearsAnim);
+      break;
+    case Kind::CtClouds:
+      // The drift (sub: 16.16 px, 1.5 a frame) and the two sways (timer
+      // up and down, count side to side), wound back a column at a time.
+      m.sub += 0x18000;
+      m.timer += 0x30;
+      m.count += 0x40;
+      if ((m.sub >> 16) > 0x80) {
+        m.sub -= 0x800000;
+        m.timer -= 0x500;
+        m.count -= 0x8C0;
+      }
       break;
     case Kind::CtPendulum:
       m.count = isin(m.hand) * 96 >> 12;  // the lean passed down the chain

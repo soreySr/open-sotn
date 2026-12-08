@@ -211,11 +211,30 @@ the core tests guard the importer's output. A developer cache:
     falling bridge (`ct_bridge_*`), the wall of gears behind (`bg_gears`
     rects from page 0xF) and the blue over the pools. Its Medusa Head
     spawners read its own table (`nz1.medusa_spawners`).
+  - The sky (Mechanism kind CtClouds, rooms 0, 4, 10-12): columns of
+    cloud strips drifting and swaying, textured from the `clouds` rect
+    (page 0x15, room 10's bank 3, palette 3), drawn under the background
+    layer, with the moon (set 1 frame 2) added faintly over it.
+  - The Spike Breaker (body item 0x0E): worn, spikes no longer hurt, and in
+    room 7 each spike tile in Alucard's column breaks into the
+    `spikes_broken` tile (0x58B), throwing two pieces (EnemyKind
+    SpikePiece: set 1 frame 14) off the way it pointed, with dust
+    (SpikeDust, DRA set 8 in palette 0x161) and a burst.
+  - Enemies (`enemy.cpp`, Clock Tower section): Phantom Skull, Flail Guard
+    (and its chained flail), Harpy (kick, daggers, flames, feathers), Skull
+    Lord (outline, eye, shards) and Cloaked Knight (cloak, aura, sword).
+    Their tables are `nz1.*` entries in game_tables.json.
+  - Karasuman (`karasuman.cpp`): the boss door trigger in room 0 starts the
+    fight (KarasumanFight: doors slide in and fill the `ct_boss_door_N`
+    tiles, boss music 0x31D), his flights, feather fans, homing orbs and
+    ravens, his flinch and fall; once he has burned away the doors open
+    (`_open` swaps), the Life Max Up drops and castle flag NZ1_KARASUMAN
+    (saved) keeps him gone. The stage-name banner uses the `stage_name`
+    rects (bank 5) and castle flag nz1_name.
   - TODO: the room exits in rooms 3 and 9 (EntityRoomExit: the camera stops
-    showing the secret area's screen once Alucard leaves it), the Spike
-    Breaker breaking its spikes (spike damage is the shared tile hazard),
-    the clouds outside, the bridge's background piece, and its enemies
-    and Karasuman.
+    showing the secret area's screen once Alucard leaves it) and the
+    bridge's background piece. (The Sword Lord, Flea Armor and Medusa Heads
+    it places use the behaviours other stages share.)
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

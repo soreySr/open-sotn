@@ -2125,8 +2125,12 @@
    "door_tiles": {
     "red_door": "0x80180D80"
    },
-   "_tile_sets": "Room 6's secret door (e_gear_puzzle.c): the four tiles of its column, shut or open (from D_us_80180FDC). The cracked walls (e_secrets.c): rooms 3 (lower) and 6 (upper), two columns of four tiles at each of four stages (D_us_80180FF8, D_us_80181038); the small walls in rooms 1 and 3, three tiles each once broken (D_us_80181078). The bridge in room 10 (e_breakable_bridge.c): each section's two ends (2 x 2 tiles 80 px left and 48 px right of its middle, 32 px up) at three stages of cracking (D_us_80180EF0), and its 8 x 4 tiles gone.",
-   "tile_sets": {"1": [
+   "_tile_sets": "Room 7's spikes: the tile a spike becomes once the Spike Breaker has broken it (e_spikes.h; placed where the spike was, cell 0,0 only names it). Room 0's boss doors (bossfight.c): a column of four tiles at each side once a door is in place (D_us_8018113C), cleared when the fight is over. Room 6's secret door (e_gear_puzzle.c): the four tiles of its column, shut or open (from D_us_80180FDC). The cracked walls (e_secrets.c): rooms 3 (lower) and 6 (upper), two columns of four tiles at each of four stages (D_us_80180FF8, D_us_80181038); the small walls in rooms 1 and 3, three tiles each once broken (D_us_80181078). The bridge in room 10 (e_breakable_bridge.c): each section's two ends (2 x 2 tiles 80 px left and 48 px right of its middle, 32 px up) at three stages of cracking (D_us_80180EF0), and its 8 x 4 tiles gone.",
+   "tile_sets": {"0": [
+    {"name": "ct_boss_door_0", "cells": [[1, 6], [1, 7], [1, 8], [1, 9]], "at": "0x8018113C", "index": [0, 1, 2, 3]},
+    {"name": "ct_boss_door_1", "cells": [[14, 6], [14, 7], [14, 8], [14, 9]], "at": "0x8018113C", "index": [4, 5, 6, 7]},
+    {"name": "ct_boss_door_0_open", "cells": [[1, 6], [1, 7], [1, 8], [1, 9]], "tiles": ["0x0", "0x0", "0x0", "0x0"]},
+    {"name": "ct_boss_door_1_open", "cells": [[14, 6], [14, 7], [14, 8], [14, 9]], "tiles": ["0x0", "0x0", "0x0", "0x0"]}], "1": [
     {"name": "ct_small_wall_1", "cells": [[12, 3], [12, 4], [12, 5]], "at": "0x80181078", "index": [3, 4, 5]},
     {"name": "ct_small_wall_2", "cells": [[23, 10], [23, 11], [23, 12]], "at": "0x80181078", "index": [3, 4, 5]},
     {"name": "ct_small_wall_3", "cells": [[34, 3], [34, 4], [34, 5]], "at": "0x80181078", "index": [3, 4, 5]}
@@ -2136,7 +2140,8 @@
     {"name": "ct_lower_wall_2", "cells": [[0, 22], [1, 22], [0, 23], [1, 23], [0, 24], [1, 24], [0, 25], [1, 25]], "at": "0x80180FF8", "index": [16, 17, 18, 19, 20, 21, 22, 23]},
     {"name": "ct_lower_wall_3", "cells": [[0, 22], [1, 22], [0, 23], [1, 23], [0, 24], [1, 24], [0, 25], [1, 25]], "at": "0x80180FF8", "index": [24, 25, 26, 27, 28, 29, 30, 31]},
     {"name": "ct_small_wall_0", "cells": [[84, 19], [84, 20], [84, 21]], "at": "0x80181078", "index": [3, 4, 5]}
-   ], "10": [
+   ], "7": [
+    {"name": "spikes_broken", "cells": [[0, 0]], "tiles": ["0x58B"]}], "10": [
     {"name": "ct_bridge_0_1_0", "cells": [[68, 53], [69, 53], [68, 54], [69, 54]], "at": "0x80180EF0", "index": [4, 5, 6, 7]},
     {"name": "ct_bridge_0_1_1", "cells": [[76, 53], [77, 53], [76, 54], [77, 54]], "at": "0x80180EF0", "index": [4, 5, 6, 7]},
     {"name": "ct_bridge_0_2_0", "cells": [[68, 53], [69, 53], [68, 54], [69, 54]], "at": "0x80180EF0", "index": [8, 9, 10, 11]},

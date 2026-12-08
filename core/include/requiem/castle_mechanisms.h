@@ -131,6 +131,8 @@ struct CastleFlags {
   bool nz1_lower_wall = false;  // NZ1_LOWER_WALL_OPEN: the Clock Tower's cracked wall in room 3 (clock_tower.cpp)
   bool nz1_upper_wall = false;  // NZ1_UPPER_WALL_OPEN: and the one in room 6
   uint8_t nz1_statue_walls = 0; // NZ1_STATUE_ROOM_BREAKABLE_WALLS: the small walls broken (bit by parameter)
+  bool nz1_karasuman = false;   // Karasuman has been beaten (karasuman.h)
+  bool nz1_name = false;        // NZ1_STAGE_FLAG: the Clock Tower's name has been shown
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -211,6 +213,9 @@ struct Mechanism {
     // Pictures only: the gears turning far behind (a wall of 128 px
     // squares), and the blue over its pools.
     CtBgGears, CtWater,
+    // Pictures only: the clouds rolling past behind the tower (screen
+    // columns of four strips, swaying), with the faint moon.
+    CtClouds,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)

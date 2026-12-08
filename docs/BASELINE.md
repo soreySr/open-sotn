@@ -55,12 +55,12 @@ same, and the same build without that one term gives the previous lines
 exactly.
 
 ```
-hall: hash 4ec3854fd46d09eb frames:d84f219e7a377bf8 n=22
-packs_repo: hash 6a52b999052c2dba frames:0c9f26abbe74bb45 n=22
-no_disc: hash 4ec3854fd46d09eb frames:d84f219e7a377bf8 n=22
-packs_disc: hash 8acbd774d0bc6a4e frames:705b65cd6d74b83b n=22
-packs_disc_r5: hash c6f65e94967a2869 frames:efd1b3da0a3f27c3 n=22
-front: hash 357b0b880b7b37e8 frames:a0e5de8ea0d25f22 n=22
-layered: hash 389f7f3eef71975e frames:ea041062ffe67e48 n=22
-default_layers: hash 357b0b880b7b37e8 frames:a0e5de8ea0d25f22 n=22
+hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
+packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
+no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
+packs_disc: hash f971688b56600ace frames:705b65cd6d74b83b n=22
+packs_disc_r5: hash 550ac226d8a78349 frames:efd1b3da0a3f27c3 n=22
+front: hash aa109be43bebab88 frames:a0e5de8ea0d25f22 n=22
+layered: hash c53e750df802637e frames:ea041062ffe67e48 n=22
+default_layers: hash aa109be43bebab88 frames:a0e5de8ea0d25f22 n=22
 ```
