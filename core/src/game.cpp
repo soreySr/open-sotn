@@ -2118,6 +2118,7 @@ void Game::explore_map() {
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   if (px < 0 || py < 0) return;
   castle_map_.explore(room_.map_x + px / 256, room_.map_y + py / 256);
+  status_.rooms = castle_map_.squares;  // the pause menu's ROOMS
 }
 
 // Opening: 8 frames of 8 to full; Start or Select closes it the same way.
@@ -2951,8 +2952,10 @@ void Game::step(const InputFrame& input) {
     const auto taken = taken_;
     const bool castle = castle_music_, quiet = quiet_wind_, opened = opening_done_, robbed = robbed_;
     const CastleFlags kept_flags = castle_flags_;
+    const CastleMap kept_map = castle_map_;  // the explored squares stay explored
     reset();
     castle_flags_ = kept_flags;
+    castle_map_ = kept_map;
     castle_music_ = castle;
     robbed_ = robbed;
     quiet_wind_ = quiet;
@@ -3855,6 +3858,7 @@ void Game::take_saved_state(const SaveData& s) {
   relics_ = s.relics;
   castle_flags_ = s.castle;
   castle_map_ = s.map;
+  status_.rooms = castle_map_.squares;
   set_robbed(s.robbed);
   castle_music_ = s.castle_turned_on;
   opening_done_ = s.opening_done;

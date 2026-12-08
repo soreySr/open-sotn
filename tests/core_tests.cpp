@@ -4456,6 +4456,19 @@ static void test_castle_map() {
   g.step(InputFrame{BTN_SELECT});
   run(g, 8, 0);
   CHECK(!g.map_screen().active() && !g.menu().active(), "Select closes it again, over 8 frames");
+  CHECK(g.status().rooms == 1, "the pause menu's ROOMS counts the explored squares (%d)", g.status().rooms);
+  {
+    // Dying keeps what was explored (only loading a save puts the map back).
+    PlayerStats low = g.stats();
+    low.hp = 1;
+    g.set_stats(low);
+    g.spawn_enemy(EnemyKind::Walker, px(g.player().x) + 40, kHallFloor);
+    int guard = 0;
+    while (!g.dying() && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
+    run(g, DEATH_FRAMES + 2, 0);
+    CHECK(!g.dying() && g.castle_map().explored(10, 20) && g.castle_map().squares == 1,
+          "the map survives a death (%d squares)", g.castle_map().squares);
+  }
 }
 
 // The relic orb: it floats a few pixels up and down, sparkles, and once
