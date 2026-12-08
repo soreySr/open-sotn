@@ -322,10 +322,15 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     const float cross_r = kCrossR * u * k, button_r = kButtonR * u * k, spread = kButtonSpread * u * k;
     add_cross(area.x + edge + cross_r, cy, cross_r);
     add_face(area.x + area.w - edge - spread - button_r, cy, button_r, spread);
-    const float shape_y = area.y + 34 * u * k;
-    add_round(BTN_MIST, M_MIST, area.x + edge + kShapeR * u * k, shape_y, kShapeR * u * k);
-    add_round(BTN_BAT, M_BAT, area.x + area.w - edge - kShapeR * u * k, shape_y, kShapeR * u * k);
-    add_round(BTN_WOLF, M_WOLF, area.x + area.w - edge - kShapeR * u * k * 3.4f, shape_y, kShapeR * u * k);
+    // The shapes just above the pad and the face buttons (on a tall panel,
+    // not up at its top edge, out of the thumbs' reach).
+    const float shape_r = kShapeR * u * k, reach = 20 * u * k;
+    const float top_y = area.y + 34 * u * k;
+    const float mist_y = std::max(top_y, cy - cross_r - reach - shape_r);
+    const float wings_y = std::max(top_y, cy - spread - button_r - reach - shape_r);
+    add_round(BTN_MIST, M_MIST, area.x + edge + shape_r, mist_y, shape_r);
+    add_round(BTN_BAT, M_BAT, area.x + area.w - edge - shape_r, wings_y, shape_r);
+    add_round(BTN_WOLF, M_WOLF, area.x + area.w - edge - shape_r * 3.4f, wings_y, shape_r);
     add_pill(BTN_SELECT, 0, "MAP", area.x + area.w / 2 - kPillHalfW * u * 1.2f, area.y + area.h - 22 * u * k);
     add_pill(BTN_START, 0, "START", area.x + area.w / 2 + kPillHalfW * u * 1.2f, area.y + area.h - 22 * u * k);
   } else {
@@ -337,10 +342,15 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     const float low = safe.y + safe.h - edge;
     add_cross(safe.x + edge + cross_r, low - cross_r, cross_r);
     add_face(safe.x + safe.w - edge - spread - button_r, low - spread - button_r, button_r, spread);
-    const float shape_y = safe.y + edge + kShapeR * u;
-    add_round(BTN_MIST, M_MIST, safe.x + edge + kShapeR * u, shape_y, kShapeR * u);
-    add_round(BTN_BAT, M_BAT, safe.x + safe.w - edge - kShapeR * u, shape_y, kShapeR * u);
-    add_round(BTN_WOLF, M_WOLF, safe.x + safe.w - edge - kShapeR * u * 3.4f, shape_y, kShapeR * u);
+    // The shapes above the pad and the face buttons, a short reach up from
+    // them (on a short screen, no higher than the top corners).
+    const float shape_r = kShapeR * u, reach = 20 * u, top_y = safe.y + edge + shape_r;
+    const float face_y = low - spread - button_r;
+    const float mist_y = std::max(top_y, low - 2 * cross_r - reach - shape_r);
+    const float wings_y = std::max(top_y, face_y - spread - button_r - reach - shape_r);
+    add_round(BTN_MIST, M_MIST, safe.x + edge + shape_r, mist_y, shape_r);
+    add_round(BTN_BAT, M_BAT, safe.x + safe.w - edge - shape_r, wings_y, shape_r);
+    add_round(BTN_WOLF, M_WOLF, safe.x + safe.w - edge - shape_r * 3.4f, wings_y, shape_r);
     add_pill(BTN_SELECT, 0, "MAP", safe.x + safe.w / 2 - kPillHalfW * u * 1.2f, low - kPillH * u);
     add_pill(BTN_START, 0, "START", safe.x + safe.w / 2 + kPillHalfW * u * 1.2f, low - kPillH * u);
   }

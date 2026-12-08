@@ -6,7 +6,7 @@
 // Layouts:
 //  - Wide (landscape): the picture fills the height, centred; the cross on
 //    the left and the four buttons on the right sit over its sides, the
-//    shapes (mist; bat, wolf) in the top corners, Map and Start at the
+//    shapes (mist; bat, wolf) a short reach above them, Map and Start at the
 //    bottom middle.
 //  - Tall (portrait, or a nearly square open foldable): the picture across
 //    the top, the controls on a panel below it.
