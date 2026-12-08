@@ -49,13 +49,18 @@ the no stages) moves every room's place again, so the same five state
 hashes change. Every frame hash is the same, and a cache imported without
 "lib" in rooms.json gives the previous lines exactly.
 
+The Lesser Demon's fight (Dec 8 2026): the game's state hash now takes in
+the fight's state, so every state hash changes. Every frame hash is the
+same, and the same build without that one term gives the previous lines
+exactly.
+
 ```
-hall: hash 57869c9b031b394b frames:d84f219e7a377bf8 n=22
-packs_repo: hash a272415aa8339b1a frames:0c9f26abbe74bb45 n=22
-no_disc: hash 57869c9b031b394b frames:d84f219e7a377bf8 n=22
-packs_disc: hash ce5f7ec5005a7bce frames:0d81bfb46572f291 n=22
-packs_disc_r5: hash 12c994a684cb8a89 frames:4f2721aa0ca2e965 n=22
-front: hash e340b26039c9fac8 frames:a0e5de8ea0d25f22 n=22
-layered: hash 85779a760eb6beab frames:dec9d17114068c79 n=22
-default_layers: hash e340b26039c9fac8 frames:a0e5de8ea0d25f22 n=22
+hall: hash 4ec3854fd46d09eb frames:d84f219e7a377bf8 n=22
+packs_repo: hash 6a52b999052c2dba frames:0c9f26abbe74bb45 n=22
+no_disc: hash 4ec3854fd46d09eb frames:d84f219e7a377bf8 n=22
+packs_disc: hash 8acbd774d0bc6a4e frames:0d81bfb46572f291 n=22
+packs_disc_r5: hash c6f65e94967a2869 frames:4f2721aa0ca2e965 n=22
+front: hash 357b0b880b7b37e8 frames:a0e5de8ea0d25f22 n=22
+layered: hash 5635cec7f248cc6b frames:dec9d17114068c79 n=22
+default_layers: hash 357b0b880b7b37e8 frames:a0e5de8ea0d25f22 n=22
 ```

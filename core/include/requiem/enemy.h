@@ -180,6 +180,13 @@ enum class EnemyKind : uint8_t {
   CorpseweedSpit,  // its spit: lobbed at him, splashing where it lands
   Ectoplasm,       // a blob circling a spot on the screen; swells away when he swings
   EctoplasmWisp,   // a wisp it sheds, rising as it fades
+  // The Lesser Demon's fight (lesser_demon.h).
+  LesserDemon,     // walks, hops, flies; punches, blasts, spits poison and calls up minions (its punch is its bite box)
+  DemonSpit,       // its spit: falls slanting, splashes, and a column of poison rises where it landed
+  DemonBlast,      // its blast: flies straight with lightning crackling round it
+  DemonWall,       // a stone piece that drops to seal the arena (and bursts when the fight is over)
+  Mudman,          // rises out of a mound of mud, shambles at Alucard and swings an arm; slumps back at a wall
+  MudmanPiece,     // a clod of a beaten Mudman, flung up and falling
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -282,6 +289,8 @@ struct EnemyContext {
   bool player_special = false;      // Alucard is throwing a sub-weapon (the original's SUBWPN status)
   bool player_striking = false;     // Alucard's attack began in the last 4 frames (the original's status 0x400)
   bool attack_tapped = false;       // the attack button went down this frame (the original's PAD_SQUARE tap)
+  uint32_t* lib_fight = nullptr;    // the Lesser Demon's fight's flags (lesser_demon.h), when one is on
+  std::vector<std::string>* tile_swaps = nullptr;  // room tile swaps an entity asks for (applied after the frame)
   // The visible screen's edges across (room px; wider than the original's
   // 256 in a wide view), and the shield's box while he holds one up.
   int view_left = 0, view_right = 0;
@@ -435,6 +444,10 @@ struct Enemy {
 // moves and falls, then four chained sensors look for a floor and it snaps
 // to one. 1: landed.
 int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
+// The original's UnkCollisionFunc2: walks along the floor, then probes a
+// wall and the floor ahead (1 fine, 0 no floor, 0xFF a wall, 0x80 no floor
+// ahead, 0x61 a slope).
+int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 
 // A new enemy whose feet (or, for the original's enemies, whose position)
 // rest on the given point (room pixels).

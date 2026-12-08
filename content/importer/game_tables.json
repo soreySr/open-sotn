@@ -2989,6 +2989,198 @@
    "type": "s16",
    "count": 4
   },
+  "demon.feet": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6868,
+   "type": "s16",
+   "count": 8
+  },
+  "demon.spit_floor": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6892,
+   "type": "s16",
+   "count": 4
+  },
+  "demon.walk_steps": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6900,
+   "type": "s16",
+   "count": 8
+  },
+  "demon.walk": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6916,
+   "type": "u8",
+   "count": 16
+  },
+  "demon.punch": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6932,
+   "type": "u8",
+   "count": 24
+  },
+  "demon.crouch": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6956,
+   "type": "u8",
+   "count": 6
+  },
+  "demon.hop": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6964,
+   "type": "u8",
+   "count": 14
+  },
+  "demon.land": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6980,
+   "type": "u8",
+   "count": 6
+  },
+  "demon.fly": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6988,
+   "type": "u8",
+   "count": 26
+  },
+  "demon.dash": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7016,
+   "type": "u8",
+   "count": 26
+  },
+  "demon.spit": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7044,
+   "type": "u8",
+   "count": 12
+  },
+  "demon.blast": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7056,
+   "type": "u8",
+   "count": 12
+  },
+  "demon.summon": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7068,
+   "type": "u8",
+   "count": 14
+  },
+  "demon.dying": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7084,
+   "type": "u8",
+   "count": 16
+  },
+  "demon.fading": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7100,
+   "type": "u8",
+   "count": 16
+  },
+  "demon.spit_fly": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7116,
+   "type": "u8",
+   "count": 10
+  },
+  "demon.spit_splash": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7128,
+   "type": "u8",
+   "count": 16
+  },
+  "demon.spit_fade": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7144,
+   "type": "u8",
+   "count": 6
+  },
+  "demon.blast_fly": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7152,
+   "type": "u8",
+   "count": 18
+  },
+  "demon.beam_colours": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7172,
+   "type": "u8",
+   "count": 21
+  },
+  "demon.hover_times": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7220,
+   "type": "s16",
+   "count": 4
+  },
+  "demon.ahead": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 7228,
+   "type": "s16",
+   "count": 6
+  },
+  "demon.wall_tiles": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6824,
+   "type": "u16",
+   "count": 16
+  },
+  "mudman.walk": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11836,
+   "type": "u8",
+   "count": 14
+  },
+  "mudman.attack": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11852,
+   "type": "u8",
+   "count": 34
+  },
+  "mudman.feet": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11888,
+   "type": "s16",
+   "count": 8
+  },
+  "mudman.ground": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11904,
+   "type": "s16",
+   "count": 4
+  },
+  "mudman.piece_v": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11912,
+   "type": "s32",
+   "count": 8
+  },
+  "mudman.reach_at": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11944,
+   "type": "s16",
+   "count": 6
+  },
+  "mudman.reach_size": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11956,
+   "type": "u16",
+   "count": 6
+  },
+  "camera_lock.lib_heights": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 2776,
+   "type": "u8",
+   "count": 8
+  },
+  "camera_lock.lib_bounds": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 2792,
+   "type": "u16",
+   "count": 56
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,

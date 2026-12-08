@@ -2123,7 +2123,26 @@
   "lib": {
    "door_tiles": {
     "red_door": "0x80180AC8"
-   }
+   },
+   "_tile_sets": "The Lesser Demon's walls (unk_3B200.c): each stone piece, landing, turns its tile solid; the fight over, it reopens (the tiles from D_us_80181AA8).",
+   "tile_sets": {"0": [
+    {"name": "lib_wall_l0_shut", "cells": [[18, 41]], "at": "0x80181AA8", "index": [14]},
+    {"name": "lib_wall_l0_open", "cells": [[18, 41]], "at": "0x80181AA8", "index": [6]},
+    {"name": "lib_wall_l1_shut", "cells": [[18, 40]], "at": "0x80181AA8", "index": [12]},
+    {"name": "lib_wall_l1_open", "cells": [[18, 40]], "at": "0x80181AA8", "index": [4]},
+    {"name": "lib_wall_l2_shut", "cells": [[18, 39]], "at": "0x80181AA8", "index": [10]},
+    {"name": "lib_wall_l2_open", "cells": [[18, 39]], "at": "0x80181AA8", "index": [2]},
+    {"name": "lib_wall_l3_shut", "cells": [[18, 38]], "at": "0x80181AA8", "index": [8]},
+    {"name": "lib_wall_l3_open", "cells": [[18, 38]], "at": "0x80181AA8", "index": [0]},
+    {"name": "lib_wall_r0_shut", "cells": [[45, 41]], "at": "0x80181AA8", "index": [15]},
+    {"name": "lib_wall_r0_open", "cells": [[45, 41]], "at": "0x80181AA8", "index": [7]},
+    {"name": "lib_wall_r1_shut", "cells": [[45, 40]], "at": "0x80181AA8", "index": [13]},
+    {"name": "lib_wall_r1_open", "cells": [[45, 40]], "at": "0x80181AA8", "index": [5]},
+    {"name": "lib_wall_r2_shut", "cells": [[45, 39]], "at": "0x80181AA8", "index": [11]},
+    {"name": "lib_wall_r2_open", "cells": [[45, 39]], "at": "0x80181AA8", "index": [3]},
+    {"name": "lib_wall_r3_shut", "cells": [[45, 38]], "at": "0x80181AA8", "index": [9]},
+    {"name": "lib_wall_r3_open", "cells": [[45, 38]], "at": "0x80181AA8", "index": [1]}
+   ]}
   },
   "no1": {
    "door_tiles": {

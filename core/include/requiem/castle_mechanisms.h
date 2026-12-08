@@ -123,8 +123,9 @@ struct CastleFlags {
   int no1_birds = 0;          // NO1_BIRD_CYCLE: how many times the Outer Wall's bird has left its nest (0-8)
   int no1_weather = 0;        // NO1_WEATHER: 0x80 + 0 rain, 1 clear, 2 fog (0: never chosen yet: rain)
   bool lib_shelf = false;     // LIB_BOOKSHELF_SECRET: the Long Library's turning bookcase has given way once
+  bool lib_demon = false;     // the Long Library's Lesser Demon has been beaten (lesser_demon.h)
   uint32_t bits() const {
-    return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 |
+    return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
            uint32_t(lab_wall) << 12 | uint32_t(lab_floor) << 13 | uint32_t(lab_cannon) << 14 |
            uint32_t(lab_twins) << 15 | uint32_t(met_maria) << 16 | uint32_t(np3_twins) << 17 |

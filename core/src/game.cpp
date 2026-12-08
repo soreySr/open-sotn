@@ -990,6 +990,9 @@ void Game::update_entities() {
   if (sd != stage_data_.end() && !sd->second.prize_drops.empty()) c.prizes = &sd->second.prize_drops;
   c.relics_found = relics_.found;
   c.twin = twin_.active ? &twin_.link : nullptr;
+  c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
+  std::vector<std::string> tile_swaps;
+  c.tile_swaps = &tile_swaps;
   c.dop = dop_.active ? &dop_ : nullptr;
   c.player_crouching = player_.state == PlayerState::Crouch;
   c.player_threw = threw_timer_ > 0;
@@ -1038,6 +1041,7 @@ void Game::update_entities() {
     e.hit_flags = 0;
   }
   for (Enemy& n : spawned) enemies_.push_back(std::move(n));
+  for (const std::string& t : tile_swaps) room_.apply_swap(t);
   if (shake) shake_ = 16;  // Hammer's blow
   // A twin boss being carried hangs under the flyer.
   if (twin_.active && twin_.link.carrying)
@@ -1111,6 +1115,7 @@ void Game::start_room_scenery() {
   sky_swirl_ = false;
   mechanisms_.clear();
   twin_ = TwinBossFight{};
+  lib_demon_ = LibDemonFight{};
   dop_ = DopFight{};
   room_.solids.clear();
   subs_.clear();
@@ -1231,6 +1236,34 @@ void Game::spawn_object(int i) {
     if (!twin_.active && !castle_flags_.np3_twins) start_twin_meeting(i);
   }
   else if (o.name == "gaibon") {}  // comes with "slogra"
+  else if (o.name == "lib_id_41") {
+    // The Lesser Demon's fight (lesser_demon.h): the demon in the middle of
+    // the room and a camera lock over the arena, until it has been beaten.
+    if (!lib_demon_.active && !castle_flags_.lib_demon) {
+      lib_demon_.start();
+      const EnemyDefs builtin = builtin_enemy_defs();
+      const auto it = enemy_defs_.find("lesser_demon");
+      enemies_.push_back(make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("lesser_demon"), lib_fight::DEMON_X,
+                                    lib_fight::DEMON_Y));
+      camera_locks_.push_back({-1, lib_fight::LOCK_X, lib_fight::LOCK_Y, lib_fight::LOCK_PARAMS});
+    }
+  }
+  else if (o.name == "lib_id_40") {
+    // Its walls: four stone pieces hanging over each doorway.
+    if (std::none_of(enemies_.begin(), enemies_.end(), [](const Enemy& e) { return e.kind == EnemyKind::DemonWall; })) {
+      const int tag = ++tags_;
+      for (int side = 0; side < 2; ++side)
+        for (int n = 0; n < 4; ++n) {
+          Enemy w;
+          w.kind = EnemyKind::DemonWall;
+          w.params = side << 8 | n;
+          w.tag = tag;
+          w.x = fx_from_int(o.x);
+          w.y = fx_from_int(o.y);
+          enemies_.push_back(w);
+        }
+    }
+  }
   else if (o.name == "dop_entrance") {
     // The Doppelganger's room: walked in, sealed (until he is beaten).
     if (!dop_.enter_step && !status_.recorded(dop::DEFEAT_EVENT)) dop_.start_entrance(fx_floor(player_.x));
@@ -1809,6 +1842,7 @@ void Game::update_maria_scene() {
 int Game::music_id() const {
   if (front_) return front_->music();
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
+  if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   // A cutscene's spoken line has the stream; once the scene has stopped the
   // music, it stays quiet until the scene is over (Death's then turns the
@@ -2638,6 +2672,7 @@ void Game::step(const InputFrame& input) {
     if (twin_.link.meeting && (twin_.link.flags & twin::RETREATED)) castle_flags_.np3_twins = true;
   }
   update_dop_fight();
+  update_lib_demon_fight();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
   if (door_.finished) opening_done_ = true;
@@ -2849,17 +2884,40 @@ int Game::view_x() const {
 // room's left edge.
 const GameTable<uint16_t> kNo0LockBounds("camera_lock.no0_bounds", 48);
 const GameTable<uint8_t> kNo0LockHeights("camera_lock.no0_heights", 8);
+// The Long Library's: seven locks (6 the Lesser Demon's arena, which the
+// fight's controller places and lets go).
+const GameTable<uint16_t> kLibLockBounds("camera_lock.lib_bounds", 56);
+const GameTable<uint8_t> kLibLockHeights("camera_lock.lib_heights", 8);
 void Game::apply_camera_locks() {
-  if (camera_locks_.empty() || room_.stage != "no0" || !kNo0LockBounds.loaded()) return;
+  if (camera_locks_.empty()) return;
+  const bool no0 = room_.stage == "no0", lib = room_.stage == "lib";
+  const GameTable<uint16_t>& bounds = lib ? kLibLockBounds : kNo0LockBounds;
+  const GameTable<uint8_t>& heights = lib ? kLibLockHeights : kNo0LockHeights;
+  if (!(no0 || lib) || !bounds.loaded()) return;
+  const int last = lib ? 6 : 5;
   const Rect body = player_.hurtbox();
   const int px = fx_floor(player_.x);
   for (const CameraLock& c : camera_locks_) {
-    const int p = std::clamp(c.params, 0, 5);
-    const Rect box{c.x - 16, c.y - int(kNo0LockHeights[size_t(p)]), 32, 2 * int(kNo0LockHeights[size_t(p)])};
+    const int p = std::clamp(c.params, 0, last);
+    const Rect box{c.x - 16, c.y - int(heights[size_t(p)]), 32, 2 * int(heights[size_t(p)])};
     if (!overlaps(body, box)) continue;
-    if ((p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
+    if (no0 && (p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
     const size_t at = size_t(p * 8 + (c.x > px ? 4 : 0));
-    for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = kNo0LockBounds[at + k];
+    for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = bounds[at + k];
+  }
+}
+
+// The Lesser Demon's fight's controller (lesser_demon.h), after the
+// entities: the music, the prize, the camera let go, the win remembered.
+void Game::update_lib_demon_fight() {
+  if (!lib_demon_.active) return;
+  lib_demon_.update(fx_floor(player_.x), fx_floor(player_.y));
+  if (lib_demon_.prize_due)
+    enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
+  if (lib_demon_.won) castle_flags_.lib_demon = true;
+  if (lib_demon_.release_camera && std::erase_if(camera_locks_, [](const CameraLock& c) { return c.object < 0; })) {
+    cam_bounds_[0] = 0;
+    cam_bounds_[2] = 0x500;
   }
 }
 
@@ -3344,7 +3402,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);

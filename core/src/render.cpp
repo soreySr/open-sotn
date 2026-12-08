@@ -2411,8 +2411,11 @@ void draw_armor_fire(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 }
 
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const bool lib_fight_entity = e.kind >= EnemyKind::LesserDemon && e.kind <= EnemyKind::MudmanPiece;
+  if (lib_fight_entity && !e.gone) draw_lib_fight_extras(fb, e, cam_x, cam_y, false);
   draw_enemy_body(fb, e, cam_x, cam_y);
   if (e.gone) return;
+  if (lib_fight_entity) draw_lib_fight_extras(fb, e, cam_x, cam_y, true);
   if (e.kind == EnemyKind::ArmorLord || e.kind == EnemyKind::ArmorLordFlame) draw_armor_fire(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);

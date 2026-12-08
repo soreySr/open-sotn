@@ -22,6 +22,8 @@
   "corpseweed_root": {"id": "0x09E", "behavior": "thornweed"},
   "corpseweed": {"id": "0x09F", "behavior": "corpseweed", "shot": "0x0A0"},
   "ectoplasm": {"id": "0x058", "behavior": "ectoplasm"},
+  "lesser_demon": {"id": "0x017", "behavior": "lesser_demon", "bite": "0x018", "shot": "0x019", "big_shot": "0x01A"},
+  "mudman": {"id": "0x0D6", "behavior": "mudman", "bite": "0x0D7"},
   "ouija_table": {"id": "0x0C1", "behavior": "ouija_table", "shot": "0x0C2"},
   "marionette": {"id": "0x031", "behavior": "marionette"},
   "stone_rose": {"id": "0x055", "behavior": "stone_rose", "shot": "0x056", "big_shot": "0x057"},

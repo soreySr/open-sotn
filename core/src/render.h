@@ -44,6 +44,9 @@ void set_screen_offset(int x);
 uint32_t library_backdrop_colour(const Room& room, uint32_t sky);
 struct Mechanism;
 void draw_lib_shelf(Framebuffer& fb, const Mechanism& m, int sx, int sy);  // the turning bookcase (library_shelf.h)
+// The Lesser Demon's fight's effects for an entity (render_lesser_demon.cpp):
+// those behind it (front false) or in front of it.
+void draw_lib_fight_extras(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y, bool front);
 void draw_library_backdrop(Framebuffer& fb, const Room& room, int cam_x, int cam_y, const std::vector<int>* slots,
                            int z0, int z1);
 

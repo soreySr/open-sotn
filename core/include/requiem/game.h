@@ -28,6 +28,7 @@
 #include "requiem/red_door.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
+#include "requiem/lesser_demon.h"
 #include "requiem/doppelganger.h"
 #include "requiem/subweapons.h"
 #include "requiem/hand_items.h"
@@ -468,6 +469,8 @@ class Game {
   SpriteGlyphs glyphs_;   // the dialogue's letters (pointers into sprites_)
   Mechanisms mechanisms_;     // the room's doors, switches and the like
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
+  LibDemonFight lib_demon_;   // the Long Library's Lesser Demon fight (lesser_demon.h)
+  void update_lib_demon_fight();
   DopFight dop_;              // the Doppelganger's room (doppelganger.h)
   int threw_timer_ = 0;       // frames since a sub-weapon left Alucard's hand, counting down from 4
   void start_dop_fight(int object);

@@ -1,4 +1,5 @@
 #include "requiem/enemy.h"
+#include "requiem/lesser_demon.h"
 
 #include <cmath>
 
@@ -107,6 +108,12 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::CorpseweedSpit: return "corpseweed_spit";
     case EnemyKind::Ectoplasm: return "ectoplasm";
     case EnemyKind::EctoplasmWisp: return "ectoplasm_wisp";
+    case EnemyKind::LesserDemon: return "lesser_demon";
+    case EnemyKind::DemonSpit: return "demon_spit";
+    case EnemyKind::DemonBlast: return "demon_blast";
+    case EnemyKind::DemonWall: return "demon_wall";
+    case EnemyKind::Mudman: return "mudman";
+    case EnemyKind::MudmanPiece: return "mudman_piece";
     case EnemyKind::OuijaTable: return "ouija_table";
     case EnemyKind::OuijaPiece: return "ouija_piece";
     case EnemyKind::Marionette: return "marionette";
@@ -178,6 +185,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan, EnemyKind::FleaArmor, EnemyKind::Dhuron,
                                               EnemyKind::Spellbook, EnemyKind::MagicTome,
                                               EnemyKind::Thornweed, EnemyKind::Corpseweed, EnemyKind::Ectoplasm,
+                                              EnemyKind::LesserDemon, EnemyKind::Mudman,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
@@ -234,6 +242,13 @@ EnemyDefs builtin_enemy_defs() {
   add("corpseweed", EnemyKind::Corpseweed, 34, 15, 5, 8);
   d["corpseweed"].shot_attack = 16;
   add("ectoplasm", EnemyKind::Ectoplasm, 10, 12, 8, 8);
+  add("lesser_demon", EnemyKind::LesserDemon, 400, 20, 12, 22);
+  d["lesser_demon"].bite_attack = 24;
+  d["lesser_demon"].shot_attack = 22;
+  d["lesser_demon"].big_shot_attack = 26;
+  d["lesser_demon"].flags = eflag::COUNTS_KILL;
+  add("mudman", EnemyKind::Mudman, 30, 16, 8, 18);
+  d["mudman"].bite_attack = 16;
   d["magic_tome"].shot_attack = 18;
   d["dhuron"].bite_attack = 20;
   d["flea_armor"].bite_attack = 18;
@@ -1067,7 +1082,7 @@ void thrower_look(Enemy& e, const EnemyContext& c, int enemy_id, int fallback_fr
 
 namespace bone_thrower {
 
-enum Step { START, LANDING, APPROACH, RETREAT, THROW, HOP, BREAK };
+enum Step { START, LANDING, APPROACH, RETREAT, THROW, HOP, BREAK, CALLED = 0x10 };
 
 void start(Enemy& e, const EnemyContext& c) {
   thrower_look(e, c, 0x4B, 1);
@@ -1168,9 +1183,21 @@ void fall_apart(Enemy& e, EnemyContext& c) {
 
 void update_skeleton(Enemy& e, EnemyContext& c) {
   using namespace bone_thrower;
+  // One the Lesser Demon called up (params 0x10) falls with it.
+  if ((e.params & 0x10) && c.lib_fight && (*c.lib_fight & lib_fight::DEMON_DOWN)) e.defeated = true;
   if (e.defeated) e.step = BREAK;
   switch (e.step) {
-    case START: return start(e, c);
+    case START:
+      start(e, c);
+      if (e.params & 0x10) {  // hidden until its reveal
+        e.hitbox_state = 0;
+        e.frame = 0;
+        e.step = CALLED;
+      }
+      return;
+    case CALLED:
+      if (lib_summon_reveal(e, c, kThrowerGround)) set_step(e, LANDING);
+      return;
     case LANDING:
       if (collision3(e, c, kThrowerGround)) e.step = APPROACH;
       return;
@@ -2056,8 +2083,8 @@ void shed(Enemy& e, EnemyContext& c) {
 
 void update_flea_armor(Enemy& e, EnemyContext& c) {
   using namespace flea_armor;
-  // TODO: in the Long Library it is struck down at once once the Lesser
-  // Demon's fight has set its flag (D_us_80181ACC & 1).
+  // In the Long Library it falls at once when the Lesser Demon's fight begins.
+  if (c.lib_fight && (*c.lib_fight & lib_fight::ON)) e.defeated = true;
   if (e.defeated && e.step < BURST) return shed(e, c);
   switch (e.step) {
     case SETUP: {
@@ -3271,8 +3298,8 @@ void start_frames(Enemy& e, int which) {
 // frames and turns back the way it came, twice as fast (the speed eases
 // back down by one a frame). Beaten, it squashes, shrinks and falls,
 // popping as it goes, until it drops off the bottom of the screen.
-// TODO: params 0x10 is one the Lesser Demon calls up; it stays hidden here
-// until that fight exists.
+// Params 0x10: one the Lesser Demon called up. It fades in where it was
+// made, its circle no wider than a bob up and down, and falls with the demon.
 
 const GameTable<uint16_t> kEctoCircle("enemy.ectoplasm_circle", 10);
 const GameTable<uint16_t> kEctoCircleWide("enemy.ectoplasm_circle_wide", 10);
@@ -3299,7 +3326,7 @@ enum Slot { HOME_X, HOME_Y, TURN, BOB, SWELL_AT, AGE, RADIUS_X, RADIUS_Y, ANGLE,
 
 void shed_wisp(Enemy& e, EnemyContext& c) {
   Enemy w = child(e, EnemyKind::EctoplasmWisp);
-  w.params = e.params & 1;
+  w.params = e.params ? 1 : 0;
   w.tag = e.tag;
   w.z = e.z - 1;  // TODO(verify): which of the two draws in front
   spawn(c, w);
@@ -3360,6 +3387,10 @@ void struck(Enemy& e, EnemyContext& c) {
 
 void update_ectoplasm(Enemy& e, EnemyContext& c) {
   using namespace ecto;
+  if ((e.params & 0x10) && c.lib_fight && (*c.lib_fight & lib_fight::DEMON_DOWN) && e.step < FALL) {
+    e.hit_flags |= 3;
+    e.defeated = true;
+  }
   if (e.step != SETUP && e.step < FALL && ((e.hit_flags & 3) || e.defeated)) struck(e, c);
   int* s = e.path.data();
   switch (e.step) {
@@ -3370,7 +3401,7 @@ void update_ectoplasm(Enemy& e, EnemyContext& c) {
       s = e.path.data();
       s[HOME_X] = px(e) - c.cam_x;
       s[HOME_Y] = py(e) - c.cam_y;
-      const bool wide = e.params & 1;
+      const bool wide = e.params != 0;  // the demon's (0x10) too
       s[RADIUS_X] = wide ? 0x4000 : 0x3800;
       s[RADIUS_Y] = wide ? 0x1800 : 0x2000;
       s[SPEED] = wide ? -10 : 8;
@@ -3385,8 +3416,9 @@ void update_ectoplasm(Enemy& e, EnemyContext& c) {
       }
       break;
     }
-    case HIDDEN:
-      return;
+    case HIDDEN:  // fading in where it was made (it circles, sheds and shows all the while)
+      if (lib_summon_reveal(e, c, nullptr)) e.step = CIRCLE;
+      break;
     case CIRCLE:
       s[TURN] += s[SPEED];
       s[BOB] += 0x40;
@@ -3426,7 +3458,7 @@ void update_ectoplasm(Enemy& e, EnemyContext& c) {
       if (py(e) - c.cam_y > 0x100) { e.gone = true; return; }
       break;
   }
-  play_frames(e, (e.params & 1) ? kEctoCircleWide : kEctoCircle);
+  play_frames(e, e.params ? kEctoCircleWide : kEctoCircle);
   if ((++s[AGE] & 7) == 0) shed_wisp(e, c);
   if (e.step != FALL) place(e, c);
 }
@@ -9214,7 +9246,9 @@ int prize::gold(int item) {
 }
 
 Rect Enemy::bite_box() const {
-  if (kind == EnemyKind::Doppelganger || kind == EnemyKind::FleaArmor || kind == EnemyKind::Dhuron) return defeated ? Rect{} : reach;
+  if (kind == EnemyKind::Doppelganger || kind == EnemyKind::FleaArmor || kind == EnemyKind::Dhuron ||
+      kind == EnemyKind::LesserDemon || kind == EnemyKind::Mudman)
+    return defeated ? Rect{} : reach;
   if (kind != EnemyKind::Warg || defeated || !frame) return Rect{};
   const int i = warg_box_index(frame);
   if (i < 0 || kWargBoxes[i][6] <= 0 || kWargBoxes[i][7] <= 0) return Rect{};
@@ -11770,6 +11804,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::CorpseweedSpit: update_corpseweed_spit(*this, c); break;
     case EnemyKind::Ectoplasm: update_ectoplasm(*this, c); break;
     case EnemyKind::EctoplasmWisp: update_ectoplasm_wisp(*this, c); break;
+    case EnemyKind::LesserDemon: case EnemyKind::DemonSpit: case EnemyKind::DemonBlast: case EnemyKind::DemonWall:
+    case EnemyKind::Mudman: case EnemyKind::MudmanPiece:
+      update_lib_fight_entity(*this, c); break;
     case EnemyKind::OuijaTable: update_ouija_table(*this, c); break;
     case EnemyKind::OuijaPiece: update_ouija_piece(*this, c); break;
     case EnemyKind::Marionette: update_marionette(*this, c); break;
@@ -11854,6 +11891,7 @@ void Enemy::update(const Room& room, int player_x, int player_y, uint32_t random
 }
 
 int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision3(e, c, sensors); }
+int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision2(e, c, sensors); }
 
 Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
   Enemy e;
@@ -11955,8 +11993,19 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       break;
     case EnemyKind::FleaArmor:
     case EnemyKind::Dhuron:
-      e.bite_damage = def.bite_attack;                // its weapon
+    case EnemyKind::Mudman:
+      e.bite_damage = def.bite_attack;                // its weapon (the Mudman's arm)
       e.bite_element = def.bite_element;
+      break;
+    case EnemyKind::LesserDemon:
+      e.bite_damage = def.bite_attack;                // the punch
+      e.bite_element = def.bite_element;
+      e.alpha = def.shot_attack;                      // the spit
+      e.spin = def.shot_element;
+      e.death_x = (def.shot_w << 8) | def.shot_h;
+      e.attack_timer = def.big_shot_attack;           // the blast
+      e.timer2 = def.big_shot_element;
+      e.death_y = (def.big_shot_w << 8) | def.big_shot_h;
       break;
     case EnemyKind::TwinGround:
       e.bite_damage = def.bite_attack;                // the weapon
