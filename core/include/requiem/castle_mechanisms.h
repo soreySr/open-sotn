@@ -133,6 +133,7 @@ struct CastleFlags {
   uint8_t nz1_statue_walls = 0; // NZ1_STATUE_ROOM_BREAKABLE_WALLS: the small walls broken (bit by parameter)
   bool nz1_karasuman = false;   // Karasuman has been beaten (karasuman.h)
   bool nz1_name = false;        // NZ1_STAGE_FLAG: the Clock Tower's name has been shown
+  bool no4_name = false;        // NO4_STAGE_FLAG: the Underground Caverns' name has been shown
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |

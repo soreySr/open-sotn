@@ -235,6 +235,19 @@ the core tests guard the importer's output. A developer cache:
     showing the secret area's screen once Alucard leaves it) and the
     bridge's background piece. (The Sword Lord, Flea Armor and Medusa Heads
     it places use the behaviours other stages share.)
+- **The Underground Caverns (no4)** are imported: their 38 rooms, tiles,
+  music, map squares and red door tiles, overlay sets 1-4 and 6-11
+  (`sprites.json`: 2 Spear Guard, 3 Toad and Frog, 4 Fishhead, 6 Bat,
+  7 Frozen Shade, 8 Bone Archer, 9 Killer Fish, 10 Skeleton Ape, 11 the
+  breakables), its 37 prizes, its set-up table, its breakables (laid out
+  like the Clock Tower's) and its thirteen water areas (`water_tables`).
+  The stage-name banner (castle flag no4_name, saved) and the bats work;
+  the Spear Guard, Bone Archer and Skeleton Ape use the behaviours other
+  stages share.
+  - TODO: the Ferryman and the boat elevator, the waterfalls and water
+    effects (objects 0x16, 0x1C-0x2C), the column parallax, the ice
+    platforms, the crystal floor, the breakable wall, the water box and
+    spray, and the Toad, Frog, Fishhead, Frozen Shade and Killer Fish.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

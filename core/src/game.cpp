@@ -1086,6 +1086,7 @@ bool* Game::stage_name_flag() {
   if (room_.stage == "no0") return &castle_flags_.no0_name;
   if (room_.stage == "no1") return &castle_flags_.no1_name;
   if (room_.stage == "nz1") return &castle_flags_.nz1_name;
+  if (room_.stage == "no4") return &castle_flags_.no4_name;
   return nullptr;
 }
 
