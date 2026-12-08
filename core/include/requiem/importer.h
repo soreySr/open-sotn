@@ -47,6 +47,7 @@ bool identify_disc(DiscImage& disc, DiscId& out, std::string& error);
 struct CacheManifest {
   int importer = 0;
   std::string serial, fingerprint;
+  std::string source;  // the .cue it was imported from, to import again from when the importer changes
 };
 
 bool read_manifest(const std::string& cache_dir, CacheManifest& out);

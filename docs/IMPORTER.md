@@ -36,7 +36,7 @@ the core tests guard the importer's output. A developer cache:
 | no0, Marble Gallery: its 33 rooms, 301 placed objects (their types named in `object_types.json`), room items, breakables, door tiles, 14 animation sets with their banks (a set's bank is its rooms' objGfxId - 1) and its stage set 1 | done |
 | Stage palettes: the list is found through the stage header's palette pointer (Marble Gallery's starts at 0x90, the Castle Entrance's at 0x8C); `palette_table` is only the fallback | done |
 | The giant brothers (Gurkha, Hammer, Blade): each one's floor sensors, body layout, pose lists, poses and pose sequences as one block of NP3.BIN (`enemy.gurkha_rig`, `enemy.hammer_rig`, `enemy.blade_rig`); their stats, weapons and Blade's kick from the enemy table (`enemies.json`, `big_shot` read like `shot`) | done |
-| Import screen and first-run flow in the app (`import_screen.h`, `platform/sdl3/main.cpp`): with no imported disc the app asks for the .cue (file dialog or drop on the window), shows progress, explains failures, and imports into `disc-cache.new` before swapping it in; options → "import disc" opens it again; Tab plays on stand-ins; `--import`, `--import-from CUE` | done |
+| Import screen and first-run flow in the app (`import_screen.h`, `platform/sdl3/main.cpp`): with no imported disc the app asks for the .cue (file dialog or drop on the window), shows progress, explains failures, and imports into `disc-cache.new` before swapping it in; a cache from an older importer version is imported again at start from the `.cue` the manifest's `source` names; Tab plays on stand-ins; `--import`, `--import-from CUE` | done |
 
 ## Decisions
 

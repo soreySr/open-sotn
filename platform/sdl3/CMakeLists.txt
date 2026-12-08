@@ -21,9 +21,6 @@ endif()
 add_executable(requiem WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(requiem PRIVATE requiem_core SDL3::SDL3)
 target_compile_definitions(requiem PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
-if(REQUIEM_DEV_DISC_CACHE)
-  target_compile_definitions(requiem PRIVATE REQUIEM_DEV_DISC_CACHE="${REQUIEM_DEV_DISC_CACHE}")
-endif()
 
 set_target_properties(requiem PROPERTIES
   MACOSX_BUNDLE_BUNDLE_NAME "Requiem"

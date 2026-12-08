@@ -203,6 +203,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   m.importer = IMPORTER_VERSION;
   m.serial = id.serial;
   m.fingerprint = id.fingerprint;
+  m.source = fs::absolute(cue_path).string();
   return write_manifest(cache_dir, m, error);
 }
 
@@ -218,16 +219,29 @@ bool read_manifest(const std::string& cache_dir, CacheManifest& out) {
   out.importer = j["importer"].as_int();
   out.serial = j["serial"].as_string();
   out.fingerprint = j["fingerprint"].as_string();
+  out.source = j["source"].as_string();
   return true;
 }
 
 bool write_manifest(const std::string& cache_dir, const CacheManifest& m, std::string& error) {
+  // A JSON string; other bytes (a path's UTF-8) as they are.
+  auto json_escape = [](const std::string& s) {
+    std::string o;
+    for (unsigned char c : s) {
+      if (c == '"' || c == '\\') { o += '\\'; o += char(c); }
+      else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+      else o += char(c);
+    }
+    return o;
+  };
   std::error_code ec;
   std::filesystem::create_directories(cache_dir, ec);
   std::ofstream f(std::filesystem::path(cache_dir) / "manifest.json", std::ios::binary | std::ios::trunc);
   if (!f) { error = "cannot write " + cache_dir + "/manifest.json"; return false; }
-  f << "{\n  \"importer\": " << m.importer << ",\n  \"serial\": \"" << m.serial << "\",\n  \"fingerprint\": \""
-    << m.fingerprint << "\"\n}\n";
+  f << "{\n  \"importer\": " << m.importer << ",\n  \"serial\": \"" << json_escape(m.serial)
+    << "\",\n  \"fingerprint\": \"" << json_escape(m.fingerprint) << "\"";
+  if (!m.source.empty()) f << ",\n  \"source\": \"" << json_escape(m.source) << "\"";
+  f << "\n}\n";
   return bool(f);
 }
 

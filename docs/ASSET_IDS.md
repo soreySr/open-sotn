@@ -27,11 +27,10 @@ The **disc cache** is chosen in this order:
 1. `--disc-cache DIR`
 2. the `REQUIEM_DISC_CACHE` environment variable
 3. `<user folder>/disc-cache`, written by the importer (used once its
-   `manifest.json` says the import finished; with none, the app shows its
-   first-run import screen)
-4. developer builds only: the CMake setting `REQUIEM_DEV_DISC_CACHE`. It
-   defaults to `~/Documents/Requiem-assets/disc-cache` when an import has
-   been made there (`requiem_disc import CUE DIR`). `-DREQUIEM_RELEASE=ON` turns it off.
+   `manifest.json` says this importer version finished it). With none, the
+   app shows its import screen before the title screen; a cache from an
+   older importer is imported again at once from the `.cue` its manifest's
+   `source` names, if that file is still there.
 
 A disc cache folder holds `packs/` (and, from the importer, a `manifest.json`
 saying which disc and importer version made it).

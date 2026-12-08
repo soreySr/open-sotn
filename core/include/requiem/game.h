@@ -378,9 +378,6 @@ class Game {
   void open_front_end(const std::string& saves_dir, uint32_t seed = 1);
   bool front_end_active() const { return front_ != nullptr; }
   const FrontEnd* front_end() const { return front_.get(); }
-  // True once after the options' "import disc" was chosen: the app then
-  // shows its import screen (import_screen.h).
-  bool take_import_request() { const bool r = import_requested_; import_requested_ = false; return r; }
   // The front end's pictures from your disc (import_menus.cpp); without
   // them it draws plain stand-ins.
   bool load_menu_graphics(const std::string& path, std::string& error);
@@ -694,7 +691,6 @@ class Game {
   std::vector<std::string> loaded_packs_;
   PackMedia pack_media_;
   bool standins_ = false;
-  bool import_requested_ = false;
   int tags_ = 0;
   int cam_dy_ = 0;  // the camera nudged by a mechanism this frame (px down)
   // The camera locks in the room, and the area the camera keeps to (left,

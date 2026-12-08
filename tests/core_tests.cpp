@@ -100,12 +100,13 @@ static void test_import_manifest() {
   m.importer = IMPORTER_VERSION;
   m.serial = "SLUS-00067";
   m.fingerprint = "0123456789abcdef";
+  m.source = "/discs/my \"own\" copy\\SOTN (USA).cue";
   std::string err;
   CHECK(write_manifest(dir.string(), m, err), "manifest written: %s", err.c_str());
   CacheManifest back;
   CHECK(read_manifest(dir.string(), back) && back.importer == m.importer && back.serial == m.serial &&
-            back.fingerprint == m.fingerprint,
-        "manifest read back");
+            back.fingerprint == m.fingerprint && back.source == m.source,
+        "manifest read back, with the .cue it came from");
   CHECK(cache_is_current(dir.string()), "a cache from this importer is used");
   m.importer = IMPORTER_VERSION - 1;
   write_manifest(dir.string(), m, err);

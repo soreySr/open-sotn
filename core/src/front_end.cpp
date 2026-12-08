@@ -278,16 +278,12 @@ void FrontEnd::type_char(char c, std::vector<int>& sounds) {
 }
 
 FrontEnd::Action FrontEnd::step_options(uint16_t pressed, std::vector<int>& sounds) {
-  // Rows: music, sound, aspect ratio, and importing the disc again.
-  if (pressed & BTN_UP) { cursor_ = (cursor_ + 3) % 4; sound(sounds, sfx::UI_MP_FULL); }
-  if (pressed & BTN_DOWN) { cursor_ = (cursor_ + 1) % 4; sound(sounds, sfx::UI_MP_FULL); }
+  // Rows: music, sound and aspect ratio. (The disc is imported at start,
+  // before the title screen, whenever it hasn't been.)
+  if (pressed & BTN_UP) { cursor_ = (cursor_ + 2) % 3; sound(sounds, sfx::UI_MP_FULL); }
+  if (pressed & BTN_DOWN) { cursor_ = (cursor_ + 1) % 3; sound(sounds, sfx::UI_MP_FULL); }
   const int d = (pressed & BTN_RIGHT) ? 1 : (pressed & BTN_LEFT) ? -1 : 0;
   Action a = Action::None;
-  if (cursor_ == 3 && (pressed & kDecide)) {  // the app shows its import screen
-    if (saves_ && settings_) saves_->save_settings(*settings_);
-    sound(sounds, sfx::UI_CONFIRM);
-    return Action::ImportDisc;
-  }
   if (d && settings_) {
     FrontSettings before = *settings_;
     if (cursor_ == 0) settings_->music = std::clamp(settings_->music + d, 0, 10);
@@ -513,7 +509,6 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
       }
       P.text16("aspect ratio", 56, 160, cursor_ == 2 ? hi : font);
       P.text16(settings_ && !settings_->widescreen ? "4:3" : "16:9", 264, 184, cursor_ == 2 ? hi : font);
-      P.text16("import disc", 56, 212, cursor_ == 3 ? hi : font);
       break;
     }
     default: break;

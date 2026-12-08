@@ -44,10 +44,11 @@ namespace {
 // earlier ones.
 //
 // The disc cache is --disc-cache DIR, else $REQUIEM_DISC_CACHE, else
-// "disc-cache" in the app's per-user folder (once an import has finished
-// there), else (developer builds only) the folder CMake's
-// REQUIEM_DEV_DISC_CACHE names. With none, the first-run screen asks for the
-// player's .cue and imports it into the per-user folder (import_screen.h);
+// "disc-cache" in the app's per-user folder (once an import by this importer
+// version has finished there). With none, the first-run screen, before the
+// title screen, asks for the player's .cue and imports it into the per-user
+// folder (import_screen.h); a cache from an older importer is imported again
+// at once from the .cue its manifest names, if that is still there.
 // --import shows that screen even when a disc is imported; --import-from
 // CUE starts importing that file at once. Mods are --mods DIR, else
 // "mods" in the per-user folder. --rooms DIR loads a plain folder of .room
@@ -75,11 +76,7 @@ std::string find_disc_cache(int argc, char** argv) {
   if (const std::string u = user_dir(); !u.empty() && cache_is_current((fs::path(u) / "disc-cache").string()))
     return (fs::path(u) / "disc-cache").string();
   (void)ec;
-#ifdef REQUIEM_DEV_DISC_CACHE
-  return REQUIEM_DEV_DISC_CACHE;
-#else
   return {};
-#endif
 }
 
 std::string find_mods_dir(int argc, char** argv) {
@@ -377,7 +374,7 @@ int main(int argc, char** argv) {
   };
 
   // The first-run screen: no imported disc (and nothing else to play from),
-  // or --import, or the options' "import disc".
+  // or --import.
   std::unique_ptr<ImportScreen> importer;
   std::unique_ptr<ImportJob> job;
   FileChoice choice;
@@ -445,6 +442,15 @@ int main(int argc, char** argv) {
   if (const std::string cue = arg_value(argc, argv, "--import-from"); !cue.empty()) {
     if (!importer) importer = std::make_unique<ImportScreen>(game != nullptr);
     begin_import(cue);
+  } else if (first_run) {
+    // Imported before, by another importer version: import again from the
+    // same .cue straight away if it's still there (else the screen asks).
+    CacheManifest old;
+    std::error_code ec;
+    if (read_manifest(user_cache, old) && !old.source.empty() && fs::is_regular_file(old.source, ec)) {
+      SDL_Log("importing the disc again (importer version %d -> %d)", old.importer, IMPORTER_VERSION);
+      begin_import(old.source);
+    }
   }
 
   Framebuffer fb(start_w, SCREEN_H);
@@ -551,14 +557,6 @@ int main(int argc, char** argv) {
         text_input = typing;
       }
       game->step(InputFrame{read_input(pad, typing)});
-      if (game->take_import_request()) {  // the options' "import disc"
-        importer = std::make_unique<ImportScreen>(true);
-        if (audio_stream) {
-          std::lock_guard<std::mutex> hold(audio->lock);
-          audio->mixer.music_paused = true;
-        }
-        continue;
-      }
       const std::vector<int> sounds = game->take_sound_events_with_levels();
       if (audio_stream && !sounds.empty()) {
         std::lock_guard<std::mutex> hold(audio->lock);

@@ -2,9 +2,8 @@
 // The first-run screen: before the title screen, when there is no imported
 // disc, it asks the player for their own disc dump (.cue with its .bin
 // files), shows the import's progress, and explains anything that goes
-// wrong (a different release, a missing .bin). The options' "import disc"
-// opens it again. It draws with the engine's own plain font: nothing from
-// the disc is there yet.
+// wrong (a different release, a missing .bin). It draws with the engine's
+// own plain font: nothing from the disc is there yet.
 //
 // The app does the platform's part: a file dialog (or a .cue dropped on the
 // window) when step() asks for one, and running import_disc on a worker
