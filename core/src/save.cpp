@@ -62,7 +62,7 @@ std::string save_to_text(const SaveData& s) {
   o << "relics_found " << s.relics.found << "\nrelics_on " << relic_bits(s.relics) << "\n";
   const CastleFlags& c = s.castle;
   o << "castle " << c.cavern << " " << c.heart << " " << c.weights << " " << c.jewel_steps << " " << c.jewel_open
-    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << " " << c.cen_open << " " << c.no0_name << " " << c.no1_name << " " << c.no1_lift << " " << c.no1_wall << " " << c.no1_birds << " " << c.no1_weather << " " << c.lib_shelf << " " << c.lib_demon << " " << c.met_librarian << " " << int(c.librarian_drops) << " " << c.bought_map << "\n";
+    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << " " << c.cen_open << " " << c.no0_name << " " << c.no1_name << " " << c.no1_lift << " " << c.no1_wall << " " << c.no1_birds << " " << c.no1_weather << " " << c.lib_shelf << " " << c.lib_demon << " " << c.met_librarian << " " << int(c.librarian_drops) << " " << c.bought_map << " " << c.nz1_lower_wall << " " << c.nz1_upper_wall << " " << int(c.nz1_statue_walls) << "\n";
   o << "map_squares " << s.map.squares << "\nmap ";
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
@@ -140,8 +140,9 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       if (ok && !(v >> ls)) ls = 0;
       if (ok && !(v >> ld)) ld = 0;
       if (ok && !(v >> ml >> lp)) ml = lp = 0;
-      int bm = 0;
+      int bm = 0, lw = 0, uw = 0, sw = 0;
       if (ok && !(v >> bm)) bm = 0;
+      if (ok && !(v >> lw >> uw >> sw)) lw = uw = sw = 0;
       if (ok) {
         s.castle = CastleFlags{a != 0, b != 0, c != 0, d, e != 0, f != 0, false, g != 0, w != 0, fl != 0, cn != 0};
         s.castle.lab_twins = tw != 0;
@@ -160,6 +161,9 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         s.castle.met_librarian = ml != 0;
         s.castle.librarian_drops = uint8_t(lp & 0xF);
         s.castle.bought_map = bm != 0;
+        s.castle.nz1_lower_wall = lw != 0;
+        s.castle.nz1_upper_wall = uw != 0;
+        s.castle.nz1_statue_walls = uint8_t(sw & 0xF);
       }
     } else if (key == "map_squares") ok = bool(v >> s.map.squares);
     else if (key == "map") {

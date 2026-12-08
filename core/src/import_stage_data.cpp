@@ -79,7 +79,8 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
     {
       std::vector<int> first;
       for (const Json& v : cfg["water_first"].a) first.push_back(v.as_int());
-      const size_t at = find(ovl, halves(first));
+      const bool listed = cfg["water_tables"].has(stage);  // a table not found by its first entry
+      const size_t at = listed ? size_t(num(cfg["water_tables"][stage]) - kStageBase) : find(ovl, halves(first));
       for (size_t o = at; at != std::string::npos && o + 16 <= ovl.size() && water.list.size() < size_t(cfg["water_max"].as_int());
            o += 16) {
         std::vector<int> e;

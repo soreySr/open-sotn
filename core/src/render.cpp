@@ -1440,15 +1440,35 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       continue;
     }
     if (m.kind == Mechanism::Kind::MistDoor) continue;  // not drawn
+    if (m.kind == Mechanism::Kind::CtWater) {  // the Clock Tower's pools: blue, half see-through
+      const uint32_t blue = rgb(0x48, 0x40, 0xC0);
+      for (int y = std::max(sy, 0); y < std::min(sy + m.half_h, fb.height()); ++y)
+        for (int x = std::max(sx, 0); x < std::min(sx + m.half_w, fb.width()); ++x) fb.put(x, y, blend(fb.get(x, y), blue, 0));
+      continue;
+    }
+    if (m.kind == Mechanism::Kind::CtBgGears) {  // the wall of gears behind, 128 px squares
+      const SpriteSet* gears = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_bg_gears") : nullptr;
+      const int ox = -(((cam_x % 128) + 128) % 128), oy = -(((cam_y % 128) + 128) % 128);
+      for (int y = oy; y < fb.height(); y += 128)
+        for (int x = ox; x < fb.width(); x += 128) {
+          if (gears && gears->has_frame(m.frame)) {
+            SpriteDraw d;
+            draw_sprite(fb, g_sprite_bank->palettes, *gears, m.frame, x, y, d);
+          } else {
+            draw_standin(fb, x + 32, y + 32, 64, 64, Standin::Platform);
+          }
+        }
+      continue;
+    }
     if (m.kind == Mechanism::Kind::LibShelf) {
       draw_lib_shelf(fb, m, sx, sy);
       continue;
     }
-    if (m.kind >= Mechanism::Kind::OwWall) {
+    if (m.kind >= Mechanism::Kind::OwWall && m.kind < Mechanism::Kind::CtConveyor) {
       draw_outer_wall_secret(fb, m, sx, sy);
       continue;
     }
-    if (m.kind >= Mechanism::Kind::OwLift) {
+    if (m.kind >= Mechanism::Kind::OwLift && m.kind < Mechanism::Kind::CtConveyor) {
       draw_outer_wall_lift(fb, m, sx, sy, cam_y);
       continue;
     }

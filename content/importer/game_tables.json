@@ -3403,6 +3403,72 @@
    "type": "u32",
    "count": 2
   },
+  "nz1.pendulum_places": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4076,
+   "type": "s16",
+   "count": 6
+  },
+  "nz1.small_gear_range": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4040,
+   "type": "s16",
+   "count": 4
+  },
+  "nz1.wall_gear_goals": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4052,
+   "type": "s16",
+   "count": 4
+  },
+  "nz1.conveyor_anim": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4024,
+   "type": "u8",
+   "count": 8
+  },
+  "nz1.upright_gear_anim": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4032,
+   "type": "u16",
+   "count": 4
+  },
+  "nz1.medusa_spawners": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 8900,
+   "type": "s16",
+   "count": 48
+  },
+  "nz1.wall_drops": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4228,
+   "type": "s32",
+   "count": 4
+  },
+  "nz1.bridge_places": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 3856,
+   "type": "s16",
+   "count": 10
+  },
+  "nz1.bridge_fallen": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 3876,
+   "type": "s16",
+   "count": 15
+  },
+  "nz1.bg_gears_anim": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4016,
+   "type": "u8",
+   "count": 8
+  },
+  "nz1.water_boxes": {
+   "file": "ST/NZ1/NZ1.BIN",
+   "offset": 4244,
+   "type": "s16",
+   "count": 28
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,

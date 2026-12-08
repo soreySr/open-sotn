@@ -201,9 +201,21 @@ the core tests guard the importer's output. A developer cache:
   music, map squares and red door tiles, overlay sets 1, 3-12
   (`sprites.json`), its prizes and set-up table (which, like the Long
   Library's, starts with its breakables' entry). Its breakable table has ten
-  types and adds a column of hitbox offsets (`hitbox_y`). Next: its gears,
-  pendulums, water, bridge, secret walls and spikes, then its enemies and
-  Karasuman.
+  types and adds a column of hitbox offsets (`hitbox_y`). Its water table
+  is found by address (`water_tables`).
+  - Machinery (`clock_tower.cpp`, castle_mechanisms.h kinds Ct*): the
+    conveyor, large, small and upright gears, the wall gears and the secret
+    door they open (`ct_door_*` tile swaps), the bone pendulums, the cracked
+    walls (`ct_lower_wall_*`, `ct_upper_wall_*`, `ct_small_wall_*`; castle
+    flags NZ1_LOWER/UPPER_WALL_OPEN and the small walls' bits, saved), the
+    falling bridge (`ct_bridge_*`), the wall of gears behind (`bg_gears`
+    rects from page 0xF) and the blue over the pools. Its Medusa Head
+    spawners read its own table (`nz1.medusa_spawners`).
+  - TODO: the room exits in rooms 3 and 9 (EntityRoomExit: the camera stops
+    showing the secret area's screen once Alucard leaves it), the Spike
+    Breaker breaking its spikes (spike damage is the shared tile hazard),
+    the clouds outside, the bridge's background piece, and its enemies
+    and Karasuman.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

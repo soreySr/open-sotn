@@ -128,6 +128,9 @@ struct CastleFlags {
   uint8_t librarian_drops = 0;  // LIBRARIAN_DROPS: the prizes his chair has given (librarian.h)
   bool inverted_open = false;   // INVERTED_CASTLE_UNLOCKED (not reachable yet)
   bool bought_map = false;      // BOUGHT_CASTLE_MAP: the librarian's castle map (librarian_shop.h)
+  bool nz1_lower_wall = false;  // NZ1_LOWER_WALL_OPEN: the Clock Tower's cracked wall in room 3 (clock_tower.cpp)
+  bool nz1_upper_wall = false;  // NZ1_UPPER_WALL_OPEN: and the one in room 6
+  uint8_t nz1_statue_walls = 0; // NZ1_STATUE_ROOM_BREAKABLE_WALLS: the small walls broken (bit by parameter)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -196,6 +199,18 @@ struct Mechanism {
     OwWeather,
     // The Long Library's turning bookcases (library_shelf.h).
     LibShelf,
+    // The Clock Tower's machinery (clock_tower.cpp): its gears, the wall
+    // gears and the secret door they open, and the bone pendulums.
+    CtConveyor, CtLargeGear, CtSmallGear, CtUprightGear, CtWallGear, CtSecretDoor,
+    CtPendulum, CtPendulumLink, CtPendulumWeight,
+    // Its cracked walls: two that take three hits (rooms 3 and 6), and four
+    // small ones that break at once and leave an item.
+    CtWall, CtSmallWall,
+    // The bridge's sections (room 10), that fall once stood on.
+    CtBridge,
+    // Pictures only: the gears turning far behind (a wall of 128 px
+    // squares), and the blue over its pools.
+    CtBgGears, CtWater,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -221,6 +236,7 @@ struct Mechanism {
   // Standing on it (GetPlayerCollisionWith): the box's half sizes, whether
   // its sides and underside are solid too, and whether Alucard stood on it.
   int solid_w = 0, solid_h = 0;
+  int solid_dx = 0;             // the standing box's centre right of x (the Clock Tower's gear rims)
   bool solid_block = false;
   bool stood_on = false;
   fx prev_x = 0;                // where it was (the platform carries him by the difference)
@@ -290,6 +306,12 @@ class Mechanisms {
   bool cannon_fired = false;  // the lever has stopped: the cannon fires (D_80180ED0)
   int puzzle_bits = 0;
   int puzzle_raised[3] = {0, 0, 0};
+  // The Clock Tower's wall gears, kept while the stage is (the original's
+  // statics D_us_80180FD0, D_us_801C1680): which point the right way (bit
+  // by parameter; all four open the secret door) and each one's turn.
+  int ct_gears = 0;
+  int ct_gear_turn[4] = {0, 0, 0, 0};
+  int ct_bridge = 0;  // the bridge's sections fallen (bit by section; the original's D_us_80180EDC)
   // The clock room. Set by the game before update: the play time (frames),
   // both accessories a gold or silver ring, the stopwatch holding time.
   // Asked of the game: Alucard's buttons while it walks him (pad_active),
@@ -386,6 +408,9 @@ class Mechanisms {
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
   void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);
   void update_lib_shelf(Mechanism& m, Player& p, CastleFlags& f, uint32_t frame);
+  // The Clock Tower's machinery (clock_tower.cpp); m is list[i].
+  bool spawn_clock_tower(Mechanism& m, const Room::Object& o, Room& room, const CastleFlags& f);
+  void update_clock_tower(size_t i, bool hit, Room& room, Player& p, CastleFlags& f, const std::function<int()>& random);
 };
 
 }  // namespace rq

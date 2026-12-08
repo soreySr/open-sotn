@@ -75,6 +75,7 @@ add_library(requiem_core STATIC
   src/render_cutscene.cpp
   src/render_library_bg.cpp
   src/library_shelf.cpp
+  src/clock_tower.cpp
   src/lesser_demon.cpp
   src/librarian.cpp
   src/librarian_shop.cpp

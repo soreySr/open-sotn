@@ -118,6 +118,12 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_sky", Kind::OwSky},
       {"ow_weather", Kind::OwWeather},
       {"lib_id_1a", Kind::LibShelf},
+      {"gear_horizontal", Kind::CtConveyor}, {"gear_sideways_large", Kind::CtLargeGear},
+      {"gear_sideways_small", Kind::CtSmallGear}, {"gear_vertical", Kind::CtUprightGear},
+      {"wall_gear", Kind::CtWallGear}, {"secret_area_door", Kind::CtSecretDoor},
+      {"pendulum_anchor", Kind::CtPendulum}, {"breakable_wall", Kind::CtWall},
+      {"breakable_wall_partial", Kind::CtSmallWall}, {"bridge_trigger", Kind::CtBridge},
+      {"background_gears", Kind::CtBgGears}, {"water_foreground", Kind::CtWater},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -140,6 +146,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     for (int i = 0; i < kSpecks; ++i) specks.push_back(DoorSpeck{false, 0, 0, 0, 0, z + 0x18});
   };
   m.slot = o.slot;
+  if (m.kind >= Kind::CtConveyor) return spawn_clock_tower(m, o, room, f);
   switch (m.kind) {
     case Kind::OwLift:
     case Kind::OwLiftDoor:
@@ -577,8 +584,8 @@ void Mechanisms::write_solids(Room& room) const {
   for (const Mechanism& m : list) {
     if (m.gone || !m.solid_w) continue;
     Room::Solid s;
-    s.x0 = fx_floor(m.x) - m.solid_w;
-    s.x1 = fx_floor(m.x) + m.solid_w;
+    s.x0 = fx_floor(m.x) + m.solid_dx - m.solid_w;
+    s.x1 = fx_floor(m.x) + m.solid_dx + m.solid_w;
     s.y0 = fx_floor(m.y) + m.solid_dy - m.solid_h;
     s.y1 = fx_floor(m.y) + m.solid_dy + m.solid_h;
     s.effects = m.solid_block ? fx_bits::BLOCK : (fx_bits::FROM_ABOVE | fx_bits::SOLID);
@@ -1086,6 +1093,21 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwSky:
       case Kind::LibShelf:
         update_lib_shelf(m, p, f, frame);
+        break;
+      case Kind::CtConveyor:
+      case Kind::CtLargeGear:
+      case Kind::CtSmallGear:
+      case Kind::CtUprightGear:
+      case Kind::CtWallGear:
+      case Kind::CtSecretDoor:
+      case Kind::CtPendulum:
+      case Kind::CtPendulumLink:
+      case Kind::CtPendulumWeight:
+      case Kind::CtWall:
+      case Kind::CtSmallWall:
+      case Kind::CtBridge:
+      case Kind::CtBgGears:
+        update_clock_tower(i, hit, room, p, f, random);
         break;
       case Kind::OwWeather:
         update_outer_wall_ambient(m, touched, p, cam_y, f, random, made);

@@ -320,7 +320,7 @@ void Game::update_ghost_spawners() {
 }
 
 // The Medusa Head spawners (decomp: st/e_medusa_head.h,
-// EntityMedusaHeadSpawner). Each row of the stage's table (no1.medusa_spawners,
+// EntityMedusaHeadSpawner). Each row of the stage's table (no1.medusa_spawners or nz1's,
 // by the spawner's parameter): the camera's lowest and highest y for it,
 // frames between heads, how many heads may be about at once, and the chance
 // in 16 that a head is yellow. While the camera is in its range and Alucard
@@ -328,8 +328,10 @@ void Game::update_ghost_spawners() {
 // head: at Alucard's height, from the left if he is near the screen's left
 // edge, else (if he isn't near the right) usually from behind him and one
 // time in four from in front. Spawners share the heads' count.
-const GameTable<int16_t> kMedusaSpawners("no1.medusa_spawners", 48);
+const GameTable<int16_t> kMedusaSpawnersNo1("no1.medusa_spawners", 48);
+const GameTable<int16_t> kMedusaSpawnersNz1("nz1.medusa_spawners", 48);  // the Clock Tower's own copy
 void Game::update_medusa_spawners() {
+  const GameTable<int16_t>& kMedusaSpawners = room_.stage == "nz1" ? kMedusaSpawnersNz1 : kMedusaSpawnersNo1;
   if (!kMedusaSpawners.loaded()) return;
   for (MedusaSpawner& s : medusa_spawners_) {
     const int row = std::clamp(s.params & 0xFF, 0, 7) * 6;
@@ -1140,6 +1142,8 @@ void Game::start_room_scenery() {
   if (room_.stage != flags_stage_) {
     castle_flags_.trapdoor = castle_flags_.no1_rising = false;
     flags_stage_ = room_.stage;
+    mechanisms_.ct_gears = mechanisms_.ct_bridge = 0;
+    for (int& t : mechanisms_.ct_gear_turn) t = 0;
     // The Outer Wall's weather is picked again on every change of stage,
     // once it has been seen (dra/game_handlers.c, the stage loading step).
     if (castle_flags_.no1_weather & 0x80) castle_flags_.no1_weather = 0x80 + kNo1Weathers[size_t(rand8() & 0xF)];
