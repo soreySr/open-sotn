@@ -3253,6 +3253,72 @@
    "type": "u8",
    "count": 68
   },
+  "librarian.shop_items": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4940,
+   "type": "u8",
+   "count": 392
+  },
+  "librarian.shop_relics": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5332,
+   "type": "u16",
+   "count": 2
+  },
+  "librarian.gems": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5336,
+   "type": "u8",
+   "count": 56
+  },
+  "librarian.scroll_spells": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5392,
+   "type": "u16",
+   "count": 5
+  },
+  "librarian.scroll_levels": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5404,
+   "type": "u16",
+   "count": 5
+  },
+  "librarian.stat_words": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5416,
+   "type": "u32",
+   "count": 2
+  },
+  "librarian.shop_words": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5748,
+   "type": "u32",
+   "count": 4
+  },
+  "librarian.shop_descs": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5772,
+   "type": "u32",
+   "count": 6
+  },
+  "librarian.sold_out": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5796,
+   "type": "u8",
+   "count": 8
+  },
+  "librarian.shop_names": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 5804,
+   "type": "u32",
+   "count": 7
+  },
+  "librarian.shop_text": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 184084,
+   "type": "u8",
+   "count": 480
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,

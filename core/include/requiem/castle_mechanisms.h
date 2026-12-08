@@ -127,6 +127,7 @@ struct CastleFlags {
   bool met_librarian = false; // MET_LIBRARIAN: the Master Librarian's first talk has been had (librarian.h)
   uint8_t librarian_drops = 0;  // LIBRARIAN_DROPS: the prizes his chair has given (librarian.h)
   bool inverted_open = false;   // INVERTED_CASTLE_UNLOCKED (not reachable yet)
+  bool bought_map = false;      // BOUGHT_CASTLE_MAP: the librarian's castle map (librarian_shop.h)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |

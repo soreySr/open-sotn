@@ -481,6 +481,7 @@ class Game {
   void update_lib_demon_fight();
   LibrarianScene librarian_;  // the Master Librarian and his shop (librarian.h)
   void update_librarian();
+  void take_shop_deal(const ShopDeal& d);
   uint16_t raw_held_ = 0;                   // the pad as held this frame (the shop's menu reads it)
   std::array<int, 16> shop_held_for_{};    // frames each button has been held (the shop's repeats)
 public:

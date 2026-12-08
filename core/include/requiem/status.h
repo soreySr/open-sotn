@@ -92,6 +92,7 @@ struct Status {
   std::array<uint8_t, item::NUM_HAND> hand_count{}, hand_order{};
   std::array<uint8_t, item::NUM_BODY> body_count{}, body_order{};
   int subweapon = 0;
+  uint32_t spells = 0;  // the spells learnt (bit n: the original's spell n; spellsLearnt)
   int kills = 0, rooms = 0;
   uint32_t frames = 0;  // play time
   // The time-attack records (the original's timeAttackRecords): for each

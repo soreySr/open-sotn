@@ -2950,6 +2950,17 @@ void Game::update_librarian() {
   v.ground = player_.contact.ground;
   v.transformed = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist ||
                   player_.state == PlayerState::Wolf;
+  v.gold = status_.gold;
+  // What the shop screens read (librarian_shop.h): the unlock level counts
+  // the milestones the castle has (TODO(verify): the ones not in the engine
+  // yet: Maria after the Hippogryph, Richter's scene, Maria in the Center,
+  // Death's scene, the Galamoth record, a cleared game).
+  ShopHoldings& hold = librarian_.holdings;
+  hold.status = &status_;
+  hold.relics = &relics_;
+  hold.spells = status_.spells;
+  hold.map_bought = castle_flags_.bought_map;
+  hold.unlock_level = int(relics_.has(0)) + int(castle_flags_.inverted_open);
   // The menu's buttons: presses, and repeats while held (after 16 frames, every 4).
   const uint16_t tapped = pressed_now_;
   uint16_t repeat = 0;
@@ -2975,6 +2986,7 @@ void Game::update_librarian() {
   if (a.met) castle_flags_.met_librarian = true;
   for (int id : a.sounds) play_sfx(id);
   for (int item : a.drops) enemies_.push_back(make_drop(item, librarian_.x, librarian_.y));
+  for (const ShopDeal& d : a.deals) take_shop_deal(d);
   for (const auto& [x, y] : librarian_.walls) {
     Room::Solid s;
     s.x0 = x - 8;
@@ -2983,6 +2995,28 @@ void Game::update_librarian() {
     s.y1 = y + 0x48;
     s.effects = fx_bits::SOLID;
     room_.solids.push_back(s);
+  }
+}
+
+// A purchase or sale on the librarian's screens: the gold, and the goods
+// into the inventory (a relic found, a scroll's spell learnt, the map).
+void Game::take_shop_deal(const ShopDeal& d) {
+  const ShopLine& l = d.line;
+  if (d.sale) {
+    status_.gold = std::min(999999, status_.gold + d.count * l.price);
+    if (l.id >= 0 && l.id < item::NUM_BODY)
+      status_.body_count[size_t(l.id)] = uint8_t(std::max(0, status_.body_count[size_t(l.id)] - d.count));
+    return;
+  }
+  status_.gold -= d.count * l.price;
+  if (l.category <= shop::ACCESSORY) {
+    for (int i = 0; i < d.count; ++i) status_.add_item(items_, l.id, l.category == shop::HAND);
+  } else if (l.category == shop::RELIC) {
+    relics_.obtain(LibrarianShop::relic_of(l.id));
+  } else if (l.id == 0) {
+    castle_flags_.bought_map = true;
+  } else if (const int spell = LibrarianShop::scroll_spell(l.id); spell >= 0) {
+    status_.spells |= 1u << spell;
   }
 }
 
@@ -3290,6 +3324,7 @@ void Game::render(Framebuffer& fb) const {
       draw_dialogue(fb, dialogue_, cs->second, sprites_.get(), cs->first, (fb.width() - ORIGINAL_SCREEN_W) / 2);
   }
   if (librarian_.menu) draw_librarian_card(fb, librarian_, sprites_.get(), (fb.width() - ORIGINAL_SCREEN_W) / 2);
+  if (librarian_.here) draw_librarian_shop(fb, librarian_, sprites_.get(), items_, status_, (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (transition_.fade > 0) {  // the room change's fade: subtracted from every pixel
     const int k = transition_.fade;
     for (int y = 0; y < fb.height(); ++y)

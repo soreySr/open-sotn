@@ -34,8 +34,12 @@
 // and the card spins shut. Its entries come from your disc (the stage's
 // menu lists and their labels).
 //
-// TODO(verify): the menu's screens (buy, sell gem, tactics, enemy list,
-// sound test) are still to come: picking one leaves the card up.
+// Buy item and Sell gem open the shop screens (librarian_shop.h): the card
+// folds down to the chosen entry over 24 frames and moves aside as the
+// screen's title (left and down for the first two rows, down for the rest,
+// narrower for the first three), waits for the screen to hand it back the
+// "open" flag, then unfolds again over 24 frames.
+// TODO(verify): Tactics, Enemy list and Sound test (picking one does nothing yet).
 // The librarian's music and voice lines (no sound work yet).
 // The menu's letters use the menu font; the original types them with the
 // BIOS font into a texture (func_us_801B0FBC).
@@ -45,6 +49,7 @@
 #include <vector>
 
 #include "requiem/fixed.h"
+#include "requiem/librarian_shop.h"
 
 namespace rq {
 
@@ -76,6 +81,7 @@ struct LibrarianScene {
     bool ground = false;
     bool high_jump = false, high_jump_rising = false;
     bool transformed = false;
+    int gold = 0;
   };
   // What the scene asks of the room this frame.
   struct Asks {
@@ -86,6 +92,7 @@ struct LibrarianScene {
     std::vector<int> sounds;
     bool met = false;             // the castle remembers the meeting
     bool stop_music = false;
+    std::vector<ShopDeal> deals;  // bought or sold on a shop screen
   };
 
   bool here = false;              // the room has the librarian
@@ -111,6 +118,10 @@ struct LibrarianScene {
   int m_step = 0, m_sub = 0, m_t = 0, m_angle = 0, m_sel = 0, m_timer = 0;
   std::vector<int> entries;       // the labels shown, in order
   int rows_h = 0;                 // half the card's height (entries * 8 + 4)
+  // The shop screens (librarian_shop.h), and what they need to know,
+  // filled in by the room before each frame.
+  LibrarianShop shop;
+  ShopHoldings holdings;
 
   void place_chair(int room_x, int room_y, bool alucard);
   void spawn(int id, bool met);  // an actor the script brings in
@@ -124,6 +135,10 @@ struct LibrarianScene {
   // whether its face shows (else its back: the text hidden behind it).
   bool card(int (&cx)[4], int (&cy)[4], bool& face) const;
   static constexpr int kCardX = 0xC0, kCardY = 0x60, kCardHalfW = 0x2A;
+  // While a screen is up: the chosen entry alone, moved aside as the
+  // screen's title (func_us_801B12D0): its corners and the part of the
+  // card's face (u, v) it shows.
+  bool title(int (&cx)[4], int (&cy)[4], int (&u)[4], int (&v)[4]) const;
 
  private:
   void update_guide(const View& p, uint32_t& flags, Asks& a);

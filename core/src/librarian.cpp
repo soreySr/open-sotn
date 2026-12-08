@@ -47,7 +47,8 @@ enum Guide {
   G_LEAVE = 16, G_LEAVING,
 };
 // The menu's steps.
-enum Menu { M_SETUP, M_LABELS, M_WAIT, M_OPEN, M_CHOOSE, M_SCREEN, M_FAREWELL, M_HIDE_BAR, M_CLOSE };
+enum Menu { M_SETUP, M_LABELS, M_WAIT, M_OPEN, M_CHOOSE, M_SCREEN, M_FAREWELL, M_HIDE_BAR, M_CLOSE, M_FOLD, M_UNFOLD };
+constexpr int kFoldFrames = 24;
 
 constexpr int kDoorX = 0xE8, kDeskX = 0x74, kGoneX = 0xFF;
 constexpr int kChairReachX = 0x38, kChairHitY = 201, kChairSeatY = 172;  // screen x; room y
@@ -107,6 +108,7 @@ LibrarianScene::Asks LibrarianScene::update(const View& p, uint32_t& flags, uint
   }
   update_chair(p, flags, prizes, inverted_open, a);
   if (menu) update_menu(flags, tapped, repeat, a);
+  if (shop.active()) shop.update(flags, tapped, repeat, p.gold, a.deals, a.sounds);
   return a;
 }
 
@@ -156,6 +158,9 @@ void LibrarianScene::update_guide(const View& p, uint32_t& flags, Asks& a) {
       g_step = G_WAIT_SHOP;
       [[fallthrough]];
     case G_WAIT_SHOP:
+      // Held still at the desk (the original's padSim 0x20000: Alucard
+      // stays in his frozen step until the shop lets him go).
+      steer(0, 1);
       if (flags & librarian::F_CLOSED) {
         flags |= librarian::F_RELEASE;
         g_step = G_LEAVE;
@@ -362,15 +367,36 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
       }
       if (tapped & BTN_JUMP) {
         a.sounds.push_back(sfx::UI_CONFIRM);
-        if (entries[size_t(m_sel)] == librarian::EXIT) {
+        const int e = entries[size_t(m_sel)];
+        if (e == librarian::EXIT) {
           m_step = M_FAREWELL;
           m_sub = 0;
+        } else if (e == librarian::BUY || e == librarian::SELL_GEM) {
+          flags |= librarian::F_SCREEN;
+          shop.open(e == librarian::SELL_GEM, holdings);
+          m_step = M_FOLD;
+          m_t = 0;
         }
-        // TODO(verify): the other entries' screens (see librarian.h).
+        // TODO(verify): Tactics, Enemy list and Sound test (see librarian.h).
       } else if (tapped & BTN_BACKDASH) {
         a.sounds.push_back(sfx::UI_CONFIRM);
         m_step = M_FAREWELL;
         m_sub = 0;
+      }
+      break;
+    case M_FOLD:  // the card folds to the chosen entry and moves aside
+      if (++m_t >= kFoldFrames) {
+        flags &= ~librarian::F_MENU;
+        m_step = M_SCREEN;
+      }
+      break;
+    case M_SCREEN:  // the screen is up; it hands back the flag as it shuts
+      if (flags & librarian::F_MENU) m_step = M_UNFOLD;
+      break;
+    case M_UNFOLD:
+      if (--m_t == 0) {
+        m_step = M_CHOOSE;
+        m_t = kOpenFrames;  // the card whole again
       }
       break;
     case M_FAREWELL:
@@ -402,7 +428,7 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
 }
 
 bool LibrarianScene::card(int (&cx)[4], int (&cy)[4], bool& face) const {
-  if (!menu || m_step < M_OPEN || (m_step == M_WAIT)) return false;
+  if (!menu || m_step < M_OPEN || m_step == M_WAIT || m_step == M_SCREEN || m_step >= M_FOLD) return false;
   if (m_step == M_CLOSE && m_t == 0) return false;
   const int h = rows_h;
   const int full_w = std::min(m_t * kCardHalfW / 0x20, kCardHalfW);
@@ -425,10 +451,31 @@ bool LibrarianScene::card(int (&cx)[4], int (&cy)[4], bool& face) const {
   return true;
 }
 
+bool LibrarianScene::title(int (&cx)[4], int (&cy)[4], int (&u)[4], int (&v)[4]) const {
+  if (!menu || (m_step != M_FOLD && m_step != M_SCREEN && m_step != M_UNFOLD)) return false;
+  const int t = m_t, h = rows_h, row = m_sel * 16;
+  // The first two rows go left and down to the screen's corner; the rest
+  // straight down. The first three also narrow by a third of t.
+  const bool aside = m_sel < 2;
+  const int dy = t * ((aside ? h + 0x18 : h + 0x40) - row) / kFoldFrames;
+  const int dx = aside ? t * -0x98 / kFoldFrames : 0;
+  const int trim = m_sel < 3 ? t / 3 : 0;
+  const int top = t * (row + 2) / kFoldFrames, cut = t * (2 * h - (row + 0x15)) / kFoldFrames;
+  const int x0 = dx + 0x96 + trim, x1 = dx + 0xEA - trim;
+  const int y0 = kCardY - h + top + dy, y1 = kCardY + h - cut + dy;
+  const int u0 = trim, u1 = 2 * kCardHalfW - trim, v0 = top, v1 = 2 * h - cut;
+  cx[0] = cx[2] = x0; cx[1] = cx[3] = x1;
+  cy[0] = cy[1] = y0; cy[2] = cy[3] = y1;
+  u[0] = u[2] = u0; u[1] = u[3] = u1;
+  v[0] = v[1] = v0; v[2] = v[3] = v1;
+  return true;
+}
+
 uint32_t LibrarianScene::hash() const {
   uint32_t h = uint32_t(here) | uint32_t(trigger_step) << 1 | uint32_t(g_step) << 4 | uint32_t(c_step) << 10 |
                uint32_t(m_step) << 16 | uint32_t(m_sel) << 20 | uint32_t(guide) << 24 | uint32_t(menu) << 25;
   h = h * 31 + uint32_t(y) * 7 + uint32_t(anim.frame) + uint32_t(total_hits) * 131 + uint32_t(m_t) * 17;
+  if (shop.active()) h = h * 31 + shop.hash();
   return h;
 }
 
