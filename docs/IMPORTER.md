@@ -16,7 +16,7 @@ the core tests guard the importer's output. A developer cache:
 | --- | --- |
 | Disc reading, identification, manifest | done |
 | Game tables (`tables.json`) | done |
-| Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0, no0) |
+| Rooms, tile pictures, lightning and hallway variants, scenery pages, music, stage exits | done (no3, np3, nz0, no0, cen, no1, lib) |
 | np3's placed objects (147): its object types named (`object_types.json`, by the stage's own entity table), its mechanisms' tile tables (no3's, 0x138 bytes lower in NP3.BIN), its animation sets (`np3_ovl2`-`12`; a set's graphics bank is its room's objGfxId - 1) and its object pictures | done |
 | Sprites and palettes: colour tables, animation sets, pictures cut from texture pages, shared sets (`sprites/`) | done |
 | Sprites and palettes: object pictures in colour (`objects/`: shared sets 3, 6, 12; stage set 1 and its variants) | done |
@@ -157,6 +157,12 @@ the core tests guard the importer's output. A developer cache:
   - Nothing else in it moves yet: `boss_maria`, `cutscene`, `platform`,
     `room_darkness` and `background_block` have no behaviours, and it has
     no set 1 pictures.
+- **The Long Library (lib)** is imported: its 15 rooms, tiles, music,
+  map squares and red door tiles, and overlay sets 1-3, 5-10 and 12-14
+  (`sprites.json`). Its set-up table starts with its breakables' entry
+  (set 0), not set 3's, so `stage_data.json` names where it starts and
+  how long it is (`einit_tables`). Its enemies and objects have no
+  behaviours yet.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

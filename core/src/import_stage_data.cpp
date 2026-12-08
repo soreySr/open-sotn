@@ -115,10 +115,16 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
       std::vector<int> head;
       for (int k = 0; k < cfg["einit_first_count"].as_int(); ++k)
         for (int v : {cfg["einit_first_set"].as_int(), 0, 0, 0, k, 0}) head.push_back(v);
-      const size_t at = find(ovl, halves(head));
-      for (size_t o = at; at != std::string::npos && o + 12 <= ovl.size(); o += 12) {
+      const bool listed = cfg["einit_tables"].has(stage);
+      const size_t at = listed ? size_t(num(cfg["einit_tables"][stage].a[0]) - kStageBase) : find(ovl, halves(head));
+      const size_t count = listed ? size_t(cfg["einit_tables"][stage].a[1].as_int()) : SIZE_MAX;
+      for (size_t o = at; at != std::string::npos && o + 12 <= ovl.size() && einit.list.size() < count; o += 12) {
         const int set = u16_at(ovl, o), frame = u16_at(ovl, o + 2), unk5a = u16_at(ovl, o + 4), pal = u16_at(ovl, o + 6),
                   enemy = u16_at(ovl, o + 8), pad = u16_at(ovl, o + 10);
+        if (listed) {  // a table of known length: every entry as it is
+          einit.list.push_back(ints({set, frame, unk5a, pal, enemy}));
+          continue;
+        }
         const bool set_ok = set < 32 || ((set & 0x8000) && (set & 0x7FFF) < 48);
         if (pad || frame >= 0x100 || unk5a >= 0x100 || pal >= 0x400 || enemy >= 0x1A0 || !set_ok) break;
         einit.list.push_back(ints({set, frame, unk5a, pal, enemy}));

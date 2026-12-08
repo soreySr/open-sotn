@@ -44,13 +44,18 @@ change. Every frame hash is the same, and a copy of the cache with bo4's
 room, its stage entry and the Outer Wall's two boss teleports taken out
 gives the previous lines exactly.
 
+The Long Library (Dec 7 2026): adding lib's 15 rooms ("lib" sorts before
+the no stages) moves every room's place again, so the same five state
+hashes change. Every frame hash is the same, and a cache imported without
+"lib" in rooms.json gives the previous lines exactly.
+
 ```
 hall: hash 57869c9b031b394b frames:d84f219e7a377bf8 n=22
 packs_repo: hash a272415aa8339b1a frames:0c9f26abbe74bb45 n=22
 no_disc: hash 57869c9b031b394b frames:d84f219e7a377bf8 n=22
-packs_disc: hash c2d3536beff119d9 frames:0d81bfb46572f291 n=22
-packs_disc_r5: hash f4a6075075bdb89c frames:4f2721aa0ca2e965 n=22
-front: hash 8ccd738af4d2430b frames:a0e5de8ea0d25f22 n=22
-layered: hash 7df1d65bbaaac718 frames:dec9d17114068c79 n=22
-default_layers: hash 8ccd738af4d2430b frames:a0e5de8ea0d25f22 n=22
+packs_disc: hash ce5f7ec5005a7bce frames:0d81bfb46572f291 n=22
+packs_disc_r5: hash 12c994a684cb8a89 frames:4f2721aa0ca2e965 n=22
+front: hash e340b26039c9fac8 frames:a0e5de8ea0d25f22 n=22
+layered: hash 85779a760eb6beab frames:dec9d17114068c79 n=22
+default_layers: hash e340b26039c9fac8 frames:a0e5de8ea0d25f22 n=22
 ```

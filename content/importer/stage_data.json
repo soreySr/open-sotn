@@ -11,6 +11,8 @@
  "_einit": "the set-up table (12 bytes an entry) starts with three entries for animation set 3 and enemy ids 0, 1, 2",
  "einit_first_set": 3,
  "einit_first_count": 3,
+ "_einit_tables": "stages whose table starts otherwise (the Long Library's with its breakables' set-up, set 0): [where it starts, how many entries]",
+ "einit_tables": {"lib": ["0x80180800", 42]},
  "_breakables": "where each stage's breakable data starts: animations, then a table of eight animation pointers, eight hitbox heights (bytes), eight explosion kinds (bytes), eight animation sets (u16) and eight blend modes (bytes); the table is the first word that points at the start",
  "breakable_data": {"no3": "0x80180E40", "np3": "0x80180E18", "nz0": "0x80180DE4", "no0": "0x80180F04"}
 }
