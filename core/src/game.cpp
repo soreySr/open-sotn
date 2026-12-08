@@ -1472,7 +1472,9 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::Ectoplasm ||
             def->second.behavior == EnemyKind::PhantomSkull || def->second.behavior == EnemyKind::FlailGuard ||
             def->second.behavior == EnemyKind::Harpy || def->second.behavior == EnemyKind::SkullLord ||
-            def->second.behavior == EnemyKind::CloakedKnight ||
+            def->second.behavior == EnemyKind::CloakedKnight || def->second.behavior == EnemyKind::Toad ||
+            def->second.behavior == EnemyKind::Frog || def->second.behavior == EnemyKind::KillerFish ||
+            def->second.behavior == EnemyKind::FishheadPost || def->second.behavior == EnemyKind::FrozenShade ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
@@ -1495,6 +1497,8 @@ void Game::spawn_object(int i) {
         e.tag = ++tags_;  // its weapon and pieces find it by this
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
+      if (e.kind == EnemyKind::Toad || e.kind == EnemyKind::FishheadPost || e.kind == EnemyKind::FrozenShade)
+        e.tag = ++tags_;  // its tongue, or its heads, find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
         // body does (the original's limbs all take Blade's attack).
@@ -2720,6 +2724,20 @@ void Game::step(const InputFrame& input) {
     s.y0 = top;
     s.y1 = fx_floor(e.y) + 18;
     s.effects = fx_bits::FROM_ABOVE | fx_bits::SOLID;
+    room_.solids.push_back(s);
+  }
+  // A Fishhead is a solid block Alucard can stand on, 4 px narrower than
+  // its hitbox either side (the original pushes him out of it each frame).
+  for (const Enemy& e : enemies_) {
+    if (e.kind != EnemyKind::Fishhead || e.gone || e.defeated) continue;
+    const Rect b = e.body();
+    if (b.empty() || b.w <= 8) continue;
+    Room::Solid s;
+    s.x0 = b.x + 4;
+    s.x1 = b.x + b.w - 4;
+    s.y0 = b.y;
+    s.y1 = b.y + b.h;
+    s.effects = fx_bits::SOLID;
     room_.solids.push_back(s);
   }
   if (mechanisms_.shake) shake_ = 16;

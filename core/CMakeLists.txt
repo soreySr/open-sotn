@@ -77,6 +77,8 @@ add_library(requiem_core STATIC
   src/library_shelf.cpp
   src/clock_tower.cpp
   src/karasuman.cpp
+  src/caverns_enemies.cpp
+  src/frozen_shade.cpp
   src/lesser_demon.cpp
   src/librarian.cpp
   src/librarian_shop.cpp

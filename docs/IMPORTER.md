@@ -244,10 +244,18 @@ the core tests guard the importer's output. A developer cache:
   The stage-name banner (castle flag no4_name, saved) and the bats work;
   the Spear Guard, Bone Archer and Skeleton Ape use the behaviours other
   stages share.
+  - Its own enemies work (`caverns_enemies.cpp`, `frozen_shade.cpp`, their
+    animations and numbers the `no4.*` game tables): the Toad and its
+    tongue, the Frog, the Killer Fish, the Fishhead posts (two heads each,
+    standable, spitting fireballs or breathing fire up close), and the
+    Frozen Shade with its ice crystal and wind, its icicles and its melting
+    death. The shade's crystal, flakes and icicles are worked out as shaded
+    3-D shapes from the game's own corner and face tables, as the original
+    draws them.
   - TODO: the Ferryman and the boat elevator, the waterfalls and water
     effects (objects 0x16, 0x1C-0x2C), the column parallax, the ice
     platforms, the crystal floor, the breakable wall, the water box and
-    spray, and the Toad, Frog, Fishhead, Frozen Shade and Killer Fish.
+    spray, and Scylla.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

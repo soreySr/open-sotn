@@ -5,6 +5,7 @@
 // from texture pages and palettes instead, but the rule stays the same: the
 // core draws into a Framebuffer, and platforms only display it.
 #include "render.h"
+#include "requiem/frozen_shade.h"
 #include "requiem/game_tables.h"
 #include "requiem/standin.h"
 #include "requiem/twin_boss.h"
@@ -2520,11 +2521,79 @@ void draw_armor_fire(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
 }
 
+// The Fishhead's leftovers (stand-ins; the original draws them as
+// primitives): a bubble is one blue pixel fading with its alpha, and the
+// embers a spent flame leaves are dimming orange pixels in its path.
+void draw_fishhead_extras(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.kind == EnemyKind::FishheadBubble && e.step == 1) {
+    const int a = std::clamp(e.alpha, 0, 255);
+    fb.fill_rect(fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, 1, 1, rgb(0x60 * a / 255, 0x40 * a / 255, 0xC0 * a / 255));
+  } else if (e.kind == EnemyKind::FishheadFlame && e.step == 2) {
+    const int a = std::clamp(e.timer2 * 255 / 0x30, 0, 255);
+    for (size_t i = 0; i + 2 < e.path.size(); i += 3)
+      fb.fill_rect(e.path[i] - cam_x, e.path[i + 1] - cam_y, 1, 1, rgb(0xE0 * a / 255, 0xA0 * a / 255, 0x88 * a / 255));
+  }
+}
+
+// The Frozen Shade's polygons (frozen_shade.h): its crystal, the wind's
+// flakes and specks, and its icicles, each a flat colour added in.
+void draw_shade_polygons(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  static std::vector<ShadePolygon> polys;
+  polys.clear();
+  frozen_shade_polygons(e, polys);
+  static const int u[4] = {}, v[4] = {};
+  for (const ShadePolygon& p : polys) draw_pic_quad(fb, nullptr, p.x, p.y, u, v, 0x80, true, rgb(p.r, p.g, p.b), cam_x, cam_y);
+}
+
+// The shade melting: its body's picture (frame 9) cut in two at the melt
+// line; the upper part as it was, the lower part spread and dimming
+// downward, both mixed half and half over what is behind.
+void draw_shade_melt(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const ShadeMelt m = frozen_shade_melt(e);
+  if (!m.shown) return;
+  static Framebuffer body(1, 1);
+  if (body.width() != fb.width() || body.height() != fb.height()) body.resize(fb.width(), fb.height());
+  body.clear(0);
+  Enemy whole = e;
+  whole.frame = 9;
+  whole.blend = 0;
+  whole.opacity = -1;
+  draw_enemy_body(body, whole, cam_x, cam_y);
+  auto texel = [&](int room_x, int room_y) -> uint32_t {
+    const int bx = room_x - cam_x, by = room_y - cam_y;
+    if (bx < 0 || by < 0 || bx >= body.width() || by >= body.height()) return 0;
+    return body.get(bx, by);
+  };
+  auto mix = [&](int room_x, int room_y, uint32_t c, int shade) {
+    const int sx = room_x - cam_x, sy = room_y - cam_y;
+    if (!(c >> 24) || sx < 0 || sy < 0 || sx >= fb.width() || sy >= fb.height()) return;
+    const uint32_t lit = rgb(uint8_t(red(c) * shade / 0x80), uint8_t(green(c) * shade / 0x80), uint8_t(blue(c) * shade / 0x80));
+    fb.put(sx, sy, blend(fb.get(sx, sy), lit, 0x00));
+  };
+  if (m.upper_shown)
+    for (int y = m.top; y < m.cut; ++y)
+      for (int x = m.left; x < m.left + 0x10; ++x) mix(x, y, texel(x, y), 0x80);
+  const int rows = m.bottom - m.cut;
+  for (int y = m.cut; y < m.bottom; ++y) {
+    const double t = rows > 0 ? double(y - m.cut) / rows : 0;
+    const double l = m.top_l + (m.bottom_l - m.top_l) * t, r = m.top_r + (m.bottom_r - m.top_r) * t;
+    const int shade = int(0x80 + (m.bottom_shade - 0x80) * t);
+    const int row = m.top + int(m.cut_v + (m.bottom_v - m.cut_v) * t);
+    for (int x = int(std::floor(l)); x < int(std::ceil(r)); ++x) {
+      const int col = m.left + std::clamp(int((x + 0.5 - l) * 0x10 / std::max(1.0, r - l)), 0, 0xF);
+      mix(x, y, texel(col, row), shade);
+    }
+  }
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   const bool lib_fight_entity = e.kind >= EnemyKind::LesserDemon && e.kind <= EnemyKind::MudmanPiece;
   if (lib_fight_entity && !e.gone) draw_lib_fight_extras(fb, e, cam_x, cam_y, false);
   draw_enemy_body(fb, e, cam_x, cam_y);
   if (e.gone) return;
+  if (e.kind == EnemyKind::FishheadBubble || e.kind == EnemyKind::FishheadFlame) draw_fishhead_extras(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::FrozenShade || e.kind == EnemyKind::FrozenShadeIcicle) draw_shade_polygons(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::FrozenShade) draw_shade_melt(fb, e, cam_x, cam_y);
   if (lib_fight_entity) draw_lib_fight_extras(fb, e, cam_x, cam_y, true);
   if (e.kind == EnemyKind::ArmorLord || e.kind == EnemyKind::ArmorLordFlame) draw_armor_fire(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);

@@ -218,6 +218,10 @@ enum class EnemyKind : uint8_t {
   // (params: low byte the way it pointed, high byte 1 or 2 the side it
   // flies to), and the puff of dust it leaves.
   SpikePiece, SpikeDust,
+  // The Underground Caverns (caverns_enemies.cpp).
+  Toad, ToadTongue, Frog, KillerFish, KillerFishPuff,
+  FishheadPost, Fishhead, FishheadFireball, FishheadBubble, FishheadFlame, FishheadPart,
+  FrozenShade, FrozenShadeCrystal, FrozenShadeIcicle, FrozenShadeIcicleTip,
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -481,6 +485,8 @@ int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 // wall and the floor ahead (1 fine, 0 no floor, 0xFF a wall, 0x80 no floor
 // ahead, 0x61 a slope).
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors);
+// The Underground Caverns' own creatures (caverns_enemies.cpp).
+void update_caverns_entity(Enemy& e, EnemyContext& c);
 
 // A new enemy whose feet (or, for the original's enemies, whose position)
 // rest on the given point (room pixels).

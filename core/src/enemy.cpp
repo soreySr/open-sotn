@@ -1,4 +1,5 @@
 #include "requiem/enemy.h"
+#include "requiem/frozen_shade.h"
 #include "requiem/karasuman.h"
 #include "requiem/lesser_demon.h"
 
@@ -196,6 +197,21 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::KaraDoor: return "karasuman_door";
     case EnemyKind::SpikePiece: return "spike_piece";
     case EnemyKind::SpikeDust: return "spike_dust";
+    case EnemyKind::Toad: return "toad";
+    case EnemyKind::ToadTongue: return "toad_tongue";
+    case EnemyKind::Frog: return "frog";
+    case EnemyKind::KillerFish: return "killer_fish";
+    case EnemyKind::KillerFishPuff: return "killer_fish_puff";
+    case EnemyKind::FishheadPost: return "fishhead_post";
+    case EnemyKind::Fishhead: return "fishhead";
+    case EnemyKind::FishheadFireball: return "fishhead_fireball";
+    case EnemyKind::FishheadBubble: return "fishhead_bubble";
+    case EnemyKind::FishheadFlame: return "fishhead_flame";
+    case EnemyKind::FishheadPart: return "fishhead_part";
+    case EnemyKind::FrozenShade: return "frozen_shade";
+    case EnemyKind::FrozenShadeCrystal: return "frozen_shade_crystal";
+    case EnemyKind::FrozenShadeIcicle: return "frozen_shade_icicle";
+    case EnemyKind::FrozenShadeIcicleTip: return "frozen_shade_icicle_tip";
   }
   return "?";
 }
@@ -227,7 +243,10 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Harpy, EnemyKind::HarpyKick, EnemyKind::HarpyDagger, EnemyKind::HarpyFlame,
                                               EnemyKind::SkullLord, EnemyKind::CloakedKnight, EnemyKind::CloakedKnightSword,
                                               EnemyKind::Karasuman, EnemyKind::KaraFeatherShot, EnemyKind::KaraOrb,
-                                              EnemyKind::KaraRaven};
+                                              EnemyKind::KaraRaven, EnemyKind::Toad, EnemyKind::Frog, EnemyKind::KillerFish,
+                                              EnemyKind::FishheadPost, EnemyKind::Fishhead, EnemyKind::FishheadFireball,
+                                              EnemyKind::FishheadFlame, EnemyKind::FrozenShade,
+                                              EnemyKind::FrozenShadeCrystal, EnemyKind::FrozenShadeIcicle};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -290,6 +309,16 @@ EnemyDefs builtin_enemy_defs() {
   add("karasuman_feather", EnemyKind::KaraFeatherShot, 1, 20, 4, 4);
   add("karasuman_orb", EnemyKind::KaraOrb, 0, 25, 6, 6);
   add("karasuman_raven", EnemyKind::KaraRaven, 1, 22, 6, 6);
+  add("toad", EnemyKind::Toad, 21, 13, 9, 10);
+  add("frog", EnemyKind::Frog, 2, 8, 8, 7);
+  add("killer_fish", EnemyKind::KillerFish, 32, 20, 20, 8);
+  add("fishhead_post", EnemyKind::FishheadPost, 0, 0, 0, 0);
+  add("fishhead", EnemyKind::Fishhead, 26, 12, 11, 12);
+  add("fishhead_fireball", EnemyKind::FishheadFireball, 1, 15, 4, 4);
+  add("fishhead_flame", EnemyKind::FishheadFlame, 0, 18, 20, 16);
+  add("frozen_shade", EnemyKind::FrozenShade, 20, 12, 4, 20);
+  add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
+  add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("lesser_demon", EnemyKind::LesserDemon, 400, 20, 12, 22);
   d["lesser_demon"].bite_attack = 24;
   d["lesser_demon"].shot_attack = 22;
@@ -13145,6 +13174,14 @@ void Enemy::update(EnemyContext& c) {
       update_karasuman_entity(*this, c); break;
     case EnemyKind::SpikePiece: update_spike_piece(*this, c); break;
     case EnemyKind::SpikeDust: update_spike_dust(*this, c); break;
+    case EnemyKind::Toad: case EnemyKind::ToadTongue: case EnemyKind::Frog: case EnemyKind::KillerFish:
+    case EnemyKind::KillerFishPuff: case EnemyKind::FishheadPost: case EnemyKind::Fishhead:
+    case EnemyKind::FishheadFireball: case EnemyKind::FishheadBubble: case EnemyKind::FishheadFlame:
+    case EnemyKind::FishheadPart:
+      update_caverns_entity(*this, c); break;
+    case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
+    case EnemyKind::FrozenShadeIcicleTip:
+      update_frozen_shade_entity(*this, c); break;
     case EnemyKind::LesserDemon: case EnemyKind::DemonSpit: case EnemyKind::DemonBlast: case EnemyKind::DemonWall:
     case EnemyKind::Mudman: case EnemyKind::MudmanPiece:
       update_lib_fight_entity(*this, c); break;

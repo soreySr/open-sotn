@@ -3745,6 +3745,324 @@
    "type": "u8",
    "count": 64
   },
+  "no4.toad_look": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9676,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.toad_crouch": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9688,
+   "type": "u8",
+   "count": 16
+  },
+  "no4.toad_land": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9704,
+   "type": "u8",
+   "count": 4
+  },
+  "no4.toad_open": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9708,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.toad_shut": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9720,
+   "type": "u8",
+   "count": 8
+  },
+  "no4.toad_tongue": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9728,
+   "type": "u8",
+   "count": 28
+  },
+  "no4.toad_feet": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9756,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.toad_tongue_box": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9772,
+   "type": "s16",
+   "count": 14
+  },
+  "no4.toad_jump_waits": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9800,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.toad_lick_waits": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9816,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.toad_leaps": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9832,
+   "type": "s32",
+   "count": 8
+  },
+  "no4.frog_throat": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9864,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.frog_tongue": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9876,
+   "type": "u8",
+   "count": 44
+  },
+  "no4.frog_hop": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9920,
+   "type": "u8",
+   "count": 8
+  },
+  "no4.frog_feet": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9928,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.frog_leaps": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9944,
+   "type": "s32",
+   "count": 8
+  },
+  "no4.frog_runs": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9976,
+   "type": "u8",
+   "count": 8
+  },
+  "no4.fish_idle": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6516,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.fish_swim": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6528,
+   "type": "u8",
+   "count": 20
+  },
+  "no4.fish_turn": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6548,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.fish_puff_at": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6560,
+   "type": "s16",
+   "count": 10
+  },
+  "no4.fish_puff": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6580,
+   "type": "u8",
+   "count": 28
+  },
+  "no4.fishhead_idle": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9984,
+   "type": "u8",
+   "count": 8
+  },
+  "no4.fishhead_wind_up": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9992,
+   "type": "u8",
+   "count": 68
+  },
+  "no4.fishhead_after": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10060,
+   "type": "u8",
+   "count": 24
+  },
+  "no4.fishhead_turn": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10084,
+   "type": "u8",
+   "count": 28
+  },
+  "no4.fishhead_shot": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10112,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.fishhead_smoke": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10124,
+   "type": "u8",
+   "count": 16
+  },
+  "no4.fishhead_breath": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10140,
+   "type": "u8",
+   "count": 24
+  },
+  "no4.fishhead_boxes": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10164,
+   "type": "s8",
+   "count": 16
+  },
+  "no4.fishhead_box_of": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10180,
+   "type": "u8",
+   "count": 20
+  },
+  "no4.fishhead_waits": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10200,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.fishhead_part_feet": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10216,
+   "type": "s16",
+   "count": 3
+  },
+  "no4.shade_idle": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10224,
+   "type": "u8",
+   "count": 16
+  },
+  "no4.shade_crystal": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10240,
+   "type": "u8",
+   "count": 16
+  },
+  "no4.shade_wind": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10256,
+   "type": "u8",
+   "count": 8
+  },
+  "no4.shade_wind_end": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10264,
+   "type": "u8",
+   "count": 20
+  },
+  "no4.shade_turn": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10284,
+   "type": "u8",
+   "count": 20
+  },
+  "no4.shade_flake_dx": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10304,
+   "type": "s32",
+   "count": 8
+  },
+  "no4.shade_flake_dy": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10336,
+   "type": "s32",
+   "count": 8
+  },
+  "no4.shade_flake_spread": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10368,
+   "type": "u8",
+   "count": 16
+  },
+  "no4.shade_drift_dy": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10384,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.shade_drift_dx": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10400,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.shade_crystal_corners": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10416,
+   "type": "s16",
+   "count": 54
+  },
+  "no4.shade_crystal_faces": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10524,
+   "type": "u8",
+   "count": 64
+  },
+  "no4.shade_crystal_normals": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10588,
+   "type": "s16",
+   "count": 48
+  },
+  "no4.shade_icicle_at_x": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10836,
+   "type": "s16",
+   "count": 4
+  },
+  "no4.shade_icicle_at_y": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10844,
+   "type": "s16",
+   "count": 4
+  },
+  "no4.shade_icicle_corners": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10852,
+   "type": "s16",
+   "count": 30
+  },
+  "no4.shade_icicle_faces": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10912,
+   "type": "u8",
+   "count": 32
+  },
+  "no4.shade_icicle_normals": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10944,
+   "type": "s16",
+   "count": 24
+  },
+  "no4.shade_shard_turn": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 10992,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.shade_shard_speed": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 11008,
+   "type": "s16",
+   "count": 8
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,
