@@ -1296,9 +1296,14 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
       break;
     }
     case K::OwFurniture:
-      // TODO(verify): its pictures are the stage's set 8 by the decomp's
-      // numbers, but that set as imported shows other things; a box for now.
-      draw_standin(fb, sx - 8, sy - 8, 16, 16, Standin::Platform);
+      // The stage's set 8 as the room's graphics bank leaves it, shaded.
+      if (const SpriteSet* set = stage_overlay_set(m.set & 0x7FFF); set && set->has_frame(m.frame)) {
+        d.palette = m.palette;
+        d.opacity = m.shade;
+        draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, d);
+      } else {
+        draw_standin(fb, sx - 8, sy - 8, 16, 16, Standin::Platform);
+      }
       break;
     case K::OwMouse:
       if (set1 && set1->has_frame(m.frame)) {

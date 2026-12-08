@@ -520,7 +520,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     }
     case Kind::OwFurniture:
       // A picture of the stage's set 8 by its parameter, at its own depth
-      // and shade.
+      // and shade (decomp: st/no1/unk_39028.c).
+      m.set = 0x8000 | 8;
       m.frame = m.params + 1;
       m.z = kFurnitureZ[size_t(std::clamp(m.params, 0, 9))];
       m.shade = kFurnitureShade[size_t(std::clamp(m.params, 0, 9))];

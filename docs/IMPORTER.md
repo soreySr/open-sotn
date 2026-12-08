@@ -247,8 +247,10 @@ the core tests guard the importer's output. A developer cache:
   - Chairs: pressing up at one sits Alucard down; leaning back he nods off
     (a Zzz, and the Outer Wall's snore). The tables and chairs by the save
     room (`ow_furniture`) take their depth and shade from
-    `no1.furniture_*`, but their pictures (set 8) don't import right yet,
-    so they draw as boxes.
+    `no1.furniture_*` and draw from set 8 as room 10's graphics bank
+    (7) leaves it (`no1_ovl8_b7`), in their EInit palette.
+  - Object 0x3D (`id_3d`, in most rooms) only sets the sound's release
+    rate; with sound left for later it does nothing here.
   - The tower's bottom-left wall (`ow_tower_tiles`, room 13) puts in its
     shut tiles (`ow_tower_shut`): the floor switch that would open it
     (object 0x2C) isn't placed in this version's rooms.
