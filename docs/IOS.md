@@ -20,14 +20,21 @@ developer: Settings > General > VPN & Device Management.
 
 ## Give it your disc
 
-The app can't browse your Mac, so it reads the disc image from its own
-folder:
+The app reads the disc image through the system's file picker, so the files
+can be anywhere the Files app reaches (On My iPhone, iCloud Drive, a USB
+drive):
 
-1. Copy your disc's `.cue` and `.bin` files to the phone, into Requiem's
-   folder. In Finder, select the phone, open Files, and drop them on Requiem.
-   Or on the phone, use the Files app: On My iPhone > Requiem.
-2. Start Requiem and choose to import. It uses the first `.cue` it finds
-   there, checks it's the right disc and imports it, as on the Mac.
+1. Put your disc's `.cue` and `.bin` files on the phone. From a Mac, select
+   the phone in Finder, open Files, and drop them on Requiem; or use AirDrop
+   or iCloud Drive.
+2. Start Requiem and tap the import screen. In the picker, tap Select and
+   choose the `.cue` together with all of its `.bin` files, then Open. The
+   app copies them into its own temporary folder (on the same drive this is
+   a quick clone, not a second copy), checks it's the right disc and imports
+   it, as on the Mac. The copies are removed when the import ends.
+
+If only the `.cue` is chosen, the app can still find its `.bin` files when
+they sit in Requiem's own folder; anywhere else it asks you to pick them too.
 
 Once imported you can delete the `.cue` and `.bin` from the phone to save
 space; the imported cache is kept in the app's own data.

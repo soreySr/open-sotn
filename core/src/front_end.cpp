@@ -288,9 +288,8 @@ FrontEnd::Action FrontEnd::step_options(uint16_t pressed, std::vector<int>& soun
     FrontSettings before = *settings_;
     if (cursor_ == 0) settings_->music = std::clamp(settings_->music + d, 0, 10);
     if (cursor_ == 1) settings_->sound = std::clamp(settings_->sound + d, 0, 10);
-    if (cursor_ == 2) settings_->widescreen = !settings_->widescreen;
-    if (before.music != settings_->music || before.sound != settings_->sound ||
-        before.widescreen != settings_->widescreen) {
+    if (cursor_ == 2) settings_->shape = (settings_->shape + d + 3) % 3;
+    if (before.music != settings_->music || before.sound != settings_->sound || before.shape != settings_->shape) {
       sound(sounds, sfx::UI_MOVE);
       a = Action::SettingsChanged;
     }
@@ -508,7 +507,9 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
         }
       }
       P.text16("aspect ratio", 56, 160, cursor_ == 2 ? hi : font);
-      P.text16(settings_ && !settings_->widescreen ? "4:3" : "16:9", 264, 184, cursor_ == 2 ? hi : font);
+      const int shape = settings_ ? settings_->shape : FrontSettings::Fit;
+      P.text16(shape == FrontSettings::Classic ? "4:3" : shape == FrontSettings::Wide ? "16:9" : "fit to screen",
+               shape == FrontSettings::Fit ? 152 : 264, 184, cursor_ == 2 ? hi : font);
       break;
     }
     default: break;

@@ -45,17 +45,34 @@ class TouchControls {
   void layout(int w, int h, float unit, TouchRect safe, TouchRect fold, double picture_aspect);
   Mode mode() const { return mode_; }
   TouchRect picture() const { return picture_; }  // where to draw the game
+  // The shape (width over height) of the space the picture may fill, for
+  // a picture fitted to the screen.
+  double area_shape() const { return area_shape_; }
 
   // A finger down or moving (pixels), and one lifted.
   void touch(int64_t finger, float x, float y);
   void lift(int64_t finger);
   void lift_all();
   uint16_t held() const;
+  // Whether a point (pixels) is on one of the controls.
+  bool on_control(float x, float y) const { return press_of(x, y) != 0; }
 
   // The controls' picture, `w` x `h` with see-through pixels (0xAARRGGBB);
   // `changed` says whether it needs drawing again.
   bool changed() const { return changed_; }
   void draw(Framebuffer& fb);
+
+  // Drawing the whole picture again on every press is slow on a large
+  // screen, so a front end can instead keep `draw_released` (all controls
+  // up) and lay each pressed control's own small picture over it.
+  // `state` says how a control is pressed (its held buttons, as `pressed`
+  // lists them); `sprite` draws it so into `out` and says where it goes.
+  void draw_released(Framebuffer& fb);
+  struct Press { int control; uint16_t state; };
+  std::vector<Press> pressed() const;
+  TouchRect sprite(int control, uint16_t state, Framebuffer& out) const;
+  // Bumped whenever the layout changes (the pictures kept go stale).
+  int generation() const { return generation_; }
 
   struct Control {
     enum Kind { Cross, Round, Pill } kind = Round;
@@ -79,6 +96,8 @@ class TouchControls {
   std::map<int64_t, uint16_t> fingers_;
   uint16_t drawn_held_ = 0xFFFF;
   bool changed_ = true;
+  int generation_ = 0;
+  double area_shape_ = 16.0 / 9;
 };
 
 }  // namespace rq

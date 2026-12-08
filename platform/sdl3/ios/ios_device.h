@@ -23,4 +23,18 @@ Fold fold(SDL_Window* window);
 // The app's Documents folder (where Files and Finder put shared files).
 std::string documents_dir();
 
+// Shows the system's document picker so the player can choose their disc
+// dump: the .cue and its .bin files, selected together. A picked file can
+// only be read while its security-scoped access is held, and a .cue's .bin
+// files are only reachable when they were picked too, so the picked files
+// are copied (cloned, on the same volume) into a folder of the app's own.
+// Then `done` is called, on any thread, with the copied .cue; or with an
+// empty path and why (an empty reason too when the player cancelled).
+// Call on the main thread.
+using DiscPicked = void (*)(void* user, const std::string& cue, const std::string& error);
+void pick_disc(SDL_Window* window, DiscPicked done, void* user);
+
+// Removes the copies pick_disc made, once the import is over.
+void clear_picked_disc();
+
 }  // namespace rq::ios

@@ -39,6 +39,14 @@
 // Start skips the rest (CutsceneSkip): the box goes, the waits and sounds
 // are passed over, the flags still run so the actors finish their parts.
 //
+// The compact box (the Underground Caverns' Ferryman, CutsceneData::style
+// 1; src/st/no4/cutscene.c): no sweep and no scrolling. SET_POS opens a
+// blue panel shading to black down its 72 rows (a half-blended G4) after a
+// subtracting grey TILE widens across it for 12 frames; the panel then
+// grows 6 px a frame for 12. Lines sit at x 56, 12 px apart, three of them;
+// the menu font's letters are copied whole, 8 px apart, from 8 px in. Each
+// line break ends the frame.
+//
 // TODO(verify): the CD seek before a line starts (kVoiceSeekFrames, 0 here);
 // what SET_UNK_92 (sound 0x92, sent as the scene opens) does to the stream
 // (stops the music here); the name's letter spacing (kNameGap, kNameSpace);
@@ -71,6 +79,8 @@ struct CutsceneData {
   // The variables the scripts' switches read, by name (RQCS 3): where each
   // lives in the stage, so the game can give the runner its value.
   std::map<std::string, uint32_t> vars;
+  // How the box looks (RQCS 4): 0 the swept red box, 1 the compact one.
+  int style = 0;
   bool empty() const { return scripts.empty(); }
   // The byte at an original address (0 outside every segment).
   int byte(uint32_t addr) const;
@@ -114,6 +124,7 @@ struct Dialogue {
   int char_timer = 0, speed = 0;
   int text_palette = 0x1A1;
   bool menu_font = false;        // the BIOS font isn't converted: menu letters
+  bool compact = false;          // the compact box (CutsceneData::style 1)
   std::array<Strip, kLines> strips{};
   int anim_timer = 0;
   // Portrait and name.
@@ -125,6 +136,7 @@ struct Dialogue {
   int box = 0;                   // 0 none, 1 rows sweeping, 2 panel shown
   std::array<int, kBoxRows> row_x3{}, row_speed{};
   int panel_r = 0, panel_b = 0, tile_grey = 0, tile_w = 0, panel_h = 0;
+  bool shaded = false;           // the panel shades from panel_b at its top to black (the compact box)
   // Sound: the line playing (a sound ID from 0x300) and frames left.
   int voice = 0, voice_left = 0, voice_wait = 0;
   bool stream_stopped = false;   // the music channel held silent
@@ -145,6 +157,8 @@ struct Dialogue {
   // null. Set by the game; not part of the scene's state.
   struct Glyphs {
     virtual const uint8_t* glyph(int sjis, int& w, int& h) const = 0;
+    // The menu font's letter for an ASCII character (the compact box).
+    virtual const uint8_t* menu_glyph(int ascii, int& w, int& h) const { (void)ascii; (void)w; (void)h; return nullptr; }
     virtual ~Glyphs() = default;
   };
   const Glyphs* glyphs = nullptr;
@@ -154,6 +168,8 @@ struct Dialogue {
   void run_script(const CutsceneData& data, uint32_t& flags);
   void new_line();
   void put_char(int sjis);
+  void put_menu_char(int sjis);
+  void open_compact_box();
 };
 
 // The menu font's character for a Shift-JIS code (letters, digits and the
@@ -172,6 +188,7 @@ struct SpriteGlyphs : Dialogue::Glyphs {
   const SpriteSet* font = nullptr;
   const SpriteSet* menu = nullptr;
   const uint8_t* glyph(int sjis, int& w, int& h) const override;
+  const uint8_t* menu_glyph(int ascii, int& w, int& h) const override;
 };
 
 }  // namespace rq

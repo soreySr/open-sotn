@@ -1681,8 +1681,8 @@ static void test_front_end_and_saves() {
     press(g, BTN_DOWN);
     press(g, BTN_LEFT);
     press(g, BTN_DOWN);
-    press(g, BTN_RIGHT);
-    CHECK(g.front_settings().music == 8 && g.front_settings().sound == 9 && !g.front_settings().widescreen,
+    press(g, BTN_LEFT);  // fit to screen, the default, back round to 4:3
+    CHECK(g.front_settings().music == 8 && g.front_settings().sound == 9 && g.front_settings().shape == FrontSettings::Classic,
           "music 8, sound 9, 4:3");
     CHECK(g.view_width() == view_width_for(Aspect{4, 3}) && g.music_volume() == 128 * 8 / 10 &&
           g.sound_volume() == 128 * 9 / 10, "applied at once");
@@ -1690,7 +1690,7 @@ static void test_front_end_and_saves() {
     CHECK(g.front_end()->screen() == FrontEnd::Screen::Menu, "back to the menu");
     SaveStore store(dir.string());
     const FrontSettings fs2 = store.load_settings();
-    CHECK(fs2.music == 8 && fs2.sound == 9 && !fs2.widescreen, "settings kept");
+    CHECK(fs2.music == 8 && fs2.sound == 9 && fs2.shape == FrontSettings::Classic, "settings kept");
     Framebuffer fb;
     g.render(fb);
     CHECK(fb.width() == view_width_for(Aspect{4, 3}) * 384 / 256, "the menu drawn 384 wide for 256 (%d)", fb.width());
@@ -1702,6 +1702,48 @@ static void test_front_end_and_saves() {
 // fills HP and MP, walks Alucard to the middle, saves (room and place) and
 // plays out; a game loaded there starts with the coffin opening. Made-up
 // room, the built-in stand-in shapes; saves in a temporary folder.
+// The options' "fit to screen" (the default): the picture takes the
+// window's shape, but no wider than the room it shows.
+static void test_fit_screen() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_test_fit";
+  fs::remove_all(dir);
+  std::string wide, narrow;
+  for (int y = 0; y < 16; ++y) {
+    std::string a(32, '.'), b(16, '.');
+    if (y >= 12) a = std::string(32, '#'), b = std::string(16, '#');
+    if (y == 11) a[2] = b[2] = 'P';
+    wide += a + "\n";
+    narrow += b + "\n";
+  }
+  Room a, b;
+  std::string err;
+  parse_room_text("name A\n---\n" + wide, a, err);
+  parse_room_text("name B\n---\n" + narrow, b, err);
+  Game g;
+  g.set_world({a, b}, 0);
+  g.open_front_end(dir.string(), 3);
+  CHECK(g.front_settings().shape == FrontSettings::Fit, "fit to screen by default");
+  g.set_screen_shape(2.0);
+  CHECK(g.view_width() == 480, "the window's shape: 480 wide (%d)", g.view_width());
+  g.set_screen_shape(4.0 / 3);
+  CHECK(g.view_width() == 320, "4:3 window: 320 (%d)", g.view_width());
+  auto press = [](Game& gg, uint16_t btn) { gg.step(InputFrame{btn}); gg.step(InputFrame{0}); };
+  run(g, 20, 0);
+  press(g, BTN_START);
+  run(g, 40, 0);
+  press(g, BTN_JUMP);  // new file
+  press(g, BTN_JUMP);
+  press(g, BTN_START);
+  run(g, 30, 0);
+  CHECK(!g.front_end_active() && g.view_width() == 320, "in the 512-wide room: 320 (%d)", g.view_width());
+  g.enter_room(1);
+  CHECK(g.view_width() == 256, "a 256-wide room: no wider than it (%d)", g.view_width());
+  g.set_screen_shape(2.0);
+  CHECK(g.view_width() == 256, "still 256 (%d)", g.view_width());
+  fs::remove_all(dir);
+}
+
 static void test_save_coffin() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / "requiem_test_coffin";
@@ -1750,6 +1792,51 @@ static void test_save_coffin() {
     CHECK(s && s->room == "t_save" && s->x == SaveCoffin::kLoadX && s->y == SaveCoffin::kLoadY, "saved here");
     run(g, 10, BTN_UP);
     CHECK(g.save_coffin().step() == SaveCoffin::Spent, "spent until the room is entered again");
+  }
+  {
+    // Spent, walked out and back in: the coffin waits again (in this room
+    // and every other).
+    std::string ga, gb;
+    for (int y = 0; y < 16; ++y) {
+      std::string ra(16, '.'), rb(16, '.');
+      if (y == 0 || y >= 12) ra = rb = std::string(16, '#');
+      else { ra[0] = '#'; rb[15] = '#'; }
+      if (y == 11) { ra[2] = 'P'; rb[0] = 'P'; }
+      ga += ra + "\n";
+      gb += rb + "\n";
+    }
+    Room a, b;
+    std::string err;
+    parse_room_text("name A\nmap 0 0\n---\n" + ga, a, err);
+    parse_room_text("name B\nmap 1 0\n---\n" + gb, b, err);
+    a.save_room = true;
+    const fs::path dir2 = fs::temp_directory_path() / "requiem_test_coffin2";
+    fs::remove_all(dir2);
+    Game g;
+    g.set_world({a, b}, 0);
+    g.open_front_end(dir2.string(), 3);
+    run(g, 20, 0);
+    press(g, BTN_START);
+    run(g, 40, 0);
+    press(g, BTN_JUMP);  // new file
+    press(g, BTN_JUMP);
+    press(g, BTN_START);
+    run(g, 30, 0);
+    for (int i = 0; i < 200 && px(g.player().x) < 100; ++i) g.step(InputFrame{BTN_RIGHT});
+    run(g, 10, 0);
+    run(g, 5, BTN_UP);
+    for (int i = 0; i < 900 && g.save_coffin().step() != SaveCoffin::Spent; ++i)
+      g.step(InputFrame{uint16_t(i % 20 == 0 ? BTN_JUMP : 0)});
+    CHECK(g.save_coffin().step() == SaveCoffin::Spent, "spent (step %d)", g.save_coffin().step());
+    for (int i = 0; i < 400 && g.room_index() != 1; ++i) g.step(InputFrame{BTN_RIGHT});
+    for (int i = 0; i < 400 && g.room_index() != 0; ++i) g.step(InputFrame{BTN_LEFT});
+    run(g, 40, 0);
+    CHECK(g.room_index() == 0 && g.save_coffin().step() == SaveCoffin::Idle, "back in the room: it waits again (step %d)",
+          g.save_coffin().step());
+    SaveCoffin::Picture pic;
+    g.save_coffin().picture(builtin_save_coffin(), pic);
+    CHECK(pic.behind && !pic.tris.empty(), "the waiting gem is drawn behind Alucard");
+    fs::remove_all(dir2);
   }
   {
     Game g;
@@ -4825,6 +4912,7 @@ int main() {
   test_fg_layer_priority();
   test_front_end_and_saves();
   test_save_coffin();
+  test_fit_screen();
   test_form_hits_and_stuck();
   test_determinism();
   test_player_pictures();

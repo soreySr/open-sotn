@@ -63,6 +63,29 @@ the layout (12 grid rooms), the way in from the trapdoor shaft, the
 trapdoor open from the start. Next is whatever the owner picks from the
 "Not done yet" list there (tile art, waterfalls, under water, enemies).
 
+## Paused (2026-12-08): the Underground Caverns (no4)
+
+Done: the rooms and sprite sets, the stage's own enemies (Toad, Frog,
+Killer Fish, Fishhead, Frozen Shade) and the Ferryman (`core/src/ferry.cpp`:
+his talk in the stage's compact dialogue box, the boat, the drop over the
+falls, the boat lifts, and in room 23 with the Merman Statue the long row
+past the iron gate). Known gaps there: the boat's splashes and bow waves
+use the shared merman splash as a stand-in; in room 23 a standing Alucard
+hits the low ceiling and has to crouch, as in the original.
+
+Left, in this order (also the no4 TODO in docs/IMPORTER.md):
+1. Water effects (the shared EntityAlucardWaterEffect and its splash,
+   surfacing, side-splash and drop objects, no4 ids 0x16-0x1B, and the
+   water's current pushing Alucard). Requiem has only the depth, pain and
+   sounds (`Game::update_water`).
+2. Waterfalls and the cavern background effects (0x1C-0x2C), the column
+   parallax (0x1F).
+3. Ice platforms, the crystal floor, the breakable wall, the water box and
+   spray, and the unknown objects (0x39, 0x50, 0x53, 0x5B-0x60, id 0x11).
+4. Scylla, the boss.
+
+Headless runs can start anywhere in a room with `--place X,Y`.
+
 ## Back burner (2026-12-07): Marble Gallery and the Center
 
 The owner put these on the back burner: they come later in the game. Next

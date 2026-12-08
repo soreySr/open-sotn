@@ -194,6 +194,10 @@ class Game {
   // mid-game is fine: the camera and spawn windows follow next frame.
   void set_aspect(Aspect a) { set_view_width(view_width_for(a)); }
   void set_view_width(int w);
+  // The window's (or the picture area's) shape, width over height, for the
+  // options' "fit to screen": the picture is then as wide as that allows,
+  // but no wider than the room. Platforms tell it whenever it changes.
+  void set_screen_shape(double width_over_height);
   int view_width() const { return view_w_; }
   int view_height() const { return SCREEN_H; }
   int screen_width() const { return view_w_; }  // older name for view_width()
@@ -503,7 +507,8 @@ private:
   bool* stage_name_flag();  // the current stage's name banner flag
   void take_saved_state(const SaveData& s);
   const SaveData* loading_ = nullptr;  // the save being loaded, while its room is entered
-  void set_clock_inputs();  // castle_mechanisms.h: the clock room
+  void set_clock_inputs();
+  void start_ferry_talk(int boat);  // castle_mechanisms.h: the clock room
   void start_twin_meeting(int object);  // the first meeting (np3), from the ground boss's object
   SubweaponTable subweapon_table_;
   Subweapons subs_;           // thrown sub-weapons, the stopwatch's time stop
@@ -603,6 +608,7 @@ private:
   // PreventEntityFromRespawning, until the room is left).
   std::set<std::string> taken_;
   std::vector<uint8_t> beaten_;
+  int ferry_talk_ = -1;        // the Ferryman's talk playing (the boat's parameter), -1 none
   int water_index_ = -1;      // the room's water area (alu_water_effect), -1 none
   int water_pain_ = 0;        // deep water: frames before the next pain voice
   bool bat_screech_ = false;
@@ -682,6 +688,9 @@ private:
   void step_room_transition();
   void enter_linked_room(int next, int dx, int dy, int dir_y);
   int view_w_ = view_width_for(DEFAULT_ASPECT);
+  double screen_shape_ = 0;  // set_screen_shape (0: not told)
+  bool settings_read_ = false;  // the options' shape applies (open_front_end)
+  void apply_shape();
   uint32_t rng_ = 0x2545F491u;
   uint16_t prev_held_ = 0;
   uint16_t pad_tapped_ = 0;  // buttons that went down this frame (enemies that react to a press)

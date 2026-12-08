@@ -339,6 +339,7 @@ void SaveCoffin::project_lines(const SaveCoffinData& d, int size, std::vector<Co
 void SaveCoffin::picture(const SaveCoffinData& d, Picture& out) const {
   out = Picture{};
   if (step_ == Spent) return;
+  out.behind = mode_ == 0;  // Alucard walks in front of the gem
   if (panels_ && step_ != Fade) {
     const int counter = mode_ == 0 && step_ != Burst ? 0 : counter_;
     project(d, mode_, size_, counter, out.tris);

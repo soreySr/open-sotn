@@ -17,6 +17,8 @@ namespace rq {
 
 namespace {
 
+constexpr int kCompactTextX = 56;  // the compact box's lines (CutsceneUnk4)
+
 int clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
 // The PlayStation's semi-transparency on a flat colour.
@@ -77,8 +79,11 @@ void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data,
   } else if (d.box == 2) {
     for (int y = sy - 1; y < sy - 1 + 0x4A; ++y)
       for (int x = 3; x < 3 + d.tile_w; ++x) blend_put(fb, x + ox, y, d.tile_grey, d.tile_grey, d.tile_grey, Blend::Sub);
-    for (int y = sy; y < sy + d.panel_h; ++y)
-      for (int x = 4; x < 0xF8; ++x) blend_put(fb, x + ox, y, d.panel_r, 0, d.panel_b, Blend::Half);
+    for (int y = sy; y < sy + d.panel_h; ++y) {
+      // The compact box's panel is a G4 shading to black at its foot.
+      const int b = d.shaded ? d.panel_b * (sy + d.panel_h - y) / d.panel_h : d.panel_b;
+      for (int x = 4; x < 0xF8; ++x) blend_put(fb, x + ox, y, d.panel_r, 0, b, Blend::Half);
+    }
   }
   if (!bank) return;
   const PaletteTable& pals = bank->palettes;
@@ -97,13 +102,14 @@ void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data,
     for (uint8_t ch : data.speakers[size_t(d.speaker)].name) {
       if (ch == 0) { x += Dialogue::kNameSpace; continue; }
       SpriteDraw sd;
-      sd.palette = 0x196;
+      sd.palette = 0x8000 | 0x196;  // in place of the parts' own (not added to it)
       draw_sprite(fb, pals, *menu, ch, x, sy + 6, sd);
       x += Dialogue::kNameGap;
     }
   }
   // The text lines.
-  const int text_pal = d.menu_font ? 0x196 : d.text_palette;
+  const int text_pal = (d.menu_font && !d.compact) ? 0x196 : d.text_palette;
+  const int text_x = d.compact ? kCompactTextX + ox : sx + 4;
   for (const Dialogue::Strip& s : d.strips) {
     if (!s.shown || s.rows <= 0) continue;
     for (int r = 0; r < s.rows; ++r) {
@@ -113,7 +119,7 @@ void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data,
         const uint8_t ix = s.px[size_t(v * Dialogue::kLineW + u)];
         if (!ix) continue;
         const uint16_t c = colour(pals, text_pal, ix);
-        if (c) fb.put(sx + 4 + u, s.y + r, psx_rgb(c));
+        if (c) fb.put(text_x + u, s.y + r, psx_rgb(c));
       }
     }
   }

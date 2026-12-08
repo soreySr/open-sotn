@@ -2,18 +2,19 @@
 // voice cues, flags traded with the actors), the event lists they start,
 // the portraits, the speakers' names and palettes, the dialogue box's sweep
 // table, each spoken line's length and the actors' animations, into the
-// disc pack's sprites/<stage>_cutscene.bin (RQCS, version 3) and
+// disc pack's sprites/<stage>_cutscene.bin (RQCS, version 4) and
 // <stage>_portraits.isprites. No BIOS is needed: the dialogue uses the menu
 // font. Where things are comes from content/importer/cutscene.json.
 //
-// RQCS (little-endian): "RQCS", u32 version 3; u32 segment count, per
+// RQCS (little-endian): "RQCS", u32 version 4; u32 segment count, per
 // segment u32 address, u32 length, bytes; u16 script count, per script u32
 // address; u16 portrait count, per portrait u32 address, u16 frame; u16
 // speaker count, per speaker u16 portrait palette, u16 text palette, u8 name
 // length, name bytes (menu font codes); u16 sweep count, u16 speeds; u16
 // line count, per line u16 sound ID, u16 frames, u8 volume; u16 actor
 // animation count, per animation u16 length, bytes; u16 variable count,
-// per variable u8 name length, name, u32 address (version 3).
+// per variable u8 name length, name, u32 address (version 3); u8 the box's
+// style, 0 swept or 1 compact (version 4).
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -155,19 +156,37 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
         v.push_back(uint32_t(ovl[o + 2 * size_t(i)] | ovl[o + 2 * size_t(i) + 1] << 8));
       return v;
     };
-    const std::vector<uint32_t> portrait_pals = table(t["portrait_palettes"]), text_pals = table(t["text_palettes"]),
-                                sweep = table(t["sweep"]);
-    const int speakers = t["portrait_palettes"].a[1].as_int();
-    std::vector<Bytes> names;
-    for (int i = 0; i < t["names"].a[1].as_int(); ++i) {  // in the menu font's codes, 0xFF ends
-      const uint32_t at = kStageBase + num(t["names"].a[0]) + 4 * uint32_t(i);
+    // A name in the menu font's codes, 0xFF ending it.
+    auto name_at = [&](uint32_t c) {
       Bytes name;
-      for (uint32_t c = prog.has(at, 4) ? prog.u32(at) : 0; prog.has(c) && prog.u8(c) != 0xFF && name.size() < 32; ++c)
-        name.push_back(prog.u8(c));
-      names.push_back(name);
+      for (; prog.has(c) && prog.u8(c) != 0xFF && name.size() < 32; ++c) name.push_back(prog.u8(c));
+      return name;
+    };
+    std::vector<uint32_t> portrait_pals, text_pals, sweep;
+    std::vector<Bytes> names;
+    int speakers = 0;
+    if (t.has("speakers")) {
+      // Speakers the stage's code sets up itself: palettes as its code
+      // gives them, each name where its text is.
+      for (const Json& sp : t["speakers"].a) {
+        portrait_pals.push_back(num(sp["portrait_palette"]));
+        text_pals.push_back(num(sp["text_palette"]));
+        names.push_back(name_at(kStageBase + num(sp["name"])));
+      }
+      speakers = int(names.size());
+    } else {
+      portrait_pals = table(t["portrait_palettes"]);
+      text_pals = table(t["text_palettes"]);
+      speakers = t["portrait_palettes"].a[1].as_int();
+      for (int i = 0; i < t["names"].a[1].as_int(); ++i) {  // a table of pointers to the names
+        const uint32_t at = kStageBase + num(t["names"].a[0]) + 4 * uint32_t(i);
+        names.push_back(name_at(prog.has(at, 4) ? prog.u32(at) : 0));
+      }
+      if (int(portrait_pals.size()) < speakers || int(text_pals.size()) < speakers || int(names.size()) < speakers)
+        return fail("speaker tables are short", num(t["names"].a[0]));
     }
-    if (int(portrait_pals.size()) < speakers || int(text_pals.size()) < speakers || int(names.size()) < speakers)
-      return fail("speaker tables are short", num(t["names"].a[0]));
+    if (t.has("sweep")) sweep = table(t["sweep"]);
+    const int style = t["style"].as_string("") == "compact" ? 1 : 0;
 
     // Spoken lines: each one's length from the streamed-audio table.
     struct Line { int sound, frames, volume; };
@@ -205,7 +224,7 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
 
     Writer w;
     w.raw({'R', 'Q', 'C', 'S'});
-    w.u32(3);
+    w.u32(4);
     w.u32(uint32_t(segments.size()));
     for (const auto& [addr, data] : segments) { w.u32(addr); w.u32(uint32_t(data.size())); w.raw(data); }
     w.u16(uint32_t(scripts.size()));
@@ -231,6 +250,7 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
       w.raw(Bytes(name.begin(), name.end()));
       w.u32(a);
     }
+    w.u8(uint32_t(style));
     std::ofstream f(out / (stage + "_cutscene.bin"), std::ios::binary | std::ios::trunc);
     f.write(reinterpret_cast<const char*>(w.b.data()), std::streamsize(w.b.size()));
     if (!f) { error = "cannot write " + stage + "_cutscene.bin"; return false; }

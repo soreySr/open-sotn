@@ -62,7 +62,7 @@ std::string save_to_text(const SaveData& s) {
   o << "relics_found " << s.relics.found << "\nrelics_on " << relic_bits(s.relics) << "\n";
   const CastleFlags& c = s.castle;
   o << "castle " << c.cavern << " " << c.heart << " " << c.weights << " " << c.jewel_steps << " " << c.jewel_open
-    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << " " << c.cen_open << " " << c.no0_name << " " << c.no1_name << " " << c.no1_lift << " " << c.no1_wall << " " << c.no1_birds << " " << c.no1_weather << " " << c.lib_shelf << " " << c.lib_demon << " " << c.met_librarian << " " << int(c.librarian_drops) << " " << c.bought_map << " " << c.nz1_lower_wall << " " << c.nz1_upper_wall << " " << int(c.nz1_statue_walls) << " " << c.nz1_karasuman << " " << c.nz1_name << " " << c.no4_name << "\n";
+    << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << " " << c.cen_open << " " << c.no0_name << " " << c.no1_name << " " << c.no1_lift << " " << c.no1_wall << " " << c.no1_birds << " " << c.no1_weather << " " << c.lib_shelf << " " << c.lib_demon << " " << c.met_librarian << " " << int(c.librarian_drops) << " " << c.bought_map << " " << c.nz1_lower_wall << " " << c.nz1_upper_wall << " " << int(c.nz1_statue_walls) << " " << c.nz1_karasuman << " " << c.nz1_name << " " << c.no4_name << " " << c.met_ferryman_1 << " " << c.met_ferryman_2 << " " << c.ferry_gate << "\n";
   o << "map_squares " << s.map.squares << "\nmap ";
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
@@ -146,6 +146,8 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       if (ok && !(v >> ka)) ka = 0;
       if (ok && !(v >> zn)) zn = 0;
       if (ok && !(v >> uc)) uc = 0;
+      int f1 = 0, f2 = 0, fg = 0;
+      if (ok && !(v >> f1 >> f2 >> fg)) f1 = f2 = fg = 0;
       if (ok) {
         s.castle = CastleFlags{a != 0, b != 0, c != 0, d, e != 0, f != 0, false, g != 0, w != 0, fl != 0, cn != 0};
         s.castle.lab_twins = tw != 0;
@@ -170,6 +172,9 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         s.castle.nz1_karasuman = ka != 0;
         s.castle.nz1_name = zn != 0;
         s.castle.no4_name = uc != 0;
+        s.castle.met_ferryman_1 = f1 != 0;
+        s.castle.met_ferryman_2 = f2 != 0;
+        s.castle.ferry_gate = fg != 0;
       }
     } else if (key == "map_squares") ok = bool(v >> s.map.squares);
     else if (key == "map") {
@@ -243,7 +248,7 @@ FrontSettings SaveStore::load_settings() const {
   while (f >> key >> value) {
     if (key == "music") s.music = std::clamp(std::atoi(value.c_str()), 0, 10);
     else if (key == "sound") s.sound = std::clamp(std::atoi(value.c_str()), 0, 10);
-    else if (key == "aspect") s.widescreen = value != "4:3";
+    else if (key == "aspect") s.shape = value == "4:3" ? FrontSettings::Classic : value == "16:9" ? FrontSettings::Wide : FrontSettings::Fit;
   }
   return s;
 }
@@ -253,7 +258,8 @@ bool SaveStore::save_settings(const FrontSettings& s) const {
   std::error_code ec;
   fs::create_directories(dir_, ec);
   std::ofstream f((fs::path(dir_) / "settings.txt").string(), std::ios::trunc);
-  f << "music " << s.music << "\nsound " << s.sound << "\naspect " << (s.widescreen ? "16:9" : "4:3") << "\n";
+  f << "music " << s.music << "\nsound " << s.sound << "\naspect "
+    << (s.shape == FrontSettings::Classic ? "4:3" : s.shape == FrontSettings::Wide ? "16:9" : "fit") << "\n";
   return bool(f);
 }
 

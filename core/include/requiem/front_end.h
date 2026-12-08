@@ -17,7 +17,8 @@
 //   save. New file takes an empty block, then the name entry: the original's
 //   8 x 4 letter grid and 8-letter field (blank: "alucard"); a random icon
 //   of the 16 is given to the save. Load file takes a block with a save.
-// - Options: music and sound volume (0-10) and the aspect ratio (16:9, 4:3).
+// - Options: music and sound volume (0-10) and the aspect ratio (fit to
+//   screen, 16:9, 4:3).
 //
 // Buttons as the original's US release: Cross (BTN_JUMP) or Start decide,
 // Triangle (BTN_BACKDASH) goes back; R1/L1 (BTN_BAT/BTN_MIST) move the name

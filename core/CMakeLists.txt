@@ -76,6 +76,7 @@ add_library(requiem_core STATIC
   src/render_library_bg.cpp
   src/library_shelf.cpp
   src/clock_tower.cpp
+  src/ferry.cpp
   src/karasuman.cpp
   src/caverns_enemies.cpp
   src/frozen_shade.cpp

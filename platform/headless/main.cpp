@@ -26,6 +26,8 @@ struct Options {
   std::string content_dir = REQUIEM_CONTENT_DIR;
   std::string room = "test_hall.txt";
   std::string script;
+  bool place = false;      // --place: Alucard put here (room px) once the room is entered
+  int place_x = 0, place_y = 0;
   int frames = -1;        // default: length of script, or 120
   int dump_every = 0;     // 0 = no frame dumps
   int scale = 2;          // PNG upscale for individual frames
@@ -55,6 +57,7 @@ void usage() {
       "  --room FILE           room file inside content/rooms (default test_hall.txt)\n"
       "  --script FILE         input script\n"
       "  --frames N            frames to simulate (default: script length or 120)\n"
+      "  --place X,Y           put Alucard at room pixel X,Y after entering the room\n"
       "  --dump-every N        save every Nth frame as PNG\n"
       "  --scale N             PNG upscale factor (default 2)\n"
       "  --out DIR             output directory for PNGs (default out)\n"
@@ -95,6 +98,10 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--sheet") o.sheet = next();
     else if (a == "--sheet-cols") o.sheet_cols = std::atoi(next());
     else if (a == "--trace") o.trace = true;
+    else if (a == "--place") {
+      if (std::sscanf(next(), "%d,%d", &o.place_x, &o.place_y) != 2) { std::fprintf(stderr, "--place wants X,Y\n"); return false; }
+      o.place = true;
+    }
     else if (a == "--aspect") {
       const std::string v = next();
       const size_t c = v.find(':');
@@ -178,6 +185,7 @@ int main(int argc, char** argv) {
       }
       game.open_front_end(o.front_end, 12345);
     }
+    if (o.place) game.place_player(o.place_x, o.place_y);
     return true;
   };
   Game game;

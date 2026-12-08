@@ -134,6 +134,9 @@ struct CastleFlags {
   bool nz1_karasuman = false;   // Karasuman has been beaten (karasuman.h)
   bool nz1_name = false;        // NZ1_STAGE_FLAG: the Clock Tower's name has been shown
   bool no4_name = false;        // NO4_STAGE_FLAG: the Underground Caverns' name has been shown
+  bool met_ferryman_1 = false;  // MET_FERRYMAN_1: the Ferryman's talk at the boat lifts (ferry.cpp)
+  bool met_ferryman_2 = false;  // MET_FERRYMAN_2: and at the gate
+  bool ferry_gate = false;      // FERRYMAN_GATE_OPEN: the boat has raised the gate in the caverns' room 23
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -217,6 +220,10 @@ struct Mechanism {
     // Pictures only: the clouds rolling past behind the tower (screen
     // columns of four strips, swaying), with the faint moon.
     CtClouds,
+    // The Underground Caverns' ferry (ferry.cpp): the Ferryman's boat (he
+    // rows it; his picture goes with it), the gate it raises, the two boat
+    // lifts and the chains and gears that turn as they climb.
+    FerryBoat, FerryGate, BoatLift, BoatLiftChains,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -275,6 +282,21 @@ struct Mechanism {
   int floor = 0, goal = 0;
   bool called = false;
   int box_dx = 0, box_dy = 0;
+  // The ferry (ferry.cpp). The boat: its push along (16.16, the original's
+  // accelerationX: below 0 while the oars pull), the Ferryman's picture,
+  // whether a lift holds it this frame and where (lift_x, lift_y, room px),
+  // whether Alucard was aboard last frame. A lift: the point it hangs from
+  // (lift_x, lift_y), its swing (16.16 of the 4096 circle; its speed and
+  // pull), whether it is swinging, its floor open, frames it ignores him
+  // after he steps off, its rattle's count. The chains: which way they turn
+  // (1, -1; 0 still); their links' phase is `count` (0-15).
+  fx pull = 0;
+  int oar_frame = 0;
+  bool lifted = false, aboard = false;
+  int lift_x = 0, lift_y = 0;
+  int swing = 0, swing_v = 0, swing_a = 0;
+  bool swinging = false, floor_open = false;
+  int ignore = 0, turning = 0, rattle = 0;
   Rect box() const {
     return Rect{fx_floor(x) + box_dx - half_w, fx_floor(y) + box_dy - half_h, half_w * 2, half_h * 2};
   }
@@ -286,6 +308,14 @@ struct DoorSpeck {
   fx x = 0, y = 0, vx = 0, vy = 0;
   int z = 0;
 };
+
+// A picture on four corners (0 1 / 2 3, room px): piece `piece` of the
+// stage's ferry pictures (<stage>_ferry, frame piece + 1), drawn at
+// priority z.
+struct MechQuad { int x[4] = {}, y[4] = {}; int piece = 0, z = 0; };
+// The ferry's quads (a lift's hangers and cradle, the chains and gears):
+// how many it wrote to `out`.
+int ferry_quads(const Mechanism& m, MechQuad* out, int max);
 
 // A box that hurts Alucard on contact this frame (the floor spikes).
 struct Hazard { Rect box; int attack = 0, element = 0; };
@@ -338,6 +368,14 @@ class Mechanisms {
   bool lift_rider = false;
   // A message box asked for this frame (0: none; 1: the mist door's).
   int message = 0;
+  // The ferry (ferry.cpp). Set by the game: the cutscene's flags (bit 7:
+  // the Ferryman has had his say) and whether the Merman Statue is on.
+  // Asked of it: the Ferryman's talk to start this frame (the boat's
+  // parameter; -1 none), and the enemies held still while he talks.
+  uint32_t cutscene_flags = 0;
+  bool merman_statue = false;
+  int ferry_talk = -1;
+  bool hold_enemies = false;
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
@@ -417,6 +455,13 @@ class Mechanisms {
   // The Clock Tower's machinery (clock_tower.cpp); m is list[i].
   bool spawn_clock_tower(Mechanism& m, const Room::Object& o, Room& room, const CastleFlags& f);
   void update_clock_tower(size_t i, bool hit, Room& room, Player& p, CastleFlags& f, const std::function<int()>& random);
+  // The Underground Caverns' ferry (ferry.cpp). The boats run after every
+  // other mechanism, as the original's boat comes after the lifts in its
+  // slots.
+  bool spawn_ferry(Mechanism& m, Room& room, const Player& p, const CastleFlags& f);
+  void update_ferry(Mechanism& m, Room& room, Player& p, CastleFlags& f);
+  void update_boat(Mechanism& m, Player& p, CastleFlags& f);
+  Mechanism* ferry_part(Mechanism::Kind kind, int params);
 };
 
 }  // namespace rq

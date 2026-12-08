@@ -24,6 +24,10 @@ class ImportScreen {
   // the player may leave without importing.
   explicit ImportScreen(bool can_go_back) : can_go_back_(can_go_back) {}
 
+  // On a touch screen with no keyboard (iPhone, iPad) the screen says to tap
+  // instead of pressing Enter; the app turns a tap into Start.
+  void set_touch(bool touch) { touch_ = touch; }
+
   // One frame of input (buttons held). Decide (Jump or Start) asks for a
   // file; Back (backdash) leaves when allowed; Select plays on stand-ins on
   // a first run.
@@ -42,6 +46,7 @@ class ImportScreen {
  private:
   State state_ = State::Welcome;
   bool can_go_back_;
+  bool touch_ = false;
   uint16_t prev_ = 0xFFFF;  // nothing counts as pressed on the first frame
   uint32_t timer_ = 0;
   std::string file_, what_, message_;

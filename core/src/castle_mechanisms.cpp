@@ -124,6 +124,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"pendulum_anchor", Kind::CtPendulum}, {"breakable_wall", Kind::CtWall},
       {"breakable_wall_partial", Kind::CtSmallWall}, {"bridge_trigger", Kind::CtBridge},
       {"background_gears", Kind::CtBgGears}, {"water_foreground", Kind::CtWater}, {"clouds", Kind::CtClouds},
+      {"ferryman_controller", Kind::FerryBoat}, {"ferryman_gate_controller", Kind::FerryGate},
+      {"boat_elevator_controller", Kind::BoatLift}, {"boat_elevator_chains", Kind::BoatLiftChains},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -146,6 +148,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     for (int i = 0; i < kSpecks; ++i) specks.push_back(DoorSpeck{false, 0, 0, 0, 0, z + 0x18});
   };
   m.slot = o.slot;
+  if (m.kind >= Kind::FerryBoat) return spawn_ferry(m, room, p, f);
   if (m.kind >= Kind::CtConveyor) return spawn_clock_tower(m, o, room, f);
   switch (m.kind) {
     case Kind::OwLift:
@@ -601,6 +604,8 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   shake = 0;
   cam_dy = 0;
   pad_active = hush = false;
+  ferry_talk = -1;
+  hold_enemies = false;
   bool ticked = false;  // the pendulums' tick, once a frame however many swing
   // The clock's tick (LOW_CLOCK_TICK) at a volume (0-127, 0 silent) and pan.
   auto tick = [&](int volume, int pan) {
@@ -1110,6 +1115,13 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CtClouds:
         update_clock_tower(i, hit, room, p, f, random);
         break;
+      case Kind::FerryGate:
+      case Kind::BoatLift:
+      case Kind::BoatLiftChains:
+        update_ferry(m, room, p, f);
+        break;
+      case Kind::FerryBoat:  // after the rest (update_boat)
+        break;
       case Kind::OwWeather:
         update_outer_wall_ambient(m, touched, p, cam_y, f, random, made);
         break;
@@ -1387,6 +1399,8 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       }
     }
   }
+  for (Mechanism& m : list)
+    if (m.kind == Kind::FerryBoat && !m.gone) update_boat(m, p, f);
   for (Mechanism& m : made) {
     m.step = std::max(m.step, 1);
     list.push_back(std::move(m));
@@ -1558,6 +1572,7 @@ uint32_t Mechanisms::hash() const {
     mix(uint32_t(m.kind) | uint32_t(m.step) << 8 | uint32_t(m.count) << 16);
     mix(uint32_t(m.x)); mix(uint32_t(m.y)); mix(uint32_t(m.rotate)); mix(uint32_t(m.frame) | uint32_t(m.hp) << 8);
     if (m.kind >= Kind::OwLift) mix(uint32_t(m.floor) | uint32_t(m.goal) << 8 | uint32_t(m.called) << 16);
+    if (m.kind >= Kind::FerryBoat) { mix(uint32_t(m.pull)); mix(uint32_t(m.swing)); mix(uint32_t(m.oar_frame) | uint32_t(m.lifted) << 8 | uint32_t(m.aboard) << 9); }
   }
   for (const DoorSpeck& s : specks) if (s.alive) { mix(uint32_t(s.x)); mix(uint32_t(s.y)); }
   return h;

@@ -15,7 +15,7 @@ endif()
 option(REQUIEM_BUILD_HEADLESS "Build the headless test runner"              ${_requiem_tools})
 option(REQUIEM_BUILD_TESTS    "Build core unit tests"                       ${_requiem_tools})
 option(REQUIEM_FETCH_SDL      "Download SDL3 automatically if not installed" ON)
-set(REQUIEM_SDL3_TAG "release-3.2.0" CACHE STRING "SDL3 git tag used when downloading")
+set(REQUIEM_SDL3_TAG "release-3.4.22" CACHE STRING "SDL3 git tag used when downloading")
 
 # Where the dev builds look for game content. Shipping builds copy content next
 # to the executable (or into the .app bundle) and find it at runtime instead.

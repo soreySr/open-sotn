@@ -2125,7 +2125,11 @@
   "no4": {
    "door_tiles": {
     "red_door": "0x80180D2C"
-   }
+   },
+   "_tile_sets": "Room 23's gate (e_ferryman.c, LoadFerrymanGateTiles): once the boat raises it, two columns of seven tiles from x 181, y 6 (D_us_801817E8).",
+   "tile_sets": {"23": [
+    {"name": "ferry_gate_open", "cells": [[181, 6], [182, 6], [181, 7], [182, 7], [181, 8], [182, 8], [181, 9], [182, 9], [181, 10], [182, 10], [181, 11], [182, 11], [181, 12], [182, 12]], "at": "0x801817E8", "index": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]}
+   ]}
   },
   "nz1": {
    "door_tiles": {

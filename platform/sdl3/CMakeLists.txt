@@ -23,7 +23,8 @@ endif()
 
 if(IOS)
   add_executable(requiem MACOSX_BUNDLE main.cpp ios/ios_device.mm)
-  target_link_libraries(requiem PRIVATE requiem_core SDL3::SDL3 "-framework UIKit" "-framework Foundation")
+  target_link_libraries(requiem PRIVATE requiem_core SDL3::SDL3 "-framework UIKit" "-framework Foundation"
+                        "-framework UniformTypeIdentifiers")
 else()
   add_executable(requiem WIN32 MACOSX_BUNDLE main.cpp)
   target_link_libraries(requiem PRIVATE requiem_core SDL3::SDL3)

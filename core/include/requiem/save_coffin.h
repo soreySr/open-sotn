@@ -97,6 +97,7 @@ class SaveCoffin {
     int tri_shade = 176;
     std::vector<CoffinTri> lines;  // x/y[0..1] the ends
     int line_grey[2] = {255, 255};
+    bool behind = false;  // all of it behind Alucard (the floating gem)
   };
   void picture(const SaveCoffinData& d, Picture& out) const;
 

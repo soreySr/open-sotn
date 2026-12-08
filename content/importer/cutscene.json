@@ -1,5 +1,5 @@
 {
- "_about": "Each stage's cutscene scripts and tables, in its program (ST/<STAGE>/<STAGE>.BIN, loaded at 0x80180000); offsets are file offsets: [offset, count]. A script is opcodes below 0x20 (with the operand byte counts below) and text bytes from 0x20; addresses in it are 20-bit offsets from 0x80100000. Event lists are entries of two bytes, an event kind and its bytes, ending 0xFF 0xFF. Each spoken line's length comes from DRA.BIN's streamed-audio table (16 bytes an entry; sound IDs from 0x300). Actor animations are (frames, picture) pairs ending 0 0 or 0xFF, padded to 4 bytes. No BIOS is needed: the dialogue uses the menu font. A script with jump tables (opcode op_switch: a variable's address, then switch_cases addresses) is walked up to its stage's script_end; vars names the variables those switches read. Output: sprites/<stage>_cutscene.bin (RQCS 3) and <stage>_portraits.isprites.",
+ "_about": "Each stage's cutscene scripts and tables, in its program (ST/<STAGE>/<STAGE>.BIN, loaded at 0x80180000); offsets are file offsets: [offset, count]. A script is opcodes below 0x20 (with the operand byte counts below) and text bytes from 0x20; addresses in it are 20-bit offsets from 0x80100000. Event lists are entries of two bytes, an event kind and its bytes, ending 0xFF 0xFF. Each spoken line's length comes from DRA.BIN's streamed-audio table (16 bytes an entry; sound IDs from 0x300). Actor animations are (frames, picture) pairs ending 0 0 or 0xFF, padded to 4 bytes. No BIOS is needed: the dialogue uses the menu font. A script with jump tables (opcode op_switch: a variable's address, then switch_cases addresses) is walked up to its stage's script_end; vars names the variables those switches read. Stages whose code sets its one speaker up give speakers (palettes and where the name is) instead of the tables; style compact picks the Ferryman's box. Output: sprites/<stage>_cutscene.bin (RQCS 4) and <stage>_portraits.isprites.",
  "script_base": "0x80100000",
  "portrait_w": 48,
  "portrait_h": 72,
@@ -38,6 +38,12 @@
    "sweep": ["0x13DC", 72],
    "names": ["0x146C", 2],
    "actor_anims": ["0x1474", 11]
+  },
+  "no4": {
+   "_about": "The Ferryman: the left script (met at the boat-elevator room) and the right one (at the gate). One speaker whose palettes the stage's code sets (portrait 0x220, text 0x1A1) and whose name is a plain string; the compact box.",
+   "scripts": ["0x5354", "0x53B7"],
+   "style": "compact",
+   "speakers": [{"portrait_palette": "0x220", "text_palette": "0x1A1", "name": "0x40A70"}]
   }
  }
 }

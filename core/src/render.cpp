@@ -1416,6 +1416,62 @@ void spyglass_view(Framebuffer& fb) {
   fb.fill_rect(x0 + side - 1, y0, 1, y1 - y0, rc);
 }
 
+// One of the ferry's pictures cut from its texture page (<stage>_ferry,
+// frame piece + 1) in its own palette, or null.
+const Framebuffer* ferry_piece(int piece) {
+  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ferry") : nullptr;
+  if (!set || !set->has_frame(piece + 1)) return nullptr;
+  auto it = made.find({set, piece});
+  if (it == made.end()) {
+    const SpriteSet::Part& part = set->frames[size_t(piece + 1)].front();
+    Framebuffer p(part.w, part.h);
+    p.clear(0);
+    draw_sprite(p, g_sprite_bank->palettes, *set, piece + 1, -part.x, -part.y, SpriteDraw{});
+    it = made.emplace(std::make_pair(set, piece), std::move(p)).first;
+  }
+  return &it->second;
+}
+
+void draw_pic_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], const int (&y)[4], const int (&u)[4],
+                   const int (&v)[4], int shade, bool add, uint32_t flat, int cam_x, int cam_y);
+
+// The Underground Caverns' ferry (ferry.cpp): the lifts' hangers and the
+// chains as quads, the boat with the Ferryman in it, the lifts' cradles
+// and the gate from the stage's set 1; stand-ins without them.
+void draw_ferry(Framebuffer& fb, const Mechanism& m, const ObjectSprites* set, int cam_x, int cam_y, int z0, int z1) {
+  const int sx = fx_floor(m.x) - cam_x, sy = fx_floor(m.y) - cam_y;
+  auto shown = [&](int z) { return z >= z0 && z < z1; };
+  MechQuad quads[16];
+  const int n = ferry_quads(m, quads, 16);
+  for (int k = 0; k < n; ++k) {
+    const MechQuad& q = quads[size_t(k)];
+    if (!shown(q.z)) continue;
+    const Framebuffer* pic = ferry_piece(q.piece);
+    const int w = pic ? pic->width() : 1, h = pic ? pic->height() : 1;
+    const int u[4] = {0, w, 0, w}, v[4] = {0, 0, h, h};
+    draw_pic_quad(fb, pic, q.x, q.y, u, v, 0x80, false, rgb(110, 100, 90), cam_x, cam_y);
+  }
+  if (!shown(m.z) || m.kind == Mechanism::Kind::BoatLiftChains) return;
+  const int turn = m.rotating ? m.rotate : 0;
+  if (m.kind == Mechanism::Kind::FerryBoat) {
+    const int fx_x = sx + (m.facing_left ? 4 : -4);
+    if (set) {
+      draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, turn, 0x100);
+      draw_set1_frame(fb, *set, m.oar_frame, fx_x, sy, m.facing_left, turn, 0x100);
+    } else {
+      draw_standin(fb, sx - 0x24, sy - 5, 0x48, 10, Standin::Platform);
+      draw_standin(fb, fx_x - 8, sy - 45, 16, 40, Standin::Npc, "NPC");
+    }
+    return;
+  }
+  if (set && m.frame > 0) {
+    draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, turn, 0x100);
+  } else if (m.kind == Mechanism::Kind::FerryGate) {
+    draw_standin(fb, sx - 16, sy - 56, 32, 112, Standin::Platform);
+  }
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
@@ -1437,6 +1493,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       }
     }
     if (m.kind == Mechanism::Kind::Lift && 0x6A >= z0 && 0x6A < z1) draw_lift_rope(fb, m, sx, sy, cam_x, cam_y);
+    if (m.kind >= Mechanism::Kind::FerryBoat) {
+      draw_ferry(fb, m, set, cam_x, cam_y, z0, z1);
+      continue;
+    }
     if (m.z < z0 || m.z >= z1) continue;
     if (m.kind == Mechanism::Kind::Lift || m.kind == Mechanism::Kind::LiftPiece) {
       draw_lift(fb, m, sx, sy);
@@ -1821,6 +1881,7 @@ void draw_coffin_line(Framebuffer& fb, const CoffinTri& l, int g0, int g1, int o
 // (in front of him), far ones first.
 void draw_save_coffin(Framebuffer& fb, bool front, int cam_x, int cam_y) {
   if (!g_coffin || !g_coffin_data) return;
+  if (g_coffin->behind && front) return;
   // The original places it on its screen (x 0x80, y 0x88) with the camera
   // at the room's left edge; Requiem keeps it in the room at x 128, y 152
   // (0x88 with the camera at the bottom of the 256-high room, which the
@@ -1828,11 +1889,11 @@ void draw_save_coffin(Framebuffer& fb, bool front, int cam_x, int cam_y) {
   const int ox = -cam_x, oy = SaveCoffin::kRoomY - SaveCoffin::kCentreY - cam_y;
   std::vector<const CoffinTri*> order;
   for (const CoffinTri& t : g_coffin->tris)
-    if (t.back != front) order.push_back(&t);
+    if (g_coffin->behind || t.back != front) order.push_back(&t);
   std::sort(order.begin(), order.end(), [](const CoffinTri* a, const CoffinTri* b) { return a->depth > b->depth; });
   for (const CoffinTri* t : order) draw_coffin_tri(fb, *t, *g_coffin_data, g_coffin->tri_shade, g_coffin->tris_add, ox, oy);
   for (const CoffinTri& l : g_coffin->lines)
-    if (l.back != front) draw_coffin_line(fb, l, g_coffin->line_grey[0], g_coffin->line_grey[1], ox, oy);
+    if (g_coffin->behind || l.back != front) draw_coffin_line(fb, l, g_coffin->line_grey[0], g_coffin->line_grey[1], ox, oy);
 }
 }  // namespace
 const WeaponPicture* g_shield = nullptr;

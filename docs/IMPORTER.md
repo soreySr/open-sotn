@@ -252,7 +252,16 @@ the core tests guard the importer's output. A developer cache:
     death. The shade's crystal, flakes and icicles are worked out as shaded
     3-D shapes from the game's own corner and face tables, as the original
     draws them.
-  - TODO: the Ferryman and the boat elevator, the waterfalls and water
+  - The Ferryman (`ferry.cpp`, the `no4.ferry_*` game tables): his talk
+    on first meeting (`cutscene.json`, the stage's compact box: 8 px
+    menu letters in a shaded window), his boat rowing, going over the
+    falls and calling the boat lifts (their chains, gears and hangers as
+    textured quads from the `ferry` sprite rects), the lifts carrying it
+    across, and in room 23 with the Merman Statue the long row past the
+    iron gate, which rises (the `ferry_gate_open` tile swap). Saved: met
+    him (both places) and the gate.
+  - TODO: the boat's own splashes and bow waves (the shared merman splash
+    stands in), the waterfalls and water
     effects (objects 0x16, 0x1C-0x2C), the column parallax, the ice
     platforms, the crystal floor, the breakable wall, the water box and
     spray, and Scylla.

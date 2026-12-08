@@ -4063,6 +4063,66 @@
    "type": "s16",
    "count": 8
   },
+  "no4.ferry_row": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5752,
+   "type": "u8",
+   "count": 12
+  },
+  "no4.ferry_last_stroke": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5764,
+   "type": "u8",
+   "count": 16
+  },
+  "no4.ferry_bob": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5780,
+   "type": "s32",
+   "count": 8
+  },
+  "no4.ferry_chain_pieces": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5812,
+   "type": "u16",
+   "count": 16
+  },
+  "no4.ferry_gears": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5852,
+   "type": "s16",
+   "count": 12
+  },
+  "no4.ferry_chain_runs": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5876,
+   "type": "s16",
+   "count": 60
+  },
+  "no4.ferry_lift_pieces": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5996,
+   "type": "u8",
+   "count": 25
+  },
+  "no4.ferry_lift_corners": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6024,
+   "type": "s16",
+   "count": 40
+  },
+  "no4.ferry_floor_open": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6104,
+   "type": "u8",
+   "count": 8
+  },
+  "no4.ferry_floor_shut": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6112,
+   "type": "u8",
+   "count": 8
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,

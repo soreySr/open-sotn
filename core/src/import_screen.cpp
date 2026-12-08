@@ -114,6 +114,18 @@ void ImportScreen::render(Framebuffer& fb) const {
                           SUPPORTED_SERIAL + ") is read once. After that the game starts straight away.",
                       kDim) + 10;
       }
+      if (touch_) {
+        if (state_ == State::Choosing) {
+          centred(fb, y, "Choose the .cue and .bin files", kGood);
+        } else {
+          if (blink) centred(fb, y, "Tap the screen to choose your disc", kGood);
+          centred(fb, y + 12, "Select the .cue and its .bin files together", kDim);
+        }
+        y = 206;
+        if (can_go_back_) centred(fb, y, "Backdash button: back", kDim);
+        else centred(fb, y, "Map: play with plain shapes instead", kDim);
+        break;
+      }
       if (state_ == State::Choosing) {
         centred(fb, y, "Choose the .cue file in the window that opened", kGood);
       } else {

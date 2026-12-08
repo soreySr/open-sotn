@@ -1030,7 +1030,8 @@ void Game::update_entities() {
   }
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
-    if (subs_.time_stop && !e.is_drop() && !e.is_effect()) continue;  // the stopwatch
+    // The stopwatch, or the Ferryman's talk (the original's pauseEnemies).
+    if ((subs_.time_stop || mechanisms_.hold_enemies) && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
       const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
@@ -1092,11 +1093,30 @@ bool* Game::stage_name_flag() {
 
 // What Marble Gallery's clock room reads: the play time, the rings worn and
 // the stopwatch.
+// The Ferryman's talk as Alucard first boards his boat (st/no4
+// cutscene.c, EntityCutscene): the left script for the boat with
+// parameter 1, the right one for 0; once had, it is passed over and the
+// boat rows at once (the cutscene's bit 7).
+void Game::start_ferry_talk(int boat) {
+  const bool met = boat ? castle_flags_.met_ferryman_1 : castle_flags_.met_ferryman_2;
+  const auto cs = cutscenes_.find(room_.stage);
+  if (met || dialogue_.active || cs == cutscenes_.end() || int(cs->second.scripts.size()) < 2) {
+    cutscene_flags_ = 0x80;
+    return;
+  }
+  cutscene_flags_ = 0;
+  dialogue_.glyphs = &glyphs_;
+  dialogue_.start(cs->second, boat ? 0 : 1, glyphs_.font == nullptr);
+  ferry_talk_ = boat;
+}
+
 void Game::set_clock_inputs() {
   auto ring = [](int id) { return id == item::GOLD_RING || id == item::SILVER_RING; };
   mechanisms_.play_frames = status_.frames;
   mechanisms_.rings = ring(status_.equipment[slot::OTHER_1]) && ring(status_.equipment[slot::OTHER_2]);
   mechanisms_.time_stopped = subs_.time_stop > 0;
+  mechanisms_.merman_statue = relics_.merman_statue;
+  mechanisms_.cutscene_flags = cutscene_flags_;
 }
 
 uint32_t Game::next_random() {
@@ -1107,9 +1127,11 @@ uint32_t Game::next_random() {
 }
 
 void Game::start_room_scenery() {
+  apply_shape();  // fitting the window: no wider than this room
   stage_name_ = StageNameBanner{};  // the banner goes with its room
   // A save room sets its coffin's colours on the way in (func_801042C4).
   if (room_.save_room) palette_fx_.start(SaveCoffin::kRoomColours);
+  coffin_.reset();  // spent only until the room is entered again
   message_box_ = MessageBox{};
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
@@ -1132,6 +1154,7 @@ void Game::start_room_scenery() {
   maria_ = MariaScene{};
   dialogue_ = Dialogue{};
   cutscene_flags_ = 0;
+  ferry_talk_ = -1;
   sky_swirl_ = false;
   mechanisms_.clear();
   twin_ = TwinBossFight{};
@@ -2703,6 +2726,7 @@ void Game::step(const InputFrame& input) {
   for (int id : mechanisms_.sounds) play_sfx(id);
   if (mechanisms_.message) open_message_box(mechanisms_.message);
   mechanisms_.message = 0;
+  if (mechanisms_.ferry_talk >= 0) start_ferry_talk(mechanisms_.ferry_talk);
   update_message_box();
   cam_dy_ = mechanisms_.cam_dy;
   // Diplocephalus's back: a ledge 8 px either side, 18 above it, that only
@@ -2792,6 +2816,10 @@ void Game::step(const InputFrame& input) {
     }
     // The meeting's script has ended: the castle remembers it (EntityCutscene step 7).
     if (!dialogue_.active && room_.stage == "nz0") castle_flags_.met_maria = true;
+    if (!dialogue_.active && ferry_talk_ >= 0) {
+      (ferry_talk_ ? castle_flags_.met_ferryman_1 : castle_flags_.met_ferryman_2) = true;
+      ferry_talk_ = -1;
+    }
   }
   if (maria_.active()) update_maria_scene();
   if (death_.active) {
@@ -2946,6 +2974,23 @@ void Game::step(const InputFrame& input) {
 // px above its bottom; it follows straight away when the player moves down
 // but catches up at only 4 px per frame when the player moves up. On entering
 // a room it starts in place.
+// The options' picture shape. Fitting the window takes its shape (told by
+// the platform; until then 16:9) but never shows past a room's sides.
+void Game::apply_shape() {
+  if (!settings_read_) return;  // no front end: the platform's own width stands
+  if (front_settings_.shape == FrontSettings::Classic) { set_aspect(Aspect{4, 3}); return; }
+  if (front_settings_.shape == FrontSettings::Wide || screen_shape_ <= 0) { set_aspect(Aspect{16, 9}); return; }
+  int w = int(SCREEN_H * screen_shape_ / 2 + 0.5) * 2;
+  if (!front_ && room_.pixel_width() > 0) w = std::min(w, room_.pixel_width());
+  if (std::clamp(w, MIN_VIEW_W, MAX_VIEW_W) / 2 * 2 != view_w_) set_view_width(w);
+}
+
+void Game::set_screen_shape(double width_over_height) {
+  if (std::abs(width_over_height - screen_shape_) < 1e-4) return;
+  screen_shape_ = width_over_height;
+  apply_shape();
+}
+
 void Game::set_view_width(int w) {
   w = std::clamp(w, MIN_VIEW_W, MAX_VIEW_W) & ~1;
   const int old_scenery_x = scenery_x();
@@ -3718,7 +3763,8 @@ void Game::open_front_end(const std::string& saves_dir, uint32_t seed) {
   saves_ = SaveStore(saves_dir);
   saves_.scan();
   front_settings_ = saves_.load_settings();
-  set_aspect(front_settings_.widescreen ? Aspect{16, 9} : Aspect{4, 3});
+  settings_read_ = true;
+  apply_shape();
   front_ = std::make_unique<FrontEnd>(&saves_, &front_settings_, seed);
   save_slot_ = -1;
 }
@@ -3742,7 +3788,7 @@ void Game::step_front_end(uint16_t held) {
   ++frame_;
   switch (a) {
     case FrontEnd::Action::SettingsChanged:
-      set_aspect(front_settings_.widescreen ? Aspect{16, 9} : Aspect{4, 3});
+      apply_shape();
       break;
     case FrontEnd::Action::NewGame: {
       const int slot = front_->slot();

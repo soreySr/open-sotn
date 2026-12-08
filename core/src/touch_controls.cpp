@@ -237,6 +237,9 @@ void draw_panel(Framebuffer& fb, const TouchRect& p, float unit) {
 }  // namespace
 
 void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect fold, double aspect) {
+  const std::vector<Control> old_controls = controls_;
+  const TouchRect old_panel = panel_;
+  const bool same_screen = w == w_ && h == h_ && unit == unit_;
   w_ = w;
   h_ = h;
   unit_ = unit;
@@ -299,6 +302,7 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
       above.h = std::min(float(safe.w / aspect), max_h);
     }
     picture_ = fit(above);
+    area_shape_ = above.w / std::max(1.0f, above.h);
     if (!folded) picture_.y = safe.y;  // against the top
     const float panel_top = folded ? fold.y + fold.h : picture_.y + picture_.h;
     panel_ = {0, panel_top, float(w), float(h) - panel_top};
@@ -320,6 +324,7 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     mode_ = Mode::Wide;
     panel_ = {};
     picture_ = fit(safe);
+    area_shape_ = safe.w / std::max(1.0f, safe.h);
     const float edge = 16 * u, cross_r = kCrossR * u, button_r = kButtonR * u, spread = kButtonSpread * u;
     const float low = safe.y + safe.h - edge;
     add_cross(safe.x + edge + cross_r, low - cross_r, cross_r);
@@ -331,9 +336,20 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     add_pill(BTN_SELECT, 0, "MAP", safe.x + safe.w / 2 - kPillHalfW * u * 1.2f, low - kPillH * u);
     add_pill(BTN_START, 0, "START", safe.x + safe.w / 2 + kPillHalfW * u * 1.2f, low - kPillH * u);
   }
+  // Only the picture moved (its width changed): the controls stand, and so
+  // do the fingers on them.
+  auto same = [](const Control& a, const Control& b) {
+    return a.kind == b.kind && a.button == b.button && a.mark == b.mark && a.x == b.x && a.y == b.y && a.r == b.r &&
+           a.half_w == b.half_w;
+  };
+  if (same_screen && old_controls.size() == controls_.size() && old_panel.x == panel_.x && old_panel.y == panel_.y &&
+      old_panel.w == panel_.w && old_panel.h == panel_.h &&
+      std::equal(old_controls.begin(), old_controls.end(), controls_.begin(), same))
+    return;
   // A new layout: the fingers down start again (their next move presses
   // what is now under them).
   fingers_.clear();
+  ++generation_;
 }
 
 uint16_t TouchControls::press_of(float x, float y) const {
@@ -409,6 +425,43 @@ void TouchControls::draw(Framebuffer& fb) {
   }
   drawn_held_ = h;
   changed_ = false;
+}
+
+void TouchControls::draw_released(Framebuffer& fb) {
+  if (fb.width() != w_ || fb.height() != h_) fb.resize(w_, h_);
+  fb.clear(0);
+  if (mode_ != Mode::Wide) draw_panel(fb, panel_, unit_);
+  for (const Control& c : controls_) {
+    if (c.kind == Control::Cross) draw_cross(fb, c, 0, unit_);
+    else if (c.kind == Control::Pill) draw_pill(fb, c, false, unit_);
+    else draw_round(fb, c, false, unit_);
+  }
+}
+
+std::vector<TouchControls::Press> TouchControls::pressed() const {
+  std::vector<Press> out;
+  const uint16_t h = held();
+  for (size_t i = 0; i < controls_.size(); ++i)
+    if (const uint16_t st = h & controls_[i].button) out.push_back({int(i), st});
+  return out;
+}
+
+TouchRect TouchControls::sprite(int control, uint16_t state, Framebuffer& out) const {
+  if (control < 0 || control >= int(controls_.size())) return {};
+  Control c = controls_[size_t(control)];
+  // Room for the shadow, the gold rims and the pressed glow.
+  const float m = unit_ * 6;
+  const float hw = (c.kind == Control::Pill ? c.half_w : c.r) + m, hh = c.r + m;
+  const int x0 = int(std::floor(c.x - hw)), y0 = int(std::floor(c.y - hh));
+  const int x1 = int(std::ceil(c.x + hw)), y1 = int(std::ceil(c.y + hh));
+  out.resize(std::max(1, x1 - x0), std::max(1, y1 - y0));
+  out.clear(0);
+  c.x -= float(x0);
+  c.y -= float(y0);
+  if (c.kind == Control::Cross) draw_cross(out, c, state, unit_);
+  else if (c.kind == Control::Pill) draw_pill(out, c, state != 0, unit_);
+  else draw_round(out, c, state != 0, unit_);
+  return TouchRect{float(x0), float(y0), float(out.width()), float(out.height())};
 }
 
 }  // namespace rq

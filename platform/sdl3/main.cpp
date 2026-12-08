@@ -26,6 +26,7 @@
 #include <iterator>
 #include <filesystem>
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -224,7 +225,8 @@ void report_import(void* user, const char* what, float done) {
 struct FileChoice {
   std::mutex lock;
   bool ready = false;
-  std::string path;  // empty: cancelled
+  std::string path;   // empty: cancelled, or failed with `error`
+  std::string error;
 };
 
 void SDLCALL file_chosen(void* user, const char* const* files, int /*filter*/) {
@@ -233,6 +235,17 @@ void SDLCALL file_chosen(void* user, const char* const* files, int /*filter*/) {
   c.ready = true;
   c.path = files && files[0] ? files[0] : "";
 }
+
+#if defined(SDL_PLATFORM_IOS)
+// The iOS document picker's answer (ios::pick_disc).
+void disc_picked(void* user, const std::string& cue, const std::string& error) {
+  FileChoice& c = *static_cast<FileChoice*>(user);
+  std::lock_guard<std::mutex> hold(c.lock);
+  c.ready = true;
+  c.path = cue;
+  c.error = error;
+}
+#endif
 
 void SDLCALL feed_audio(void* user, SDL_AudioStream* stream, int additional_amount, int /*total_amount*/) {
   Audio& a = *static_cast<Audio*>(user);
@@ -277,22 +290,26 @@ int main(int argc, char** argv) {
   SDL_SetRenderVSync(renderer, 1);
   SDL_Texture* screen = nullptr;
   int screen_w = 0, logical_w = 0;
+  bool logical_fit = false;  // "fit to screen": scaled to fill, not by whole numbers
   // The texture is the picture's size; the window shows it at the game's
   // view size (the front end's wider screens are squeezed into the same
   // shape, as the original's 512- and 384-wide modes are on a television).
-  auto fit_screen = [&](int w, int view_w) {
+  auto fit_screen = [&](int w, int view_w, bool fill = false) {
     if (!screen || w != screen_w) {
       if (screen) SDL_DestroyTexture(screen);
       screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, SCREEN_H);
       SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
       screen_w = w;
     }
-    if (view_w != logical_w) {
+    if (view_w != logical_w || fill != logical_fit) {
       // With touch controls the picture's place is worked out here (below),
       // so the renderer draws in the window's own pixels.
       if (touch_mode) SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
-      else SDL_SetRenderLogicalPresentation(renderer, view_w, SCREEN_H, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+      else
+        SDL_SetRenderLogicalPresentation(renderer, view_w, SCREEN_H,
+                                         fill ? SDL_LOGICAL_PRESENTATION_LETTERBOX : SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
       logical_w = view_w;
+      logical_fit = fill;
     }
   };
   fit_screen(start_w, start_w);
@@ -301,7 +318,17 @@ int main(int argc, char** argv) {
   // the picture's width or a foldable's fold changes.
   TouchControls touch;
   Framebuffer touch_fb(1, 1);
-  SDL_Texture* touch_tex = nullptr;
+  SDL_Texture* touch_tex = nullptr;  // the controls, all released
+  int touch_drawn = -1;              // the layout it shows (generation)
+  // Each pressed control's own picture, kept per way it is pressed, laid
+  // over the released ones (so a press costs no drawing of the screen).
+  struct TouchSprite { SDL_Texture* tex = nullptr; SDL_FRect at{}; };
+  std::map<uint32_t, TouchSprite> touch_sprites;
+  Framebuffer sprite_fb(1, 1);
+  auto drop_touch_sprites = [&] {
+    for (auto& [k, sp] : touch_sprites) SDL_DestroyTexture(sp.tex);
+    touch_sprites.clear();
+  };
   int touch_view_w = 0;
   bool touch_dirty = true;
 #if defined(SDL_PLATFORM_IOS)
@@ -439,6 +466,9 @@ int main(int argc, char** argv) {
   std::unique_ptr<ImportScreen> importer;
   std::unique_ptr<ImportJob> job;
   FileChoice choice;
+#if defined(SDL_PLATFORM_IOS)
+  bool tapped = false;  // the import screen was tapped (off the controls): choose a file
+#endif
   const bool first_run = disc_cache.empty() && !standins && rooms_dir.empty() && !user_cache.empty();
   if (has_flag(argc, argv, "--import") || first_run) importer = std::make_unique<ImportScreen>(!first_run);
   else start_game();
@@ -477,6 +507,9 @@ int main(int argc, char** argv) {
     importer->progress(what, done);
     if (!finished) return;
     job.reset();  // joins the worker
+#if defined(SDL_PLATFORM_IOS)
+    ios::clear_picked_disc();  // the copies the document picker made
+#endif
     const std::string target = user_cache + ".new";
     std::error_code ec;
     if (ok) {
@@ -560,6 +593,15 @@ int main(int argc, char** argv) {
             game->enter_room(game->room_index() - 1);
           break;
         case SDL_EVENT_FINGER_DOWN:
+#if defined(SDL_PLATFORM_IOS)
+          // No Enter key on iOS: tapping the import screen anywhere but on a
+          // control asks for the disc.
+          if (importer && touch_fb.width() > 1 &&
+              (importer->state() == ImportScreen::State::Welcome || importer->state() == ImportScreen::State::Failed) &&
+              (pad || !touch.on_control(e.tfinger.x * touch_fb.width(), e.tfinger.y * touch_fb.height())))
+            tapped = true;
+          [[fallthrough]];
+#endif
         case SDL_EVENT_FINGER_MOTION:
           if (touch_mode && touch_fb.width() > 1)
             touch.touch(int64_t(e.tfinger.fingerID), e.tfinger.x * touch_fb.width(), e.tfinger.y * touch_fb.height());
@@ -605,30 +647,26 @@ int main(int argc, char** argv) {
           std::lock_guard<std::mutex> hold(choice.lock);
           if (choice.ready) {
             choice.ready = false;
-            if (choice.path.empty()) importer->cancelled();
-            else begin_import(choice.path);
+            if (!choice.path.empty()) begin_import(choice.path);
+            else if (!choice.error.empty()) importer->failed(choice.error);
+            else importer->cancelled();
           }
         }
         check_import();
         if (!importer) continue;  // the import finished: the title screen is next
-        const uint16_t touch_held = touch_mode && !pad ? touch.held() : 0;
+        uint16_t touch_held = touch_mode && !pad ? touch.held() : 0;
+#if defined(SDL_PLATFORM_IOS)
+        importer->set_touch(true);
+        if (tapped) touch_held |= BTN_START;  // a tap is Start for one frame
+        tapped = false;
+#endif
         switch (importer->step(read_input(pad) | touch_held)) {
           case ImportScreen::Action::ChooseFile: {
 #if defined(SDL_PLATFORM_IOS)
-            // The player copies their .cue and .bin into the app's shared
-            // folder (Files: On My iPhone > Requiem); the first .cue there is used.
-            std::string cue;
-            std::error_code ec;
-            for (const auto& f : fs::directory_iterator(ios::documents_dir(), ec)) {
-              std::string ext = f.path().extension().string();
-              std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-              if (ext == ".cue") { cue = f.path().string(); break; }
-            }
-            if (cue.empty())
-              importer->failed("Copy your disc's .cue and .bin files into Requiem's folder in the Files app "
-                               "(On My iPhone > Requiem), then try again.");
-            else
-              begin_import(cue);
+            // The system's document picker: the player selects the .cue with
+            // its .bin files, from anywhere Files reaches (ios_device.mm).
+            importer->choosing();
+            ios::pick_disc(window, disc_picked, &choice);
 #else
             importer->choosing();
             static const SDL_DialogFileFilter kCue[] = {{"Disc image (.cue)", "cue"}};
@@ -711,8 +749,18 @@ int main(int argc, char** argv) {
         const std::string title = game->front_end_active() ? std::string("Requiem") : "Requiem - " + game->room().name;
         SDL_SetWindowTitle(window, title.c_str());
       }
+      // "Fit to screen" (the options): the picture takes the window's shape
+      // (with touch controls, the space they leave it).
+      const bool fill = game->front_settings().shape == FrontSettings::Fit;
+      if (touch_mode) {
+        if (!touch_dirty) game->set_screen_shape(touch.area_shape());
+      } else {
+        int ow = 0, oh = 0;
+        SDL_GetWindowSizeInPixels(window, &ow, &oh);
+        if (ow > 0 && oh > 0) game->set_screen_shape(double(ow) / oh);
+      }
       game->render(fb);  // sizes fb to the game's picture
-      fit_screen(fb.width(), game->view_width());
+      fit_screen(fb.width(), game->view_width(), fill);
     }
     SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -732,11 +780,26 @@ int main(int argc, char** argv) {
       const SDL_FRect dst{std::round(p.x + (p.w - pw) / 2), std::round(p.y + (p.h - ph) / 2), pw, ph};
       SDL_RenderTexture(renderer, screen, nullptr, &dst);
       if (!pad && touch_tex) {
-        if (touch.changed()) {
-          touch.draw(touch_fb);
+        if (touch.generation() != touch_drawn) {
+          touch.draw_released(touch_fb);
           SDL_UpdateTexture(touch_tex, nullptr, touch_fb.data(), touch_fb.pitch_bytes());
+          drop_touch_sprites();
+          touch_drawn = touch.generation();
         }
         SDL_RenderTexture(renderer, touch_tex, nullptr, nullptr);
+        for (const TouchControls::Press& pr : touch.pressed()) {
+          TouchSprite& sp = touch_sprites[uint32_t(pr.control) << 16 | pr.state];
+          if (!sp.tex) {
+            const TouchRect r = touch.sprite(pr.control, pr.state, sprite_fb);
+            sp.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, sprite_fb.width(),
+                                       sprite_fb.height());
+            if (!sp.tex) continue;
+            SDL_SetTextureBlendMode(sp.tex, SDL_BLENDMODE_BLEND);
+            SDL_UpdateTexture(sp.tex, nullptr, sprite_fb.data(), sprite_fb.pitch_bytes());
+            sp.at = SDL_FRect{r.x, r.y, r.w, r.h};
+          }
+          SDL_RenderTexture(renderer, sp.tex, nullptr, &sp.at);
+        }
       }
     } else {
       SDL_RenderTexture(renderer, screen, nullptr, nullptr);
@@ -750,6 +813,7 @@ int main(int argc, char** argv) {
   if (pad) SDL_CloseGamepad(pad);
   SDL_DestroyTexture(screen);
   if (touch_tex) SDL_DestroyTexture(touch_tex);
+  drop_touch_sprites();
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   SDL_Quit();
