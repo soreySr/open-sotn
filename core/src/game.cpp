@@ -1144,7 +1144,8 @@ void Game::spawn_object(int i) {
   else if ((set_clock_inputs(), mechanisms_.spawn(o, i, room_, player_, cam_y_, castle_flags_))) {  // castle_mechanisms.h
     // The tables and chairs by the save room take the stage's colours for
     // their set (its EInit entry).
-    if (Mechanism& m = mechanisms_.list.back(); m.kind == Mechanism::Kind::OwFurniture) {
+    if (o.name == "ow_furniture" && !mechanisms_.list.empty()) {
+      Mechanism& m = mechanisms_.list.back();
       const auto sd = stage_data_.find(room_.stage);
       if (sd != stage_data_.end())
         for (const auto& in : sd->second.einit)
