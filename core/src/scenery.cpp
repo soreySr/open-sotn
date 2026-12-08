@@ -11,6 +11,20 @@ constexpr struct { int frames, picture; } kCandleFlicker[] = {{4, 1}, {4, 2}};
 constexpr int kCandleSteps = 2;
 }  // namespace
 
+// Steps a looping list of [frames, picture]; a length of 0xFF holds the
+// picture before it for good.
+static void loop_pairs(const std::vector<std::array<int, 2>>& pairs, int& at, int& timer, int& picture) {
+  if (pairs.empty()) return;
+  if (timer == 0) {
+    at %= int(pairs.size());
+    if (pairs[size_t(at)][0] == 0xFF) return;
+    picture = pairs[size_t(at)][1];
+    timer = std::max(1, pairs[size_t(at)][0]);
+    at = (at + 1) % int(pairs.size());
+  }
+  --timer;
+}
+
 void Prop::update() {
   if (kind == Kind::ShuttingWindow) {
     switch (step) {
@@ -31,18 +45,14 @@ void Prop::update() {
   }
   if (broken) {
     if (puff > 0) --puff;
+    if (kind == Kind::Breakable && lamp_remains >= 0) lamp_frame = lamp_remains;
+    if (kind == Kind::Breakable && lamp_remains < 0) loop_pairs(lamp_anim, lamp_step, lamp_timer, lamp_frame);
     return;
   }
-  if (kind == Kind::Breakable) {  // the table's animation, looping
+  if (kind == Kind::Breakable) {  // the table's animations, looping
     ++ticks;
-    if (anim.empty()) return;
-    if (timer == 0) {
-      step %= int(anim.size());
-      frame = anim[size_t(step)][1];
-      timer = std::max(1, anim[size_t(step)][0]);
-      step = (step + 1) % int(anim.size());
-    }
-    --timer;
+    loop_pairs(anim, step, timer, frame);
+    loop_pairs(lamp_anim, lamp_step, lamp_timer, lamp_frame);
     return;
   }
   if (timer == 0) {

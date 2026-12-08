@@ -224,6 +224,18 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
         if (b.has("explosion")) t.explosion = b["explosion"].as_int();
         if (b.has("set")) t.set = b["set"].as_int();
         if (b.has("blend")) t.blend = b["blend"].as_int();
+        if (b.has("palette")) t.palette = b["palette"].as_int();
+        if (b.has("remains")) t.remains = b["remains"].as_int();
+        if (b.has("drop")) t.drop = b["drop"].as_int();
+        if (b.has("lamp") && b["lamp"].is_object()) {
+          const Json& l = b["lamp"];
+          if (l.has("anim") && l["anim"].is_array())
+            for (const Json& a : l["anim"].a)
+              if (a.is_array() && a.a.size() == 2) t.lamp_anim.push_back({a.a[0].as_int(), a.a[1].as_int()});
+          if (l.has("set")) t.lamp_set = l["set"].as_int();
+          if (l.has("blend")) t.lamp_blend = l["blend"].as_int();
+          if (l.has("remains")) t.lamp_remains = l["remains"].as_int();
+        }
         d.breakables.push_back(std::move(t));
       }
     if (j.has("prize_drops") && j["prize_drops"].is_array())

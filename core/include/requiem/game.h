@@ -167,6 +167,13 @@ class Game {
     struct BreakableType {
       std::vector<std::array<int, 2>> anim;  // [frames, picture]
       int hitbox_h = 8, explosion = 0, set = 3, blend = 0;
+      int palette = -1;  // its own palette (-1: the one its set's entity set-up gives)
+      // A lamp drawn with it (the Long Library's hanging lamps): animation,
+      // set, blend and the picture it shows once the breakable is gone.
+      std::vector<std::array<int, 2>> lamp_anim;
+      int lamp_set = 0, lamp_blend = 0, lamp_remains = 0;
+      int remains = 0;  // the picture left once broken (0: none)
+      int drop = -2;    // the item it always drops, for good (-1: the prize its parameters name; -2: none)
     };
     std::vector<BreakableType> breakables;
   };
@@ -645,6 +652,7 @@ class Game {
   int view_w_ = view_width_for(DEFAULT_ASPECT);
   uint32_t rng_ = 0x2545F491u;
   uint16_t prev_held_ = 0;
+  uint16_t pad_tapped_ = 0;  // buttons that went down this frame (enemies that react to a press)
   uint32_t frame_ = 0;
   int cam_x_ = 0, cam_y_ = 0;
 

@@ -39,6 +39,12 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
 // original's width.
 void set_screen_offset(int x);
 
+// The Long Library's backdrops (render_library_bg.cpp): the colour behind
+// a room that has them, and those whose priority is in [z0, z1).
+uint32_t library_backdrop_colour(const Room& room, uint32_t sky);
+void draw_library_backdrop(Framebuffer& fb, const Room& room, int cam_x, int cam_y, const std::vector<int>* slots,
+                           int z0, int z1);
+
 struct ItemDb;
 // The swinging weapon's picture this frame (its own animation set and
 // palettes), at a room position; null or no set: none.

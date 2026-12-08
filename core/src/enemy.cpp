@@ -102,6 +102,11 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::MagicTome: return "magic_tome";
     case EnemyKind::BookSpell: return "book_spell";
     case EnemyKind::BookPage: return "book_page";
+    case EnemyKind::Thornweed: return "thornweed";
+    case EnemyKind::Corpseweed: return "corpseweed";
+    case EnemyKind::CorpseweedSpit: return "corpseweed_spit";
+    case EnemyKind::Ectoplasm: return "ectoplasm";
+    case EnemyKind::EctoplasmWisp: return "ectoplasm_wisp";
     case EnemyKind::OuijaTable: return "ouija_table";
     case EnemyKind::OuijaPiece: return "ouija_piece";
     case EnemyKind::Marionette: return "marionette";
@@ -172,6 +177,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Blade, EnemyKind::Slinger,
                                               EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan, EnemyKind::FleaArmor, EnemyKind::Dhuron,
                                               EnemyKind::Spellbook, EnemyKind::MagicTome,
+                                              EnemyKind::Thornweed, EnemyKind::Corpseweed, EnemyKind::Ectoplasm,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
@@ -223,6 +229,11 @@ EnemyDefs builtin_enemy_defs() {
   add("spellbook", EnemyKind::Spellbook, 20, 12, 8, 8);
   d["spellbook"].shot_attack = 14;
   add("magic_tome", EnemyKind::MagicTome, 30, 16, 8, 8);
+  add("thornweed", EnemyKind::Thornweed, 10, 7, 4, 4);
+  add("corpseweed_root", EnemyKind::Thornweed, 10, 7, 4, 4);
+  add("corpseweed", EnemyKind::Corpseweed, 34, 15, 5, 8);
+  d["corpseweed"].shot_attack = 16;
+  add("ectoplasm", EnemyKind::Ectoplasm, 10, 12, 8, 8);
   d["magic_tome"].shot_attack = 18;
   d["dhuron"].bite_attack = 20;
   d["flea_armor"].bite_attack = 18;
@@ -2842,12 +2853,607 @@ void update_book_page(Enemy& e, EnemyContext& c) {
 }
 
 // ---------------------------------------------------------------------------
+// Thornweed and Corpseweed (decomp: src/st/e_thornweed_corpseweed.h). The
+// weed drops to the floor and waits for Alucard to come within 80 px
+// across, then wakes and sways. A Corpseweed's weed (params 1) grows one
+// 64 frames later: leaves spread from its foot, then a stalk climbs
+// 112 px (the side it faces first), then its head swells out on top. The
+// head turns toward where he was when it grew; 128 frames on, and every 32
+// after while he is behind it, it charges for 32 frames and spits; struck,
+// it sways for 32 frames. Beaten, the head drops and bursts, and the leaves
+// and stalk wither into the floor; the weed fades over 128 frames and goes.
+
+const GameTable<int16_t> kWeedFeet("enemy.thornweed_feet", 8);
+const GameTable<uint8_t> kThornWake("enemy.thornweed_wake", 10);
+const GameTable<uint8_t> kThornSway("enemy.thornweed_sway", 10);
+const GameTable<uint8_t> kCorpseWake("enemy.corpseweed_wake", 10);
+const GameTable<uint8_t> kCorpseSway("enemy.corpseweed_sway", 10);
+const GameTable<uint8_t> kCorpseCharge("enemy.corpseweed_charge", 6);
+const GameTable<uint8_t> kSpitFly("enemy.corpseweed_spit_fly", 6);
+const GameTable<uint8_t> kSpitSplash("enemy.corpseweed_spit_splash", 10);
+const GameTable<int8_t> kWeedBoxes("enemy.thornweed_boxes", 44);    // (x, y, half w, half h)
+const GameTable<uint8_t> kWeedBoxOf("enemy.thornweed_box_of", 29);  // by picture
+
+namespace weed {
+enum Step { SETUP, DROP, WAIT, WAKE, SWAY, FADE = 6 };
+enum HeadStep { H_LEAVES = 1, H_STALK, H_SWELL, H_READY, H_SPIT, H_DOWN };
+// The head's quads, in path: leaves (x0..x3, y0..y3), stalk (likewise),
+// then the leaves' and stalk's shade and the stalk's bottom v (two
+// corners). Room px.
+enum Quad { LX = 0, LY = 4, SX = 8, SY = 12, L_SHADE = 16, S_SHADE, V2, V3, QUAD_SIZE };
+
+void look(Enemy& e, const EnemyContext& c, int id) {
+  const auto* in = c.init_for(id);
+  e.anim_set = in ? in->at(0) : OVL | 7;
+  e.palette = in ? in->at(3) : 0;
+}
+void boxes(Enemy& e) {
+  const size_t b = size_t(kWeedBoxOf[size_t(std::clamp(e.frame, 0, 28))]) * 4;
+  e.off_back = kWeedBoxes[b];
+  e.off_y = kWeedBoxes[b + 1];
+  e.half_w = kWeedBoxes[b + 2];
+  e.half_h = kWeedBoxes[b + 3];
+}
+Enemy* find(EnemyContext& c, const Enemy& e, EnemyKind kind) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.kind == kind && o.tag == e.tag) return &o;
+  return nullptr;
+}
+void burst(Enemy& e, EnemyContext& c, int dy, int params) {
+  Enemy x = child(e, EnemyKind::Explosion);
+  x.y = fx_from_int(py(e) + dy);
+  x.params = params;
+  spawn(c, x);
+  c.sfx(sfx::SMALL_FLAME_IGNITE);
+  e.gone = true;
+}
+}  // namespace weed
+
+void update_thornweed(Enemy& e, EnemyContext& c) {
+  using namespace weed;
+  const bool corpse = e.params != 0;
+  if (e.defeated && e.step < FADE) {
+    if (!(corpse && e.sub)) return burst(e, c, -4, 0);
+    set_step(e, FADE);
+  }
+  switch (e.step) {
+    case SETUP:
+      look(e, c, 0x9D);
+      e.frame = corpse ? 9 : 1;
+      e.step = DROP;
+      break;
+    case DROP:
+      if (collision3(e, c, kWeedFeet) & 1) set_step(e, WAIT);
+      break;
+    case WAIT:
+      if (dist_x(e, c) < 0x50) set_step(e, WAKE);
+      break;
+    case WAKE:
+      if (!animate(e, corpse ? kCorpseWake : kThornWake)) {
+        e.timer = 0x40;
+        set_step(e, SWAY);
+      }
+      break;
+    case SWAY:
+      if (e.step_s == 0) {
+        if (!corpse) {
+          e.step_s = 1;
+        } else if (!--e.timer) {
+          e.step_s = 1;
+          Enemy head = child(e, EnemyKind::Corpseweed);
+          head.flip = (side(e, c) & 1) != 0;
+          head.tag = e.tag;
+          head.object = e.object;
+          head.flags = eflag::KEEP_ALIVE;
+          if (c.defs) {
+            if (const auto it = c.defs->find("corpseweed"); it != c.defs->end()) {
+              const EnemyDef& d = it->second;
+              head.def_name = d.name;
+              head.hp = head.max_hp = d.hp;
+              head.contact_damage = d.attack;
+              head.element = d.element;
+              head.flags |= d.flags & (eflag::COUNTS_KILL | eflag::DROP_A | eflag::DROP_B | eflag::BLOOD);
+              head.bite_damage = d.shot_attack;  // its spit
+              head.cycle = d.shot_element;
+            }
+            // Its weed now counts as the Corpseweed's root.
+            if (const auto it = c.defs->find("corpseweed_root"); it != c.defs->end()) {
+              e.def_name = it->second.name;
+              e.contact_damage = it->second.attack;
+              e.element = it->second.element;
+            }
+          }
+          spawn(c, head);
+          e.sub = 1;
+        }
+      }
+      animate(e, corpse ? kCorpseSway : kThornSway);
+      break;
+    case FADE:
+      if (e.step_s == 0) {
+        if (Enemy* head = find(c, e, EnemyKind::Corpseweed)) head->defeated = true;
+        e.hitbox_state = 0;
+        e.opacity = 0x80;
+        e.step_s = 1;
+      }
+      if (--e.opacity <= 0) return burst(e, c, -0xC, 2);
+      break;
+  }
+  boxes(e);
+}
+
+namespace weed {
+// The leaves and stalk sway: the leaves 2 px across and 4 up and down, the
+// stalk by `bob` across (8 at rest; swinging after a hit) and 4 up and down.
+// The head rides the stalk's top.
+void sway(Enemy& e) {
+  int* q = e.path.data();
+  if (e.attack_timer) {
+    --e.attack_timer;
+    e.alpha += (e.attack_timer & 0x10) ? 1 : -1;
+  } else {
+    e.alpha = 8;
+  }
+  if (e.joint.lit) {  // leaves grown
+    e.joint.seq = int16_t(e.joint.seq + 0x100);
+    e.joint.left = int16_t(e.joint.left + 0x200);
+    const int dx = (icos(e.joint.seq) * 2) >> 12, dy = (isin(e.joint.left) * 4) >> 12;
+    const int mid = (q[LX + 2] + q[LX + 3]) / 2;
+    q[LX + 0] = mid - 0xC + dx;
+    q[LX + 1] = mid + 0xC + dx;
+    q[LY + 0] = q[LY + 2] - 0x28 + dy;
+    q[LY + 1] = q[LY + 2] - 0x28 - dy;
+  }
+  if (e.joint.thrown) {  // stalk grown
+    e.joint.goal = int16_t(e.joint.goal + 0x38);
+    e.joint.spin = int16_t(e.joint.spin + 0x64);
+    const int dx = (e.alpha * isin(e.joint.goal)) >> 12, dy = (isin(e.joint.spin) * 4) >> 12;
+    const int mid = (q[SX + 2] + q[SX + 3]) / 2;
+    q[SX + 0] = mid + (e.flip ? -0x14 : 0x14) + dx;
+    q[SX + 1] = mid + (e.flip ? 0x14 : -0x14) + dx;
+    q[SY + 0] = q[SY + 2] - 0x70 + dy;
+    q[SY + 1] = q[SY + 2] - 0x70 - dy;
+    e.x = fx_from_int(q[SX + 0] + (e.flip ? 0xC : -0xC));
+    e.y = fx_from_int(q[SY + 0] + 0xC);
+  }
+}
+
+void grow_stalk(Enemy& e) {
+  int* q = e.path.data();
+  const int x = px(e), dir = e.flip ? -1 : 1;  // the side it faces
+  int& near_x = q[SX + 0];
+  int& far_x = q[SX + 1];
+  switch (e.step_s) {
+    case 0:  // up 2 a frame, spreading
+      q[SY + 0] -= 2;
+      q[SY + 1] = q[SY + 0];
+      if (std::abs(near_x - x) < 0xA) near_x += dir;
+      far_x -= dir;
+      if (std::abs(x - far_x) >= 0x10) e.step_s = 1;
+      break;
+    case 1: {  // the facing edge climbs; the other follows from 0x59 down
+      int& lead = e.flip ? q[SY + 0] : q[SY + 1];
+      int& lag = e.flip ? q[SY + 1] : q[SY + 0];
+      --lead;
+      const int h = q[SY + 2] - lead;
+      if (h < 0x59) --lag;
+      if (h >= 0x70) e.step_s = 2;
+      break;
+    }
+    case 2: {  // the other edge catches up
+      int& lag = e.flip ? q[SY + 1] : q[SY + 0];
+      --lag;
+      if (q[SY + 3] - lag >= 0x70) e.step_s = 3;
+      break;
+    }
+    default: {  // both edges spread to 20 px
+      int done = 0;
+      if (std::abs(near_x - x) < 0x14) near_x += dir; else ++done;
+      if (std::abs(x - far_x) < 0x14) far_x -= dir; else ++done;
+      if (done == 2) {
+        e.joint.thrown = true;
+        e.hitbox_state = 3;
+        set_step(e, H_SWELL);
+      }
+      break;
+    }
+  }
+}
+
+void wither(Enemy& e, EnemyContext& c) {
+  int* q = e.path.data();
+  if (e.step_s == 0) {
+    e.joint.lit = e.joint.thrown = false;
+    e.hitbox_state = 0;
+    e.step_s = 1;
+  }
+  if (e.step_s == 1) {  // the head drops, turning, and bursts on the floor
+    move(e);
+    e.vy += FX(0.09375);
+    e.rotate += 0x20;
+    const Collider k = col(c, px(e), py(e) + 8);
+    if (k.effects & fx_bits::SOLID) {
+      c.sfx(sfx::QUICK_STUTTER_EXPLODE_B);
+      set_py(e, py(e) + k.top);
+      Enemy x = child(e, EnemyKind::Explosion);
+      x.params = 1;
+      spawn(c, x);
+      e.frame = 0;
+      if (Enemy* root = find(c, e, EnemyKind::Thornweed)) root->defeated = true;
+      c.sfx_at(sfx::NOISE_SWEEP_DOWN_A, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.step_s = 2;
+    }
+    return;
+  }
+  ++e.timer;
+  if (e.timer & 1) {  // the leaves, every other frame
+    if (q[LX + 1] > q[LX + 0]) { ++q[LX + 0]; --q[LX + 1]; }
+    if (q[LY + 0] < q[LY + 2]) ++q[LY + 0];
+    if (q[LY + 1] < q[LY + 3]) ++q[LY + 1];
+    q[L_SHADE] = std::max(0, q[L_SHADE] - 3);
+  }
+  int& a = e.flip ? q[SX + 1] : q[SX + 0];
+  int& b = e.flip ? q[SX + 0] : q[SX + 1];
+  if (a > b) { --a; ++b; }
+  if (q[SY + 0] < q[SY + 2]) ++q[SY + 0];
+  if (q[SY + 1] < q[SY + 3]) ++q[SY + 1];
+  if (q[V2] > 0) --q[V2];  // sinking into the floor
+  if (q[V3] > 0) --q[V3];
+  q[S_SHADE] = std::max(0, q[S_SHADE] - 1);
+}
+}  // namespace weed
+
+void update_corpseweed(Enemy& e, EnemyContext& c) {
+  using namespace weed;
+  if (!find(c, e, EnemyKind::Thornweed)) { e.gone = true; return; }
+  if (e.defeated && e.step < H_DOWN) set_step(e, H_DOWN);
+  int* q = nullptr;
+  switch (e.step) {
+    case SETUP: {
+      look(e, c, 0x9F);
+      e.frame = 0;
+      e.off_back = 2;
+      e.off_y = 9;
+      e.scale_x = e.scale_y = 0;
+      e.hitbox_state = 0;
+      e.alpha = 8;
+      const int x = px(e), y = py(e);
+      e.path.assign(QUAD_SIZE, 0);
+      q = e.path.data();
+      for (int k = 0; k < 4; ++k) {
+        q[LX + k] = q[SX + k] = x;
+        q[LY + k] = q[SY + k] = y;
+      }
+      q[SX + 2] = x + (e.flip ? -0x14 : 0x14);
+      q[SX + 3] = x + (e.flip ? 0x14 : -0x14);
+      q[L_SHADE] = q[S_SHADE] = 0x80;
+      q[V2] = q[V3] = 0x70;
+      e.step = H_LEAVES;
+      [[fallthrough]];
+    }
+    case H_LEAVES:
+      q = e.path.data();
+      if (e.step_s == 0) {  // spreading
+        q[LX + 0] = --q[LX + 2];
+        q[LX + 1] = ++q[LX + 3];
+        if (q[LX + 1] - q[LX + 0] >= 0x18) e.step_s = 1;
+      }
+      if (e.step_s < 2) {  // and rising
+        q[LY + 0] = --q[LY + 1];
+        if (q[LY + 2] - q[LY + 0] >= 0x28) e.step_s = 2;
+      } else {
+        e.joint.lit = true;
+        set_step(e, H_STALK);
+      }
+      break;
+    case H_STALK:
+      grow_stalk(e);
+      break;
+    case H_SWELL:
+      e.frame = 0x13;
+      if (e.scale_x < 0x100) {
+        e.scale_x = e.scale_y = e.scale_y + 8;
+      } else {
+        set_step(e, H_READY);
+      }
+      break;
+    case H_READY:
+      if (e.step_s == 0) { e.timer = 0x80; e.step_s = 1; }
+      e.frame = 0x13;
+      if (!--e.timer) {
+        if ((side(e, c) & 1) == int(e.flip)) set_step(e, H_SPIT);
+        else e.timer = 0x20;
+      }
+      if (e.hit_flags & 2) e.attack_timer = 0x20;  // struck: it sways
+      break;
+    case H_SPIT:
+      if (e.step_s == 0) { e.timer = 0x20; e.step_s = 1; }
+      if (e.step_s == 1) {
+        animate(e, kCorpseCharge);
+        if (!--e.timer) set_sub(e, 2);
+        break;
+      }
+      if (e.step_s == 2) {
+        e.frame = 0x15;
+        c.sfx_at(sfx::CORPSEWEED_ATTACK, px(e) - c.cam_x, py(e) - c.cam_y);
+        Enemy s = child(e, EnemyKind::CorpseweedSpit);
+        s.z = e.z + 1;
+        s.x = fx_from_int(px(e) + (e.flip ? -4 : 4));
+        s.y = fx_from_int(py(e) + 0xD);
+        s.contact_damage = e.bite_damage;
+        s.element = e.cycle;
+        s.hp = s.max_hp = 1;
+        s.flags = eflag::DESTROY_OFF;
+        s.tag = 0;
+        spawn(c, s);
+        e.timer = 0x10;
+        e.step_s = 3;
+      }
+      if (!--e.timer) set_step(e, H_READY);
+      break;
+    case H_DOWN:
+      wither(e, c);
+      break;
+  }
+  sway(e);
+}
+
+// The spit: thrown at 1/32 px a frame for each px Alucard is off across (up
+// to 96), falling 1/8 px a frame faster each frame; it splashes where it
+// lands (a fan of spray, fading) and goes when its splash is over. Struck,
+// it bursts.
+void update_corpseweed_spit(Enemy& e, EnemyContext& c) {
+  if ((e.hit_flags && !(e.hit_flags & 0x80)) || e.defeated) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    spawn(c, x);
+    e.gone = true;
+    return;
+  }
+  switch (e.step) {
+    case 0: {
+      weed::look(e, c, 0xA0);
+      const int reach = std::min(dist_x(e, c), 0x60);
+      e.vx = (e.flip ? -reach : reach) * FX(1.0 / 32);
+      e.path.assign(10, 0);
+      e.step = 1;
+      break;
+    }
+    case 1: {
+      animate(e, kSpitFly);
+      move(e);
+      e.vy += FX(0.125);
+      const Collider k = col(c, px(e), py(e) + 1);
+      if (k.effects & fx_bits::SOLID) {
+        c.sfx(sfx::NOISE_SWEEP_DOWN_A);
+        set_py(e, py(e) + k.top);
+        set_step(e, 2);
+      }
+      break;
+    }
+    case 2: {
+      if (!animate(e, kSpitSplash)) { e.gone = true; return; }
+      int* q = e.path.data();  // the splash: x0..x3, y0..y3, shade
+      const int x = px(e), y = py(e), dir = e.flip ? -1 : 1;
+      if (e.step_s == 0) {
+        q[4] = y - 4; q[5] = y - 0x20; q[6] = q[7] = y;
+        q[0] = q[2] = x;
+        q[1] = q[3] = x + 0x20 * dir;
+        q[8] = 0x40;
+        e.step_s = 1;
+      } else {
+        q[0] += dir; q[1] += 8 * dir; q[2] -= dir; q[3] += 6 * dir;
+        q[4] -= 3; q[5] -= 0xA; q[6] += 1; q[7] -= 1;
+        q[8] = std::max(0, q[8] - 7);
+      }
+      break;
+    }
+  }
+  weed::boxes(e);
+}
+
+// ---------------------------------------------------------------------------
 // Plays an animation of 16-bit (duration, picture) pairs (anim_pairs.h).
 void play_frames(Enemy& e, const uint16_t* pairs) { play_frames16(e.pose, e.pose_timer, e.frame, pairs); }
 void start_frames(Enemy& e, int which) {
   e.pose = 0;
   e.pose_timer = 0;
   e.death_x = which;
+}
+
+// ---------------------------------------------------------------------------
+// Ectoplasm (decomp: src/st/lib/e_ectoplasm.c). A ghostly blob that circles
+// a point held fixed on the screen, so it keeps pace with the camera: an
+// ellipse 56 by 32 px across and up (params 1: 64 by 24, the other way
+// round and faster), bobbing 2 px as it goes and shedding a wisp every 8
+// frames. When Alucard swings, it doubles its speed and its circle swells
+// and shrinks back over the next 192 frames. Struck, it squashes for 32
+// frames and turns back the way it came, twice as fast (the speed eases
+// back down by one a frame). Beaten, it squashes, shrinks and falls,
+// popping as it goes, until it drops off the bottom of the screen.
+// TODO: params 0x10 is one the Lesser Demon calls up; it stays hidden here
+// until that fight exists.
+
+const GameTable<uint16_t> kEctoCircle("enemy.ectoplasm_circle", 10);
+const GameTable<uint16_t> kEctoCircleWide("enemy.ectoplasm_circle_wide", 10);
+const GameTable<uint16_t> kEctoWisp("enemy.ectoplasm_wisp", 26);
+const GameTable<uint16_t> kEctoWispBright("enemy.ectoplasm_wisp_bright", 26);
+
+namespace ecto {
+enum Step { SETUP, CIRCLE, SWELL, SQUASH, FALL, HIDDEN = 0x20 };
+void look(Enemy& e, const EnemyContext& c) {
+  const auto* in = c.init_for(0x58);
+  e.anim_set = in ? in->at(0) : OVL | 5;
+  e.palette = in ? in->at(3) : 0;
+}
+// A pop near it as it falls, drawn just in front.
+void pop_near(Enemy& e, EnemyContext& c) {
+  Enemy x = child(e, EnemyKind::Explosion);
+  set_px(x, px(e) + (c.rnd() & 0x1F) - 0x10);
+  set_py(x, py(e) + (c.rnd() & 0x1F) - 0x10);
+  x.z = e.z + 2;
+  spawn(c, x);
+}
+// Its state, in path.
+enum Slot { HOME_X, HOME_Y, TURN, BOB, SWELL_AT, AGE, RADIUS_X, RADIUS_Y, ANGLE, SPEED, TOP_SPEED, SHRINK, SLOT_COUNT };
+
+void shed_wisp(Enemy& e, EnemyContext& c) {
+  Enemy w = child(e, EnemyKind::EctoplasmWisp);
+  w.params = e.params & 1;
+  w.tag = e.tag;
+  w.z = e.z - 1;  // TODO(verify): which of the two draws in front
+  spawn(c, w);
+}
+
+// The spot on its circle: its home on screen, plus the ellipse at its
+// turn and the bob, back in room px.
+void place(Enemy& e, const EnemyContext& c) {
+  const int* s = e.path.data();
+  const int across = ((icos(s[TURN]) * s[RADIUS_X]) >> 8) << 4;
+  int up = -(((isin(s[TURN]) * s[RADIUS_Y]) >> 8) << 4);
+  up -= (isin(s[BOB]) << 1) << 4;
+  set_px(e, c.cam_x + s[HOME_X] + (across >> 16));
+  set_py(e, c.cam_y + s[HOME_Y] + (up >> 16));
+}
+
+void ease_speed(int* s) {
+  if (std::abs(s[SPEED]) <= s[TOP_SPEED]) return;
+  s[SPEED] += s[SPEED] > 0 ? -1 : 1;
+}
+
+void swell(int* s) {
+  const int a = s[SWELL_AT];
+  const bool growing = a < 0x1000;
+  const int d = growing ? isin(a) >> 4 : -(isin(a) >> 5);
+  s[RADIUS_X] += d;
+  s[RADIUS_Y] += d;
+  s[SWELL_AT] += growing ? 0x20 : 0x40;
+}
+
+// Squashed by `size` (1.0 = 0x100): taller and a little narrower as the
+// wobble's angle turns.
+void squash(Enemy& e, int size, int angle) {
+  e.scale_y = size + (isin(angle & 0x7FF) >> 4);
+  e.scale_x = size - (isin(angle & 0x7FF) >> 6);
+}
+
+void struck(Enemy& e, EnemyContext& c) {
+  int* s = e.path.data();
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if (e.defeated) {
+    c.sfx_at(sfx::ECTOPLASM_DEATH, sx, sy);
+    e.hitbox_state = 0;
+    s[ANGLE] = 0;
+    s[SHRINK] = 0x100;
+    s[AGE] = 0;
+    e.blend = 0x10;
+    e.step = FALL;
+    return;
+  }
+  if (e.step == SQUASH) return;
+  c.sfx_at(sfx::ECTOPLASM_BOING, sx, sy);
+  s[ANGLE] = 0;
+  e.step_s = e.step;  // where it goes back to
+  e.step = SQUASH;
+}
+}  // namespace ecto
+
+void update_ectoplasm(Enemy& e, EnemyContext& c) {
+  using namespace ecto;
+  if (e.step != SETUP && e.step < FALL && ((e.hit_flags & 3) || e.defeated)) struck(e, c);
+  int* s = e.path.data();
+  switch (e.step) {
+    case SETUP: {
+      look(e, c);
+      e.scale_x = e.scale_y = 0x100;
+      e.path.assign(SLOT_COUNT, 0);
+      s = e.path.data();
+      s[HOME_X] = px(e) - c.cam_x;
+      s[HOME_Y] = py(e) - c.cam_y;
+      const bool wide = e.params & 1;
+      s[RADIUS_X] = wide ? 0x4000 : 0x3800;
+      s[RADIUS_Y] = wide ? 0x1800 : 0x2000;
+      s[SPEED] = wide ? -10 : 8;
+      s[TOP_SPEED] = wide ? 10 : 8;
+      e.step = CIRCLE;
+      if (e.params & 0x10) {
+        s[RADIUS_X] = 0;
+        e.hitbox_state = 0;
+        e.frame = 0;
+        e.step = HIDDEN;
+        return;
+      }
+      break;
+    }
+    case HIDDEN:
+      return;
+    case CIRCLE:
+      s[TURN] += s[SPEED];
+      s[BOB] += 0x40;
+      if (c.attack_tapped) {
+        s[SPEED] *= 2;
+        s[SWELL_AT] = 0;
+        e.step = SWELL;
+      }
+      ease_speed(s);
+      break;
+    case SWELL:
+      s[TURN] += s[SPEED];
+      s[BOB] += 0x40;
+      swell(s);
+      if (s[SWELL_AT] == 0x2000) {
+        s[SPEED] /= 2;
+        e.step = CIRCLE;
+      }
+      break;
+    case SQUASH:
+      squash(e, 0x100, s[ANGLE]);
+      s[ANGLE] += 0x80;
+      if (s[ANGLE] == 0x1000) {
+        e.scale_x = e.scale_y = 0x100;
+        e.step = e.step_s;
+        s[SPEED] = -2 * s[SPEED];
+      }
+      break;
+    case FALL:
+      if (s[AGE] == 0x20) c.sfx_at(sfx::NOISE_SWEEP_DOWN_A, px(e) - c.cam_x, py(e) - c.cam_y);
+      squash(e, s[SHRINK], s[ANGLE]);
+      s[ANGLE] += 0x80;
+      e.y += e.vy;
+      e.vy += 0x400;
+      s[SHRINK] = std::max(0x60, s[SHRINK] - 1);
+      if ((s[AGE] & 1) == 0) pop_near(e, c);
+      if (py(e) - c.cam_y > 0x100) { e.gone = true; return; }
+      break;
+  }
+  play_frames(e, (e.params & 1) ? kEctoCircleWide : kEctoCircle);
+  if ((++s[AGE] & 7) == 0) shed_wisp(e, c);
+  if (e.step != FALL) place(e, c);
+}
+
+// A wisp it sheds: set off up to 12 px from it, above, it rises a pixel a
+// frame as it plays out; while its ectoplasm falls it flickers brighter.
+namespace ecto {
+// Set off from a spot on the upper half of a 12 px circle around it.
+void start_wisp(Enemy& w, EnemyContext& c) {
+  look(w, c);
+  const int a = ((c.rnd() << 8) | c.rnd()) & 0x7FF;
+  w.x += icos(a) * 12 * 16;
+  w.y -= isin(a) * 12 * 16;
+  w.vy = -FX(1);
+  w.step = 1;
+}
+}  // namespace ecto
+
+void update_ectoplasm_wisp(Enemy& e, EnemyContext& c) {
+  const bool fresh = e.step == 0;
+  if (fresh) ecto::start_wisp(e, c);
+  if (!fresh && e.pose_timer < 0) { e.gone = true; return; }
+  if (!fresh) e.y += e.vy;
+  play_frames(e, e.params < 0x80 ? kEctoWisp : kEctoWispBright);
+  const Enemy* source = weed::find(c, e, EnemyKind::Ectoplasm);
+  const bool falling = source && source->step == ecto::FALL;
+  if (falling) e.blend = (--e.cycle & 1) ? 0x10 : 0x30;
 }
 
 // ---------------------------------------------------------------------------
@@ -11159,6 +11765,11 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::MagicTome: update_book(*this, c); break;
     case EnemyKind::BookSpell: update_book_spell(*this, c); break;
     case EnemyKind::BookPage: update_book_page(*this, c); break;
+    case EnemyKind::Thornweed: update_thornweed(*this, c); break;
+    case EnemyKind::Corpseweed: update_corpseweed(*this, c); break;
+    case EnemyKind::CorpseweedSpit: update_corpseweed_spit(*this, c); break;
+    case EnemyKind::Ectoplasm: update_ectoplasm(*this, c); break;
+    case EnemyKind::EctoplasmWisp: update_ectoplasm_wisp(*this, c); break;
     case EnemyKind::OuijaTable: update_ouija_table(*this, c); break;
     case EnemyKind::OuijaPiece: update_ouija_piece(*this, c); break;
     case EnemyKind::Marionette: update_marionette(*this, c); break;

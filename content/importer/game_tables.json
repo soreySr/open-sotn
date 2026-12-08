@@ -2886,6 +2886,138 @@
    "offset": 12652,
    "type": "s16",
    "count": 24
+  },
+  "enemy.ectoplasm_circle": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10992,
+   "type": "u16",
+   "count": 10
+  },
+  "enemy.ectoplasm_wisp": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11012,
+   "type": "u16",
+   "count": 26
+  },
+  "enemy.ectoplasm_circle_wide": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11064,
+   "type": "u16",
+   "count": 10
+  },
+  "enemy.ectoplasm_wisp_bright": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11084,
+   "type": "u16",
+   "count": 26
+  },
+  "lib.candle_table": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6760,
+   "type": "u8",
+   "count": 16
+  },
+  "lib.candle_table_glow": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 6776,
+   "type": "u8",
+   "count": 18
+  },
+  "lib.backdrop_depths": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 3524,
+   "type": "s16",
+   "count": 25
+  },
+  "lib.distant_shelves_at": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 3704,
+   "type": "s16",
+   "count": 8
+  },
+  "lib.distant_shelves_shade_0": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 3576,
+   "type": "u8",
+   "count": 25
+  },
+  "lib.distant_shelves_shade_1": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 3604,
+   "type": "u8",
+   "count": 25
+  },
+  "lib.distant_shelves_shade_2": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 3632,
+   "type": "u8",
+   "count": 25
+  },
+  "lib.distant_shelves_shade_3": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 3660,
+   "type": "u8",
+   "count": 25
+  },
+  "enemy.thornweed_feet": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11136,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.thornweed_wake": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11152,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.thornweed_sway": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11164,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.corpseweed_wake": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11176,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.corpseweed_sway": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11188,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.corpseweed_charge": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11200,
+   "type": "u8",
+   "count": 6
+  },
+  "enemy.corpseweed_spit_fly": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11208,
+   "type": "u8",
+   "count": 6
+  },
+  "enemy.corpseweed_spit_splash": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11216,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.thornweed_boxes": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11244,
+   "type": "s8",
+   "count": 44
+  },
+  "enemy.thornweed_box_of": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11288,
+   "type": "u8",
+   "count": 29
   }
  }
 }

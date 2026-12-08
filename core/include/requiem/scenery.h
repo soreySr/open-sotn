@@ -100,11 +100,25 @@ struct Prop {
   // turn every 2 frames (decomp: st/nz0/e_breakable.c). `ticks` counts frames.
   bool glow = false;
   uint32_t ticks = 0;
+  int explosion = 0, explosion_dy = 0;  // the explosion kind it breaks with, and how far below it
+  int hitbox_dy = 0;   // its hitbox's middle below its spot
+  int remains = 0;     // the picture left once broken (0: none)
+  // The prize (index in the stage's PrizeDrops) it always drops (-1: the
+  // one its parameters name; -2: none), given once; `for_good`: it stays
+  // broken once it has (an urn), else it comes back bare of it.
+  int drop = -2;
+  bool for_good = false;
+  // A lamp drawn with it (the Long Library's): its own animation and set,
+  // blended; once the breakable is gone it shows `lamp_remains` (-1: it
+  // plays on, as a candle table's glow).
+  std::vector<std::array<int, 2>> lamp_anim;
+  int lamp_set = 0, lamp_blend = 0, lamp_remains = 0, lamp_opacity = -1;
+  int lamp_frame = 0, lamp_step = 0, lamp_timer = 0;
 
   bool breakable() const { return kind == Kind::Candle || kind == Kind::Breakable; }
   Rect hitbox() const {
     if (broken || !breakable()) return Rect{};
-    return kind == Kind::Candle ? Rect{x - 4, y - 8, 8, 16} : Rect{x - 4, y - hitbox_h, 8, 2 * hitbox_h};
+    return kind == Kind::Candle ? Rect{x - 4, y - 8, 8, 16} : Rect{x - 4, y + hitbox_dy - hitbox_h, 8, 2 * hitbox_h};
   }
   void update();
   void smash() { if (!broken) { broken = true; puff = 16; } }

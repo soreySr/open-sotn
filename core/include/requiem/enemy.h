@@ -175,6 +175,11 @@ enum class EnemyKind : uint8_t {
   MagicTome,       // the same, darting straight across or up and down at him
   BookSpell,       // a book's spell: blooms out of its pages and fades (params 0 the spellbook's, 2 the tome's)
   BookPage,        // a page torn from a beaten book, flung out and falling
+  Thornweed,       // a weed: wakes as Alucard comes near and sways (params 1: a Corpseweed grows out of it)
+  Corpseweed,      // the Corpseweed: leaves and a stalk grow, its head sways atop it and spits at him
+  CorpseweedSpit,  // its spit: lobbed at him, splashing where it lands
+  Ectoplasm,       // a blob circling a spot on the screen; swells away when he swings
+  EctoplasmWisp,   // a wisp it sheds, rising as it fades
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -276,6 +281,7 @@ struct EnemyContext {
   bool player_dead = false;         // Alucard has fallen (the original's PLAYER_STATUS_DEAD)
   bool player_special = false;      // Alucard is throwing a sub-weapon (the original's SUBWPN status)
   bool player_striking = false;     // Alucard's attack began in the last 4 frames (the original's status 0x400)
+  bool attack_tapped = false;       // the attack button went down this frame (the original's PAD_SQUARE tap)
   // The visible screen's edges across (room px; wider than the original's
   // 256 in a wide view), and the shield's box while he holds one up.
   int view_left = 0, view_right = 0;

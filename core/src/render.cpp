@@ -1551,6 +1551,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
                    const std::vector<BgBlock>* blocks, const StageSprites* sprites) {
   uint32_t sky = rgb(0, 0, 0);
   if (room.lightning) sky = lit ? rgb(0x30, 0x30, 0x48) : rgb(0x10, 0x08, 0x38);
+  sky = library_backdrop_colour(room, sky);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
   // Marble Gallery's view outside (marble_sky.h), by priority; what lies
   // below the background layer's priority is drawn before it.
@@ -1598,6 +1599,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     if (z == 0x50 && g_glare > 0) add_glare(fb, g_glare);  // the encounter's glare tile
     draw_blocks(fb, blocks, sprites, z, z + 1);
     draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
+    draw_library_backdrop(fb, room, cam_x, cam_y, alive, z, z + 1);
     if (z >= bg_z) marble_sky(z, z + 1);
     draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);
     if (g_sky_flashes && sprites) draw_sky_flashes(fb, *g_sky_flashes, *sprites, cam_x, cam_y, z);
@@ -1612,6 +1614,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   const int fg_z = std::min(fg_layer_z(room), kPlayerZ);
   draw_blocks(fb, blocks, sprites, kParallaxZ, fg_z);
   draw_mechanisms(fb, cam_x, cam_y, kParallaxZ, fg_z);
+  draw_library_backdrop(fb, room, cam_x, cam_y, alive, kParallaxZ, fg_z + 1);  // TODO(verify): the shadows tie the layer (0x60)
   marble_sky(std::max(kParallaxZ, bg_z), fg_z);
   if (fg_layer_z(room) <= kPlayerZ)
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
@@ -1889,6 +1892,93 @@ void draw_book(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     tri(0, 1, 2);
     tri(1, 3, 2);
   }
+}
+
+// A quad (corners 0 1 / 2 3, room px) textured from a picture, its colours
+// scaled by shade / 0x80; added in, or drawn over (see-through texels
+// skipped). Without the picture, `flat` fills it.
+void draw_pic_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], const int (&y)[4], const int (&u)[4],
+                   const int (&v)[4], int shade, bool add, uint32_t flat, int cam_x, int cam_y) {
+  double qx[4], qy[4];
+  for (int k = 0; k < 4; ++k) { qx[k] = x[k] - cam_x; qy[k] = y[k] - cam_y; }
+  auto tri = [&](int p0, int p1, int p2) {
+    const double area = (qx[p1] - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (qy[p1] - qy[p0]);
+    if (area == 0) return;
+    const int x0 = std::max(0, int(std::floor(std::min({qx[p0], qx[p1], qx[p2]}))));
+    const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({qx[p0], qx[p1], qx[p2]}))));
+    const int y0 = std::max(0, int(std::floor(std::min({qy[p0], qy[p1], qy[p2]}))));
+    const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({qy[p0], qy[p1], qy[p2]}))));
+    for (int py = y0; py <= y1; ++py)
+      for (int px = x0; px <= x1; ++px) {
+        const double cx = px + 0.5, cy = py + 0.5;
+        const double w1 = ((cx - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (cy - qy[p0])) / area;
+        const double w2 = ((qx[p1] - qx[p0]) * (cy - qy[p0]) - (cx - qx[p0]) * (qy[p1] - qy[p0])) / area;
+        const double w0 = 1 - w1 - w2;
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        uint32_t c = flat;
+        if (pic) {
+          const int tu = std::clamp(int(w0 * u[p0] + w1 * u[p1] + w2 * u[p2]), 0, pic->width() - 1);
+          const int tv = std::clamp(int(w0 * v[p0] + w1 * v[p1] + w2 * v[p2]), 0, pic->height() - 1);
+          c = pic->get(tu, tv);
+          if (!(c >> 24)) continue;
+        }
+        const int r = std::min(255, red(c) * shade / 0x80), g = std::min(255, green(c) * shade / 0x80),
+                  b = std::min(255, blue(c) * shade / 0x80);
+        if (add) {
+          const uint32_t was = fb.get(px, py);
+          fb.put(px, py, rgb(uint8_t(std::min(255, red(was) + r)), uint8_t(std::min(255, green(was) + g)),
+                             uint8_t(std::min(255, blue(was) + b))));
+        } else {
+          fb.put(px, py, rgb(uint8_t(r), uint8_t(g), uint8_t(b)));
+        }
+      }
+  };
+  tri(0, 1, 2);
+  tri(1, 3, 2);
+}
+
+// The stage's weed picture (<stage>_weed, texture page 0x14) in a palette.
+const Framebuffer* weed_picture(int palette) {
+  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_weed") : nullptr;
+  if (!set || !set->has_frame(1)) return nullptr;
+  auto it = made.find({set, palette});
+  if (it == made.end()) {
+    const SpriteSet::Part& part = set->frames[1].front();
+    Framebuffer p(part.w, part.h);
+    p.clear(0);
+    SpriteDraw d;
+    d.palette = 0x8000 | palette;
+    draw_sprite(p, g_sprite_bank->palettes, *set, 1, 0, 0, d);
+    it = made.emplace(std::make_pair(set, palette), std::move(p)).first;
+  }
+  return &it->second;
+}
+
+// The Corpseweed's stalk and leaves (enemy.cpp, update_corpseweed), behind
+// its head: the stalk mirrored (u 0x40 to 0x18), its foot's v sinking as it
+// withers.
+void draw_corpseweed_growth(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.path.size() < 20) return;
+  const int* q = e.path.data();
+  const Framebuffer* pic = weed_picture(0x252);
+  {
+    const int x[4] = {q[8], q[9], q[10], q[11]}, y[4] = {q[12], q[13], q[14], q[15]};
+    const int u[4] = {0x40, 0x18, 0x40, 0x18}, v[4] = {0, 0, q[18], q[19]};
+    draw_pic_quad(fb, pic, x, y, u, v, q[17], false, rgb(60, 140, 60), cam_x, cam_y);
+  }
+  const int x[4] = {q[0], q[1], q[2], q[3]}, y[4] = {q[4], q[5], q[6], q[7]};
+  const int u[4] = {0, 0x18, 0, 0x18}, v[4] = {0x28, 0x28, 0x50, 0x50};
+  draw_pic_quad(fb, pic, x, y, u, v, q[16], false, rgb(40, 170, 70), cam_x, cam_y);
+}
+
+// The spit's splash: a fan of spray added in, fading.
+void draw_spit_splash(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.path.size() < 9 || e.step_s == 0) return;
+  const int* q = e.path.data();
+  const int x[4] = {q[0], q[1], q[2], q[3]}, y[4] = {q[4], q[5], q[6], q[7]};
+  const int u[4] = {0x40, 0x80, 0x40, 0x80}, v[4] = {0x40, 0x40, 0x80, 0x80};
+  draw_pic_quad(fb, weed_picture(0x255), x, y, u, v, q[8], true, rgb(40, 90, 40), cam_x, cam_y);
 }
 
 void draw_enemy_placeholder(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
@@ -2367,6 +2457,8 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
   if (e.kind == EnemyKind::DhuronBolt && (e.step == 1 || e.step == 2)) { draw_dhuron_bolt(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::Spellbook || e.kind == EnemyKind::MagicTome) { draw_book(fb, e, cam_x, cam_y); return; }
+  if (e.kind == EnemyKind::Corpseweed) draw_corpseweed_growth(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::CorpseweedSpit && e.step == 2) draw_spit_splash(fb, e, cam_x, cam_y);
   // Plate Lord's legs, forearm and chain.
   // TODO(verify): the original draws these as textured quads from its
   // stage's texture page; until those pages are imported they are plain
@@ -2572,7 +2664,16 @@ void draw_swing(Framebuffer& fb, const Player& pl, int cam_x, int cam_y) {
 // little flame without the pictures. Once broken, a fading puff (ours).
 void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int cam_x, int cam_y) {
   if (p.kind == Prop::Kind::Breakable) {  // the stage's own set, by its table
-    if (p.broken) return;
+    if (g_sprite_bank && !p.lamp_anim.empty()) {  // its lamp, lit or left bare
+      const SpriteSet* lamp = stage_overlay_set(p.lamp_set & 0x7FFF);
+      if (lamp && lamp->has_frame(p.lamp_frame)) {
+        SpriteDraw l;
+        l.blend = p.lamp_blend;
+        l.opacity = p.lamp_opacity;
+        draw_sprite(fb, g_sprite_bank->palettes, *lamp, p.lamp_frame, p.x - cam_x, p.y - cam_y, l);
+      }
+    }
+    if (p.broken && p.remains == 0) return;
     if (!g_sprite_bank) { draw_standin(fb, p.x - 8 - cam_x, p.y - 8 - cam_y, 16, 16, Standin::Item); return; }
     if (p.glow) {  // behind the flame; the quad's abr from texture page 0x12 is 0: half mixed
       const SpriteSet* glow = g_sprite_bank->find(g_sprite_stage + "_torch_glow");
@@ -2585,11 +2686,12 @@ void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int
     }
     const SpriteSet* set = stage_overlay_set(p.set & 0x7FFF);
     if (!set) { draw_standin(fb, p.x - 8 - cam_x, p.y - 8 - cam_y, 16, 16, Standin::Item); return; }
-    if (!set->has_frame(p.frame)) return;
+    const int picture = p.broken ? p.remains : p.frame;
+    if (!set->has_frame(picture)) return;
     SpriteDraw d;
     d.palette = p.palette;
-    d.blend = p.blend;
-    draw_sprite(fb, g_sprite_bank->palettes, *set, p.frame, p.x - cam_x, p.y - cam_y, d);
+    d.blend = p.broken ? 0 : p.blend;  // what's left is a plain picture (the bust's debris)
+    draw_sprite(fb, g_sprite_bank->palettes, *set, picture, p.x - cam_x, p.y - cam_y, d);
     return;
   }
   if (p.kind != Prop::Kind::Candle) return;  // drawn with the room's scenery

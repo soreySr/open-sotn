@@ -161,8 +161,21 @@ the core tests guard the importer's output. A developer cache:
   map squares and red door tiles, and overlay sets 1-3, 5-10 and 12-14
   (`sprites.json`). Its set-up table starts with its breakables' entry
   (set 0), not set 3's, so `stage_data.json` names where it starts and
-  how long it is (`einit_tables`). Its enemies and objects have no
-  behaviours yet.
+  how long it is (`einit_tables`). Its room items come from
+  `prize_tables`. Its breakable table has ten types and its own palette
+  column, so `breakable_layouts` says where each column starts; what its
+  code adds to some types (the hanging lamps' glowing shades, the bust's
+  rubble, the urn, jug and bust's prizes) is in `breakable_extras` and
+  goes into each type's record (`lamp`, `remains`, `drop`).
+  - Enemies with behaviours: Flea Man, Flea Armor, Dhuron, Spellbook,
+    Magic Tome, Thornweed, Corpseweed and Ectoplasm (`enemy.cpp`, their
+    tables in `game_tables.json`): every enemy its rooms place. Still to
+    come: the Lesser Demon fight and the Librarian with his shop.
+  - Objects: breakables and candle tables (`lib.candle_table*`), and the
+    backdrops (`render_library_bg.cpp`): distant shelves, bookcases,
+    furniture and the columns' shadows, cut from texture page 0xF
+    (`shelves`, `bookcase`, `furniture` rects) and set back by
+    `lib.backdrop_depths`.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

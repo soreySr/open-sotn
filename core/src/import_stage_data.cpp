@@ -142,19 +142,48 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
         p += 4;
         if (p - o > 0x100) { found = false; break; }
       }
-      if (found && p + 72 <= ovl.size()) {
-        for (size_t k = 0; k < 8; ++k) {
-          const uint32_t ptr = u32_at(ovl, p + 4 * k);
-          if (!ptr) break;
+      // The table's layout: how many types, and where each column starts
+      // after the pointers (most stages: eight types; see breakable_layouts).
+      const Json* lay = cfg["breakable_layouts"].has(stage) ? &cfg["breakable_layouts"][stage] : nullptr;
+      auto at = [&](const char* key, int fallback) { return lay && lay->has(key) ? (*lay)[key].as_int() : fallback; };
+      const size_t types = size_t(at("types", 8));
+      const int col_h = at("hitbox_h", 32), col_x = at("explosion", 40), col_set = at("set", 48),
+                col_blend = at("blend", 64), col_pal = at("palette", -1);
+      const size_t end = size_t(std::max({col_h, col_x, col_set + 16, col_blend, col_pal}) + int(types) * 2);
+      if (found && p + end <= ovl.size()) {
+        auto anim_of = [&](size_t k) {
           JsonOut anim = JsonOut::array();
+          const uint32_t ptr = u32_at(ovl, p + 4 * k);
           for (size_t a = ptr - kStageBase; a + 2 <= ovl.size() && ovl[a] && anim.list.size() < 32; a += 2)
             anim.list.push_back(ints({ovl[a], ovl[a + 1]}));
+          return anim;
+        };
+        const Json* extras = cfg["breakable_extras"].has(stage) ? &cfg["breakable_extras"][stage] : nullptr;
+        for (size_t k = 0; k < types; ++k) {
+          if (!u32_at(ovl, p + 4 * k)) break;
           JsonOut b = JsonOut::record();
-          b.add("anim", std::move(anim))
-              .add("hitbox_h", JsonOut::of(ovl[p + 32 + k]))
-              .add("explosion", JsonOut::of(ovl[p + 40 + k]))
-              .add("set", JsonOut::of(u16_at(ovl, p + 48 + 2 * k)))
-              .add("blend", JsonOut::of(ovl[p + 64 + k]));
+          b.add("anim", anim_of(k))
+              .add("hitbox_h", JsonOut::of(ovl[p + size_t(col_h) + k]))
+              .add("explosion", JsonOut::of(ovl[p + size_t(col_x) + k]))
+              .add("set", JsonOut::of(u16_at(ovl, p + size_t(col_set) + 2 * k)))
+              .add("blend", JsonOut::of(ovl[p + size_t(col_blend) + k]));
+          if (col_pal >= 0) b.add("palette", JsonOut::of(u16_at(ovl, p + size_t(col_pal) + 2 * k)));
+          // What the stage's code adds for some types (breakable_extras):
+          // a lamp drawn with it, what it leaves, what it drops.
+          const std::string key = std::to_string(k);
+          if (extras && extras->has(key)) {
+            const Json& x = (*extras)[key];
+            if (x.has("lamp")) {
+              const Json& l = x["lamp"];
+              b.add("lamp", JsonOut::record()
+                                .add("anim", anim_of(size_t(l["anim_of"].as_int())))
+                                .add("set", JsonOut::of(int(num(l["set"]))))
+                                .add("blend", JsonOut::of(int(num(l["blend"]))))
+                                .add("remains", JsonOut::of(l["remains"].as_int())));
+            }
+            if (x.has("remains")) b.add("remains", JsonOut::of(x["remains"].as_int()));
+            if (x.has("drop")) b.add("drop", JsonOut::of(x["drop"].as_int()));
+          }
           breakables.list.push_back(std::move(b));
         }
       }

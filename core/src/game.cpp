@@ -697,6 +697,8 @@ const GameTable<uint16_t> kBgBlockBlend("no0.bg_block_blend", 19);
 const GameTable<uint32_t> kBgBlockFacing("no0.bg_block_facing", 19);
 // The Outer Wall's weathers to pick from (rain, clear, fog), by chance.
 const GameTable<uint8_t> kNo1Weathers("game.no1_weathers", 16);
+const GameTable<uint8_t> kCandleTable("lib.candle_table", 16);
+const GameTable<uint8_t> kCandleTableGlow("lib.candle_table_glow", 18);
 const GameTable<uint32_t> kBgBlockAnimPtrs("no0.bg_block_anim_ptrs", 19);
 
 const GameTable<int> kSubweapons("game.subweapons", 9);
@@ -746,7 +748,19 @@ void Game::break_prop(Prop& p) {
   p.smash();
   play_sfx(SFX_CANDLE_HIT);
   if (p.object >= 0 && size_t(p.object) < beaten_.size()) beaten_[size_t(p.object)] = 1;
-  enemies_.push_back(make_explosion(p.x, p.y, 0));
+  enemies_.push_back(make_explosion(p.x, p.y + p.explosion_dy, p.explosion));
+  if (p.drop != -2) {  // its prize, once (an urn's for good: PreventEntityFromRespawning)
+    const std::string key = room_.id + ":" + std::to_string(p.object);
+    const auto sd = stage_data_.find(room_.stage);
+    const int which = p.drop >= 0 ? p.drop : p.object >= 0 ? room_.objects[size_t(p.object)].params & 0x1FF : -1;
+    if (sd != stage_data_.end() && which >= 0 && size_t(which) < sd->second.prize_drops.size() && !taken_.count(key)) {
+      Enemy d = make_drop(sd->second.prize_drops[size_t(which)], p.x, p.y, true, false);
+      d.object = p.object;
+      enemies_.push_back(d);
+    }
+    if (p.for_good && p.object >= 0) taken_.insert(key);
+    return;
+  }
   if (!relics_.cube_of_zoe || p.object < 0 || size_t(p.object) >= room_.objects.size()) return;
   const int item = room_.objects[size_t(p.object)].params & 0xFFF;
   if (item == prize::DUMMY) return;
@@ -958,6 +972,7 @@ void Game::update_entities() {
   c.player_dead = status_.hp <= 0;
   c.player_special = player_.swing.active && player_.swing.item < 0;
   c.player_striking = player_.swing.active && player_.swing.timer < 4;
+  c.attack_tapped = (pad_tapped_ & BTN_ATTACK) != 0;
   c.view_left = view_x();
   c.view_right = view_x() + view_w_;
   if (weapons_ && !dying_ && shield_.up()) c.guard = shield_.hitbox(player_, *weapons_);
@@ -1375,7 +1390,8 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::SkeletonApe || def->second.behavior == EnemyKind::SwordLord ||
             def->second.behavior == EnemyKind::ArmorLord || def->second.behavior == EnemyKind::FleaArmor ||
             def->second.behavior == EnemyKind::Dhuron || def->second.behavior == EnemyKind::Spellbook ||
-            def->second.behavior == EnemyKind::MagicTome ||
+            def->second.behavior == EnemyKind::MagicTome || def->second.behavior == EnemyKind::Thornweed ||
+            def->second.behavior == EnemyKind::Ectoplasm ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
@@ -1391,6 +1407,8 @@ void Game::spawn_object(int i) {
       if (e.kind == EnemyKind::OuijaTable) e.tag = ++tags_;  // its vase and beaker find it by this
       if (e.kind == EnemyKind::BoneMusket) e.tag = ++tags_;  // its file of three find each other by this
       if (e.kind == EnemyKind::Spellbook || e.kind == EnemyKind::MagicTome) e.tag = ++tags_;  // its spell finds it by this
+      if (e.kind == EnemyKind::Thornweed) e.tag = ++tags_;  // a Corpseweed's head finds its weed by this
+      if (e.kind == EnemyKind::Ectoplasm) e.tag = ++tags_;  // its wisps find it by this
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
       if (is_giant(e.kind)) {
@@ -1486,9 +1504,52 @@ void Game::spawn_object(int i) {
   else if (o.name == "alu_water_effect") { if (water_index_ < 0) water_index_ = o.params & 0xFF; }
   else if (o.name == "zombie_spawner") { if (zombie_spawner_.object < 0) zombie_spawner_ = ZombieSpawner{i, o.y, 1, 0}; }
   else if (o.name == "castle_door") { castle_door_ = CastleDoor{}; castle_door_.active = true; castle_door_.x = o.x; castle_door_.y = o.y; }
-  else if (o.name == "breakable" && (o.params >> 12) > 0 && [&] {
-    // Another breakable type: from the stage's table, drawn from its own
-    // set with the palette its stage set-up gives that set.
+  else if (o.name == "candle_table") {
+    // The Long Library's candle tables (decomp: st/lib/e_candle_table.c):
+    // params 0 can be struck, dropping its prize 1 (once) and leaving the
+    // bare table, its candles' glow playing on over it; 0x200 and 0x400
+    // are pictures only.
+    const auto sd = stage_data_.find(room_.stage);
+    p = Prop{};
+    p.kind = Prop::Kind::Breakable;
+    p.object = i;
+    p.x = o.x;
+    p.y = o.y;
+    p.set = 0x8008;
+    if (sd != stage_data_.end())
+      for (const auto& in : sd->second.einit)
+        if (in[0] == p.set) { p.palette = in[3]; break; }  // its set-up (D_us_801808FC)
+    auto pairs = [](const GameTable<uint8_t>& t) {
+      std::vector<std::array<int, 2>> out;
+      for (size_t k = 0; k + 1 < t.size() && t[k]; k += 2) out.push_back({t[k], t[k + 1]});
+      return out;
+    };
+    if (o.params & 0x600) {
+      p.frame = (o.params & 0x400) ? 0x11 : 0x12;
+      p.broken = true;  // nothing to strike
+      p.remains = p.frame;
+    } else {
+      p.anim = pairs(kCandleTable);
+      p.frame = p.anim.empty() ? 1 : p.anim[0][1];
+      p.hitbox_h = 12;
+      p.hitbox_dy = -10;
+      p.explosion = 2;
+      p.explosion_dy = -8;
+      p.remains = 8;
+      p.drop = 1;
+      p.lamp_anim = pairs(kCandleTableGlow);
+      p.lamp_set = p.set;
+      p.lamp_blend = blend_mode::QUARTER;
+      p.lamp_opacity = 0xC0;
+      p.lamp_remains = -1;
+      p.lamp_frame = p.lamp_anim.empty() ? 0 : p.lamp_anim[0][1];
+    }
+    props_.push_back(p);
+  }
+  else if (o.name == "breakable" && [&] {
+    // A breakable type from the stage's table, drawn from its own set with
+    // its palette or the one its stage set-up gives that set (type 0 is
+    // DRA's candle unless the stage's table draws it from its own set).
     const auto sd = stage_data_.find(room_.stage);
     const size_t type = size_t(o.params >> 12);
     if (sd == stage_data_.end() || type >= sd->second.breakables.size() || !(sd->second.breakables[type].set & 0x8000))
@@ -1504,8 +1565,18 @@ void Game::spawn_object(int i) {
       p.set = t.set;
       p.blend = t.blend;
       p.hitbox_h = t.hitbox_h;
+      p.explosion = t.explosion;
+      p.remains = t.remains;
+      p.drop = t.drop;
+      p.for_good = t.drop != -2;
+      if (p.for_good && taken_.count(room_.id + ":" + std::to_string(i))) return false;  // broken for good
+      p.lamp_anim = t.lamp_anim;
+      p.lamp_set = t.lamp_set;
+      p.lamp_blend = t.lamp_blend;
+      p.lamp_remains = t.lamp_remains;
       for (const auto& in : sd->second.einit)
         if (in[0] == t.set) { p.palette = in[3]; break; }
+      if (t.palette >= 0) p.palette = t.palette;
       p.glow = room_.stage == "nz0" && type == 2;  // the wall torches' glow
       p.frame = p.anim.empty() ? 0 : p.anim[0][1];
     }
@@ -2262,6 +2333,7 @@ void Game::step(const InputFrame& input) {
                         : mechanisms_.pad_active ? mechanisms_.pad
                                          : input.held;
   const uint16_t pressed = held & ~prev_held_;
+  pad_tapped_ = pressed;
   const bool was_hit = player_.state == PlayerState::Hit;
   const uint32_t swings_before = player_.swing_count;
   // A hit queued last frame by the player's own collision on spikes.
