@@ -1771,6 +1771,126 @@ const SpriteSet* enemy_set(const Enemy& e) {
 }
 
 // Without the pictures: a plain box over the hitbox (white while flashing).
+// The Dhuron's lightning (enemy.cpp, update_dhuron_bolt): a strip of quads
+// between the edges in e.path, each textured with the next of six 16 px
+// pieces of the stage's bolt picture (<stage>_bolt), dimmed to 0x50 and
+// added in. Without the picture, flat pale blue quads.
+void draw_dhuron_bolt(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_bolt") : nullptr;
+  Framebuffer pic(1, 1);
+  const bool have = set && set->has_frame(1);
+  if (have) {
+    const SpriteSet::Part& part = set->frames[1].front();
+    pic = Framebuffer(part.w, part.h);
+    pic.clear(0);
+    SpriteDraw d;
+    draw_sprite(pic, g_sprite_bank->palettes, *set, 1, 0, 0, d);
+  }
+  const size_t edges = e.path.size() / 4;
+  for (size_t i = 1; i < edges; ++i) {
+    const int* a = e.path.data() + (i - 1) * 4;
+    const int* b = e.path.data() + i * 4;
+    // Corners: the last edge's two ends, then this edge's.
+    const double qx[4] = {double(a[0] - cam_x), double(a[2] - cam_x), double(b[0] - cam_x), double(b[2] - cam_x)};
+    const double qy[4] = {double(a[1] - cam_y), double(a[3] - cam_y), double(b[1] - cam_y), double(b[3] - cam_y)};
+    const int u0 = int(i % 6) * 16;
+    const int qu[4] = {u0, u0, u0 + 16, u0 + 16}, qv[4] = {16, 0, 16, 0};
+    auto tri = [&](int p0, int p1, int p2) {
+      const double area = (qx[p1] - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (qy[p1] - qy[p0]);
+      if (area == 0) return;
+      const int x0 = std::max(0, int(std::floor(std::min({qx[p0], qx[p1], qx[p2]}))));
+      const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({qx[p0], qx[p1], qx[p2]}))));
+      const int y0 = std::max(0, int(std::floor(std::min({qy[p0], qy[p1], qy[p2]}))));
+      const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({qy[p0], qy[p1], qy[p2]}))));
+      for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+          const double cx = x + 0.5, cy = y + 0.5;
+          const double w1 = ((cx - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (cy - qy[p0])) / area;
+          const double w2 = ((qx[p1] - qx[p0]) * (cy - qy[p0]) - (cx - qx[p0]) * (qy[p1] - qy[p0])) / area;
+          const double w0 = 1 - w1 - w2;
+          if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+          uint32_t c = rgb(70, 90, 160);
+          if (have) {
+            const int tu = std::clamp(int(w0 * qu[p0] + w1 * qu[p1] + w2 * qu[p2]), 0, pic.width() - 1);
+            const int tv = std::clamp(int(w0 * qv[p0] + w1 * qv[p1] + w2 * qv[p2]), 0, pic.height() - 1);
+            c = pic.get(tu, tv);
+            if (!(c >> 24)) continue;
+            c = rgb(uint8_t(red(c) * 0x50 / 0x80), uint8_t(green(c) * 0x50 / 0x80), uint8_t(blue(c) * 0x50 / 0x80));
+          }
+          const uint32_t was = fb.get(x, y);
+          fb.put(x, y, rgb(uint8_t(std::min(255, red(was) + red(c))), uint8_t(std::min(255, green(was) + green(c))),
+                           uint8_t(std::min(255, blue(was) + blue(c)))));
+        }
+    };
+    tri(0, 1, 2);
+    tri(1, 3, 2);
+  }
+}
+
+// A flying book (enemy.cpp, book::pose): its faces as update_book left them
+// in e.path, farthest first, each a quad textured from the stage's book
+// page (<stage>_book) in the face's palette. Without the page: flat
+// shapes, the covers brown and the pages pale.
+void draw_book(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_book") : nullptr;
+  const bool have = set && set->has_frame(1);
+  const int ox = fx_floor(e.x) - cam_x, oy = fx_floor(e.y) - cam_y;
+  std::vector<int> order;
+  for (int n = 0; n * 15 + 14 < int(e.path.size()); ++n)
+    if (e.path[size_t(n * 15 + 9)]) order.push_back(n);
+  std::stable_sort(order.begin(), order.end(),
+                   [&](int a, int b) { return e.path[size_t(a * 15 + 10)] > e.path[size_t(b * 15 + 10)]; });
+  std::map<int, Framebuffer> pages;  // the page drawn in each palette used
+  for (int n : order) {
+    const int* f = e.path.data() + n * 15;
+    const Framebuffer* pic = nullptr;
+    if (have) {
+      auto it = pages.find(f[8]);
+      if (it == pages.end()) {
+        const SpriteSet::Part& part = set->frames[1].front();
+        Framebuffer p(part.w, part.h);
+        p.clear(0);
+        SpriteDraw d;
+        d.palette = 0x8000 | (f[8] & 0x7FFF);
+        draw_sprite(p, g_sprite_bank->palettes, *set, 1, 0, 0, d);
+        it = pages.emplace(f[8], std::move(p)).first;
+      }
+      pic = &it->second;
+    }
+    const double qx[4] = {double(ox + f[0]), double(ox + f[2]), double(ox + f[4]), double(ox + f[6])};
+    const double qy[4] = {double(oy + f[1]), double(oy + f[3]), double(oy + f[5]), double(oy + f[7])};
+    // Corners 0 and 2 take u0, 1 and 3 u1; 0 and 1 v0, 2 and 3 v1.
+    const int qu[4] = {f[11], f[13], f[11], f[13]}, qv[4] = {f[12], f[12], f[14], f[14]};
+    const uint32_t flat = (n % 6) < 2 ? rgb(120, 70, 40) : rgb(220, 210, 180);
+    auto tri = [&](int p0, int p1, int p2) {
+      const double area = (qx[p1] - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (qy[p1] - qy[p0]);
+      if (area == 0) return;
+      const int x0 = std::max(0, int(std::floor(std::min({qx[p0], qx[p1], qx[p2]}))));
+      const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({qx[p0], qx[p1], qx[p2]}))));
+      const int y0 = std::max(0, int(std::floor(std::min({qy[p0], qy[p1], qy[p2]}))));
+      const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({qy[p0], qy[p1], qy[p2]}))));
+      for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x) {
+          const double cx = x + 0.5, cy = y + 0.5;
+          const double w1 = ((cx - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (cy - qy[p0])) / area;
+          const double w2 = ((qx[p1] - qx[p0]) * (cy - qy[p0]) - (cx - qx[p0]) * (qy[p1] - qy[p0])) / area;
+          const double w0 = 1 - w1 - w2;
+          if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+          uint32_t col = flat;
+          if (pic) {
+            const int tu = std::clamp(int(w0 * qu[p0] + w1 * qu[p1] + w2 * qu[p2]), 0, pic->width() - 1);
+            const int tv = std::clamp(int(w0 * qv[p0] + w1 * qv[p1] + w2 * qv[p2]), 0, pic->height() - 1);
+            col = pic->get(tu, tv);
+            if (!(col >> 24)) continue;
+          }
+          fb.put(x, y, col | 0xFF000000u);
+        }
+    };
+    tri(0, 1, 2);
+    tri(1, 3, 2);
+  }
+}
+
 void draw_enemy_placeholder(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   Rect b = e.body();
   if (b.empty()) {
@@ -2245,6 +2365,8 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
     return;
   }
+  if (e.kind == EnemyKind::DhuronBolt && (e.step == 1 || e.step == 2)) { draw_dhuron_bolt(fb, e, cam_x, cam_y); return; }
+  if (e.kind == EnemyKind::Spellbook || e.kind == EnemyKind::MagicTome) { draw_book(fb, e, cam_x, cam_y); return; }
   // Plate Lord's legs, forearm and chain.
   // TODO(verify): the original draws these as textured quads from its
   // stage's texture page; until those pages are imported they are plain

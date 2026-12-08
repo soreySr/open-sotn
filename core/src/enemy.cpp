@@ -95,6 +95,13 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::FleaMan: return "flea_man";
     case EnemyKind::FleaArmor: return "flea_armor";
     case EnemyKind::FleaArmorPiece: return "flea_armor_piece";
+    case EnemyKind::Dhuron: return "dhuron";
+    case EnemyKind::DhuronPiece: return "dhuron_piece";
+    case EnemyKind::DhuronBolt: return "dhuron_bolt";
+    case EnemyKind::Spellbook: return "spellbook";
+    case EnemyKind::MagicTome: return "magic_tome";
+    case EnemyKind::BookSpell: return "book_spell";
+    case EnemyKind::BookPage: return "book_page";
     case EnemyKind::OuijaTable: return "ouija_table";
     case EnemyKind::OuijaPiece: return "ouija_piece";
     case EnemyKind::Marionette: return "marionette";
@@ -163,7 +170,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
                                               EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
                                               EnemyKind::Blade, EnemyKind::Slinger,
-                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan, EnemyKind::FleaArmor,
+                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan, EnemyKind::FleaArmor, EnemyKind::Dhuron,
+                                              EnemyKind::Spellbook, EnemyKind::MagicTome,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
@@ -211,6 +219,12 @@ EnemyDefs builtin_enemy_defs() {
   add("ghost", EnemyKind::Ghost, 10, 8, 6, 6);
   add("flea_man", EnemyKind::FleaMan, 12, 8, 6, 9);
   add("flea_armor", EnemyKind::FleaArmor, 18, 18, 8, 16);
+  add("dhuron", EnemyKind::Dhuron, 32, 20, 7, 21);
+  add("spellbook", EnemyKind::Spellbook, 20, 12, 8, 8);
+  d["spellbook"].shot_attack = 14;
+  add("magic_tome", EnemyKind::MagicTome, 30, 16, 8, 8);
+  d["magic_tome"].shot_attack = 18;
+  d["dhuron"].bite_attack = 20;
   d["flea_armor"].bite_attack = 18;
   add("ouija_table", EnemyKind::OuijaTable, 20, 4, 7, 13);
   d["ouija_table"].shot_attack = 5;
@@ -352,7 +366,8 @@ bool add_enemy_defs(const Json& j, EnemyDefs& defs, std::string& error) {
     if (!num(v, "hp", d.hp, 0, 32767) || !num(v, "attack", d.attack, 0, 9999) ||
         !num(v, "defense", d.defense, -999, 9999) || !num(v, "element", d.element, 0, 65535) ||
         !num(v, "level", d.level, 0, 99) || !num(v, "exp", d.exp, 0, 65535) ||
-        !num(v, "bite_attack", d.bite_attack, 0, 9999) || !num(v, "weak", d.weak, 0, 65535) ||
+        !num(v, "bite_attack", d.bite_attack, 0, 9999) || !num(v, "bite_element", d.bite_element, -1, 65535) ||
+        !num(v, "weak", d.weak, 0, 65535) ||
         !num(v, "strong", d.strong, 0, 65535) || !num(v, "immune", d.immune, 0, 65535) ||
         !num(v, "absorb", d.absorb, 0, 65535) || !num(v, "hitbox_state", d.hitbox_state, 0, 255) ||
         !num(v, "rare_item", d.rare_item, 0, 0x7FFF) || !num(v, "uncommon_item", d.uncommon_item, 0, 0x7FFF) ||
@@ -2036,7 +2051,7 @@ void update_flea_armor(Enemy& e, EnemyContext& c) {
   switch (e.step) {
     case SETUP: {
       const auto* in = c.init_for(0x29);
-      e.anim_set = in ? in->at(0) : OVL | 3;
+      e.anim_set = in ? in->at(0) : OVL | 13;
       e.palette = in ? in->at(3) : 0;
       e.frame = in ? in->at(1) : 1;
       e.blend = blend_mode::ADD;
@@ -2137,6 +2152,693 @@ void update_flea_armor_piece(Enemy& e) {
   move(e);
   if (e.spin) e.rotate += 0x100;  // 22.5 degrees a frame
   e.vy += FX(0.25);
+}
+
+// ---------------------------------------------------------------------------
+// Dhuron (decomp: src/st/lib/e_dhuron.c): a headless swordsman. It drops to
+// the floor and turns to face Alucard; once he is within 112 px across it
+// strides (2.5 px a frame, pausing at the ends of each stride), toward him,
+// or away when he is nearer than 80 px. At the end of each stride it turns
+// to him again: under 64 px it slashes (lunging at 3 px a frame as the
+// blade comes round). Over 80 px off, in the room's top 256 px, it may (1
+// in 8) raise its sword and call lightning down into it: from then on its
+// colours flicker, its blade does twice the damage and strikes with thunder
+// instead of cutting, and its slashes become a flurry of up to eight that
+// ends when he gets behind it or more than 96 px off. Beaten, it falls
+// apart in seven pieces that burst a moment later (its head bounces).
+
+const GameTable<int16_t> kDhuronFeet("enemy.dhuron_feet", 8);
+const GameTable<int16_t> kDhuronWalk("enemy.dhuron_walk", 4);
+const GameTable<uint8_t> kDhuronStride("enemy.dhuron_stride", 24);
+const GameTable<uint8_t> kDhuronSlash("enemy.dhuron_slash", 32);
+const GameTable<uint8_t> kDhuronSummon("enemy.dhuron_summon", 30);
+const GameTable<uint8_t> kDhuronChargedRaise("enemy.dhuron_charged_raise", 16);
+const GameTable<uint8_t> kDhuronChargedSwing("enemy.dhuron_charged_swing", 26);
+const GameTable<uint8_t> kDhuronChargedEnd("enemy.dhuron_charged_end", 12);
+const GameTable<int8_t> kDhuronBodyBoxes("enemy.dhuron_body_boxes", 24);   // (x, y, half w, half h)
+const GameTable<uint8_t> kDhuronBodyBoxOf("enemy.dhuron_body_box_of", 28); // by picture
+const GameTable<int8_t> kDhuronSwordBoxes("enemy.dhuron_sword_boxes", 24);
+const GameTable<uint8_t> kDhuronSwordBoxOf("enemy.dhuron_sword_box_of", 28);
+const GameTable<int16_t> kDhuronPieces("enemy.dhuron_pieces", 42);  // vx, vy (16.16, low half first), turn, life
+const GameTable<uint8_t> kDhuronGlow("enemy.dhuron_glow", 18);
+
+namespace dhuron {
+enum Step { SETUP, DROP, WATCH, STRIDE, SLASH, SUMMON, FLURRY, DEAD = 8 };
+constexpr int kId = 0x92;
+// Notes it keeps: `cycle` the way it strides (1 right), `sub` its sword
+// charged, `timer` a countdown.
+void face(Enemy& e, const EnemyContext& c) { face_player(e, c); }
+fx toward(const Enemy& e, fx speed) { return e.cycle ? speed : -speed; }
+
+void look(Enemy& e, const EnemyContext& c) {
+  const auto* in = c.init_for(kId);
+  e.anim_set = in ? in->at(0) : OVL | 3;
+  e.palette = in ? in->at(3) : 0;
+}
+
+void boxes(Enemy& e) {
+  const int f = std::clamp(e.frame, 0, 27);
+  const size_t b = size_t(kDhuronBodyBoxOf[size_t(f)]) * 4;
+  e.off_back = kDhuronBodyBoxes[b];
+  e.off_y = kDhuronBodyBoxes[b + 1];
+  e.half_w = kDhuronBodyBoxes[b + 2];
+  e.half_h = kDhuronBodyBoxes[b + 3];
+  const size_t k = size_t(kDhuronSwordBoxOf[size_t(f)]) * 4;
+  const int w = kDhuronSwordBoxes[k + 2], h = kDhuronSwordBoxes[k + 3];
+  if (w > 0 && h > 0 && (e.hitbox_state & 1)) {
+    const int cx = px(e) + (e.flip ? -kDhuronSwordBoxes[k] : kDhuronSwordBoxes[k]);
+    const int cy = py(e) + kDhuronSwordBoxes[k + 1];
+    e.reach = Rect{cx - w, cy - h, w * 2, h * 2};
+  } else {
+    e.reach = Rect{};
+  }
+}
+
+void fall_apart(Enemy& e, EnemyContext& c) {
+  e.hitbox_state = 0;
+  for (int i = 0; i < 7; ++i) {
+    Enemy p = child(e, EnemyKind::DhuronPiece);
+    p.params = i;
+    p.hitbox_state = 0;
+    p.half_w = p.half_h = 0;
+    p.flags = eflag::KEEP_ALIVE;
+    spawn(c, p);
+  }
+  Enemy x = child(e, EnemyKind::Explosion);
+  x.params = 3;
+  spawn(c, x);
+  c.sfx_at(sfx::SKELETON_DEATH_A, px(e) - c.cam_x, py(e) - c.cam_y);
+  e.gone = true;
+}
+}  // namespace dhuron
+
+namespace dhuron {
+// One stride toward (or away from) Alucard; at its end, what next.
+void stride(Enemy& e, EnemyContext& c) {
+  if (!e.step_s) {
+    face(e, c);
+    const bool too_close = dist_x(e, c) < 0x50;
+    e.cycle = too_close ? !e.flip : e.flip;  // backs off when he's too close
+    e.step_s = 1;
+  }
+  const bool planted = e.frame == 1 || e.frame == 6;
+  if (planted) e.vx = 0;
+  collision2(e, c, kDhuronWalk);
+  if (!animate(e, kDhuronStride)) {  // a stride done
+    face(e, c);
+    e.cycle = e.flip;
+    const int gap = dist_x(e, c);
+    const bool may_call = !e.sub && py(e) < 0x100 && gap > 0x50;
+    if (may_call && (c.rnd() & 7) == 0) set_step(e, SUMMON);
+    else if (gap < 0x40) set_step(e, e.sub ? FLURRY : SLASH);
+  }
+  e.vx = toward(e, FX(2.5));
+}
+
+// A slash: it stops, then lunges as the blade comes round.
+void slash(Enemy& e, EnemyContext& c) {
+  if (!e.step_s) { e.vx = 0; e.step_s = 1; }
+  const bool done = !animate(e, kDhuronSlash);
+  if (done) {
+    set_step(e, STRIDE);
+    e.pose = 6;  // back into its stride part way
+  }
+  collision2(e, c, kDhuronWalk);
+  e.vx -= e.vx / 16;
+  if (e.pose != 5) return;
+  e.vx = toward(e, FX(3.0));
+  if (e.pose_timer == 0) c.sfx_at(sfx::BONE_SWORD_SWISH_B, px(e) - c.cam_x, py(e) - c.cam_y);
+}
+
+// Charged: sword up, then swing after swing until he gets behind it, gets
+// away, or eight are spent; then the sword comes down.
+void flurry(Enemy& e, EnemyContext& c) {
+  switch (e.step_s) {
+    case 0:
+      if (animate(e, kDhuronChargedRaise)) break;
+      e.timer = 8;
+      set_sub(e, 1);
+      break;
+    case 1: {
+      if (!animate(e, kDhuronChargedSwing)) {
+        --e.timer;
+        const bool he_is_behind = (side(e, c) & 1) == int(e.flip);
+        if (he_is_behind || dist_x(e, c) > 0x60 || e.timer == 0) set_sub(e, 2);
+      }
+      if (e.pose == 6 && e.pose_timer == 0) c.sfx_at(sfx::BONE_SWORD_SWISH_B, px(e) - c.cam_x, py(e) - c.cam_y);
+      break;
+    }
+    default:
+      if (!animate(e, kDhuronChargedEnd)) set_step(e, STRIDE);
+      break;
+  }
+}
+
+// Sword raised, the lightning called down into it; 32 frames on, charged.
+void summon(Enemy& e, EnemyContext& c) {
+  if (e.step_s == 1) {
+    if (--e.timer) return;
+    e.sub = 1;
+    e.bite_damage *= 2;  // its blade: thunder instead of a cut, twice as hard
+    e.bite_element = (std::max(e.bite_element, 0) | 0x4000) & ~0x40;
+    e.blend = blend_mode::ADD;
+    set_step(e, STRIDE);
+    return;
+  }
+  if (!animate(e, kDhuronSummon)) {
+    e.timer = 0x20;
+    e.step_s = 1;
+  }
+  if (e.pose != 10 || e.pose_timer) return;
+  c.sfx_at(sfx::THUNDER_B, px(e) - c.cam_x, py(e) - c.cam_y);
+  Enemy b = child(e, EnemyKind::DhuronBolt);
+  b.z = e.z - 1;
+  b.hitbox_state = 0;
+  b.half_w = b.half_h = 0;
+  b.flags = eflag::KEEP_ALIVE;
+  b.anchor = e.object;
+  spawn(c, b);
+}
+}  // namespace dhuron
+
+void update_dhuron(Enemy& e, EnemyContext& c) {
+  using namespace dhuron;
+  if (e.defeated && e.step < DEAD) return fall_apart(e, c);
+  if (e.step == SETUP) {
+    look(e, c);
+    e.frame = 1;
+    e.step = DROP;
+  } else if (e.step == DROP) {
+    if (collision3(e, c, kDhuronFeet) & 1) set_step(e, WATCH);
+  } else if (e.step == WATCH) {
+    face(e, c);
+    if (dist_x(e, c) < 0x70) set_step(e, STRIDE);
+  } else if (e.step == STRIDE) {
+    stride(e, c);
+  } else if (e.step == SLASH) {
+    slash(e, c);
+  } else if (e.step == FLURRY) {
+    flurry(e, c);
+  } else if (e.step == SUMMON) {
+    summon(e, c);
+  }
+  if (e.sub) e.palette = (c.timer & 2) ? 0x201 : 0x202;  // charged: flickering
+  boxes(e);
+}
+
+void update_dhuron_piece(Enemy& e, EnemyContext& c) {
+  const size_t k = size_t(std::clamp(e.params, 0, 6)) * 6;
+  if (e.step == 0) {
+    dhuron::look(e, c);
+    e.frame = 0x1B + e.params;
+    e.z += e.params;
+    const fx vx = fx(uint16_t(kDhuronPieces[k]) | (int32_t(kDhuronPieces[k + 1]) << 16));
+    e.vx = e.flip ? vx : -vx;
+    e.vy = fx(uint16_t(kDhuronPieces[k + 2]) | (int32_t(kDhuronPieces[k + 3]) << 16));
+    e.life = kDhuronPieces[k + 5];
+    e.step = 1;
+    return;
+  }
+  move(e);
+  e.vy += FX(2.5 / 16);
+  e.rotate += kDhuronPieces[k + 4];
+  if (--e.life <= 0) {  // it bursts
+    c.sfx_at(sfx::SMALL_FLAME_IGNITE, px(e) - c.cam_x, py(e) - c.cam_y);
+    e.kind = EnemyKind::Explosion;
+    e.params = 0;
+    e.step = 0;
+    e.palette = 0;
+    e.rotate = 0;
+    e.pose = e.pose_timer = 0;
+    return;
+  }
+  if (e.params == 6) {  // the head bounces off the floor
+    const Collider k2 = col(c, px(e), py(e) + 4);
+    if (k2.effects) {
+      c.sfx_at(sfx::SKULL_KNOCK_A, px(e) - c.cam_x, py(e) - c.cam_y);
+      set_py(e, py(e) + k2.top);
+      e.vy = -e.vy;
+      e.vy -= e.vy / 4;
+    }
+  }
+}
+
+// The Dhuron's lightning: a strip of quads, one more a frame, from the
+// screen's top down to just in front of its neck. Every 4 frames (2 when
+// within 64 px) it aims again, turning a quarter (a half, when near) of the
+// way there each frame; far off it also jinks by up to 0x180 either way. It
+// gives up after 40 pieces. Arrived, the strip goes and a blue glow rises
+// off the Dhuron's chest and fades.
+void update_dhuron_bolt(Enemy& e, EnemyContext& c) {
+  Enemy* owner = nullptr;
+  if (c.everyone)
+    for (Enemy& o : *c.everyone)
+      if (!o.gone && o.kind == EnemyKind::Dhuron && o.object == e.anchor && o.step != dhuron::DEAD) { owner = &o; break; }
+  if (!owner) { e.gone = true; return; }
+  constexpr int kPieces = 40;
+  switch (e.step) {
+    case 0: {
+      // The first edge: a point at the screen's top over it.
+      const int x = px(e), y = c.cam_y;
+      e.path = {x, y, x, y - 16};
+      e.turn = 0xC00;  // straight down
+      e.timer = 0;
+      e.step = 1;
+      break;
+    }
+    case 1: {
+      const size_t n = e.path.size();
+      const int ex = e.path[n - 4], ey = e.path[n - 3];
+      int dx = px(*owner) + (owner->flip ? -7 : 7) - ex;
+      int dy = py(*owner) - 0x30 - ey;
+      if (std::abs(dx) < 8 && std::abs(dy) < 8) { e.step = 2; break; }
+      const bool near = std::abs(dx) < 0x40 && std::abs(dy) < 0x40;
+      if (!e.timer) {
+        e.timer = near ? 2 : 4;
+        int d = iatan2(-dy, dx) - e.turn;
+        if (d > 0x800) d = 0x1000 - d;
+        if (d < -0x800) d += 0x1000;
+        e.spin = near ? d / 2 : d / 4;
+      }
+      int a = e.turn + e.spin;
+      if (!near) a += 0x180 - ((c.rnd() & 3) << 8);
+      a &= 0xFFF;
+      if (int(n / 4) >= kPieces) { e.step = 2; break; }
+      e.turn = a;
+      // The next edge: 12 px on along the heading, 16 px across it.
+      const int nx = ex + (icos(a) * 12 >> 12), ny = ey - (isin(a) * 12 >> 12);
+      const int b = a - 0x400;
+      e.path.push_back(nx);
+      e.path.push_back(ny);
+      e.path.push_back(nx + (icos(b) * 16 >> 12));
+      e.path.push_back(ny - (isin(b) * 16 >> 12));
+      --e.timer;
+      break;
+    }
+    case 2:
+      e.path.clear();
+      owner->sub = 1;  // it glows charged now; its blade is doubled when its own count runs out
+      e.x = owner->x;
+      e.y = fx_from_int(py(*owner) + 0x18);
+      e.scale_y = 0x180;
+      e.opacity = 0x80;
+      e.blend = blend_mode::QUARTER;
+      e.palette = 0x8000 | 0x15B;  // filled blue
+      e.anim_set = OVL | 4;
+      e.frame = 0;
+      e.pose = e.pose_timer = 0;
+      e.step = 3;
+      break;
+    case 3:
+      if (!animate(e, kDhuronGlow)) e.step = 4;
+      break;
+    case 4:
+      e.y -= FX(0.25);
+      e.opacity -= 8;
+      if (e.opacity <= 0) e.gone = true;
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Spellbook and Magic Tome (decomp: src/st/lib/e_spellbook_magic_tome.c):
+// flying books, drawn as two halves of six faces each, turned in 3D and seen
+// in perspective (a screen distance of 0x200). A book sleeps until Alucard
+// is near (the spellbook: 64 px either way; the tome: 104 across, 96 up or
+// down), then flies at the camera out of the distance and wakes. The
+// spellbook drifts after him for 512 frames, turning at most 0x10 a frame
+// and speeding up to 0.75 px a frame (struck, it is knocked back that fast);
+// the tome makes a 96 frame dash, 2 px a frame straight across or up and
+// down, whichever way he is further off. Both tumble slowly on the way, then
+// turn to face him over 32 frames, open, cast their spell (which blooms out
+// of the pages and fades), close, and go again. Beaten, a book spins,
+// bursting and shedding pages, for 128 frames, then falls open.
+//
+// Gameplay reads one thing from the 3D: the point in the middle of the
+// spine's foot, on screen, which the hitbox (halfway to it) and the spell
+// (at it) follow.
+
+const GameTable<int16_t> kBookPoints("enemy.book_points", 68);        // (x, y, z, pad) each
+const GameTable<uint32_t> kBookFaces("enemy.book_faces", 48);         // corners of the 12 faces
+const GameTable<uint8_t> kBookUvs("enemy.book_uvs", 80);              // (u0, v0, u1, v1) each
+const GameTable<uint32_t> kSpellbookFaceUvs("enemy.spellbook_face_uvs", 12);
+const GameTable<uint32_t> kMagicTomeFaceUvs("enemy.magic_tome_face_uvs", 12);
+const GameTable<int16_t> kBookSpells("enemy.book_spells", 24);        // per spell: turn, hit turn, reach, size, picture
+
+namespace book {
+// The book's state, in joint.trail.
+enum Slot { RX, RY, RZ, DX, DY, DZ, OPEN, DEPTH, SPINE_X, SPINE_Y, SPINE_Z, HEADING, SPEED, COUNT, LEFT };
+enum Step { SETUP, ASLEEP = 2, APPROACH, ROAM, CAST, DOWN = 8 };
+constexpr uint32_t kPointsAt = 0x80182F44, kUvsAt = 0x8018308C;  // where the face tables point
+constexpr int kScreen = 0x200;
+int& at(Enemy& e, Slot k) { return e.joint.trail[size_t(k)]; }
+int get(const Enemy& e, Slot k) { return e.joint.trail[size_t(k)]; }
+bool is_tome(const Enemy& e) { return e.kind == EnemyKind::MagicTome; }
+
+struct M3 { int m[3][3]; };
+// The rotation for angles (x, y, z), 0x1000 a turn, in 4.12: the X turn
+// applied last, as the PlayStation's RotMatrix builds it.
+M3 rotation(int ax, int ay, int az) {
+  const int sx = isin(ax), cx = icos(ax), sy = isin(ay), cy = icos(ay), sz = isin(az), cz = icos(az);
+  M3 r{};
+  r.m[0][0] = (cy * cz) >> 12;
+  r.m[0][1] = (-cy * sz) >> 12;
+  r.m[0][2] = sy;
+  r.m[1][0] = ((cx * sz) >> 12) + ((((sx * sy) >> 12) * cz) >> 12);
+  r.m[1][1] = ((cx * cz) >> 12) - ((((sx * sy) >> 12) * sz) >> 12);
+  r.m[1][2] = (-sx * cy) >> 12;
+  r.m[2][0] = ((sx * sz) >> 12) - ((((cx * sy) >> 12) * cz) >> 12);
+  r.m[2][1] = ((sx * cz) >> 12) + ((((cx * sy) >> 12) * sz) >> 12);
+  r.m[2][2] = (cx * cy) >> 12;
+  return r;
+}
+// A model point, turned and pushed `depth` away, on screen (relative to the
+// book's position); z its distance.
+void project(const M3& r, int depth, int px_, int py_, int pz, int& sx, int& sy, int& z) {
+  const int x = (r.m[0][0] * px_ + r.m[0][1] * py_ + r.m[0][2] * pz) >> 12;
+  const int y = (r.m[1][0] * px_ + r.m[1][1] * py_ + r.m[1][2] * pz) >> 12;
+  z = ((r.m[2][0] * px_ + r.m[2][1] * py_ + r.m[2][2] * pz) >> 12) + depth;
+  const int d = std::max(z, 1);
+  sx = x * kScreen / d;
+  sy = y * kScreen / d;
+}
+
+// The faces on screen, for drawing (in e.path, 15 numbers a face: four
+// corners, palette, shown, distance, then the picture's u0, v0, u1, v1),
+// and the spine's foot for gameplay.
+void pose(Enemy& e) {
+  const int depth = get(e, DEPTH) + kScreen;
+  const int open = get(e, OPEN);
+  const uint32_t* face_uvs = is_tome(e) ? kMagicTomeFaceUvs.data() : kSpellbookFaceUvs.data();
+  e.path.assign(12 * 15, 0);
+  for (int half = 0; half < 2; ++half) {
+    const M3 r = rotation(get(e, RX), get(e, RY), get(e, RZ) - open / 2 + half * open);
+    for (int f = 0; f < 6; ++f) {
+      const int n = half * 6 + f;
+      int* out = e.path.data() + n * 15;
+      if (f == 5 && open == 0) continue;  // the inside page: shown only open
+      int zsum = 0;
+      for (int k = 0; k < 4; ++k) {
+        const size_t p = (kBookFaces[size_t(n * 4 + k)] - kPointsAt) / 8 * 4;
+        int z = 0;
+        project(r, depth, kBookPoints[p], kBookPoints[p + 1], kBookPoints[p + 2], out[k * 2], out[k * 2 + 1], z);
+        zsum += z;
+      }
+      // Facing away (the first three corners wound backwards): not drawn.
+      const long long cross = (long long)(out[2] - out[0]) * (out[5] - out[1]) - (long long)(out[3] - out[1]) * (out[4] - out[0]);
+      out[9] = cross >= 0;
+      out[8] = (e.palette & 0x8000) ? e.palette : e.palette + (f > 1 ? 1 : 0);
+      out[10] = zsum / 4;
+      const size_t uv = (face_uvs[size_t(n)] - kUvsAt);
+      for (int q = 0; q < 4; ++q) out[11 + q] = kBookUvs[uv + size_t(q)];
+    }
+  }
+  const M3 r = rotation(get(e, RX), get(e, RY), get(e, RZ));
+  int z = 0;
+  project(r, depth, kBookPoints[64], kBookPoints[65], kBookPoints[66], at(e, SPINE_X), at(e, SPINE_Y), z);
+  at(e, SPINE_Z) = (depth / 4 - z / 4) + 0x90;
+  e.off_back = get(e, SPINE_X) / 2;
+  e.off_y = get(e, SPINE_Y) / 2;
+}
+
+// Over `frames` frames, turns to (x, y, z) the short way round each axis.
+void turn_to(Enemy& e, int x, int y, int z, int frames) {
+  const int goal[3] = {x, y, z};
+  for (int k = 0; k < 3; ++k) {
+    int d = ((goal[k] - get(e, Slot(RX + k))) + 0x2000) % 0x1000;
+    if (d > 0x800) d -= 0x1000;
+    at(e, Slot(DX + k)) = d / frames;
+  }
+}
+void tumble(Enemy& e) {
+  for (int k = 0; k < 3; ++k) at(e, Slot(RX + k)) += get(e, Slot(DX + k));
+}
+void random_tumble(Enemy& e, EnemyContext& c) {
+  for (int k = 0; k < 3; ++k) at(e, Slot(DX + k)) = (c.rnd() & 0x1F) - 0x10;
+}
+// Moves `value` toward `goal` by `step`; true once there.
+bool ease(int& value, int goal, int step) {
+  if (std::abs(value - goal) < step) { value = goal; return true; }
+  value += value < goal ? step : -step;
+  return false;
+}
+int angle_to_player(const Enemy& e, const EnemyContext& c) { return iatan2(c.player_y - py(e), c.player_x - px(e)); }
+
+Enemy* spell_of(EnemyContext& c, const Enemy& b) {
+  if (!c.everyone) return nullptr;
+  for (Enemy& o : *c.everyone)
+    if (!o.gone && o.kind == EnemyKind::BookSpell && o.tag == b.tag) return &o;
+  return nullptr;
+}
+
+void roam_spellbook(Enemy& e, EnemyContext& c) {
+  if (!e.step_s) { at(e, LEFT) = 0x200; e.step_s = 1; }
+  move(e);
+  const int a = ghost::turn_at_most(get(e, HEADING), angle_to_player(e, c), 0x10);
+  int speed = get(e, SPEED);
+  e.vx = fx((int64_t(speed) * icos(a)) >> 12);
+  e.vy = fx((int64_t(speed) * isin(a)) >> 12);
+  at(e, HEADING) = a;
+  speed = std::min(speed + 0x400, int(FX(0.75)));
+  if (e.hit_flags & 3) speed = -int(FX(0.75));  // struck: knocked back
+  at(e, SPEED) = speed;
+  if (get(e, COUNT)) --at(e, COUNT);
+  else { at(e, COUNT) = 0x40; random_tumble(e, c); }
+  tumble(e);
+  if (!--at(e, LEFT)) set_step(e, CAST);
+}
+
+void roam_tome(Enemy& e, EnemyContext& c) {
+  if (e.step_s == 0) { at(e, LEFT) = 0x60; e.step_s = 1; }
+  if (e.step_s == 1) {
+    const int dx = c.player_x - px(e), dy = c.player_y - py(e);
+    const bool across = std::abs(dx) > std::abs(dy);
+    e.vx = across ? (dx > 0 ? FX(2.0) : -FX(2.0)) : 0;
+    e.vy = across ? 0 : (dy > 0 ? FX(2.0) : -FX(2.0));
+    random_tumble(e, c);
+    at(e, COUNT) = 0x40;
+    e.step_s = 2;
+  }
+  move(e);
+  tumble(e);
+  if (!--at(e, LEFT)) set_step(e, CAST);
+}
+
+void cast(Enemy& e, EnemyContext& c) {
+  int& open = at(e, OPEN);
+  switch (e.step_s) {
+    case 0:  // turn to face him, its spine toward him
+      turn_to(e, 0x280, angle_to_player(e, c) + 0x800, 0x440, 0x20);
+      at(e, COUNT) = 0x20;
+      e.step_s = 1;
+      [[fallthrough]];
+    case 1:
+      tumble(e);
+      if (!--at(e, COUNT)) e.step_s = 2;
+      break;
+    case 2:
+      if (ease(open, 0x300, is_tome(e) ? 0x10 : 0x20)) e.step_s = 3;
+      break;
+    case 3:
+      if (Enemy* sp = spell_of(c, e)) sp->mail = 1;
+      e.step_s = 4;
+      break;
+    case 4: {
+      const Enemy* sp = spell_of(c, e);
+      if (!sp || !sp->mail) e.step_s = 5;
+      break;
+    }
+    default:
+      if (ease(open, 0, 0x10)) set_step(e, ROAM);
+      break;
+  }
+}
+
+void go_down(Enemy& e, EnemyContext& c) {
+  const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
+  if ((c.rnd() & 0xF) == 0) {
+    Enemy x = child(e, EnemyKind::Explosion);
+    x.params = 1;
+    x.x = fx_from_int(px(e) + get(e, SPINE_X) / 2 + (c.rnd() & 0x1F) - 0x10);
+    x.y = fx_from_int(py(e) + get(e, SPINE_Y) / 2 + (c.rnd() & 0x1F) - 0x10);
+    x.z = is_tome(e) ? 0xC0 : 0xD0;
+    spawn(c, x);
+  }
+  if ((c.timer & 0xF) == 0) c.sfx_at(sfx::EXPLODE_B, sx, sy);
+  if (e.step_s == 0) {
+    at(e, DX) = at(e, DY) = at(e, DZ) = 0x40;
+    at(e, COUNT) = 0x80;
+    e.hitbox_state = 0;
+    e.step_s = 1;
+  }
+  if (e.step_s == 1) {
+    ease(at(e, OPEN), 0x200, 0x10);
+    tumble(e);
+    if (c.timer & 1) {  // a page flies out
+      Enemy pg = child(e, EnemyKind::BookPage);
+      const int a = iatan2(get(e, SPINE_Y), get(e, SPINE_X));
+      const int side_ = (c.rnd() & 0x1F) - 0x10;
+      pg.x = fx_from_int(px(e) + get(e, SPINE_X) / 2 + ((side_ * icos(a + 0x400)) >> 12));
+      pg.y = fx_from_int(py(e) + get(e, SPINE_Y) / 2 + ((side_ * isin(a + 0x400)) >> 12));
+      pg.rotate = a;
+      pg.z = get(e, SPINE_Z);
+      pg.hitbox_state = 0;
+      pg.half_w = pg.half_h = 0;
+      pg.flags = eflag::DESTROY_OFF;
+      pg.flip = false;
+      spawn(c, pg);
+    }
+    if ((get(e, COUNT) & 7) == 0) {
+      if (is_tome(e)) c.sfx(sfx::SPELLBOOK_DEATH);
+      else c.sfx_at(sfx::SPELLBOOK_DEATH, sx, sy);
+    }
+    if (!--at(e, COUNT)) {
+      e.flags |= eflag::DESTROY_OFF;
+      e.step_s = 2;
+    }
+  } else {
+    move(e);
+    ease(at(e, OPEN), 0x700, 8);
+    e.vy += FX(0.0625);
+  }
+}
+}  // namespace book
+
+void update_book(Enemy& e, EnemyContext& c) {
+  using namespace book;
+  if (e.defeated && e.step < DOWN) set_step(e, DOWN);
+  switch (e.step) {
+    case SETUP: {
+      e.hitbox_state = 0;
+      e.palette = is_tome(e) ? 0x25E : 0x25A;
+      e.anim_set = 0;
+      e.frame = 0;
+      e.flip = false;
+      Enemy sp = child(e, EnemyKind::BookSpell);
+      sp.params = is_tome(e) ? 2 : 0;
+      sp.tag = e.tag;
+      sp.flip = false;
+      sp.contact_damage = e.bite_damage;
+      sp.element = e.cycle;
+      sp.flags = eflag::KEEP_ALIVE;
+      spawn(c, sp);
+      at(e, RX) = 0x400;
+      at(e, DEPTH) = 0x300;
+      set_step(e, ASLEEP);
+      break;
+    }
+    case ASLEEP: {
+      const bool near = is_tome(e) ? dist_x(e, c) < 0x68 && dist_y(e, c) < 0x60 : dist_x(e, c) < 0x40 && dist_y(e, c) < 0x40;
+      if (near) set_step(e, APPROACH);
+      break;
+    }
+    case APPROACH:
+      at(e, DEPTH) -= 0x10;
+      if (get(e, DEPTH) < 0) {
+        at(e, DEPTH) = 0;
+        e.hitbox_state = 3;
+        set_step(e, ROAM);
+      }
+      break;
+    case ROAM:
+      if (is_tome(e)) roam_tome(e, c);
+      else roam_spellbook(e, c);
+      break;
+    case CAST:
+      cast(e, c);
+      break;
+    case DOWN:
+      go_down(e, c);
+      break;
+  }
+  pose(e);
+}
+
+// A book's spell: waits for its book's word, then blooms out from where the
+// spine's foot is (turned to point the spell's way), growing 8 a frame to
+// 0x120 times its size; once past half size it hurts, its hitbox out along
+// it. Then it shrinks 4 a frame (faster when its book is beaten) and waits
+// again. It goes with its book.
+void update_book_spell(Enemy& e, EnemyContext& c) {
+  const size_t k = size_t(std::clamp(e.params, 0, 2)) * 8;
+  Enemy* owner = nullptr;
+  if (c.everyone)
+    for (Enemy& o : *c.everyone)
+      if (!o.gone && (o.kind == EnemyKind::Spellbook || o.kind == EnemyKind::MagicTome) && o.tag == e.tag) { owner = &o; break; }
+  switch (e.step) {
+    case 0: {
+      const auto* in = c.init_for(e.params == 2 ? 0xFC : 0xF8);
+      e.anim_set = in ? in->at(0) : OVL | 2;
+      e.palette = in ? in->at(3) : 0;
+      e.half_w = e.half_h = kBookSpells[k + 5];
+      e.frame = 0;
+      e.step = 1;
+      break;
+    }
+    case 1:
+      e.hitbox_state = 0;
+      if (!owner || owner->defeated) { e.gone = true; return; }
+      if (e.mail) {
+        c.sfx_at(sfx::MAGIC_TOME_ATTACK, px(e) - c.cam_x, py(e) - c.cam_y);
+        set_step(e, 2);
+      }
+      break;
+    case 2: {
+      const int sx = owner ? owner->joint.trail[book::SPINE_X] : 0, sy = owner ? owner->joint.trail[book::SPINE_Y] : 0;
+      if (e.step_s == 0) {
+        if (owner) {
+          e.x = fx_from_int(px(*owner) + sx / 2);
+          e.y = fx_from_int(py(*owner) + sy / 2);
+        }
+        e.frame = kBookSpells[k + 6];
+        e.rotate = (iatan2(sy, sx) + kBookSpells[k + 2]) & 0xFFFF;
+        e.scale_x = e.scale_y = 0;
+        e.step_s = 1;
+      }
+      if (owner) e.z = owner->joint.trail[book::SPINE_Z];
+      if (e.step_s == 1) {
+        e.scale_x = e.scale_y = e.scale_y + 8;
+        if (e.scale_x >= 0x120) e.step_s = 2;
+        if (e.scale_x > 0x80) {
+          e.hitbox_state = 1;
+          const int a = e.rotate - kBookSpells[k + 3];
+          const int reach = kBookSpells[k + 4];
+          e.off_back = int((int64_t(reach) * e.scale_x * icos(a)) >> 20);
+          e.off_y = int((int64_t(reach) * e.scale_x * isin(a)) >> 20);
+        }
+        if (!owner || owner->defeated) { e.hitbox_state = 0; e.step_s = 2; }
+      } else {
+        e.hitbox_state = 0;
+        e.scale_x = e.scale_y = e.scale_y - 4;
+        if (!owner || owner->defeated) e.scale_x = e.scale_y = e.scale_y - 16;
+        if (e.scale_x < 0) {
+          e.frame = 0;
+          e.mail = 0;
+          set_step(e, 1);
+        }
+      }
+      break;
+    }
+  }
+}
+
+void update_book_page(Enemy& e, EnemyContext& c) {
+  if (e.step) {  // flying, falling
+    move(e);
+    e.vy += FX(0.125);
+    return;
+  }
+  // Torn out: a random page picture, flung 2 px a frame within 0x100 of
+  // the way the spine points.
+  const auto* look = c.init_for(0xF8);
+  e.anim_set = look ? look->at(0) : OVL | 2;
+  e.palette = look ? look->at(3) : 0;
+  e.frame = 1 + (c.rnd() & 0xF);
+  const int heading = e.rotate + (c.rnd() << 1) - 0x100;
+  constexpr fx kFling = FX(2.0);
+  e.vx = fx((int64_t(kFling) * icos(heading)) >> 12);
+  e.vy = fx((int64_t(kFling) * isin(heading)) >> 12);
+  e.step = 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -7906,7 +8608,7 @@ int prize::gold(int item) {
 }
 
 Rect Enemy::bite_box() const {
-  if (kind == EnemyKind::Doppelganger || kind == EnemyKind::FleaArmor) return defeated ? Rect{} : reach;
+  if (kind == EnemyKind::Doppelganger || kind == EnemyKind::FleaArmor || kind == EnemyKind::Dhuron) return defeated ? Rect{} : reach;
   if (kind != EnemyKind::Warg || defeated || !frame) return Rect{};
   const int i = warg_box_index(frame);
   if (i < 0 || kWargBoxes[i][6] <= 0 || kWargBoxes[i][7] <= 0) return Rect{};
@@ -10450,6 +11152,13 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::FleaMan: update_flea_man(*this, c); break;
     case EnemyKind::FleaArmor: update_flea_armor(*this, c); break;
     case EnemyKind::FleaArmorPiece: update_flea_armor_piece(*this); break;
+    case EnemyKind::Dhuron: update_dhuron(*this, c); break;
+    case EnemyKind::DhuronPiece: update_dhuron_piece(*this, c); break;
+    case EnemyKind::DhuronBolt: update_dhuron_bolt(*this, c); break;
+    case EnemyKind::Spellbook:
+    case EnemyKind::MagicTome: update_book(*this, c); break;
+    case EnemyKind::BookSpell: update_book_spell(*this, c); break;
+    case EnemyKind::BookPage: update_book_page(*this, c); break;
     case EnemyKind::OuijaTable: update_ouija_table(*this, c); break;
     case EnemyKind::OuijaPiece: update_ouija_piece(*this, c); break;
     case EnemyKind::Marionette: update_marionette(*this, c); break;
@@ -10628,8 +11337,15 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.alpha = def.big_shot_attack;                  // Blade's kick
       e.spin = def.big_shot_element;
       break;
+    case EnemyKind::Spellbook:
+    case EnemyKind::MagicTome:
+      e.bite_damage = def.shot_attack;                // its spell
+      e.cycle = def.shot_element;
+      break;
     case EnemyKind::FleaArmor:
+    case EnemyKind::Dhuron:
       e.bite_damage = def.bite_attack;                // its weapon
+      e.bite_element = def.bite_element;
       break;
     case EnemyKind::TwinGround:
       e.bite_damage = def.bite_attack;                // the weapon

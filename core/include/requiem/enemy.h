@@ -168,6 +168,13 @@ enum class EnemyKind : uint8_t {
   // The Long Library's (decomp st/lib).
   FleaArmor,       // a flea man in armour: hops, runs at Alucard, leaps; beaten, its armour bursts and the flea man inside carries on
   FleaArmorPiece,  // a piece of its burst armour, flung up and falling
+  Dhuron,          // a headless swordsman: strides at Alucard and slashes; calls lightning into its sword (thunder, double damage)
+  DhuronPiece,     // a piece of a beaten Dhuron, flung up and bursting (its head bounces)
+  DhuronBolt,      // the lightning it calls: zigzags down from the screen's top to its neck, then a glow rising off it
+  Spellbook,       // a flying book (drawn in 3D): drifts after Alucard, turns to him, opens and casts its spell
+  MagicTome,       // the same, darting straight across or up and down at him
+  BookSpell,       // a book's spell: blooms out of its pages and fades (params 0 the spellbook's, 2 the tome's)
+  BookPage,        // a page torn from a beaten book, flung out and falling
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -207,6 +214,7 @@ struct EnemyDef {
   int half_w = 8, half_h = 16;  // the hitbox, as in the original's table
   int level = 0, exp = 0;
   int bite_attack = 0;  // a second attack's damage (the warg's lunge)
+  int bite_element = -1;  // and its element (-1: the body's)
   int weak = 0, strong = 0, immune = 0, absorb = 0;  // element bits
   int hitbox_state = 3;
   int palette = 0;     // a pack's own enemy: the colours its pictures start in (0: the behaviour's own)
@@ -337,6 +345,7 @@ struct Enemy {
   int contact_damage = 0; // attack value against the player
   int element = 0;        // its attack's element
   int bite_damage = 0;    // attack of its second box (the warg's jaws)
+  int bite_element = -1;  // that box's element (-1: the body's)
   bool defeated = false;  // the original's FLAG_DEAD: runs its death next update
   bool gone = false;      // removed at the end of the frame
   uint32_t age = 0;
@@ -372,6 +381,7 @@ struct Enemy {
   int tag = 0;            // enemies that work together share a tag (the owl and its knight)
   uint32_t mail = 0;      // notes left for it by its partner (the original's ext.owl.unk80)
   int life = 0;           // drops: frames before it vanishes
+  std::vector<int> path;  // a drawn trail's points, room px (x, y pairs: the Dhuron's lightning bolt)
   // A giant brother's limb (giant_brothers.h): where it hangs from and how
   // it turns. The brother himself keeps his pose sequence here too.
   struct Joint {

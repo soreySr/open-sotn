@@ -235,7 +235,8 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
 - **`hp`** is its hit points (0 means it can't be defeated). **`attack`**
   is the damage it deals on contact, before Alucard's defence; **`element`**
   its attack's element bits.
-- **`bite_attack`** is the damage of the warg's lunge. **`shot`**
+- **`bite_attack`** is the damage of the warg's lunge (and of any enemy's
+  second box, such as a weapon), **`bite_element`** that box's element. **`shot`**
   (`{"attack", "element", "hitbox"}`) is the merman's fireball or blast.
 - The twin bosses (`twin_ground`, `twin_flyer`; see the README's twin boss
   fight): the ground fighter's **`bite_attack`** is its weapon and its

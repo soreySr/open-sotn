@@ -83,7 +83,10 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
         .add("uncommon_rate", JsonOut::of(u16(e + 32)))
         .add("hitbox", box(e))
         .add("flags", JsonOut::of(static_cast<long long>(dra.u32(e + 36))));
-    if (def.has("bite")) d.add("bite_attack", JsonOut::of(s16(entry(def["bite"]) + 6)));
+    if (def.has("bite")) {
+      d.add("bite_attack", JsonOut::of(s16(entry(def["bite"]) + 6)));
+      d.add("bite_element", JsonOut::of(u16(entry(def["bite"]) + 8)));
+    }
     for (const char* k : {"shot", "big_shot", "part"}) {
       if (!def.has(k)) continue;
       const uint32_t s = entry(def[k]);

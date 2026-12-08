@@ -2766,6 +2766,126 @@
    "offset": 11740,
    "type": "s16",
    "count": 4
+  },
+  "enemy.dhuron_feet": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10580,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.dhuron_walk": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10596,
+   "type": "s16",
+   "count": 4
+  },
+  "enemy.dhuron_stride": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10604,
+   "type": "u8",
+   "count": 24
+  },
+  "enemy.dhuron_slash": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10628,
+   "type": "u8",
+   "count": 32
+  },
+  "enemy.dhuron_summon": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10660,
+   "type": "u8",
+   "count": 30
+  },
+  "enemy.dhuron_charged_raise": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10692,
+   "type": "u8",
+   "count": 16
+  },
+  "enemy.dhuron_charged_swing": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10708,
+   "type": "u8",
+   "count": 26
+  },
+  "enemy.dhuron_charged_end": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10736,
+   "type": "u8",
+   "count": 12
+  },
+  "enemy.dhuron_body_boxes": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10748,
+   "type": "s8",
+   "count": 24
+  },
+  "enemy.dhuron_body_box_of": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10772,
+   "type": "u8",
+   "count": 28
+  },
+  "enemy.dhuron_sword_boxes": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10800,
+   "type": "s8",
+   "count": 24
+  },
+  "enemy.dhuron_sword_box_of": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10824,
+   "type": "u8",
+   "count": 28
+  },
+  "enemy.dhuron_pieces": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10852,
+   "type": "s16",
+   "count": 42
+  },
+  "enemy.dhuron_glow": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 10956,
+   "type": "u8",
+   "count": 18
+  },
+  "enemy.book_points": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 12100,
+   "type": "s16",
+   "count": 68
+  },
+  "enemy.book_faces": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 12236,
+   "type": "u32",
+   "count": 48
+  },
+  "enemy.book_uvs": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 12428,
+   "type": "u8",
+   "count": 80
+  },
+  "enemy.spellbook_face_uvs": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 12508,
+   "type": "u32",
+   "count": 12
+  },
+  "enemy.magic_tome_face_uvs": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 12556,
+   "type": "u32",
+   "count": 12
+  },
+  "enemy.book_spells": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 12652,
+   "type": "s16",
+   "count": 24
   }
  }
 }

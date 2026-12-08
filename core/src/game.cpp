@@ -863,7 +863,7 @@ void Game::resolve_combat() {
     ++blocks_;
   };
   // A blow by box: stopped at the shield, or a hit (knocking the shield away).
-  auto blow = [&](Enemy& e, const Rect& box, int damage) {
+  auto blow = [&](Enemy& e, const Rect& box, int damage, int element) {
     const BlockShare share = block_share(box, guard, hurt);
     if (share.blocked()) { block(e); return; }
     // The wraith's hook pulls him toward the wraith: knocked back the
@@ -872,7 +872,7 @@ void Game::resolve_combat() {
     bool from_right = fx_floor(e.x) > px;
     if (e.kind == EnemyKind::WraithHook) from_right = fx_floor(e.aux_x) < px;
     if (e.kind == EnemyKind::SpoutJet && e.params) from_right = e.params == 1;
-    if (share.body > 0) player_takes_hit(damage, e.element, from_right);
+    if (share.body > 0) player_takes_hit(damage, element, from_right);
   };
   for (size_t k = 0; k < enemies_.size(); ++k) {
     Enemy& e = enemies_[k];
@@ -926,10 +926,11 @@ void Game::resolve_combat() {
     }
     if (e.hurts_on_contact() && (overlaps(hurt, body) || overlaps(guard, body))) {
       if (overlaps(hurt, body)) e.hit_flags = 0x80;
-      blow(e, body, e.contact_damage);
+      blow(e, body, e.contact_damage, e.element);
     }
     const Rect bite = e.bite_box();
-    if (!bite.empty() && !e.immune_for[2] && (overlaps(hurt, bite) || overlaps(guard, bite))) blow(e, bite, e.bite_damage);
+    if (!bite.empty() && !e.immune_for[2] && (overlaps(hurt, bite) || overlaps(guard, bite)))
+      blow(e, bite, e.bite_damage, e.bite_element < 0 ? e.element : e.bite_element);
   }
   for (Prop& p : props_) {
     const Rect box = p.hitbox();
@@ -1373,6 +1374,8 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::BoneArcher || def->second.behavior == EnemyKind::BoneMusket ||
             def->second.behavior == EnemyKind::SkeletonApe || def->second.behavior == EnemyKind::SwordLord ||
             def->second.behavior == EnemyKind::ArmorLord || def->second.behavior == EnemyKind::FleaArmor ||
+            def->second.behavior == EnemyKind::Dhuron || def->second.behavior == EnemyKind::Spellbook ||
+            def->second.behavior == EnemyKind::MagicTome ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
@@ -1387,6 +1390,7 @@ void Game::spawn_object(int i) {
         e.item = -1;
       if (e.kind == EnemyKind::OuijaTable) e.tag = ++tags_;  // its vase and beaker find it by this
       if (e.kind == EnemyKind::BoneMusket) e.tag = ++tags_;  // its file of three find each other by this
+      if (e.kind == EnemyKind::Spellbook || e.kind == EnemyKind::MagicTome) e.tag = ++tags_;  // its spell finds it by this
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
       if (is_giant(e.kind)) {
