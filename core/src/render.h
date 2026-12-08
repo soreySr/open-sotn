@@ -132,6 +132,11 @@ struct CutsceneData;
 void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data, const SpriteBank* bank,
                    const std::string& stage, int ox);
 void draw_red_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y);
+// The Master Librarian in his chair, and his shop's card (librarian.h).
+struct LibrarianScene;
+void draw_librarian(Framebuffer& fb, const LibrarianScene& l, const SpriteBank* bank, const std::string& stage,
+                    int cam_x, int cam_y);
+void draw_librarian_card(Framebuffer& fb, const LibrarianScene& l, const SpriteBank* bank, int ox);
 // The laboratory meeting's visitor (maria_scene.h) from the stage's set 15,
 // her screen position moved `ox` pixels into the picture.
 struct MariaScene;

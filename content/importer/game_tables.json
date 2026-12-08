@@ -3181,6 +3181,78 @@
    "type": "u16",
    "count": 56
   },
+  "librarian.greet": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4604,
+   "type": "u8",
+   "count": 6
+  },
+  "librarian.talk_a": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4612,
+   "type": "u8",
+   "count": 10
+  },
+  "librarian.talk_b": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4624,
+   "type": "u8",
+   "count": 10
+  },
+  "librarian.talk_c": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4636,
+   "type": "u8",
+   "count": 22
+  },
+  "librarian.talk_d": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4660,
+   "type": "u8",
+   "count": 14
+  },
+  "librarian.talk_e": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4676,
+   "type": "u8",
+   "count": 42
+  },
+  "librarian.bow": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4800,
+   "type": "u8",
+   "count": 8
+  },
+  "librarian.nod": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4808,
+   "type": "u8",
+   "count": 6
+  },
+  "librarian.bounce": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4816,
+   "type": "u8",
+   "count": 6
+  },
+  "librarian.menus": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4904,
+   "type": "u8",
+   "count": 24
+  },
+  "librarian.labels": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 4880,
+   "type": "u32",
+   "count": 6
+  },
+  "librarian.label_text": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 183776,
+   "type": "u8",
+   "count": 68
+  },
   "enemy.thornweed_feet": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 11136,

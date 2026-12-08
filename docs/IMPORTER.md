@@ -158,7 +158,7 @@ the core tests guard the importer's output. A developer cache:
     `room_darkness` and `background_block` have no behaviours, and it has
     no set 1 pictures.
 - **The Long Library (lib)** is imported: its 15 rooms, tiles, music,
-  map squares and red door tiles, and overlay sets 1-3, 5-10 and 12-14
+  map squares and red door tiles, and overlay sets 1-3, 5-14
   (`sprites.json`). Its set-up table starts with its breakables' entry
   (set 0), not set 3's, so `stage_data.json` names where it starts and
   how long it is (`einit_tables`). Its room items come from
@@ -169,8 +169,22 @@ the core tests guard the importer's output. A developer cache:
   goes into each type's record (`lamp`, `remains`, `drop`).
   - Enemies with behaviours: Flea Man, Flea Armor, Dhuron, Spellbook,
     Magic Tome, Thornweed, Corpseweed and Ectoplasm (`enemy.cpp`, their
-    tables in `game_tables.json`): every enemy its rooms place. Still to
-    come: the Lesser Demon fight and the Librarian with his shop.
+    tables in `game_tables.json`): every enemy its rooms place.
+  - The Lesser Demon's fight (`lesser_demon.cpp`, `render_lesser_demon.cpp`,
+    `demon.*` and `mudman.*` tables): the arena's controller and walls
+    (`lib_wall_*` tile swaps in `rooms.json`), the demon, his spit, blast
+    and summons, and the Mudman. The poison column, punch flash, mound and
+    glow are rects cut from pages 0x13, 0x14 and 0x1A.
+  - The Master Librarian (`librarian.cpp`, `render_librarian.cpp`,
+    `librarian.*` tables, set 11 from his room's bank 8): the talk is the
+    stage's cutscene script (`cutscene.json`, stage `lib`: a script with
+    jump tables, so it is walked to `script_end`, and the variables its
+    switches read in `vars`; RQCS 3), the guide that walks Alucard to the
+    desk, return visits, his chair's prizes (life vessel, Axe Lord Armor,
+    Ring of Arcana, Dracula Tunic; castle flags `met_librarian` and
+    `librarian_drops`), and the shop's first menu (its lists and labels
+    from LIB.BIN). Still to come: the shop's screens (buy item, sell gem,
+    tactics, enemy list, sound test); picking one leaves the card up.
   - Objects: breakables and candle tables (`lib.candle_table*`), and the
     backdrops (`render_library_bg.cpp`): distant shelves, bookcases,
     furniture and the columns' shadows, cut from texture page 0xF

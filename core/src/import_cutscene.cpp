@@ -2,17 +2,18 @@
 // voice cues, flags traded with the actors), the event lists they start,
 // the portraits, the speakers' names and palettes, the dialogue box's sweep
 // table, each spoken line's length and the actors' animations, into the
-// disc pack's sprites/<stage>_cutscene.bin (RQCS, version 2) and
+// disc pack's sprites/<stage>_cutscene.bin (RQCS, version 3) and
 // <stage>_portraits.isprites. No BIOS is needed: the dialogue uses the menu
 // font. Where things are comes from content/importer/cutscene.json.
 //
-// RQCS (little-endian): "RQCS", u32 version 2; u32 segment count, per
+// RQCS (little-endian): "RQCS", u32 version 3; u32 segment count, per
 // segment u32 address, u32 length, bytes; u16 script count, per script u32
 // address; u16 portrait count, per portrait u32 address, u16 frame; u16
 // speaker count, per speaker u16 portrait palette, u16 text palette, u8 name
 // length, name bytes (menu font codes); u16 sweep count, u16 speeds; u16
 // line count, per line u16 sound ID, u16 frames, u8 volume; u16 actor
-// animation count, per animation u16 length, bytes.
+// animation count, per animation u16 length, bytes; u16 variable count,
+// per variable u8 name length, name, u32 address (version 3).
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -77,7 +78,7 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
   const uint32_t script_base = num(cfg["script_base"]);
   const int op_end = cfg["op_end"].as_int(), op_sound = cfg["op_play_sound"].as_int(),
             op_events = cfg["op_set_events"].as_int(), op_portrait = cfg["op_load_portrait"].as_int(),
-            op_sound2 = cfg["op_sound_2"].as_int();
+            op_sound2 = cfg["op_sound_2"].as_int(), op_switch = cfg["op_switch"].as_int();
 
   for (const auto& [stage, t] : cfg["stages"].o) {
     std::string upper = stage;
@@ -96,6 +97,11 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
     std::vector<std::pair<uint32_t, Bytes>> segments;
     std::vector<uint32_t> scripts, portraits;
     std::vector<int> sounds;
+    // A script with jump tables (SCRIPT_SWITCH: a variable's address, then
+    // one address per value it can take) is walked up to its stage's
+    // script_end instead of its end opcode, its tables `switch_cases` long.
+    const size_t script_end = t.has("script_end") ? num(t["script_end"]) : 0;
+    const int switch_cases = t.has("switch_cases") ? t["switch_cases"].as_int() : 0;
     for (const Json& s : t["scripts"].a) {
       const uint32_t addr = kStageBase + num(s);
       std::vector<uint32_t> events;
@@ -105,14 +111,14 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
         const int op = ovl[o];
         if (op >= 0x20) { ++o; continue; }  // text
         if (size_t(op) >= operands.size()) return fail("unknown opcode", o);
-        const int n = operands[size_t(op)];
+        const int n = operands[size_t(op)] + (op == op_switch ? 4 * switch_cases : 0);
         if (o + 1 + size_t(n) > ovl.size()) return fail("script runs off the file", o);
         const uint8_t* args = ovl.data() + o + 1;
         if (op == op_events) events.push_back(script_base + script_address(args));
         else if (op == op_portrait) add_once(portraits, script_base + script_address(args));
         else if (op == op_sound || op == op_sound2) add_once(sounds, script_sound(args));
         o += 1 + size_t(n);
-        if (op == op_end) break;
+        if (script_end ? o >= script_end : op == op_end) break;
       }
       scripts.push_back(addr);
       segments.push_back({addr, slice(addr, o)});
@@ -192,9 +198,14 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
       }
     }
 
+    // The variables its switches read, by name (the game sets their values).
+    std::vector<std::pair<std::string, uint32_t>> vars;
+    if (t.has("vars"))
+      for (const auto& [name, off] : t["vars"].o) vars.push_back({name, kStageBase + num(off)});
+
     Writer w;
     w.raw({'R', 'Q', 'C', 'S'});
-    w.u32(2);
+    w.u32(3);
     w.u32(uint32_t(segments.size()));
     for (const auto& [addr, data] : segments) { w.u32(addr); w.u32(uint32_t(data.size())); w.raw(data); }
     w.u16(uint32_t(scripts.size()));
@@ -214,6 +225,12 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
     for (const Line& l : lines) { w.u16(uint32_t(l.sound)); w.u16(uint32_t(l.frames)); w.u8(uint32_t(l.volume)); }
     w.u16(uint32_t(anims.size()));
     for (const Bytes& a : anims) { w.u16(uint32_t(a.size())); w.raw(a); }
+    w.u16(uint32_t(vars.size()));
+    for (const auto& [name, a] : vars) {
+      w.u8(uint32_t(name.size()));
+      w.raw(Bytes(name.begin(), name.end()));
+      w.u32(a);
+    }
     std::ofstream f(out / (stage + "_cutscene.bin"), std::ios::binary | std::ios::trunc);
     f.write(reinterpret_cast<const char*>(w.b.data()), std::streamsize(w.b.size()));
     if (!f) { error = "cannot write " + stage + "_cutscene.bin"; return false; }

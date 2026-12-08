@@ -68,6 +68,9 @@ struct CutsceneData {
   // The scene's actors' animations, (frames to hold, picture) pairs with
   // their end pair, as the stage's overlay has them (RQCS 2; empty in 1).
   std::vector<std::vector<uint8_t>> anims;
+  // The variables the scripts' switches read, by name (RQCS 3): where each
+  // lives in the stage, so the game can give the runner its value.
+  std::map<std::string, uint32_t> vars;
   bool empty() const { return scripts.empty(); }
   // The byte at an original address (0 outside every segment).
   int byte(uint32_t addr) const;
@@ -128,6 +131,7 @@ struct Dialogue {
   int missing_glyphs = 0;        // letters typed that the font has no picture for (diagnostics)
   std::vector<int> sfx;          // effects started this frame
   std::vector<CutsceneSpawn> spawns;  // actors brought in this frame
+  std::map<uint32_t, int> vars;  // the switches' variables' values, by address (set by the game)
 
   // Starts script `index` of `data`. `menu_font_only`: no dialogue_font.
   void start(const CutsceneData& data, int index, bool menu_font_only);

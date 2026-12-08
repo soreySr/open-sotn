@@ -1116,6 +1116,7 @@ void Game::start_room_scenery() {
   mechanisms_.clear();
   twin_ = TwinBossFight{};
   lib_demon_ = LibDemonFight{};
+  librarian_ = LibrarianScene{};
   dop_ = DopFight{};
   room_.solids.clear();
   subs_.clear();
@@ -1236,6 +1237,14 @@ void Game::spawn_object(int i) {
     if (!twin_.active && !castle_flags_.np3_twins) start_twin_meeting(i);
   }
   else if (o.name == "gaibon") {}  // comes with "slogra"
+  else if (o.name == "librarian_chair") {
+    // The Master Librarian (librarian.h); his talk starts at the door's trigger.
+    librarian_.place_chair(o.x, o.y, true);
+  }
+  else if (o.name == "lib_shop_2c") {
+    librarian_.walls.push_back({o.x, o.y});  // the chair's alcove's sides
+  }
+  else if (o.name == "lib_shop_2b") {}  // the door's trigger: part of the librarian's scene
   else if (o.name == "lib_id_41") {
     // The Lesser Demon's fight (lesser_demon.h): the demon in the middle of
     // the room and a camera lock over the arena, until it has been beaten.
@@ -2316,6 +2325,7 @@ void Game::step(const InputFrame& input) {
   {
     const uint16_t raw_pressed = input.held & ~raw_prev_;
     pressed_now_ = raw_pressed;
+    raw_held_ = input.held;
     raw_prev_ = input.held;
     held_for_.fill(0);
     start_tap_ = raw_pressed & BTN_START;
@@ -2332,7 +2342,7 @@ void Game::step(const InputFrame& input) {
       }
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !dialogue_.active && !coffin_frame_.pause_locked &&
+                           !maria_.walker && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
                            !mechanisms_.no_pause;
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
@@ -2363,6 +2373,7 @@ void Game::step(const InputFrame& input) {
                         : door_.active   ? door_.pad
                         : death_.active  ? death_.pad
                         : maria_.walker  ? maria_.pad
+                        : librarian_.steering() ? librarian_.pad
                         : red            ? red->pad
                         : coffin_frame_.hold_pad ? coffin_frame_.pad
                         : mechanisms_.pad_active ? mechanisms_.pad
@@ -2673,6 +2684,7 @@ void Game::step(const InputFrame& input) {
   }
   update_dop_fight();
   update_lib_demon_fight();
+  update_librarian();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
   if (door_.finished) opening_done_ = true;
@@ -2693,7 +2705,9 @@ void Game::step(const InputFrame& input) {
       for (int id : dialogue_.sfx) play_sfx(id);
       for (const CutsceneSpawn& sp : dialogue_.spawns) {
         // The Castle Entrance's actors (no3.h: E_DEATH_SCENE_MGR, E_DEATH).
-        if (room_.stage == "nz0") {
+        if (room_.stage == "lib") {
+          librarian_.spawn(sp.id, castle_flags_.met_librarian);  // the guide and the shop's menu
+        } else if (room_.stage == "nz0") {
           // The laboratory's actors (nz0.h: E_UNK4C the visitor, E_UNK4D the walker).
           if (sp.id == 0x4D) maria_.spawn_walker();
           else if (sp.id == 0x4C) maria_.spawn_visitor(sp.x, sp.y);
@@ -2904,6 +2918,54 @@ void Game::apply_camera_locks() {
     if (no0 && (p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
     const size_t at = size_t(p * 8 + (c.x > px ? 4 : 0));
     for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = bounds[at + k];
+  }
+}
+
+// The Master Librarian's room (librarian.h), after the script: the talk
+// started at the door, Alucard steered and held, the chair's prizes.
+void Game::update_librarian() {
+  if (!librarian_.here) return;
+  LibrarianScene::View v;
+  v.x = fx_floor(player_.x) - cam_x_;
+  v.y = fx_floor(player_.y) - cam_y_;
+  v.room_y = fx_floor(player_.y);
+  v.vy = player_.vy;
+  v.ground = player_.contact.ground;
+  v.transformed = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist ||
+                  player_.state == PlayerState::Wolf;
+  // The menu's buttons: presses, and repeats while held (after 16 frames, every 4).
+  const uint16_t tapped = pressed_now_;
+  uint16_t repeat = 0;
+  for (int b = 0; b < 16; ++b) {
+    if (!(raw_held_ & (1 << b))) { shop_held_for_[size_t(b)] = 0; continue; }
+    const int t = ++shop_held_for_[size_t(b)];
+    if (t == 1 || (t >= 16 && (t - 16) % 4 == 0)) repeat |= uint16_t(1 << b);
+  }
+  LibrarianScene::Asks a =
+      librarian_.update(v, cutscene_flags_, castle_flags_.librarian_drops,
+                        castle_flags_.inverted_open, dialogue_.skip, !dialogue_.box, tapped, repeat);
+  if (a.start_script) {
+    const auto cs = cutscenes_.find("lib");
+    if (cs != cutscenes_.end() && !cs->second.empty() && !dialogue_.active) {
+      dialogue_.glyphs = &glyphs_;
+      dialogue_.start(cs->second, 0, glyphs_.font == nullptr);
+      dialogue_.vars.clear();
+      for (const auto& [name, addr] : cs->second.vars)
+        dialogue_.vars[addr] = name == "met_librarian" ? int(castle_flags_.met_librarian) : 0;
+    }
+  }
+  if (a.pin_x >= 0) player_.x = fx_from_int(a.pin_x + cam_x_);
+  if (a.met) castle_flags_.met_librarian = true;
+  for (int id : a.sounds) play_sfx(id);
+  for (int item : a.drops) enemies_.push_back(make_drop(item, librarian_.x, librarian_.y));
+  for (const auto& [x, y] : librarian_.walls) {
+    Room::Solid s;
+    s.x0 = x - 8;
+    s.x1 = x + 8;
+    s.y0 = y - 0x48;
+    s.y1 = y + 0x48;
+    s.effects = fx_bits::SOLID;
+    room_.solids.push_back(s);
   }
 }
 
@@ -3132,6 +3194,7 @@ void Game::render(Framebuffer& fb) const {
   if (death_.active || death_.death_here)
     draw_death_encounter(fb, death_, sprites_.get(), &items_, room_.stage == "np3" ? "no3" : room_.stage, vx, cam_y_);
   if (maria_.here) draw_maria_scene(fb, maria_, sprites_.get(), room_.stage, cam_x_ - vx);
+  if (librarian_.here) draw_librarian(fb, librarian_, sprites_.get(), room_.stage, vx, cam_y_);
   // The water's translucent surface (transp_water, priority 0xB0): its
   // picture tiled leftwards from 0x130 - scroll % 0x26 (or over the left
   // 0x60 px with a parameter), 62 px tall from the object's height.
@@ -3206,6 +3269,7 @@ void Game::render(Framebuffer& fb) const {
     if (cs != cutscenes_.end())
       draw_dialogue(fb, dialogue_, cs->second, sprites_.get(), cs->first, (fb.width() - ORIGINAL_SCREEN_W) / 2);
   }
+  if (librarian_.menu) draw_librarian_card(fb, librarian_, sprites_.get(), (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (transition_.fade > 0) {  // the room change's fade: subtracted from every pixel
     const int k = transition_.fade;
     for (int y = 0; y < fb.height(); ++y)
@@ -3402,7 +3466,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);

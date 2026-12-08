@@ -1,5 +1,5 @@
 {
- "_about": "Each stage's cutscene scripts and tables, in its program (ST/<STAGE>/<STAGE>.BIN, loaded at 0x80180000); offsets are file offsets: [offset, count]. A script is opcodes below 0x20 (with the operand byte counts below) and text bytes from 0x20; addresses in it are 20-bit offsets from 0x80100000. Event lists are entries of two bytes, an event kind and its bytes, ending 0xFF 0xFF. Each spoken line's length comes from DRA.BIN's streamed-audio table (16 bytes an entry; sound IDs from 0x300). Actor animations are (frames, picture) pairs ending 0 0 or 0xFF, padded to 4 bytes. No BIOS is needed: the dialogue uses the menu font. Output: sprites/<stage>_cutscene.bin (RQCS 2) and <stage>_portraits.isprites.",
+ "_about": "Each stage's cutscene scripts and tables, in its program (ST/<STAGE>/<STAGE>.BIN, loaded at 0x80180000); offsets are file offsets: [offset, count]. A script is opcodes below 0x20 (with the operand byte counts below) and text bytes from 0x20; addresses in it are 20-bit offsets from 0x80100000. Event lists are entries of two bytes, an event kind and its bytes, ending 0xFF 0xFF. Each spoken line's length comes from DRA.BIN's streamed-audio table (16 bytes an entry; sound IDs from 0x300). Actor animations are (frames, picture) pairs ending 0 0 or 0xFF, padded to 4 bytes. No BIOS is needed: the dialogue uses the menu font. A script with jump tables (opcode op_switch: a variable's address, then switch_cases addresses) is walked up to its stage's script_end; vars names the variables those switches read. Output: sprites/<stage>_cutscene.bin (RQCS 3) and <stage>_portraits.isprites.",
  "script_base": "0x80100000",
  "portrait_w": 48,
  "portrait_h": 72,
@@ -11,8 +11,19 @@
  "op_set_events": 12,
  "op_load_portrait": 19,
  "op_sound_2": 20,
+ "op_switch": 14,
  "event_sizes": [6, 1, 1, 1],
  "stages": {
+  "lib": {
+   "scripts": ["0x3F68"],
+   "script_end": "0x4110",
+   "switch_cases": 2,
+   "vars": {"met_librarian": "0x3F60", "returned_from_menu": "0x3F64"},
+   "portrait_palettes": ["0x19C4", 2],
+   "text_palettes": ["0x19CC", 2],
+   "sweep": ["0x19D0", 72],
+   "names": ["0x1A60", 2]
+  },
   "no3": {
    "scripts": ["0x4CE0"],
    "portrait_palettes": ["0x1A30", 2],

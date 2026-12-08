@@ -29,6 +29,7 @@
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
 #include "requiem/lesser_demon.h"
+#include "requiem/librarian.h"
 #include "requiem/doppelganger.h"
 #include "requiem/subweapons.h"
 #include "requiem/hand_items.h"
@@ -471,6 +472,13 @@ class Game {
   TwinBossFight twin_;        // the room's twin boss fight (twin_boss.h)
   LibDemonFight lib_demon_;   // the Long Library's Lesser Demon fight (lesser_demon.h)
   void update_lib_demon_fight();
+  LibrarianScene librarian_;  // the Master Librarian and his shop (librarian.h)
+  void update_librarian();
+  uint16_t raw_held_ = 0;                   // the pad as held this frame (the shop's menu reads it)
+  std::array<int, 16> shop_held_for_{};    // frames each button has been held (the shop's repeats)
+public:
+  const LibrarianScene& librarian() const { return librarian_; }
+private:
   DopFight dop_;              // the Doppelganger's room (doppelganger.h)
   int threw_timer_ = 0;       // frames since a sub-weapon left Alucard's hand, counting down from 4
   void start_dop_fight(int object);

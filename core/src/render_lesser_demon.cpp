@@ -10,6 +10,7 @@
 #include <string>
 
 #include "render.h"
+#include "render_quad.h"
 #include "requiem/game_tables.h"
 #include "requiem/lesser_demon.h"
 #include "requiem/sprites.h"
@@ -41,59 +42,7 @@ const Framebuffer* rect_picture(const char* name, int frame) {
   return &it->second;
 }
 
-struct Corner {
-  double x = 0, y = 0;  // picture px
-  int u = 0, v = 0;
-  int r = 0x80, g = 0x80, b = 0x80;  // 0x80: the texel as is (untextured: the colour itself)
-};
-
 uint8_t clamp8(int v) { return uint8_t(std::clamp(v, 0, 255)); }
-
-// A quad (corners 0 1 / 2 3) shaded corner to corner, textured from `pic`
-// or filled with its corners' colours; added in, or drawn over.
-void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], bool add, uint32_t flat = 0) {
-  auto tri = [&](int a, int b, int c) {
-    const double area = (q[b].x - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (q[b].y - q[a].y);
-    if (area == 0) return;
-    const int x0 = std::max(0, int(std::floor(std::min({q[a].x, q[b].x, q[c].x}))));
-    const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({q[a].x, q[b].x, q[c].x}))));
-    const int y0 = std::max(0, int(std::floor(std::min({q[a].y, q[b].y, q[c].y}))));
-    const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({q[a].y, q[b].y, q[c].y}))));
-    for (int y = y0; y <= y1; ++y)
-      for (int x = x0; x <= x1; ++x) {
-        const double cx = x + 0.5, cy = y + 0.5;
-        const double wb = ((cx - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (cy - q[a].y)) / area;
-        const double wc = ((q[b].x - q[a].x) * (cy - q[a].y) - (cx - q[a].x) * (q[b].y - q[a].y)) / area;
-        const double wa = 1 - wb - wc;
-        if (wa < 0 || wb < 0 || wc < 0) continue;
-        const int sr = int(wa * q[a].r + wb * q[b].r + wc * q[c].r);
-        const int sg = int(wa * q[a].g + wb * q[b].g + wc * q[c].g);
-        const int sb = int(wa * q[a].b + wb * q[b].b + wc * q[c].b);
-        int r = sr, g = sg, bl = sb;
-        if (pic) {
-          const int tu = std::clamp(int(wa * q[a].u + wb * q[b].u + wc * q[c].u), 0, pic->width() - 1);
-          const int tv = std::clamp(int(wa * q[a].v + wb * q[b].v + wc * q[c].v), 0, pic->height() - 1);
-          const uint32_t t = pic->get(tu, tv);
-          if (!(t >> 24)) continue;
-          r = red(t) * sr / 0x80;
-          g = green(t) * sg / 0x80;
-          bl = blue(t) * sb / 0x80;
-        } else if (flat) {
-          r = red(flat) * sr / 0x80;
-          g = green(flat) * sg / 0x80;
-          bl = blue(flat) * sb / 0x80;
-        }
-        if (add) {
-          const uint32_t was = fb.get(x, y);
-          fb.put(x, y, rgb(clamp8(red(was) + r), clamp8(green(was) + g), clamp8(blue(was) + bl)));
-        } else {
-          fb.put(x, y, rgb(clamp8(r), clamp8(g), clamp8(bl)));
-        }
-      }
-  };
-  tri(0, 1, 2);
-  tri(1, 3, 2);
-}
 
 void add_px(Framebuffer& fb, int x, int y, int r, int g, int b) {
   if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) return;
@@ -213,6 +162,55 @@ void draw_mound(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 }
 
 }  // namespace
+
+// See render_quad.h.
+void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], int blend, uint32_t flat) {
+  auto tri = [&](int a, int b, int c) {
+    const double area = (q[b].x - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (q[b].y - q[a].y);
+    if (area == 0) return;
+    const int x0 = std::max(0, int(std::floor(std::min({q[a].x, q[b].x, q[c].x}))));
+    const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({q[a].x, q[b].x, q[c].x}))));
+    const int y0 = std::max(0, int(std::floor(std::min({q[a].y, q[b].y, q[c].y}))));
+    const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({q[a].y, q[b].y, q[c].y}))));
+    for (int y = y0; y <= y1; ++y)
+      for (int x = x0; x <= x1; ++x) {
+        const double cx = x + 0.5, cy = y + 0.5;
+        const double wb = ((cx - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (cy - q[a].y)) / area;
+        const double wc = ((q[b].x - q[a].x) * (cy - q[a].y) - (cx - q[a].x) * (q[b].y - q[a].y)) / area;
+        const double wa = 1 - wb - wc;
+        if (wa < 0 || wb < 0 || wc < 0) continue;
+        const int sr = int(wa * q[a].r + wb * q[b].r + wc * q[c].r);
+        const int sg = int(wa * q[a].g + wb * q[b].g + wc * q[c].g);
+        const int sb = int(wa * q[a].b + wb * q[b].b + wc * q[c].b);
+        int r = sr, g = sg, bl = sb;
+        if (pic) {
+          const int tu = std::clamp(int(wa * q[a].u + wb * q[b].u + wc * q[c].u), 0, pic->width() - 1);
+          const int tv = std::clamp(int(wa * q[a].v + wb * q[b].v + wc * q[c].v), 0, pic->height() - 1);
+          const uint32_t t = pic->get(tu, tv);
+          if (!(t >> 24)) continue;
+          r = red(t) * sr / 0x80;
+          g = green(t) * sg / 0x80;
+          bl = blue(t) * sb / 0x80;
+        } else if (flat) {
+          r = red(flat) * sr / 0x80;
+          g = green(flat) * sg / 0x80;
+          bl = blue(flat) * sb / 0x80;
+        }
+        if (blend == QUAD_ADD) {
+          const uint32_t was = fb.get(x, y);
+          fb.put(x, y, rgb(clamp8(red(was) + r), clamp8(green(was) + g), clamp8(blue(was) + bl)));
+        } else if (blend == QUAD_HALF) {
+          const uint32_t was = fb.get(x, y);
+          fb.put(x, y, rgb(clamp8((red(was) + r) / 2), clamp8((green(was) + g) / 2), clamp8((blue(was) + bl) / 2)));
+        } else {
+          fb.put(x, y, rgb(clamp8(r), clamp8(g), clamp8(bl)));
+        }
+      }
+  };
+  tri(0, 1, 2);
+  tri(1, 3, 2);
+}
+
 
 void draw_lib_fight_extras(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y, bool front) {
   switch (e.kind) {

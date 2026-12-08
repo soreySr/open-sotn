@@ -1,0 +1,135 @@
+#pragma once
+// The Master Librarian in the Long Library (room lib 4): our own
+// implementation of the rules of the stage's librarian entities (sotn-decomp:
+// src/st/lib/e_shop.c, US): the guide that walks Alucard up to the desk
+// (func_us_801AFE0C), the librarian in his chair (EntityLibrarianChair),
+// the trigger by the door (func_us_801B5F84) and the shop's first menu
+// (func_us_801B15C0). The talk itself is the stage's cutscene script
+// (cutscene.h); its switch reads whether he has been met (met_librarian)
+// and whether Alucard has just come back from a menu screen.
+//
+// Flags (the script's g_CutsceneFlags, shared with Dialogue):
+//   1 Alucard has reached the desk (the box opens), 2 .. 0x20 the talk's
+//   steps (the librarian's next animation each), 0x40 step in to the desk,
+//   0x80 a returning visit's greeting, 0x100 the shop is closed, 0x200 open
+//   the menu (cleared by the menu as it settles), 0x400 a menu screen is up,
+//   0x800 a nod (0x30 frames), 0x1000 sit still, 0x2000 the script lets
+//   Alucard go.
+//
+// The guide pins Alucard: at x 0xE8 while the box opens, at 0x74 (screen)
+// in front of the desk while the shop is up; leaving, it walks him right
+// for 32 frames. It puts itself away once he is past x 0xFF.
+//
+// The chair: standing left of x 0x38 and jumping up into it (screen y under
+// 201, moving up) bounces him up with Alucard, sound and all, and counts
+// the hits: the first gives a life vessel, 64 in all the Axe Lord Armor,
+// 16 without touching the ground the Ring of Arcana, 24 so (once the
+// inverted castle is open) the Dracula Tunic. Each prize once (the
+// LIBRARIAN_DROPS castle flags). It sits back down at screen y 172.
+//
+// The menu: a card that spins open over 64 frames (its corners turning
+// with the cosine of an angle that goes up 0x40 a frame), the entries in
+// rows 16 px apart, a dark red bar on the one chosen. Up and down move,
+// confirm picks, cancel (or Exit) says goodbye: 32 frames, then flag 0x100,
+// and the card spins shut. Its entries come from your disc (the stage's
+// menu lists and their labels).
+//
+// TODO(verify): the menu's screens (buy, sell gem, tactics, enemy list,
+// sound test) are still to come: picking one leaves the card up.
+// The librarian's music and voice lines (no sound work yet).
+// The menu's letters use the menu font; the original types them with the
+// BIOS font into a texture (func_us_801B0FBC).
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "requiem/fixed.h"
+
+namespace rq {
+
+struct Player;
+
+namespace librarian {
+enum : uint32_t {
+  F_AT_DESK = 1, F_GREET = 2, F_TALK_A = 4, F_TALK_B = 8, F_TALK_C = 0x10, F_TALK_D = 0x20, F_STEP_IN = 0x40,
+  F_WELCOME = 0x80, F_CLOSED = 0x100, F_MENU = 0x200, F_SCREEN = 0x400, F_NOD = 0x800, F_STILL = 0x1000,
+  F_RELEASE = 0x2000,
+};
+// The script's actors (lib.h): the guide and the shop's menu.
+constexpr int GUIDE_ID = 0x23, MENU_ID = 0x26;
+// The chair's prizes (castle flag LIBRARIAN_DROPS bits).
+enum : uint8_t { PRIZE_VESSEL = 1, PRIZE_AXE_LORD = 2, PRIZE_ARCANA = 4, PRIZE_TUNIC = 8 };
+// What a menu entry opens (the label tables' order).
+enum Entry { BUY, TACTICS, ENEMY_LIST, SOUND_TEST, EXIT, SELL_GEM };
+}  // namespace librarian
+
+struct LibrarianScene {
+  // An animation as the original steps it (frames to hold, picture).
+  struct Anim { int index = 0, timer = 0, frame = 2; };
+
+  // What the room tells the scene about Alucard each frame.
+  struct View {
+    int x = 0, y = 0;        // screen px
+    int room_y = 0;          // room px
+    fx vy = 0;
+    bool ground = false;
+    bool high_jump = false, high_jump_rising = false;
+    bool transformed = false;
+  };
+  // What the scene asks of the room this frame.
+  struct Asks {
+    bool start_script = false;    // the door's trigger: the talk begins
+    int pin_x = -1;               // put Alucard here (screen px)
+    bool bounce = false;          // send his high jump on up (FIX(-8))
+    std::vector<int> drops;       // prize drops to make at the chair (make_drop items)
+    std::vector<int> sounds;
+    bool met = false;             // the castle remembers the meeting
+    bool stop_music = false;
+  };
+
+  bool here = false;              // the room has the librarian
+  std::vector<std::pair<int, int>> walls;  // the alcove's sides (room px centres; 8 x 0x48 half sizes)
+  // The trigger by the door.
+  int trigger_step = 0;
+  // The guide (steers Alucard).
+  bool guide = false;
+  int g_step = 0, g_sub = 0;
+  uint16_t pad = 0;
+  int hold = 0;                   // frames the pad is held (the original's demo_timer)
+  bool locked = false;            // no pausing, the enemies held
+  // The chair.
+  int c_step = 0, c_timer = 0;
+  Anim anim;
+  int x = 0, y = 0;               // room px
+  fx vy = 0;
+  int z = 0x80;
+  bool flip = false;
+  int total_hits = 0, air_hits = 0;
+  // The menu.
+  bool menu = false;
+  int m_step = 0, m_sub = 0, m_t = 0, m_angle = 0, m_sel = 0, m_timer = 0;
+  std::vector<int> entries;       // the labels shown, in order
+  int rows_h = 0;                 // half the card's height (entries * 8 + 4)
+
+  void place_chair(int room_x, int room_y, bool alucard);
+  void spawn(int id, bool met);  // an actor the script brings in
+  // One frame. `flags` is the script's; `prizes` the castle's LIBRARIAN_DROPS.
+  Asks update(const View& p, uint32_t& flags, uint8_t& prizes, bool inverted_open, bool skipped,
+              bool script_done, uint16_t tapped, uint16_t repeat);
+  bool steering() const { return guide && hold > 0; }
+  uint32_t hash() const;
+
+  // The card's corners this frame (screen px, quad order 0 1 / 2 3) and
+  // whether its face shows (else its back: the text hidden behind it).
+  bool card(int (&cx)[4], int (&cy)[4], bool& face) const;
+  static constexpr int kCardX = 0xC0, kCardY = 0x60, kCardHalfW = 0x2A;
+
+ private:
+  void update_guide(const View& p, uint32_t& flags, Asks& a);
+  void update_chair(const View& p, uint32_t& flags, uint8_t& prizes, bool inverted_open, Asks& a);
+  void update_menu(uint32_t& flags, uint16_t tapped, uint16_t repeat, Asks& a);
+  bool play(int which);
+};
+
+}  // namespace rq

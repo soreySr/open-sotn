@@ -75,7 +75,9 @@ add_library(requiem_core STATIC
   src/render_library_bg.cpp
   src/library_shelf.cpp
   src/lesser_demon.cpp
+  src/librarian.cpp
   src/render_lesser_demon.cpp
+  src/render_librarian.cpp
   src/menu.cpp
   src/game.cpp
 )

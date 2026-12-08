@@ -40,8 +40,8 @@ bool load_cutscene_data(const std::string& path, CutsceneData& out, std::string&
   if (!f) { error = "can't open " + path; return false; }
   char magic[4];
   uint32_t version = 0, n = 0;
-  if (!f.read(magic, 4) || std::string(magic, 4) != "RQCS" || !rd(f, version) || version < 1 || version > 2) {
-    error = path + ": not a cutscene file (RQCS 1 or 2)";
+  if (!f.read(magic, 4) || std::string(magic, 4) != "RQCS" || !rd(f, version) || version < 1 || version > 3) {
+    error = path + ": not a cutscene file (RQCS 1 to 3)";
     return false;
   }
   CutsceneData d;
@@ -90,6 +90,18 @@ bool load_cutscene_data(const std::string& path, CutsceneData& out, std::string&
       std::vector<uint8_t> a(len);
       f.read(reinterpret_cast<char*>(a.data()), len);
       d.anims.push_back(std::move(a));
+    }
+  }
+  if (version >= 3) {
+    if (!rd(f, m)) return error = path + ": truncated", false;
+    for (int i = 0; i < m; ++i) {
+      uint8_t len = 0;
+      uint32_t a = 0;
+      rd(f, len);
+      std::string name(len, '\0');
+      f.read(name.data(), len);
+      rd(f, a);
+      d.vars[name] = a;
     }
   }
   if (!f) return error = path + ": truncated", false;
@@ -369,9 +381,12 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         continue;
       case OP_NOP_13:
         continue;
-      case OP_SWITCH:  // a jump table the US scripts we have don't use
-        pc += 4;
+      case OP_SWITCH: {  // a jump table: the variable's value picks the address
+        const auto it = vars.find(word20(d, pc));
+        const int value = it != vars.end() ? it->second : 0;
+        pc = word20(d, pc + 4 + 4 * uint32_t(value));
         continue;
+      }
       case OP_JUMP:
         pc = word20(d, pc);
         continue;

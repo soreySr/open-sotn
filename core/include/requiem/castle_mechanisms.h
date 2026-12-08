@@ -124,6 +124,9 @@ struct CastleFlags {
   int no1_weather = 0;        // NO1_WEATHER: 0x80 + 0 rain, 1 clear, 2 fog (0: never chosen yet: rain)
   bool lib_shelf = false;     // LIB_BOOKSHELF_SECRET: the Long Library's turning bookcase has given way once
   bool lib_demon = false;     // the Long Library's Lesser Demon has been beaten (lesser_demon.h)
+  bool met_librarian = false; // MET_LIBRARIAN: the Master Librarian's first talk has been had (librarian.h)
+  uint8_t librarian_drops = 0;  // LIBRARIAN_DROPS: the prizes his chair has given (librarian.h)
+  bool inverted_open = false;   // INVERTED_CASTLE_UNLOCKED (not reachable yet)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
