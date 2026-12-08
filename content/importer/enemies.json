@@ -14,6 +14,7 @@
   "skelerang": {"id": "0x00B", "behavior": "skelerang", "shot": "0x00C"},
   "ghost": {"id": "0x09C", "behavior": "ghost"},
   "flea_man": {"id": "0x028", "behavior": "flea_man"},
+  "flea_armor": {"id": "0x029", "behavior": "flea_armor", "bite": "0x02A"},
   "ouija_table": {"id": "0x0C1", "behavior": "ouija_table", "shot": "0x0C2"},
   "marionette": {"id": "0x031", "behavior": "marionette"},
   "stone_rose": {"id": "0x055", "behavior": "stone_rose", "shot": "0x056", "big_shot": "0x057"},

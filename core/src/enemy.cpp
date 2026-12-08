@@ -93,6 +93,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SkelerangPiece: return "skelerang_piece";
     case EnemyKind::Ghost: return "ghost";
     case EnemyKind::FleaMan: return "flea_man";
+    case EnemyKind::FleaArmor: return "flea_armor";
+    case EnemyKind::FleaArmorPiece: return "flea_armor_piece";
     case EnemyKind::OuijaTable: return "ouija_table";
     case EnemyKind::OuijaPiece: return "ouija_piece";
     case EnemyKind::Marionette: return "marionette";
@@ -161,7 +163,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::TwinGround, EnemyKind::TwinFlyer, EnemyKind::Owl,
                                               EnemyKind::OwlKnight, EnemyKind::Gurkha, EnemyKind::Hammer,
                                               EnemyKind::Blade, EnemyKind::Slinger,
-                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan,
+                                              EnemyKind::Skelerang, EnemyKind::Ghost, EnemyKind::FleaMan, EnemyKind::FleaArmor,
                                               EnemyKind::OuijaTable, EnemyKind::Marionette, EnemyKind::StoneRose,
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
@@ -208,6 +210,8 @@ EnemyDefs builtin_enemy_defs() {
   add("skelerang", EnemyKind::Skelerang, 18, 8, 5, 21);
   add("ghost", EnemyKind::Ghost, 10, 8, 6, 6);
   add("flea_man", EnemyKind::FleaMan, 12, 8, 6, 9);
+  add("flea_armor", EnemyKind::FleaArmor, 18, 18, 8, 16);
+  d["flea_armor"].bite_attack = 18;
   add("ouija_table", EnemyKind::OuijaTable, 20, 4, 7, 13);
   d["ouija_table"].shot_attack = 5;
   add("marionette", EnemyKind::Marionette, 20, 8, 3, 18);
@@ -1953,6 +1957,186 @@ void update_flea_man(Enemy& e, EnemyContext& c) {
       field_collision(e, c, kFleaSides, 2);
       break;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Flea Armor (decomp: src/st/e_flea_armor.h): a flea man in a suit of armour.
+// It drops to the floor, then stands bobbing and facing Alucard until he is
+// within 112 px across. Then it springs forward and, once down, runs at him
+// 2 px a frame, kicking up dust every 4 frames; now and then (1 in 32) it
+// hops while running. Within 64 px of him, or at a wall (it turns) or a
+// ledge, it leaps: either a low one at a quarter of the speed, or a high one.
+// It stops at walls and ceilings; falling, it swings its weapon (the hitbox
+// shows on picture 9). Beaten, the armour bursts into six pieces and the
+// flea man inside goes on as a Flea Man.
+
+const GameTable<uint8_t> kFleaArmorStand("enemy.flea_armor_stand", 10);
+const GameTable<uint8_t> kFleaArmorRun("enemy.flea_armor_run", 8);
+const GameTable<int16_t> kFleaArmorFeet("enemy.flea_armor_feet", 8);
+const GameTable<int16_t> kFleaArmorWalk("enemy.flea_armor_walk", 4);
+const GameTable<int32_t> kFleaArmorBurst("enemy.flea_armor_burst", 12);  // (vx, vy) of each piece
+const GameTable<int16_t> kFleaArmorReachAt("enemy.flea_armor_reach_at", 4);  // (x, y): none, swinging
+const GameTable<int16_t> kFleaArmorReachSize("enemy.flea_armor_reach_size", 4);
+
+namespace flea_armor {
+enum Step { SETUP, DROP, STAND, RUN, LEAP, BURST = 8 };
+constexpr fx kRun = FX(2.0);
+fx ahead(const Enemy& e, fx speed) { return e.flip ? speed : -speed; }
+
+// Struck down: a Flea Man takes its place where it stood, its stats its own.
+void shed(Enemy& e, EnemyContext& c) {
+  c.sfx_at(sfx::FLEA_ARMOR_EXPLODE, px(e) - c.cam_x, py(e) - c.cam_y);
+  for (int i = 0; i < 6; ++i) {
+    Enemy p = child(e, EnemyKind::FleaArmorPiece);
+    p.anim_set = e.anim_set;
+    p.palette = e.palette;
+    p.blend = e.blend;
+    p.frame = 10 + i;
+    const fx vx = fx(kFleaArmorBurst[size_t(i * 2)]);
+    p.vx = e.flip ? vx : -vx;
+    p.vy = fx(kFleaArmorBurst[size_t(i * 2 + 1)]);
+    p.spin = i == 5;  // the original turns only the last piece it makes
+    p.flags = eflag::DESTROY_OFF | eflag::DESTROY_BARELY_OFF;
+    p.hitbox_state = 0;
+    p.step = 1;  // falling (so the camera's limits apply)
+    spawn(c, p);
+  }
+  Enemy x = child(e, EnemyKind::Explosion);
+  x.params = 1;
+  spawn(c, x);
+
+  Enemy m = e;
+  if (c.defs) {
+    const auto it = c.defs->find("flea_man");
+    if (it != c.defs->end()) {
+      m = make_enemy(it->second, 0, 0);
+      m.x = e.x;
+      m.y = e.y;
+      m.flip = e.flip;
+      m.object = e.object;
+      m.z = e.z;
+    }
+  }
+  m.kind = EnemyKind::FleaMan;
+  m.defeated = false;
+  m.blend = 0;
+  m.vx = 0;
+  m.step = 0;
+  m.delay = 16;  // can't be touched for its first 16 frames
+  m.reach = Rect{};
+  e = m;
+}
+}  // namespace flea_armor
+
+void update_flea_armor(Enemy& e, EnemyContext& c) {
+  using namespace flea_armor;
+  // TODO: in the Long Library it is struck down at once once the Lesser
+  // Demon's fight has set its flag (D_us_80181ACC & 1).
+  if (e.defeated && e.step < BURST) return shed(e, c);
+  switch (e.step) {
+    case SETUP: {
+      const auto* in = c.init_for(0x29);
+      e.anim_set = in ? in->at(0) : OVL | 3;
+      e.palette = in ? in->at(3) : 0;
+      e.frame = in ? in->at(1) : 1;
+      e.blend = blend_mode::ADD;
+      e.step = DROP;
+      break;
+    }
+    case DROP:
+      if (collision3(e, c, kFleaArmorFeet) & 1) e.step = STAND;
+      break;
+    case STAND:
+      animate(e, kFleaArmorStand);
+      face_player(e, c);
+      if (dist_x(e, c) < 112) {
+        e.vx = ahead(e, kRun);
+        e.vy = FX(-0.5);
+        e.timer = 0;
+        e.pose = e.pose_timer = 0;
+        e.step = RUN;
+      }
+      break;
+    case RUN:
+      if (e.vy == 0 && e.timer) {
+        animate(e, kFleaArmorRun);
+        const int met = collision2(e, c, kFleaArmorWalk);
+        if (++e.timer2 % 4 == 0) {
+          spawn_explosion_variants(c, e, 1, 1, 0, 16, 3, e.flip ? -2 : 2);
+          e.timer2 = 0;
+        }
+        bool leap = false;
+        if ((c.rnd() & 0x1F) == 0) {
+          e.timer = 0;
+          e.vy = FX(-2.0);
+        } else if (dist_x(e, c) < 64) {
+          leap = true;
+        }
+        if (met & 0x80) {
+          if (met & 0xF) e.flip = !e.flip;
+          leap = true;
+        }
+        if (leap) {
+          e.pose = e.pose_timer = 0;
+          e.step_s = 0;
+          e.step = LEAP;
+        }
+      } else if (collision3(e, c, kFleaArmorFeet) & 1) {
+        e.vx = ahead(e, kRun);
+        e.timer = 1;
+      }
+      break;
+    case LEAP: {
+      if (e.step_s == 0) {
+        e.vx = ahead(e, kRun);
+        if (c.rnd() & 1) {
+          e.vy = FX(-3.5);
+          e.vx /= 4;
+          c.sfx_at(sfx::STOMP_HARD_E, px(e) - c.cam_x, py(e) - c.cam_y);
+        } else {
+          e.vy = FX(-7.0);
+          c.sfx_at(sfx::STOMP_HARD_D, px(e) - c.cam_x, py(e) - c.cam_y);
+        }
+        e.sub = 0;  // the swing's sound not yet made
+        e.step_s = 1;
+      }
+      // A wall 16 px ahead stops it going on; one 16 px above that, rising.
+      const int fx_ = px(e) + (e.vx > 0 ? 16 : e.vx < 0 ? -16 : 0);
+      if (col(c, fx_, py(e)).effects & fx_bits::SOLID) e.vx = 0;
+      if (e.vy < 0 && (col(c, fx_, py(e) - 16).effects & fx_bits::SOLID)) e.vy = 0;
+      if (collision3(e, c, kFleaArmorFeet) & 1) {
+        e.step_s = 0;
+        e.step = STAND;
+        break;
+      }
+      if (e.vy < 0) e.frame = 7;
+      if (e.vy > FX(-0.0625)) {
+        e.frame = 8;
+        if (!e.sub) {
+          c.sfx_at(sfx::BONE_THROW, px(e) - c.cam_x, py(e) - c.cam_y);
+          e.sub = 1;
+        }
+      }
+      if (e.vy > FX(0.0625)) e.frame = 9;
+      break;
+    }
+  }
+  // Its weapon's hitbox follows the picture (out only on picture 9).
+  const size_t k = e.frame == 9 ? 2 : 0;
+  const int w = kFleaArmorReachSize[k], h = kFleaArmorReachSize[k + 1];
+  if (w > 0 && h > 0 && (e.hitbox_state & 1)) {
+    const int cx = px(e) + (e.flip ? -kFleaArmorReachAt[k] : kFleaArmorReachAt[k]);
+    const int cy = py(e) + kFleaArmorReachAt[k + 1];
+    e.reach = Rect{cx - w, cy - h, w * 2, h * 2};
+  } else {
+    e.reach = Rect{};
+  }
+}
+
+void update_flea_armor_piece(Enemy& e) {
+  move(e);
+  if (e.spin) e.rotate += 0x100;  // 22.5 degrees a frame
+  e.vy += FX(0.25);
 }
 
 // ---------------------------------------------------------------------------
@@ -7722,7 +7906,7 @@ int prize::gold(int item) {
 }
 
 Rect Enemy::bite_box() const {
-  if (kind == EnemyKind::Doppelganger) return defeated ? Rect{} : reach;
+  if (kind == EnemyKind::Doppelganger || kind == EnemyKind::FleaArmor) return defeated ? Rect{} : reach;
   if (kind != EnemyKind::Warg || defeated || !frame) return Rect{};
   const int i = warg_box_index(frame);
   if (i < 0 || kWargBoxes[i][6] <= 0 || kWargBoxes[i][7] <= 0) return Rect{};
@@ -10264,6 +10448,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SkelerangPiece: update_skelerang_piece(*this, c); break;
     case EnemyKind::Ghost: update_ghost(*this, c); break;
     case EnemyKind::FleaMan: update_flea_man(*this, c); break;
+    case EnemyKind::FleaArmor: update_flea_armor(*this, c); break;
+    case EnemyKind::FleaArmorPiece: update_flea_armor_piece(*this); break;
     case EnemyKind::OuijaTable: update_ouija_table(*this, c); break;
     case EnemyKind::OuijaPiece: update_ouija_piece(*this, c); break;
     case EnemyKind::Marionette: update_marionette(*this, c); break;
@@ -10441,6 +10627,9 @@ Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
       e.cycle = def.shot_element;
       e.alpha = def.big_shot_attack;                  // Blade's kick
       e.spin = def.big_shot_element;
+      break;
+    case EnemyKind::FleaArmor:
+      e.bite_damage = def.bite_attack;                // its weapon
       break;
     case EnemyKind::TwinGround:
       e.bite_damage = def.bite_attack;                // the weapon

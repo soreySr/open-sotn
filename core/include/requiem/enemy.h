@@ -165,6 +165,9 @@ enum class EnemyKind : uint8_t {
   // The Doppelganger's room (decomp boss/bo4; doppelganger.h).
   Doppelganger,    // Alucard's double: a second Player driven by its own mind (his fists are his bite box)
   DopKnife,        // his thrown knife: flies straight; glances off a wall or Alucard and falls away
+  // The Long Library's (decomp st/lib).
+  FleaArmor,       // a flea man in armour: hops, runs at Alucard, leaps; beaten, its armour bursts and the flea man inside carries on
+  FleaArmorPiece,  // a piece of its burst armour, flung up and falling
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -287,6 +290,8 @@ struct EnemyContext {
   bool player_casting = false;               // he is casting a spell (ALU_T_USE_SPELL)
   bool* shake = nullptr;                     // set to shake the camera (the hammer's blow)
   std::vector<Enemy>* everyone = nullptr;    // all the room's enemies (partners find each other by tag)
+  // The enemy definitions in play (an enemy that becomes another takes its stats).
+  const std::map<std::string, EnemyDef>* defs = nullptr;
   // The entry for an enemy id, or nullptr.
   const std::array<int, 5>* init_for(int enemy_id) const {
     if (!einit) return nullptr;

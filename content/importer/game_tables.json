@@ -2724,6 +2724,48 @@
    "offset": 68156,
    "type": "u16",
    "count": 8
+  },
+  "enemy.flea_armor_stand": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11640,
+   "type": "u8",
+   "count": 10
+  },
+  "enemy.flea_armor_run": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11652,
+   "type": "u8",
+   "count": 8
+  },
+  "enemy.flea_armor_feet": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11660,
+   "type": "s16",
+   "count": 8
+  },
+  "enemy.flea_armor_walk": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11676,
+   "type": "s16",
+   "count": 4
+  },
+  "enemy.flea_armor_burst": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11684,
+   "type": "s32",
+   "count": 12
+  },
+  "enemy.flea_armor_reach_at": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11732,
+   "type": "s16",
+   "count": 4
+  },
+  "enemy.flea_armor_reach_size": {
+   "file": "ST/LIB/LIB.BIN",
+   "offset": 11740,
+   "type": "s16",
+   "count": 4
   }
  }
 }

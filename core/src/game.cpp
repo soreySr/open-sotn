@@ -978,6 +978,7 @@ void Game::update_entities() {
   c.player_crouching = player_.state == PlayerState::Crouch;
   c.player_threw = threw_timer_ > 0;
   c.everyone = &enemies_;
+  c.defs = &enemy_defs_;
   bool shake = false;
   c.shake = &shake;
   if (water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size()) {
@@ -1371,7 +1372,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::Ornament || def->second.behavior == EnemyKind::Cloche ||
             def->second.behavior == EnemyKind::BoneArcher || def->second.behavior == EnemyKind::BoneMusket ||
             def->second.behavior == EnemyKind::SkeletonApe || def->second.behavior == EnemyKind::SwordLord ||
-            def->second.behavior == EnemyKind::ArmorLord ||
+            def->second.behavior == EnemyKind::ArmorLord || def->second.behavior == EnemyKind::FleaArmor ||
             is_giant(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
