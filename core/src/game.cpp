@@ -588,6 +588,13 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   }
   Enemy& e = *owner;
   ++hits_landed_;
+  // 0x7FFF HP (the furniture, a summon fading in): no damage and no flash,
+  // only the touch and this attacker's wait (HitDetection's no-damage path).
+  if (e.hp == 0x7FFF) {
+    if (!(e.hit_flags & 0xF)) e.hit_flags |= 0x10;
+    e.immune_for[size_t(attacker)] = invincible;
+    return;
+  }
   const auto def_it = enemy_defs_.find(e.def_name);
   EnemyDef fallback;
   fallback.defense = 0;
@@ -1090,6 +1097,8 @@ uint32_t Game::next_random() {
 
 void Game::start_room_scenery() {
   stage_name_ = StageNameBanner{};  // the banner goes with its room
+  // A save room sets its coffin's colours on the way in (func_801042C4).
+  if (room_.save_room) palette_fx_.start(SaveCoffin::kRoomColours);
   message_box_ = MessageBox{};
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
@@ -1857,6 +1866,7 @@ int Game::music_id() const {
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
   if (dialogue_.voice_left > 0 && dialogue_.voice) return dialogue_.voice;
+  if (room_.loading_room) return music_fade_ > 0 ? fading_music_ : 0;  // the song fading out, then quiet
   if (mechanisms_.hush) return 0;  // the clock room stops the music
   if (room_.stage != "no3" && room_.stage != "np3") {
     if (scene_quiet()) return music_fade_ > 0 ? fading_music_ : 0;
@@ -2114,7 +2124,7 @@ int Game::music_volume() const {
   const int level = front_settings_.music;  // the options' music volume, 0-10
   if (front_) return 128 * level / 10;
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
-  if (scene_quiet() && music_fade_ > 0) return 128 * music_fade_ / kSceneFadeFrames * level / 10;
+  if (music_hushed() && music_fade_ > 0) return 128 * music_fade_ / fade_frames_ * level / 10;
   return 128 * level / 10;
 }
 
@@ -2279,6 +2289,11 @@ void Game::step(const InputFrame& input) {
     step_front_end(input.held);
     return;
   }
+  // The palette effects run every frame, paused or not (only the colours).
+  if (sprites_) {
+    palette_fx_.step(sprites_->palettes);
+    palette_fx_.apply(sprites_->palettes);
+  }
   // The pause menu: while it is open, the game stands still.
   if (menu_.active()) {
     step_menu(input.held);
@@ -2335,6 +2350,7 @@ void Game::step(const InputFrame& input) {
       std::vector<int> sounds;
       coffin_frame_ = coffin_.update(player_, raw_pressed, frame_, sounds);
       for (int id : sounds) play_sfx(id);
+      if (coffin_frame_.palette_fx) palette_fx_.start(coffin_frame_.palette_fx);
       if (coffin_frame_.fill) { status_.hp = status_.hp_max; status_.mp = status_.mp_max; }
       if (coffin_frame_.save) {
         std::string err;
@@ -2744,10 +2760,11 @@ void Game::step(const InputFrame& input) {
   }
   // The scene stopping the music: what was playing fades out.
   {
-    const bool quiet = scene_quiet();
+    const bool quiet = music_hushed();
     if (quiet && !was_scene_quiet_ && last_music_ && !(dialogue_.voice_left > 0 && dialogue_.voice)) {
       fading_music_ = last_music_;
-      music_fade_ = kSceneFadeFrames;
+      fade_frames_ = scene_quiet() ? kSceneFadeFrames : kLoadingFadeFrames;
+      music_fade_ = fade_frames_;
     } else if (music_fade_ > 0) {
       --music_fade_;
     }
@@ -3158,7 +3175,10 @@ void Game::render(Framebuffer& fb) const {
   // places on its screen is shifted by where that screen sits in the picture.
   const int vx = view_x();
   set_screen_offset(scenery_offset());
-  if (sprites_) sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
+  if (sprites_) {
+    sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
+    palette_fx_.apply(sprites_->palettes);              // with the effects' over them
+  }
   // A stage drawn with another's sets (stage_look_) has no bank copies of its own.
   set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_,
                     sprite_look(room_.stage) == room_.stage ? room_.gfx_bank : -1);
@@ -3624,6 +3644,18 @@ void Game::apply_save(const SaveData& s) {
     update_camera(true);
   }
   if (room_.save_room) coffin_.start_loaded();  // the coffin opens round him
+}
+
+bool Game::load_palette_effects(const std::string& path, std::string& error) {
+  std::map<int, PaletteProgram> programs;
+  if (!load_palette_programs(path, programs, error)) return false;
+  palette_programs_ = std::move(programs);
+  palette_fx_ = PaletteEffects{};
+  palette_fx_.set_programs(&palette_programs_);
+  // The ones the original starts when play begins (func_800EAD0C): the
+  // shared colour cycles and glows, and Alucard's own glow.
+  for (int code : {4, 5, 6, 7, 8, 0x17}) palette_fx_.start(code);
+  return true;
 }
 
 bool Game::load_save_coffin(const std::string& path, std::string& error) {

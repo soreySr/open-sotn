@@ -21,6 +21,7 @@
 #include "requiem/front_end.h"
 #include "requiem/menu_graphics.h"
 #include "requiem/save.h"
+#include "requiem/palette_anims.h"
 #include "requiem/save_coffin.h"
 #include "requiem/hud.h"
 #include "requiem/mist_cloud.h"
@@ -406,6 +407,10 @@ class Game {
   // disc (import_extras.cpp), a plain stand-in without them.
   bool load_save_coffin(const std::string& path, std::string& error);
   const SaveCoffin& save_coffin() const { return coffin_; }
+  // The shared palette effects (palette_anims.h) from your disc; the
+  // ones the original runs all game start at once.
+  bool load_palette_effects(const std::string& path, std::string& error);
+  const PaletteEffects& palette_effects() const { return palette_fx_; }
 
   // Draw the room from its collision codes even when it has artwork.
   bool show_collision() const { return show_collision_; }
@@ -419,6 +424,8 @@ class Game {
   bool write_save_here(std::string& error);
   void draw_save_box(Framebuffer& fb) const;
   std::unique_ptr<SaveCoffinData> coffin_data_;
+  std::map<int, PaletteProgram> palette_programs_;
+  PaletteEffects palette_fx_;
   SaveCoffin coffin_;
   mutable SaveCoffin::Picture coffin_pic_;
   SaveCoffin::Frame coffin_frame_;
@@ -497,8 +504,13 @@ private:
   // castle's music back, only its spoken lines and effects are heard. The
   // song playing as it stopped fades out over kSceneFadeFrames.
   bool scene_quiet() const;
+  // The music stopped: by such a scene, or in a loading room (the corridor
+  // between areas: the original fades the song out over 16 frames there,
+  // SET_UNK_80, and the next room change starts the area's again).
+  bool music_hushed() const { return scene_quiet() || room_.loading_room; }
+  static constexpr int kLoadingFadeFrames = 16;
   bool was_scene_quiet_ = false;
-  int last_music_ = 0, fading_music_ = 0, music_fade_ = 0;
+  int last_music_ = 0, fading_music_ = 0, music_fade_ = 0, fade_frames_ = kSceneFadeFrames;
   uint32_t blocks_ = 0;
   bool shield_picture(struct WeaponPicture& out) const;
   int using_hand_ = -1;       // the hand whose item this frame's press uses (-1: none)

@@ -51,6 +51,7 @@ struct CoffinTri {
   float depth = 0;
   bool back = false;
   int u[3], v[3];
+  int palette = 0x1F1;  // the shared palette it is drawn with
 };
 
 class SaveCoffin {
@@ -61,6 +62,9 @@ class SaveCoffin {
   };
   static constexpr int kCentreX = 0x80, kCentreY = 0x88;    // on the original's screen
   static constexpr int kLoadX = 128, kLoadY = 164;          // where a loaded game puts Alucard
+  // Palette effects (palette_anims.h): the room's coffin colours, set on
+  // entering; the panels' trim fading once it settles (group 2).
+  static constexpr int kRoomColours = 0x18, kSettledColours = 0x4020;
   static constexpr int kRoomY = 152;                        // its middle's height in the room (render.cpp)
 
   void reset() { *this = SaveCoffin{}; }
@@ -72,6 +76,7 @@ class SaveCoffin {
     bool fill = false;       // fill HP and MP now
     bool save = false;       // write the save now, then call saved()
     bool pause_locked = false;
+    int palette_fx = 0;      // a palette effect to start (palette_anims.h), 0 none
   };
   Frame update(const Player& p, uint16_t pressed, uint32_t timer, std::vector<int>& sounds);
   void saved(bool ok) { result_ = ok ? 6 : 7; }

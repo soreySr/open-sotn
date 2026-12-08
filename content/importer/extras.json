@@ -13,6 +13,10 @@
   "palette": "0x1F1",
   "texture_page": "0x1B", "texture_u": 128, "texture_v": 128, "texture_size": 128
  },
+ "palette_anims": {
+  "_about": "DRA.BIN's palette programs, a list of pointers. Each program: kind | frequency << 16, then (kind 5, bulk) runs of (colour offset, count, colours) ended by -1, or (other kinds) a colour offset and count then colour pointers ended by -1. Kinds: 1 copy, 2 fade, 3 cycle, 4 glow. Output: objects/palette_anims.txt.",
+  "list": "0x800A3BB8", "count": 34, "bulk_kind": 5
+ },
  "red_door": {
   "_about": "Frame 1: the swinging leaf, a square cut from texture page 0x1F; frame 2: the shut door edge-on, DRA's shared animation set 7, frame 1. Output: sprites/red_door.isprites.",
   "page": "0x1F", "u": 128, "v": 32, "size": 64,

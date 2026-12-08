@@ -64,6 +64,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   std::map<std::string, StageFiles> stages;
   std::string candle_file, anim_file, start, sprite_sets, items_file, map_file;
   std::string coffin_file;  // the save rooms' coffin (import_extras.cpp)
+  std::string palette_fx_file;  // the shared palette effects (import_extras.cpp)
   std::vector<std::string> more_sprite_sets;
   bool trapdoor_open = false;
   PackMedia media;
@@ -137,6 +138,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
     if (j.has("items") && !pack_path(p, j["items"], "items", items_file, error)) return 0;
     if (j.has("castle_map") && !pack_path(p, j["castle_map"], "castle_map", map_file, error)) return 0;
     if (j.has("save_coffin") && !pack_path(p, j["save_coffin"], "save_coffin", coffin_file, error)) return 0;
+    if (j.has("palette_anims") && !pack_path(p, j["palette_anims"], "palette_anims", palette_fx_file, error)) return 0;
     if (j.has("sounds") && !pack_path(p, j["sounds"], "sounds", media.sounds, error)) return 0;
     if (j.has("music") && !pack_path(p, j["music"], "music", media.music, error)) return 0;
     if (j.has("menu") && !pack_path(p, j["menu"], "menu", media.menu, error)) return 0;
@@ -232,6 +234,12 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
     load_castle_map(map_file, map_error);  // optional: without it there is no map screen
   }
   coffin_data_.reset();
+  palette_programs_.clear();
+  palette_fx_ = PaletteEffects{};
+  if (!palette_fx_file.empty()) {
+    std::string fx_error;
+    load_palette_effects(palette_fx_file, fx_error);  // optional: without them the colours stand still
+  }
   if (!coffin_file.empty()) {
     std::string coffin_error;
     load_save_coffin(coffin_file, coffin_error);  // optional: without it a plain stand-in is drawn

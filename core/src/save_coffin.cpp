@@ -192,6 +192,7 @@ SaveCoffin::Frame SaveCoffin::update(const Player& p, uint16_t pressed, uint32_t
         box_open_ = 0;
         box_timer_ = 0;
         sounds.push_back(result_ == 6 ? sfx::START_SLAM_B : sfx::UI_ALERT_TINK);
+        f.palette_fx = kSettledColours;
       }
       break;
     }
@@ -303,6 +304,9 @@ void SaveCoffin::project(const SaveCoffinData& d, int mode, int size, int counte
     tri.back = area < 0;
     const int* uv = tri.back ? kBackUV : (lid && t < d.uv.size()) ? d.uv[t].data() : kFrontUV;
     for (int k = 0; k < 3; ++k) { tri.u[k] = uv[k * 2]; tri.v[k] = uv[k * 2 + 1]; }
+    // The open coffin's panels use the palette the room's effects fill
+    // (0x1F0); the gem and the closed coffin's ornament 0x1F1.
+    tri.palette = lid ? 0x1F0 : 0x1F1;
     if (tri.back) {  // drawn the other way round, as the original swaps the last two
       std::swap(tri.x[1], tri.x[2]);
       std::swap(tri.y[1], tri.y[2]);

@@ -69,6 +69,7 @@ add_library(requiem_core STATIC
   src/front_end.cpp
   src/menu_graphics.cpp
   src/save.cpp
+  src/palette_anims.cpp
   src/save_coffin.cpp
   src/render_subweapons.cpp
   src/render_cutscene.cpp

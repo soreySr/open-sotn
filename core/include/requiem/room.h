@@ -102,6 +102,9 @@ struct Room {
   // A save room (the original's isSaveRoom layout flag): the save coffin
   // floats in its middle (save_coffin.h).
   bool save_room = false;
+  // A loading room (the layout flag the original's func_800E414C checks):
+  // the corridor between two areas, where the music stops.
+  bool loading_room = false;
   // A room this one leads to past its right edge when no room lies there on
   // the map (the importer's hand-picked links; see import_rooms.cpp).
   std::string exit_right;
@@ -188,6 +191,7 @@ struct Room {
 //                     x y params, then optionally its slot and spawn mode)
 //   lightning         (optional: background lightning)
 //   save_room         (optional: the save coffin floats here)
+//   loading_room      (optional: a corridor between areas; the music stops)
 //   swap door_open 5 34 00 06a3   (optional, repeatable: name, tile x y, code, picture, hex)
 //   layer_z 96 32     (optional: the foreground and background layers' draw priorities)
 //   gfx_bank 18       (optional: the graphics bank the room loads)

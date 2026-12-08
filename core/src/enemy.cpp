@@ -309,13 +309,15 @@ EnemyDefs builtin_enemy_defs() {
   add("bloody_zombie", EnemyKind::BloodyZombie, 24, 10, 4, 22);
   add("axe_knight", EnemyKind::AxeKnight, 32, 6, 8, 26);
   add("spittlebone", EnemyKind::Spittlebone, 18, 7, 8, 8);
-  add("globe_table", EnemyKind::GlobeTable, 0, 0, 8, 12);
+  // The furniture is the original's ENEMY_INTERACTABLE: 0x7FFF HP, so a
+  // blow only touches it (no damage, no flash).
+  add("globe_table", EnemyKind::GlobeTable, 0x7FFF, 0, 8, 12);
   for (const char* n : {"blue_flame_table", "life_max_tank", "relic_container"}) {
-    add(n, EnemyKind::Container, 0, 0, 8, 12);
+    add(n, EnemyKind::Container, 0x7FFF, 0, 8, 12);
     d[n].hitbox_state = 2;
     d[n].flags = eflag::KEEP_ALIVE;
   }
-  add("subwpn_container", EnemyKind::Cloche, 0, 0, 14, 32);
+  add("subwpn_container", EnemyKind::Cloche, 0x7FFF, 0, 14, 32);
   d["subwpn_container"].hitbox_state = 2;
   d["subwpn_container"].flags = eflag::KEEP_ALIVE;
   add("red_eye_bust", EnemyKind::Ornament, 0, 0, 0, 0);
@@ -7726,7 +7728,7 @@ void update_globe_table(Enemy& e, EnemyContext& c) {
     }
     case 1:
       animate(e, kGlobeGlint);
-      if (e.hit_flags & 0xF) {
+      if (e.hit_flags) {  // touched (it takes no damage)
         c.sfx_at(sfx::GLASS_BREAK_E, px(e) - c.cam_x, py(e) - c.cam_y);
         e.hitbox_state = 0;
         const int k = kGlobeItem[std::clamp(e.params, 0, 4)];
@@ -7806,7 +7808,7 @@ void update_container(Enemy& e, EnemyContext& c) {
       [[fallthrough]];
     case 1:
       animate(e, tank ? kTankBubble : jar ? kJarGlint : kFlameTable);
-      if (e.hit_flags & 0xF) {
+      if (e.hit_flags) {  // touched (it takes no damage)
         c.sfx_at(tank ? sfx::GLASS_BREAK_A : jar ? sfx::GLASS_BREAK_E : sfx::CANDLE_HIT, sx, sy);
         e.hitbox_state = 0;
         set_step(e, 2);
@@ -7911,7 +7913,7 @@ void update_cloche(Enemy& e, EnemyContext& c) {
         b.z = e.z - 1;
         spawn(c, b);
       }
-      if (e.hit_flags & 0xF) e.step = 2;
+      if (e.hit_flags) e.step = 2;  // touched (it takes no damage)
       break;
     case 2:
       c.sfx(sfx::SUBWEAPON_CONTAINER_BREAK);

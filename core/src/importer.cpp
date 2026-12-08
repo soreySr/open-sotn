@@ -189,6 +189,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
        << ",\n  \"candle_sprites\": \"objects/dra3.sprites\""
        << ",\n  \"castle_map\": \"map/castle.rqmap\""
        << ",\n  \"save_coffin\": \"objects/save_coffin.txt\""
+       << ",\n  \"palette_anims\": \"objects/palette_anims.txt\""
        << ",\n  \"player_anims\": \"player/alucard.anim\""
        << ",\n  \"sprite_sets\": \"sprites\""
        << ",\n  \"items\": \"sprites/items.json\""

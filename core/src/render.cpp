@@ -1664,6 +1664,10 @@ void draw_coffin_tri(Framebuffer& fb, const CoffinTri& t, const SaveCoffinData& 
   // (seen from behind), its last two corners swapped places.
   const int u[3] = {t.u[0], t.back ? t.u[2] : t.u[1], t.back ? t.u[1] : t.u[2]};
   const int v[3] = {t.v[0], t.back ? t.v[2] : t.v[1], t.back ? t.v[1] : t.v[2]};
+  // Its palette from the colour table (where the room's effects put the
+  // panels' colours), else the one the coffin came with.
+  const std::array<uint16_t, 16>* pal = g_sprite_bank ? g_sprite_bank->palettes.find(t.palette) : nullptr;
+  if (!pal) pal = &d.palette;
   for (int y = miny; y <= maxy; ++y)
     for (int x = minx; x <= maxx; ++x) {
       const float px = float(x) + 0.5f, py = float(y) + 0.5f;
@@ -1677,7 +1681,7 @@ void draw_coffin_tri(Framebuffer& fb, const CoffinTri& t, const SaveCoffinData& 
       if (d.tex_w > 0) {
         tu = std::clamp(tu, 0, d.tex_w - 1);
         tv = std::clamp(tv, 0, d.tex_h - 1);
-        c = d.palette[d.texture[size_t(tv) * size_t(d.tex_w) + size_t(tu)] & 15];
+        c = (*pal)[d.texture[size_t(tv) * size_t(d.tex_w) + size_t(tu)] & 15];
         if (!c) continue;
       }
       const uint32_t p = psx_rgb(c);

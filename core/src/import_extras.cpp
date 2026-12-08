@@ -233,7 +233,57 @@ bool import_extras(DiscImage& disc, const std::string& content_dir, const std::s
       return false;
     }
   }
-  std::printf("save_coffin.txt, red_door.isprites, subweapons.txt, subweapons.isprites\n");
+  // --- The shared palette effects: DRA.BIN's list of colour programs
+  // (colour cycles, glows, fades and copies into the palettes), written as
+  // text: "anim ID KIND FREQ" then one "set OFFSET COLOURS..." line per
+  // frame. A program that reads colours from somewhere other than DRA.BIN
+  // (palettes the game copied aside at run time) is left out.
+  {
+    const Json& c = cfg["palette_anims"];
+    const uint32_t list = num(c["list"]);
+    const int count = c["count"].as_int(), bulk = c["bulk_kind"].as_int();
+    constexpr uint32_t kEnd = 0xFFFFFFFFu;
+    std::string text = "# DRA.BIN's palette programs (import_extras.cpp)\n";
+    auto colours = [&](uint32_t offset, uint32_t n, uint32_t from, std::string& out) {
+      if (n == 0 || n > 0x400 || !dra.has(from, size_t(n) * 2)) return false;
+      char b[16];
+      std::snprintf(b, sizeof b, "set %x", offset);
+      out += b;
+      for (uint32_t i = 0; i < n; ++i) {
+        std::snprintf(b, sizeof b, " %04x", dra.u16(from + 2 * i));
+        out += b;
+      }
+      out += '\n';
+      return true;
+    };
+    for (int id = 0; id < count; ++id) {
+      const uint32_t at = dra.has(list + 4 * uint32_t(id), 4) ? dra.u32(list + 4 * uint32_t(id)) : 0;
+      if (!dra.has(at, 12)) continue;
+      const uint32_t head = dra.u32(at);
+      const int kind = int(head & 0xFFFF), freq = int(head >> 16);
+      std::string frames;
+      bool ok = true;
+      if (kind == bulk) {
+        // Runs of (offset, count, colours), until an offset of -1.
+        for (uint32_t p = at + 4; ok && dra.has(p, 12) && dra.u32(p) != kEnd; p += 12)
+          ok = colours(dra.u32(p), dra.u32(p + 4), dra.u32(p + 8), frames);
+      } else {
+        // One offset and count, then the frames' colours, until -1 (a
+        // single copy may have no end mark).
+        const uint32_t offset = dra.u32(at + 4), n = dra.u32(at + 8);
+        for (uint32_t p = at + 12; ok && dra.has(p, 4) && dra.u32(p) != kEnd; p += 4) {
+          ok = colours(offset, n, dra.u32(p), frames);
+          if (kind == 1) break;
+        }
+      }
+      if (!ok || frames.empty()) continue;
+      text += "anim " + std::to_string(id) + " " + std::to_string(kind) + " " + std::to_string(freq) + "\n" + frames;
+    }
+    std::ofstream f(objects / "palette_anims.txt", std::ios::binary | std::ios::trunc);
+    f << text;
+    if (!f) { error = "cannot write palette_anims.txt"; return false; }
+  }
+  std::printf("save_coffin.txt, palette_anims.txt, red_door.isprites, subweapons.txt, subweapons.isprites\n");
   return true;
 }
 
