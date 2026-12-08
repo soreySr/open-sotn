@@ -337,7 +337,7 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     mode_ = Mode::Wide;
     panel_ = {};
     picture_ = fit(safe);
-    area_shape_ = safe.w / std::max(1.0f, safe.h);
+    area_shape_ = float(w) / std::max(1, h);  // fitting the screen, the picture fills all of it, under the controls
     const float edge = 16 * u, cross_r = kCrossR * u, button_r = kButtonR * u, spread = kButtonSpread * u;
     const float low = safe.y + safe.h - edge;
     add_cross(safe.x + edge + cross_r, low - cross_r, cross_r);

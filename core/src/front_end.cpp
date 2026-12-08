@@ -510,7 +510,20 @@ void FrontEnd::draw_title_words(Framebuffer& fb, const MenuGraphics& g, bool shi
 void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox) const {
   Pen P{fb, g, bank, ox};
   const bool art = g && g->loaded();
-  if (art) P.image("menu_bg", 0, 0);
+  const MenuImage* menu_bg = art ? g->find("menu_bg") : nullptr;
+  if (menu_bg && cover_ && fb.width() > kMenuWidth) {
+    // Fitting the screen: the background zoomed to cover the whole picture
+    // (centred, its top and bottom cut); the menus stay as they are.
+    Framebuffer bg(kMenuWidth, SCREEN_H);
+    bg.clear(rgb(0, 0, 0));
+    draw_menu_image(bg, *menu_bg, 0, 0);
+    const int W = fb.width(), H = fb.height();
+    const int shown_h = SCREEN_H * kMenuWidth / W, top = (SCREEN_H - shown_h) / 2;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) fb.put(x, y, bg.get(x * kMenuWidth / W, top + y * shown_h / H));
+  } else if (art) {
+    P.image("menu_bg", 0, 0);
+  }
   else fb.fill_rect(ox, 0, kMenuWidth, fb.height(), rgb(10, 14, 40));
 
   // The glowing palettes: 0x203 swings between its two sets, 0x204 (the

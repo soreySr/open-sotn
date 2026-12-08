@@ -577,19 +577,78 @@ struct Painter {
 }  // namespace
 
 const GameTable<int> kNames("menu.names", 7);
-void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s, const ItemDb& db,
-                     const Relics& relics, uint32_t timer) const {
-  if (!showing()) return;
+void PauseMenu::window_rect(const Win& w, int x, int y, int wd, int ht, int& cx, int& cy, int& cw, int& ch) const {
+  cx = x; cy = y; cw = wd; ch = ht;
+  if (w.state == 1) {  // closing: shrinks to its middle line
+    cy += ch / 16 * w.t;
+    ch -= ch / 16 * w.t;
+    // A window hidden after this frame's tick is drawn once at t 0, still
+    // fully open (the original counts before it draws, so never reads past
+    // the curve's 16 steps).
+    const int m = cw / 2 * (128 - kOpenCurve[size_t(std::min(15, 16 - w.t))]) / 128;
+    cx += m;
+    cw -= m * 2;
+  } else if (w.state == 3) {  // opening
+    const int m = cw / 2 * (128 - kOpenCurve[w.t]) / 128;
+    cx += m;
+    cw -= m * 2;
+    ch -= ch / 16 * (16 - w.t);
+  }
+}
+
+// A window: a vertical gradient in the window colours, dithered, with a
+// white border.
+void PauseMenu::draw_window_box(Framebuffer& fb, int cx, int cy, int cw, int ch) const {
+  const auto& c = settings.window_color;
+  const int r0 = std::max(0, c[0] * 8 - 0x20), g0 = std::max(0, c[1] * 8 - 0x20), b0 = std::max(0, c[2] * 8 - 0x20);
+  const int r1 = std::min(255, c[0] * 8 + 0x20), g1 = std::min(255, c[1] * 8 + 0x20), b1 = std::min(255, c[2] * 8 + 0x20);
+  auto put = [&](int x, int y, uint32_t v) {
+    if (x >= 0 && y >= 0 && x < fb.width() && y < fb.height()) fb.put(x, y, v);
+  };
+  for (int y = 0; y < ch; ++y) {
+    const int k = ch > 1 ? y * 256 / (ch - 1) : 0;
+    for (int x = 0; x < cw; ++x) {
+      const int d = ((x & 1) ^ (y & 1)) * 4 - 2;  // a 2x2 dither
+      auto mix = [&](int a, int b) { return uint8_t(std::clamp(a + (b - a) * k / 256 + d, 0, 255)); };
+      put(cx + x, cy + y, rgb(mix(r0, r1), mix(g0, g1), mix(b0, b1)));
+    }
+  }
+  const uint32_t white = rgb(255, 255, 255);
+  for (int x = cx; x < cx + cw; ++x) { put(x, cy, white); put(x, cy + ch - 1, white); }
+  for (int y = cy; y < cy + ch; ++y) { put(cx, y, white); put(cx + cw - 1, y, white); }
+}
+
+void PauseMenu::draw_backdrop(Framebuffer& fb) const {
   fb.clear(rgb(0, 0, 0));
+  const Win& w = win_[BG];
+  if (showing() && w.state != 2) {
+    int cx, cy, cw, ch;
+    window_rect(w, 0, 0, fb.width(), fb.height(), cx, cy, cw, ch);
+    if (cw > 0 && ch > 0) draw_window_box(fb, cx, cy, cw, ch);
+  }
+  apply_fade(fb);
+}
+
+void PauseMenu::apply_fade(Framebuffer& fb) const {
+  const int fade = step_ == EXIT_FADE ? fade_ : 0;
+  if (!fade) return;
+  const int k = std::min(255, fade * 16);
+  for (int y = 0; y < fb.height(); ++y)
+    for (int x = 0; x < fb.width(); ++x) {
+      const uint32_t c = fb.get(x, y);
+      if (!(c >> 24)) continue;  // see-through stays so
+      auto f = [k](int v) { return uint8_t(v * (255 - k) / 255); };
+      fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
+    }
+}
+
+void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s, const ItemDb& db,
+                     const Relics& relics, uint32_t timer, bool extend) const {
+  if (!showing()) return;
+  fb.clear(extend ? 0u : rgb(0, 0, 0));
   Painter P{fb, sprites, sprites ? sprites->find("menu") : nullptr, sprites ? sprites->find("items") : nullptr,
             sprites ? sprites->find("menu") : nullptr};
   // The menu font's frames are the first 256 of "menu".
-  const int fade = step_ == EXIT_FADE ? fade_ : 0;
-  auto window_colours = [&](int& r0, int& g0, int& b0, int& r1, int& g1, int& b1) {
-    const auto& c = settings.window_color;
-    r0 = std::max(0, c[0] * 8 - 0x20); g0 = std::max(0, c[1] * 8 - 0x20); b0 = std::max(0, c[2] * 8 - 0x20);
-    r1 = std::min(255, c[0] * 8 + 0x20); g1 = std::min(255, c[1] * 8 + 0x20); b1 = std::min(255, c[2] * 8 + 0x20);
-  };
   // Draw order: lower otIdx first (the background 0x10, lists 0x20, dialogs 0x30+).
   static constexpr int kOrder[NUM_WINDOWS] = {BG, FAMILIARS, EQUIP_OVERVIEW, EQUIP_SELECTOR, RELICS, SPELLS, SETTINGS,
                                               CLOAK_COLOR, CFG_BUTTONS, CLOAK_LINING, CFG_SOUND, WINDOW_COLORS,
@@ -597,40 +656,11 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
   for (int i : kOrder) {
     const Win& w = win_[size_t(i)];
     if (w.state == 2) continue;
-    int cx = w.x, cy = w.y, cw = w.w, ch = w.h;
-    if (w.state == 1) {  // closing: shrinks to its middle line
-      cy += ch / 16 * w.t;
-      ch -= ch / 16 * w.t;
-      // A window hidden after this frame's tick is drawn once at t 0, still
-      // fully open (the original counts before it draws, so never reads past
-      // the curve's 16 steps).
-      const int m = cw / 2 * (128 - kOpenCurve[size_t(std::min(15, 16 - w.t))]) / 128;
-      cx += m;
-      cw -= m * 2;
-    } else if (w.state == 3) {  // opening
-      const int m = cw / 2 * (128 - kOpenCurve[w.t]) / 128;
-      cx += m;
-      cw -= m * 2;
-      ch -= ch / 16 * (16 - w.t);
-    }
+    int cx, cy, cw, ch;
+    window_rect(w, w.x, w.y, w.w, w.h, cx, cy, cw, ch);
     if (cw <= 0 || ch <= 0) continue;
-    // The window: a vertical gradient, dithered, with a white border.
-    int r0, g0, b0, r1, g1, b1;
-    window_colours(r0, g0, b0, r1, g1, b1);
     P.clip_x0 = 0; P.clip_y0 = 0; P.clip_x1 = fb.width(); P.clip_y1 = fb.height();
-    for (int y = 0; y < ch; ++y) {
-      const int k = ch > 1 ? y * 256 / (ch - 1) : 0;
-      for (int x = 0; x < cw; ++x) {
-        const int d = ((x & 1) ^ (y & 1)) * 4 - 2;  // a 2x2 dither
-        auto mix = [&](int a, int b) { return uint8_t(std::clamp(a + (b - a) * k / 256 + d, 0, 255)); };
-        P.put(cx + x, cy + y, rgb(mix(r0, r1), mix(g0, g1), mix(b0, b1)));
-      }
-    }
-    const uint32_t white = rgb(255, 255, 255);
-    P.line_h(cx, cx + cw - 1, cy, white);
-    P.line_h(cx, cx + cw - 1, cy + ch - 1, white);
-    P.line_v(cx, cy, cy + ch - 1, white);
-    P.line_v(cx + cw - 1, cy, cy + ch - 1, white);
+    if (!(extend && i == BG)) draw_window_box(fb, cx, cy, cw, ch);  // (extended: draw_backdrop's)
     if (w.state != 0) continue;  // contents once it's fully open
     P.clip_x0 = cx; P.clip_y0 = cy; P.clip_x1 = cx + cw; P.clip_y1 = cy + ch;
     const int ox = OFFSET_X;  // window contents are placed as in the original, shifted with the windows
@@ -847,15 +877,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         break;
     }
   }
-  if (fade) {  // closing: fade to black
-    const int k = std::min(255, fade * 16);
-    for (int y = 0; y < fb.height(); ++y)
-      for (int x = 0; x < fb.width(); ++x) {
-        const uint32_t c = fb.get(x, y);
-        auto f = [k](int v) { return uint8_t(v * (255 - k) / 255); };
-        fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
-      }
-  }
+  apply_fade(fb);  // closing: fade to black
 }
 
 }  // namespace rq

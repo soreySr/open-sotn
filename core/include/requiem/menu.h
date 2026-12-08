@@ -74,8 +74,13 @@ class PauseMenu {
   // (the equipment may have changed).
   bool update(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& db, Relics& relics,
               std::vector<int>& sounds);
+  // `extend`: the background window is left out (see-through pixels where
+  // nothing is drawn) to be drawn by draw_backdrop across a larger picture.
   void draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s, const ItemDb& db, const Relics& relics,
-            uint32_t timer) const;
+            uint32_t timer, bool extend = false) const;
+  // The background window spread over the whole of `fb` (a picture taller
+  // or wider than the menu's 384 x 240), opening and closing as it does.
+  void draw_backdrop(Framebuffer& fb) const;
 
   MenuSettings settings;
   int cursor_main = 0, cursor_equip = 0, cursor_relic = 0, cursor_settings = 0, cursor_buttons = 0;
@@ -90,6 +95,10 @@ class PauseMenu {
     int scroll = 0, scroll_target = 0;  // vertical scroll (h, unk16)
   };
   std::array<Win, NUM_WINDOWS> win_{};
+  // A window's place as it opens or closes (w or h 0: not drawn).
+  void window_rect(const Win& w, int x, int y, int wd, int ht, int& cx, int& cy, int& cw, int& ch) const;
+  void draw_window_box(Framebuffer& fb, int cx, int cy, int cw, int ch) const;
+  void apply_fade(Framebuffer& fb) const;
   Step step_ = CLOSED;
   int fade_ = 0;
   bool selecting_swap_ = false;

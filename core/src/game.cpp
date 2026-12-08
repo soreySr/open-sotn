@@ -3381,21 +3381,23 @@ void Game::render(Framebuffer& fb) const {
     front_->draw(fb, &menu_gfx_, sprites_.get());
     return;
   }
-  if (fb.width() != view_w_ || fb.height() != SCREEN_H) fb.resize(view_w_, SCREEN_H);
   if (menu_.showing()) {
-    // The menu is the original's 384 wide: centred in a picture at least that
-    // wide, squeezed into a narrower one.
+    // The menu is the original's 384 x 240, never squeezed: in a picture of
+    // the view's shape at least that big (taller than 240 when the view is
+    // narrower), centred, its background window spread over all of it.
+    const int w = std::max(view_w_, MENU_SCREEN_W);
+    const int h = std::max(SCREEN_H, (w * SCREEN_H + view_w_ / 2) / view_w_);
+    if (fb.width() != w || fb.height() != h) fb.resize(w, h);
     Framebuffer menu(MENU_SCREEN_W, SCREEN_H);
-    menu_.draw(menu, sprites_.get(), status_, items_, relics_, frame_);
-    fb.clear(rgb(0, 0, 0));
-    if (fb.width() >= MENU_SCREEN_W) {
-      fb.blit(menu, (fb.width() - MENU_SCREEN_W) / 2, 0);
-    } else {
-      for (int y = 0; y < SCREEN_H; ++y)
-        for (int x = 0; x < fb.width(); ++x) fb.put(x, y, menu.get(x * MENU_SCREEN_W / fb.width(), y));
-    }
+    menu_.draw(menu, sprites_.get(), status_, items_, relics_, frame_, true);
+    menu_.draw_backdrop(fb);
+    const int ox = (w - MENU_SCREEN_W) / 2, oy = (h - SCREEN_H) / 2;
+    for (int y = 0; y < SCREEN_H; ++y)
+      for (int x = 0; x < MENU_SCREEN_W; ++x)
+        if (const uint32_t c = menu.get(x, y); c >> 24) fb.put(ox + x, oy + y, c);
     return;
   }
+  if (fb.width() != view_w_ || fb.height() != SCREEN_H) fb.resize(view_w_, SCREEN_H);
   // The world is drawn from the picture's own left edge; scenery the original
   // places on its screen is shifted by where that screen sits in the picture.
   const int vx = view_x();

@@ -289,30 +289,49 @@ int main(int argc, char** argv) {
   }
   SDL_SetRenderVSync(renderer, 1);
   SDL_Texture* screen = nullptr;
-  int screen_w = 0, logical_w = 0;
-  bool logical_fit = false;  // "fit to screen": scaled to fill, not by whole numbers
-  // The texture is the picture's size; the window shows it at the game's
-  // view size (the front end's wider screens are squeezed into the same
-  // shape, as the original's 512- and 384-wide modes are on a television).
-  auto fit_screen = [&](int w, int view_w, bool fill = false) {
-    if (!screen || w != screen_w) {
+  int screen_w = 0, screen_h = 0;
+  // The texture is the picture's size. It is placed by hand (below): no
+  // logical presentation, the renderer draws in the window's own pixels.
+  SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+  auto fit_screen = [&](int w, int h) {
+    if (!screen || w != screen_w || h != screen_h) {
       if (screen) SDL_DestroyTexture(screen);
-      screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, SCREEN_H);
+      screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
       SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
       screen_w = w;
-    }
-    if (view_w != logical_w || fill != logical_fit) {
-      // With touch controls the picture's place is worked out here (below),
-      // so the renderer draws in the window's own pixels.
-      if (touch_mode) SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
-      else
-        SDL_SetRenderLogicalPresentation(renderer, view_w, SCREEN_H,
-                                         fill ? SDL_LOGICAL_PRESENTATION_LETTERBOX : SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-      logical_w = view_w;
-      logical_fit = fill;
+      screen_h = h;
     }
   };
-  fit_screen(start_w, start_w);
+  fit_screen(start_w, SCREEN_H);
+  // Scaling by a fraction without jagged pixels ("sharp bilinear"): the
+  // picture is first blown up a whole number of times, crisp, then shrunk
+  // smoothly the last bit to its place.
+  SDL_Texture* sharp = nullptr;
+  int sharp_w = 0, sharp_h = 0;
+  auto present = [&](const SDL_FRect& dst) {
+    const int kx = std::max(1, int(std::ceil(dst.w / screen_w - 0.01f)));
+    const int ky = std::max(1, int(std::ceil(dst.h / screen_h - 0.01f)));
+    if (std::abs(dst.w - float(screen_w * kx)) < 0.5f && std::abs(dst.h - float(screen_h * ky)) < 0.5f) {
+      SDL_RenderTexture(renderer, screen, nullptr, &dst);  // whole numbers: as it is
+      return;
+    }
+    const int tw = screen_w * kx, th = screen_h * ky;
+    if (!sharp || tw != sharp_w || th != sharp_h) {
+      if (sharp) SDL_DestroyTexture(sharp);
+      sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, tw, th);
+      if (sharp) SDL_SetTextureScaleMode(sharp, SDL_SCALEMODE_LINEAR);
+      sharp_w = tw;
+      sharp_h = th;
+    }
+    if (!sharp) {
+      SDL_RenderTexture(renderer, screen, nullptr, &dst);
+      return;
+    }
+    SDL_SetRenderTarget(renderer, sharp);
+    SDL_RenderTexture(renderer, screen, nullptr, nullptr);
+    SDL_SetRenderTarget(renderer, nullptr);
+    SDL_RenderTexture(renderer, sharp, nullptr, &dst);
+  };
 
   // The touch controls: laid out again whenever the window, its safe area,
   // the picture's width or a foldable's fold changes.
@@ -749,12 +768,13 @@ int main(int argc, char** argv) {
       }
     }
 
+    bool fill = false;  // "fit to screen": no whole-number scaling, the picture fills its space
     if (importer || !game) {
       const int w = game ? game->view_width() : start_w;
       if (fb.width() != w) fb.resize(w, SCREEN_H);
       if (importer) importer->render(fb);
       else fb.clear(0);
-      fit_screen(fb.width(), fb.width());
+      fit_screen(fb.width(), fb.height());
     } else {
       if (game->room_changes() != shown_changes) {
         shown_changes = game->room_changes();
@@ -763,7 +783,7 @@ int main(int argc, char** argv) {
       }
       // "Fit to screen" (the options): the picture takes the window's shape
       // (with touch controls, the space they leave it).
-      const bool fill = game->front_settings().shape == FrontSettings::Fit;
+      fill = game->front_settings().shape == FrontSettings::Fit;
       if (touch_mode) {
         if (!touch_dirty) game->set_screen_shape(touch.area_shape());
       } else {
@@ -772,25 +792,39 @@ int main(int argc, char** argv) {
         if (ow > 0 && oh > 0) game->set_screen_shape(double(ow) / oh);
       }
       game->render(fb);  // sizes fb to the game's picture
-      fit_screen(fb.width(), game->view_width(), fill);
+      fit_screen(fb.width(), fb.height());
     }
     SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
+    // The picture's place in `area`, as large as fits in its shape (the
+    // front end's wider screens shown at the view's shape, as the
+    // original's 512- and 384-wide modes are on a television); a whole
+    // number of times its size when that fills most of it, unless filling.
+    int out_w = 0, out_h = 0;
+    SDL_GetCurrentRenderOutputSize(renderer, &out_w, &out_h);
+    TouchRect area{0, 0, float(out_w), float(out_h)};
+    const double shape = (game && !importer && game->front_end_active()) ? double(game->view_width()) / SCREEN_H
+                                                                         : double(fb.width()) / fb.height();
+    auto place = [&](const TouchRect& r) {
+      float h = r.h, w = float(h * shape);
+      if (w > r.w) { w = r.w; h = float(w / shape); }
+      const float k = h / fb.height();
+      if (!fill && std::floor(k) >= 1 && std::floor(k) >= k * 0.85f) { h = fb.height() * std::floor(k); w = float(h * shape); }
+      return SDL_FRect{std::round(r.x + (r.w - w) / 2), std::round(r.y + (r.h - h) / 2), std::round(w), std::round(h)};
+    };
     if (touch_mode) {
       const int view_w = (game && !importer) ? game->view_width() : fb.width();
 #if defined(SDL_PLATFORM_IOS)
       if (!(ios::fold(window) == last_fold)) touch_dirty = true;
 #endif
       if (touch_dirty || view_w != touch_view_w) layout_touch(view_w);
-      // The picture in its place: a whole number of times its size when
-      // that fills most of the space, else as large as fits.
-      const TouchRect p = touch.picture();
-      float scale = p.h / SCREEN_H;
-      if (std::floor(scale) >= 1 && std::floor(scale) >= scale * 0.85f) scale = std::floor(scale);
-      const float pw = view_w * scale, ph = SCREEN_H * scale;
-      const SDL_FRect dst{std::round(p.x + (p.w - pw) / 2), std::round(p.y + (p.h - ph) / 2), pw, ph};
-      SDL_RenderTexture(renderer, screen, nullptr, &dst);
+      // Fitting the screen, the picture may fill all of it (the controls
+      // lie over it); else the space the controls leave it.
+      const TouchRect tp = touch.picture();
+      if (fill && touch.mode() == TouchControls::Mode::Wide) area = {0, 0, float(out_w), float(out_h)};
+      else area = {tp.x, tp.y, tp.w, tp.h};
+      present(place(area));
       const bool title = game && !importer && game->on_title_screen();  // a tap starts: no controls
       if (!pad && touch_tex && !title) {
         if (touch.generation() != touch_drawn) {
@@ -815,7 +849,7 @@ int main(int argc, char** argv) {
         }
       }
     } else {
-      SDL_RenderTexture(renderer, screen, nullptr, nullptr);
+      present(place(area));
     }
     SDL_RenderPresent(renderer);
     if (!stepped) SDL_Delay(1);  // if vsync is unavailable, don't spin a core
