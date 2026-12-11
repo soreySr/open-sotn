@@ -137,9 +137,12 @@ void draw_sprite(Framebuffer& fb, const PaletteTable& pals, const SpriteSet& set
   const bool scaled = d.scale_x != 0x100 || d.scale_y != 0x100;
   const bool rotated = (d.rotate & 0xFFF) != 0;
   const int px = sx + (d.flip ? -d.pivot_x : d.pivot_x), py = sy + d.pivot_y;
-  int part_no = -1;
-  for (const SpriteSet::Part& part_ref : set.frames[size_t(frame)]) {
-    ++part_no;
+  // The original adds each part to the front of its depth's list, so the
+  // last part is drawn first and the first part ends on top: drawn here in
+  // that order.
+  const auto& parts = set.frames[size_t(frame)];
+  for (int part_no = int(parts.size()) - 1; part_no >= 0; --part_no) {
+    const SpriteSet::Part& part_ref = parts[size_t(part_no)];
     if (d.only_part >= 0 && part_no != d.only_part) continue;
     // One part alone (a piece breaking off): centred on the given spot.
     SpriteSet::Part centred;

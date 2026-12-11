@@ -1045,7 +1045,10 @@ void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int s
   if (frame <= 0 || frame >= int(set.frames.size())) return;
   const bool plain = (rotate & 0xFFF) == 0 && scale == 0x100;
   const double cs = icos(rotate) / 4096.0, sn = isin(rotate) / 4096.0, k = scale / 256.0;
-  for (const ObjectSprites::Part& part : set.frames[size_t(frame)]) {
+  // The first part on top, as the original's depth lists draw them (sprites.cpp).
+  const auto& parts = set.frames[size_t(frame)];
+  for (auto it = parts.rbegin(); it != parts.rend(); ++it) {
+    const ObjectSprites::Part& part = *it;
     const int px0 = mirror ? -part.x - part.w + 1 : part.x;  // the part's left, from the point
     if (plain) {
       for (int y = 0; y < part.h; ++y)
@@ -3037,7 +3040,9 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
                   g_weapon->y - cam_y, g_weapon->draw);
     if (shield && !g_shield_flying) draw_shield(g_shield->front);
     if (shield && g_shield_flying) { draw_shield(g_shield->set); draw_shield(g_shield->front); }
-    if (!weapon) draw_swing(fb, player, cam_x, cam_y);  // a stand-in streak without the weapon's pictures
+    // A stand-in streak for the stand-in sword only: a swing from your disc's
+    // weapon data with no picture (a punch) shows Alucard's own pose alone.
+    if (!weapon && !player.swing.data) draw_swing(fb, player, cam_x, cam_y);
     for (; i < order.size(); ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
   };
   if (room.has_art() && !show_collision) {
