@@ -239,6 +239,17 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
         }
         d.breakables.push_back(std::move(t));
       }
+    if (j.has("part_layouts") && j["part_layouts"].is_object())
+      for (const auto& [set, frames] : j["part_layouts"].o) {
+        auto& out = d.part_layouts[0x8000 | std::atoi(set.c_str())];
+        for (const Json& f : frames.a) {
+          std::vector<std::array<int, 4>> parts;
+          for (const Json& p : f.a)
+            if (p.is_array() && p.a.size() == 4)
+              parts.push_back({p.a[0].as_int(), p.a[1].as_int(), p.a[2].as_int(), p.a[3].as_int()});
+          out.push_back(std::move(parts));
+        }
+      }
     if (j.has("prize_drops") && j["prize_drops"].is_array())
       for (const Json& v : j["prize_drops"].a) d.prize_drops.push_back(v.as_int());
     set_stage_data(stage, std::move(d));

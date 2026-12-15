@@ -522,6 +522,24 @@ struct Player {
   bool fired_fireball = false;   // the bat's fireball leaves this frame (the end of its pose)
   bool cast_fireball = false;    // the press that starts it: the game spends its MP
   bool fireball_ready = true;    // set by the game: enough MP for the spell (CastSpell)
+
+  // His MP, lent by the game for the frame: forms and moves spend it here.
+  // Left alone (tests, the Doppelganger) it never runs out.
+  struct MpPurse {
+    int left = 1 << 24;
+    uint32_t clock = 0;      // the game's frame count: forms drain by it
+    int wing_smash = 0, wolf_charge = 0;  // what the spells cost (the spell table)
+  } purse;
+  // Whether `form` (BTN_BAT, BTN_MIST, BTN_WOLF) can be kept up with the MP
+  // left; `drain`: take its toll when due. The bat costs 1 a second, the
+  // wolf 1 every two, mist 10 every 8 frames (2 every half second with Power
+  // of Mist), and none may take the last point.
+  bool afford_form(uint16_t form, const Relics& relics, bool drain);
+  bool spend_mp(int cost) {  // a spell's: all of it or not at all
+    if (purse.left < cost) return false;
+    purse.left -= cost;
+    return true;
+  }
   bool sent_sonar = false;
 
   // Queue a hit (from an enemy, hazard or the debug button) of a damage kind

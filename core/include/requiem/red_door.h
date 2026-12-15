@@ -47,11 +47,7 @@ struct RedDoor {
   static constexpr int kReachX = 24, kReachY = 32;  // ASSUMED the US release's 24 (later builds use 16)
   static constexpr int kTurnSpeed = 0x20;            // per frame, 0x1000 a full turn
   static constexpr int kClosedAngle = 0xC00;         // ROT(270): edge-on
-  // The shut door's glowing outline: palette 0x16D turns one step every
-  // kGlowStep frames. TODO(verify): the step length and direction (the
-  // original's colour cycling isn't found yet).
-  static constexpr int kGlowPalette = 0x16D, kGlowStep = 4;
-  int glow = 0;         // frames, for the outline's colour cycling
+  int glow = 0;         // frames, for the sealed door's glow (the red outline's colours are cycled by palette_anims.h)
   int object = -1;      // index in the room's object list
   int x = 0, y = 0;     // room px (the door's own position, after the offsets)
   bool opens_right = false;

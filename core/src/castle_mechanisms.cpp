@@ -381,6 +381,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       m.hit_state = 1;         // touched (hitbox 6 x 8, 22 px up)
       m.half_w = 6;
       m.half_h = 8;
+      m.box_dy = -22;
       if (m.kind == Kind::ElevButton) call_elevator = false;
       list.push_back(m);
       return true;
@@ -930,10 +931,10 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CannonLever:
         if (f.lab_cannon) m.hit_state = 0;
         if (m.step == 1 && hit) { m.vx = -FX(4); m.step = 2; }
-        else if (m.step == 2) {  // knocked back, slowing by a sixteenth a frame
+        else if (m.step == 2) {  // knocked over by 4 px, once: it stays on its mount
           m.x += m.vx;
-          m.vx -= m.vx / 16;
-          if (std::abs(m.vx) < FX(0.125)) m.step = 3;
+          m.vx = 0;
+          m.step = 3;
         } else if (m.step == 3) {
           cannon_fired = true;
         }
@@ -971,19 +972,24 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         break;
       case Kind::ElevButton: {
         // Down while its blood skeleton stands within 8 px, or he touches it.
-        const bool down = touched || std::abs(sx - rider_x) < 8;
+        // A press once begun goes all the way in (ours: the original's
+        // stops where it is when he's past it).
+        const bool down = touched || std::abs(sx - rider_x) < 8 || (m.pressing && fx_floor(m.y) < 376);
+        m.pressing = down;
         if (down) { m.y += fx_from_int(1); if (fx_floor(m.y) > 376) m.y = fx_from_int(376); }
         else { m.y -= fx_from_int(1); if (fx_floor(m.y) < 372) m.y = fx_from_int(372); }
         call_elevator = down;
         break;
       }
       case Kind::CallButton:
-        if (m.step == 1 && touched) {
+        if (m.step == 1 && (touched || m.pressing)) {  // a press once begun goes all the way in (ours)
+          m.pressing = true;
           m.y += fx_from_int(1);
           if (fx_floor(m.y) > m.rest_y + 4) {
             m.y = fx_from_int(m.rest_y + 4);
             sounds.push_back(sfx::SWITCH_CLICK);
             elevator_target = m.params;
+            m.pressing = false;
             m.step = 2;
           }
         } else if (m.step == 2 && !touched) {
@@ -1096,6 +1102,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwSpyglass:
       case Kind::OwFish:
       case Kind::OwSky:
+      case Kind::OwWeather:
+        update_outer_wall_ambient(m, touched, p, cam_y, f, random, made);
+        break;
       case Kind::LibShelf:
         update_lib_shelf(m, p, f, frame);
         break;
@@ -1121,9 +1130,6 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         update_ferry(m, room, p, f);
         break;
       case Kind::FerryBoat:  // after the rest (update_boat)
-        break;
-      case Kind::OwWeather:
-        update_outer_wall_ambient(m, touched, p, cam_y, f, random, made);
         break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10

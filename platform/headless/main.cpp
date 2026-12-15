@@ -26,6 +26,8 @@ struct Options {
   std::string content_dir = REQUIEM_CONTENT_DIR;
   std::string room = "test_hall.txt";
   std::string script;
+  int kill = -1;          // --kill: beat every enemy in the room at this frame
+  bool entities = false;  // --entities: list what is alive at each dumped frame
   bool place = false;      // --place: Alucard put here (room px) once the room is entered
   int place_x = 0, place_y = 0;
   int frames = -1;        // default: length of script, or 120
@@ -58,6 +60,8 @@ void usage() {
       "  --room FILE           room file inside content/rooms (default test_hall.txt)\n"
       "  --script FILE         input script\n"
       "  --frames N            frames to simulate (default: script length or 120)\n"
+      "  --kill N              beat every enemy in the room at frame N\n"
+      "  --entities            list the room's entities at each dumped frame\n"
       "  --place X,Y           put Alucard at room pixel X,Y after entering the room\n"
       "  --dump-every N        save every Nth frame as PNG\n"
       "  --scale N             PNG upscale factor (default 2)\n"
@@ -100,6 +104,8 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--sheet") o.sheet = next();
     else if (a == "--sheet-cols") o.sheet_cols = std::atoi(next());
     else if (a == "--trace") o.trace = true;
+    else if (a == "--kill") o.kill = std::atoi(next());
+    else if (a == "--entities") o.entities = true;
     else if (a == "--place") {
       if (std::sscanf(next(), "%d,%d", &o.place_x, &o.place_y) != 2) { std::fprintf(stderr, "--place wants X,Y\n"); return false; }
       o.place = true;
@@ -236,6 +242,7 @@ int main(int argc, char** argv) {
   if (o.dump_every > 0) dump(0);
   for (int f = 1; f <= frames; ++f) {
     const InputFrame in = input_at(script, f - 1);
+    if (f == o.kill) game.beat_everything();
     game.step(in);
     if (o.trace) std::printf("%s\n", game.status_line().c_str());
     if (csv) {
@@ -245,7 +252,15 @@ int main(int argc, char** argv) {
                    int(p.contact.wall_right), int(p.contact.wall_left),
                    game.room().id.empty() ? game.room().name.c_str() : game.room().id.c_str());
     }
-    if (o.dump_every > 0 && (f % o.dump_every == 0 || f == frames)) dump(f);
+    if (o.dump_every > 0 && (f % o.dump_every == 0 || f == frames)) {
+      dump(f);
+      if (o.entities)
+        for (const Enemy& e : game.enemies())
+          if (!e.gone)
+            std::printf("%d %s%s%s x%d y%d step%d.%d frame%d set%x pal%x hp%d obj%d\n", f, enemy_kind_name(e.kind),
+                        e.def_name.empty() ? "" : "/", e.def_name.c_str(), fx_floor(e.x), fx_floor(e.y), e.step, e.step_s,
+                        e.frame, unsigned(e.anim_set), unsigned(e.palette), e.hp, e.object);
+    }
   }
 
   if (csv) std::fclose(csv);

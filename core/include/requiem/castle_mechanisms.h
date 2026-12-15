@@ -245,6 +245,7 @@ struct Mechanism {
   int hit_state = 0, half_w = 0, half_h = 0;
   int hp = 0, immune = 0;
   bool hit = false, touched = false;
+  bool pressing = false;  // an elevator button on its way in
   bool dead = false;            // its HP ran out (the original's FLAG_DEAD)
   // Standing on it (GetPlayerCollisionWith): the box's half sizes, whether
   // its sides and underside are solid too, and whether Alucard stood on it.

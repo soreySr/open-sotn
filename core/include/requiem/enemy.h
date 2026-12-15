@@ -222,6 +222,7 @@ enum class EnemyKind : uint8_t {
   Toad, ToadTongue, Frog, KillerFish, KillerFishPuff,
   FishheadPost, Fishhead, FishheadFireball, FishheadBubble, FishheadFlame, FishheadPart,
   FrozenShade, FrozenShadeCrystal, FrozenShadeIcicle, FrozenShadeIcicleTip,
+  BloodSpurt,  // a drop of blood thrown up as the bloody zombie crumples
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -309,6 +310,11 @@ inline bool positional_level(int screen_x, int screen_y, int& vol, int& pan) {
 // (x - 120) / 16.
 inline int water_pan(int screen_x) { return std::clamp((screen_x - 120) >> 4, -8, 8); }
 
+// Where the parts of some sets' pictures lie: by animation set (0x8000 | the
+// stage's own), then picture, [x, y, width, height] a part, from the
+// entity's point. A beaten enemy's pieces start there.
+using PartLayouts = std::map<int, std::vector<std::vector<std::array<int, 4>>>>;
+
 struct EnemyContext {
   const Room* room = nullptr;
   int player_x = 0, player_y = 0;   // room px
@@ -341,6 +347,14 @@ struct EnemyContext {
   // entry with its enemy id, so it draws right in every stage; without the
   // table it keeps the Castle Entrance's numbers.
   const std::vector<std::array<int, 5>>* einit = nullptr;
+  const PartLayouts* layouts = nullptr;
+  // The parts of a set's picture, or nullptr when they aren't known.
+  const std::vector<std::array<int, 4>>* parts_of(int set, int frame) const {
+    if (!layouts) return nullptr;
+    const auto it = layouts->find(set);
+    if (it == layouts->end() || frame < 0 || size_t(frame) >= it->second.size()) return nullptr;
+    return &it->second[size_t(frame)];
+  }
   const std::vector<int>* prizes = nullptr;  // the stage's room items (PrizeDrops)
   uint32_t relics_found = 0;                 // Relics::found (a relic jar doesn't release one already had)
   TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
@@ -508,6 +522,9 @@ std::vector<Enemy> make_plate_lord(const EnemyDef& def, int x, int y, int tag, i
 // (an enemy's drop); a broken candle's just falls. `persistent`: stays until
 // picked up (the guards' swords).
 Enemy make_drop(int item, int x, int y, bool persistent = false, bool pop = true);
+// Turns a picked-up drop into `item`, thrown back out behind Alucard (the
+// sub-weapon he gives up for a new one).
+void throw_back_drop(Enemy& d, int item, int y, bool facing_left);
 // The shared explosion at a point (params as the original's E_EXPLOSION).
 Enemy make_explosion(int x, int y, int params, int z = 0x88);
 // The original's EntityIntenseExplosion: DRA set 5 rising 0.25 px a frame,

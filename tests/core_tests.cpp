@@ -1508,6 +1508,7 @@ static void test_mist_form() {
   Game h;
   h.set_room(make_room(grid));
   h.set_relics(power);
+  h.status_mut().mp = 60;  // four MP a second
   run(h, 10, 0);
   h.step(InputFrame{BTN_MIST});
   run(h, 300, BTN_RIGHT);
@@ -2312,7 +2313,7 @@ static void test_bloody_zombie() {
     int frames = 0;
     while (!e.gone && frames < 1000) { step(e, out, 300, true, 10 + frames); ++frames; }
     int splats = 0, bursts = 0;
-    for (const Enemy& b : out) { splats += b.kind == EnemyKind::BloodSplatter; bursts += b.kind == EnemyKind::Explosion; }
+    for (const Enemy& b : out) { splats += b.kind == EnemyKind::BloodSplatter || b.kind == EnemyKind::BloodSpurt; bursts += b.kind == EnemyKind::Explosion; }
     CHECK(e.gone && splats > 10 && bursts == 1, "sprays blood (%d), bursts (%d), gone after %d frames", splats, bursts,
           frames);
   }
@@ -2495,6 +2496,120 @@ static void test_lab_cannon() {
   bool gone = true;
   for (const Mechanism& k : m.list) if (k.kind == Mechanism::Kind::CannonWall) gone = false;
   CHECK(gone, "the wall's tiles are swapped open");
+  for (const Mechanism& k : m.list)
+    if (k.kind == Mechanism::Kind::CannonLever) CHECK(fx_floor(k.x) == 198, "the lever gives 4 px and stays on its mount (%d)", fx_floor(k.x));
+}
+
+// The laboratory's elevator buttons (room 22): a touch as he crosses one,
+// however short, pushes it all the way in and calls the elevator to its
+// floor; off it, the button comes back up.
+// Forms spend MP: the bat a point a second, and it ends with one left. With
+// none to spare he doesn't change at all.
+static void test_forms_spend_mp() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  g.status_mut().mp = 1;
+  g.step(InputFrame{BTN_BAT});
+  CHECK(g.player().state != PlayerState::Bat, "no MP to spare: no bat");
+  g.status_mut().mp = 20;
+  g.step(InputFrame{0});
+  g.step(InputFrame{BTN_BAT});
+  CHECK(g.player().state == PlayerState::Bat, "a bat with MP");
+  run(g, 60, 0);
+  const int before = g.status().mp;
+  run(g, 180, 0);
+  CHECK(g.status().mp == before - 3, "three points in three seconds (%d to %d)", before, g.status().mp);
+  g.status_mut().mp = 2;
+  run(g, 130, 0);
+  CHECK(g.player().state != PlayerState::Bat && g.status().mp >= 1, "out of MP: Alucard again (%s, %d MP)",
+        player_state_name(g.player().state), g.status().mp);
+}
+
+// Picking up another sub-weapon throws the old one back out; the same one
+// again is only hearts.
+static void test_subweapon_exchange() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 10, 0);
+  auto drops = [&](int item) {
+    int n = 0;
+    for (const Enemy& e : g.enemies()) n += e.is_drop() && !e.gone && (e.item & 0x7FFF) == item;
+    return n;
+  };
+  auto offer = [&](int item) {
+    g.spawn_drop(item, px(g.player().x), px(g.player().y));
+    for (int i = 0; i < 30; ++i) g.step(InputFrame{0});
+  };
+  offer(prize::SUBWEAPON_FIRST);
+  const int first = g.status().subweapon;
+  CHECK(first != 0 && !drops(prize::SUBWEAPON_FIRST), "the first is picked up (%d)", first);
+  offer(prize::SUBWEAPON_FIRST + 1);
+  CHECK(g.status().subweapon != first && g.status().subweapon != 0, "the second replaces it (%d)", g.status().subweapon);
+  CHECK(drops(prize::SUBWEAPON_FIRST) == 1 && !drops(prize::SUBWEAPON_FIRST + 1), "and the first lies on the floor");
+}
+
+// Marble Gallery's first room: five camera locks share three slots. Each
+// must go once off screen, or the last bend's never comes and the camera
+// stays behind on the middle floor.
+static void test_camera_lock_slots() {
+  Room r;
+  r.stage = "no0";
+  r.width = 96;
+  r.height = 48;
+  r.codes.assign(size_t(r.width * r.height), 0);
+  const int locks[][4] = {{336, 128, 0, 48}, {336, 384, 1, 49}, {1272, 384, 2, 48}, {1280, 672, 3, 49}};
+  for (const auto& l : locks) {
+    Room::Object o;
+    o.name = "lock_camera"; o.x = l[0]; o.y = l[1]; o.params = l[2]; o.slot = l[3];
+    r.objects.push_back(o);
+  }
+  Game g;
+  g.set_room(r);
+  auto at = [&](int x, int y, int frames) {
+    for (int i = 0; i < frames; ++i) { g.place_player(x, y); g.step(InputFrame{0}); }
+  };
+  at(320, 128, 60);
+  at(320, 384, 90);
+  at(350, 384, 10);
+  for (int x = 350; x < 1300; x += 8) at(x, 384, 1);
+  at(1400, 680, 60);
+  CHECK(g.camera_y() >= 500, "the camera follows him down the last bend (%d)", g.camera_y());
+}
+
+// The Outer Wall's sky is only a picture: nobody is held back by it.
+static void test_outer_wall_sky() {
+  Room r;
+  r.stage = "no1";
+  r.width = 32;
+  r.height = 16;
+  r.codes.assign(size_t(r.width * r.height), 0);
+  Room::Object o;
+  o.name = "ow_sky"; o.x = 128; o.y = 128;
+  Mechanisms m; Player p; CastleFlags f;
+  p.x = fx_from_int(124);
+  p.y = fx_from_int(190);
+  m.spawn(o, 0, r, p, 0, f);
+  for (int i = 0; i < 8; ++i) m.update(r, p, 0, f, uint32_t(i), [] { return 0; });
+  CHECK(px(p.x) == 124 && !p.contact.wall_right, "walks on past the sky (%d)", px(p.x));
+}
+
+static void test_lab_call_button() {
+  Room r;
+  r.width = 16;
+  r.height = 16;
+  r.codes.assign(size_t(r.width * r.height), 0);
+  Room::Object o;
+  o.name = "unk48"; o.x = 88; o.y = 160; o.params = 2;
+  Mechanisms m; Player p; CastleFlags f;
+  p.x = fx_from_int(200);
+  m.spawn(o, 0, r, p, 0, f);
+  m.elevator_target = 1;
+  m.touch(Rect{84, 125, 8, 20});  // standing on it: his feet are above the button itself
+  for (int i = 0; i < 6; ++i) m.update(r, p, 0, f, uint32_t(i), [] { return 0; });
+  CHECK(m.elevator_target == 2, "one frame's touch presses the button fully (floor %d)", m.elevator_target);
+  for (int i = 0; i < 10; ++i) m.update(r, p, 0, f, uint32_t(i), [] { return 0; });
+  CHECK(fx_floor(m.list[0].y) == 160 && m.list[0].step == 1, "and it comes back up");
 }
 
 // The picture's width follows the aspect ratio. The original's camera and
@@ -4859,7 +4974,7 @@ int main() {
     have_tables = load_game_tables(tables, err);
     if (!have_tables) std::printf("cannot load REQUIEM_TABLES: %s\n", err.c_str());
   }
-  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 17);
+  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 19);
 
   test_room_parsing();
   test_turned_to_stone();
@@ -4885,6 +5000,11 @@ int main() {
   test_spittlebone_crawl();
   test_box_puzzle();
   test_lab_cannon();
+  test_lab_call_button();
+  test_forms_spend_mp();
+  if (have_tables) test_subweapon_exchange();
+  if (have_tables) test_camera_lock_slots();
+  test_outer_wall_sky();
   test_wide_view();
   test_content_packs();
   test_camera();

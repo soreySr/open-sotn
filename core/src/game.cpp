@@ -641,6 +641,15 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   if (is_giant(e.kind)) spread_hit(e, struck, attacker);
 }
 
+void Game::beat_everything() {
+  for (size_t k = 0; k < enemies_.size(); ++k) {
+    Enemy& e = enemies_[k];
+    if (e.gone || e.defeated || e.max_hp <= 0 || e.hp == 0x7FFF || e.is_drop()) continue;
+    e.hp = 1;
+    hit_enemy(e, 0, 9999, 0, 0, 0, 6, 0, player_.x > e.x);
+  }
+}
+
 // All of a giant brother takes a hit together: every limb flashes, is
 // stunned, and can't be hit by that attacker again for as long as he can't
 // (limbs checked later this frame wait one frame more, as their count goes
@@ -749,10 +758,20 @@ void Game::collect_drop(Enemy& d) {
     status_.hp = status_.hp_max;
     ++status_.pending_hp_up;
   } else if (item >= prize::SUBWEAPON_FIRST && item <= prize::SUBWEAPON_LAST) {
-    // TODO: sub-weapons aren't usable yet; the one carried is recorded (and
-    // the one dropped in exchange isn't thrown back out).
+    // The one carried is thrown back out behind him in its place, out of
+    // reach a while (a big heart if it was the same one).
     play_sfx(SFX_ITEM_PICKUP);
-    status_.subweapon = kSubweapons[item - prize::SUBWEAPON_FIRST];
+    const int had = status_.subweapon, now = kSubweapons[item - prize::SUBWEAPON_FIRST];
+    status_.subweapon = now;
+    int out = had && had == now ? prize::BIG_HEART : 0;
+    for (int k = 0; !out && had && k < int(kSubweapons.size()); ++k)
+      if (kSubweapons[size_t(k)] == had) out = prize::SUBWEAPON_FIRST + k;
+    if (out) {
+      d.gone = false;
+      d.object = -1;  // no longer the room's own item
+      throw_back_drop(d, out, fx_floor(player_.y) + 12, player_.facing_left);
+      d.immune_for[2] = had == now ? 0x10 : 0x60;
+    }
   }
 }
 
@@ -761,7 +780,11 @@ void Game::collect_drop(Enemy& d) {
 void Game::break_prop(Prop& p) {
   if (p.broken) return;
   p.smash();
-  play_sfx(SFX_CANDLE_HIT);
+  // Marble Gallery's have their own sounds: its lamps (type 1) glass.
+  if (room_.stage == "no0")
+    play_sfx(p.object >= 0 && room_.objects[size_t(p.object)].params >> 12 == 1 ? sfx::GLASS_BREAK_C : sfx::CANDLE_HIT_WHOOSH_A);
+  else
+    play_sfx(SFX_CANDLE_HIT);
   if (p.object >= 0 && size_t(p.object) < beaten_.size()) beaten_[size_t(p.object)] = 1;
   enemies_.push_back(make_explosion(p.x, p.y + p.explosion_dy, p.explosion));
   if (p.drop != -2) {  // its prize, once (an urn's for good: PreventEntityFromRespawning)
@@ -1002,6 +1025,7 @@ void Game::update_entities() {
   c.sounds = &sound_events_;
   const auto sd = stage_data_.find(room_.stage);
   if (sd != stage_data_.end() && !sd->second.einit.empty()) c.einit = &sd->second.einit;
+  if (sd != stage_data_.end() && !sd->second.part_layouts.empty()) c.layouts = &sd->second.part_layouts;
   if (sd != stage_data_.end() && !sd->second.prize_drops.empty()) c.prizes = &sd->second.prize_drops;
   c.relics_found = relics_.found;
   c.twin = twin_.active ? &twin_.link : nullptr;
@@ -1053,6 +1077,12 @@ void Game::update_entities() {
         --e.stun;
         if (!(e.flags & 0x100000)) continue;
       }
+    }
+    if (e.kind == EnemyKind::PrizeDrop && e.step == 0 && status_.subweapon) {
+      // A sub-weapon he already carries comes out as a big heart.
+      const int sub = (e.item & 0x7FFF) - prize::SUBWEAPON_FIRST;
+      if (sub >= 0 && sub <= prize::SUBWEAPON_LAST - prize::SUBWEAPON_FIRST && kSubweapons[size_t(sub)] == status_.subweapon)
+        e.item = prize::BIG_HEART;
     }
     if (e.def_name != "relic_orb") e.update(c);  // the orb floats by update_relic_orbs
     e.hit_flags = 0;
@@ -1839,6 +1869,13 @@ void Game::spawn_objects(bool entering) {
     if (inside && (entering || !in_view_[i]) && object_slot_[i] < 0) spawn_object(int(i));
     in_view_[i] = inside;
   }
+  // The camera locks go once they've left that window, freeing their slots:
+  // Marble Gallery's share two between five, and the last bend's would
+  // otherwise find its slot still held by the first bend's.
+  for (size_t k = camera_locks_.size(); k-- > 0;) {
+    const CameraLock c = camera_locks_[k];
+    if (c.object >= 0 && (c.x < x0 || c.x > x1 || c.y < y0 || c.y > y1)) despawn_object(c.object);
+  }
   // Candles go once they've left that window.
   for (size_t k = props_.size(); k-- > 0;) {
     const Prop& p = props_[k];
@@ -2407,8 +2444,18 @@ void Game::step(const InputFrame& input) {
     return;
   }
   // MP comes back one point every 64 frames (the original does this in its
-  // HUD code, DrawHudSubweapon). TODO: the Mystic Pendant's second point.
-  if (!(frame_ & 0x3F) && status_.mp < status_.mp_max) ++status_.mp;
+  // HUD code, DrawHudSubweapon), but not in a form or coming out of one, high
+  // jumping, hit or stone. TODO: the Mystic Pendant's second point.
+  const bool mp_waits = [&] {
+    switch (player_.state) {
+      case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stone:
+      case PlayerState::Bat: case PlayerState::UnmorphBat:
+      case PlayerState::Mist: case PlayerState::UnmorphMist:
+      case PlayerState::Wolf: case PlayerState::UnmorphWolf: return true;
+      default: return false;
+    }
+  }();
+  if (!mp_waits && !(frame_ & 0x3F) && status_.mp < status_.mp_max) ++status_.mp;
   {
     const uint16_t raw_pressed = input.held & ~raw_prev_;
     pressed_now_ = raw_pressed;
@@ -2511,7 +2558,14 @@ void Game::step(const InputFrame& input) {
   player_.fireball_ready = !subweapon_table_.spells_loaded ||
                            status_.mp >= subweapon_table_.spells[spell::BAT_FIREBALL].mp;
   player_.spike_proof = status_.equipment[slot::BODY] == item::SPIKE_BREAKER;
+  player_.purse.left = status_.mp;
+  player_.purse.clock = uint32_t(frame_);
+  if (subweapon_table_.spells_loaded) {
+    player_.purse.wing_smash = subweapon_table_.spells[spell::WING_SMASH].mp;
+    player_.purse.wolf_charge = subweapon_table_.spells[spell::WOLF_CHARGE].mp;
+  }
   player_.update(held, pressed, room_, relics_);
+  status_.mp = player_.purse.left;
   break_spikes();
   explore_map();
   if (weapons_) shield_.update(player_, *weapons_);
@@ -3040,12 +3094,11 @@ void Game::apply_camera_locks() {
   const GameTable<uint8_t>& heights = lib ? kLibLockHeights : kNo0LockHeights;
   if (!(no0 || lib) || !bounds.loaded()) return;
   const int last = lib ? 6 : 5;
-  const Rect body = player_.hurtbox();
-  const int px = fx_floor(player_.x);
+  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   for (const CameraLock& c : camera_locks_) {
     const int p = std::clamp(c.params, 0, last);
-    const Rect box{c.x - 16, c.y - int(heights[size_t(p)]), 32, 2 * int(heights[size_t(p)])};
-    if (!overlaps(body, box)) continue;
+    // By where he is, not his hit box: the mist has none.
+    if (std::abs(px - c.x) > 20 || std::abs(py - c.y) > int(heights[size_t(p)])) continue;
     if (no0 && (p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
     const size_t at = size_t(p * 8 + (c.x > px ? 4 : 0));
     for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = bounds[at + k];
@@ -3614,7 +3667,8 @@ void Game::render(Framebuffer& fb) const {
       fb.fill_rect(x + r.w - 1, y, 1, r.h, c);
     };
     outline(player_.attack_box(), rgb(255, 230, 60));
-    for (const Enemy& e : enemies_) outline(e.body(), rgb(255, 150, 40));
+    for (const Enemy& e : enemies_)
+      if (e.hitbox_state) outline(e.body(), rgb(255, 150, 40));  // not what neither hurts nor can be hit
     for (const Prop& p : props_) outline(p.hitbox(), rgb(120, 220, 255));
     // Background blocks with nothing to draw them from: a small marker each.
     if (!stage_sprites())

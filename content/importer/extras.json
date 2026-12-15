@@ -22,6 +22,12 @@
   "page": "0x1F", "u": 128, "v": 32, "size": 64,
   "shut_set": 7, "shut_frame": 1
  },
+ "effects": {
+  "_about": "Shared effect pictures cut from F_GAME.BIN's texture pages: [page, u, v, width, height, palette], drawn centred. 1-4 a blood splatter's small cloud, 5-10 its big one, 11 a spurt's drop, 12 a soft round glow, 13 a small light. Output: sprites/effects.isprites.",
+  "rects": [["0x1A", 64, 32, 16, 16, "0x1B7"], ["0x1A", 80, 32, 16, 16, "0x1B7"], ["0x1A", 96, 32, 16, 16, "0x1B7"], ["0x1A", 112, 32, 16, 16, "0x1B7"],
+            ["0x1A", 32, 0, 32, 32, "0x1B7"], ["0x1A", 64, 0, 32, 32, "0x1B7"], ["0x1A", 96, 0, 32, 32, "0x1B7"], ["0x1A", 0, 32, 32, 32, "0x1B7"], ["0x1A", 32, 32, 32, 16, "0x1B7"], ["0x1A", 32, 48, 32, 16, "0x1B7"],
+            ["0x12", 80, 239, 16, 16, "0x16D"], ["0x1A", 0, 192, 64, 64, "0x19D"], ["0x1A", 0, 0, 32, 32, "0x170"]]
+ },
  "subweapons": {
   "_about": "Sub-weapon stats (0x14 bytes each) and spell stats (0x1C each; the numbers start 12 bytes in); pictures: the dagger (drawn turned: x along v reversed, y along u), the holy water flames (turned the other way), the stopwatch, and its digits. Output: sprites/subweapons.txt, subweapons.isprites.",
   "table": "0x800A4A00", "count": 13, "size": "0x14",

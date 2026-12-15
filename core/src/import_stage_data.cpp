@@ -191,12 +191,40 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
       }
     }
 
+    // Where the parts of some sets' pictures lie (a beaten enemy falls apart
+    // into them): part_layouts, the stage's sets by number. Per picture,
+    // [x, y, width, height] a part.
+    JsonOut layouts = JsonOut::record();
+    if (cfg["part_layouts"].has(stage)) {
+      const size_t sets = u32_at(ovl, num(cfg["sprite_sets_at"])) - size_t(kStageBase);
+      for (const Json& n : cfg["part_layouts"][stage].a) {
+        const size_t entry = sets + 4 * size_t(n.as_int());
+        if (entry + 4 > ovl.size()) continue;
+        const size_t list = u32_at(ovl, entry) - size_t(kStageBase);
+        JsonOut frames = JsonOut::array();
+        for (size_t k = 0; k < 256 && list + 4 * k + 4 <= ovl.size(); ++k) {
+          const uint32_t ptr = u32_at(ovl, list + 4 * k);
+          const size_t at = ptr - size_t(kStageBase);
+          if (ptr && (ptr < kStageBase || at + 2 > ovl.size())) break;
+          JsonOut parts = JsonOut::array();
+          const int count = ptr ? u16_at(ovl, at) : 0;
+          for (int i = 0; i < count && count <= 32 && at + 2 + 22 * size_t(i + 1) <= ovl.size(); ++i) {
+            const size_t p = at + 2 + 22 * size_t(i);
+            parts.list.push_back(ints({s16_at(ovl, p + 2), s16_at(ovl, p + 4), s16_at(ovl, p + 6), s16_at(ovl, p + 8)}));
+          }
+          frames.list.push_back(std::move(parts));
+        }
+        layouts.add(std::to_string(n.as_int()), std::move(frames));
+      }
+    }
+
     JsonOut all = JsonOut::record();
     const size_t nw = water.list.size(), np = prizes.size(), ne = einit.list.size(), nb = breakables.list.size();
     all.add("water", std::move(water))
         .add("prize_drops", ints(prizes))
         .add("einit", std::move(einit))
-        .add("breakables", std::move(breakables));
+        .add("breakables", std::move(breakables))
+        .add("part_layouts", std::move(layouts));
     std::string text;
     json_emit(text, all, 0, 1);
     std::ofstream f(art / (stage + ".stage.json"), std::ios::binary | std::ios::trunc);

@@ -182,6 +182,7 @@ class Game {
       int drop = -2;    // the item it always drops, for good (-1: the prize its parameters name; -2: none)
     };
     std::vector<BreakableType> breakables;
+    PartLayouts part_layouts;  // where the parts of some sets' pictures lie (EnemyContext::layouts)
   };
   void set_stage_data(const std::string& stage, StageData d) { stage_data_[stage] = std::move(d); }
 
@@ -248,6 +249,8 @@ class Game {
   uint32_t blocks() const { return blocks_; }  // blows stopped by the shield so far
   const SubweaponTable& subweapon_table() const { return subweapon_table_; }
   void set_subweapon_table(const SubweaponTable& t) { subweapon_table_ = t; }
+  // A checking aid: one killing blow to everything that can be beaten.
+  void beat_everything();
   Status& status_mut() { return status_; }
   const CastleFlags& castle_flags() const { return castle_flags_; }
   // Puts the player at a room position, falling, at rest (tests and debugging).
@@ -277,6 +280,7 @@ class Game {
   // whenever it is entered or reset; spawn_enemy() adds one by hand.
   const std::vector<Enemy>& enemies() const { return enemies_; }
   void spawn_enemy(EnemyKind kind, int feet_x, int feet_y) { enemies_.push_back(make_enemy(kind, feet_x, feet_y)); }
+  void spawn_drop(int item, int x, int y) { enemies_.push_back(make_drop(item, x, y, true, false)); }
   void add_entity(const Enemy& e) { enemies_.push_back(e); }
   // Enemy definitions by name (the test enemies built in, the rest from packs'
   // "enemy_defs"). Rooms and spawners name these.

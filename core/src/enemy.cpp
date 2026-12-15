@@ -60,6 +60,7 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::KnightPiece: return "knight_piece";
     case EnemyKind::BloodDrip: return "blood_drip";
     case EnemyKind::BloodSplatter: return "blood_splatter";
+    case EnemyKind::BloodSpurt: return "blood_spurt";
     case EnemyKind::SkeletonBone: return "skeleton_bone";
     case EnemyKind::SkeletonPiece: return "skeleton_piece";
     case EnemyKind::Fireball: return "fireball";
@@ -3792,9 +3793,37 @@ const GameTable<uint8_t> kMarionetteSlumpA("enemy.marionette_slump_a", 38);
 const GameTable<uint8_t> kMarionetteSlumpB("enemy.marionette_slump_b", 38);
 const GameTable<uint8_t> kMarionetteSlumpC("enemy.marionette_slump_c", 42);
 
+// A beaten enemy's picture comes apart: a piece for each of its parts,
+// starting where the part lies (its middle). `set_up` gets the piece and
+// the part's width and height. Without the picture's layout, 24 pieces that place
+// themselves (the renderer leaves out those the picture lacks).
+void break_into(Enemy& e, EnemyContext& c, EnemyKind kind, const std::function<void(Enemy&, int w, int h)>& set_up) {
+  const auto* parts = c.parts_of(e.anim_set, e.frame);
+  const int n = parts ? int(parts->size()) : 24;
+  for (int k = 0; k < n; ++k) {
+    Enemy p = child(e, kind);
+    p.anim_set = e.anim_set;
+    p.palette = e.palette;
+    p.frame = e.frame;
+    p.params = k;  // which part
+    p.z = e.z + 2;
+    int w = 0, h = 0;
+    if (parts) {
+      const auto& q = (*parts)[size_t(k)];
+      w = q[2];
+      h = q[3];
+      const int dx = q[0] + w / 2;
+      set_px(p, px(e) + (e.flip ? -dx : dx));
+      set_py(p, py(e) + q[1] + h / 2);
+      p.cycle = 1;  // in its place already
+    }
+    set_up(p, w, h);
+    spawn(c, p);
+  }
+}
+
 namespace marionette {
 enum Step { SETUP, HANG, RISE = 3, BOB, SLUMP, GLIDE, LUNGE, LAUGH, DRIFT, FALL_APART };
-constexpr int kPieces = 12;  // TODO(verify): the original breaks each part of its last picture off
 
 // The animation a rise or slump plays, kept by number in e.cycle.
 const uint8_t* anim_by(int n) {
@@ -3860,15 +3889,12 @@ void settle(Enemy& e, EnemyContext& c) {
 }
 
 void fall_apart(Enemy& e, EnemyContext& c) {
-  for (int k = 0; k < kPieces; ++k) {
-    Enemy p = child(e, EnemyKind::MarionettePiece);
-    p.anim_set = e.anim_set;
-    p.palette = e.palette;
-    p.frame = e.frame;
-    p.params = k;  // which part; the renderer skips parts the picture lacks
-    p.z = e.z + 2;
-    spawn(c, p);
-  }
+  // The pieces are drawn in the stage's first palette, greys (the original
+  // reads past the marionette's own set-up for it, to a 0).
+  break_into(e, c, EnemyKind::MarionettePiece, [](Enemy& p, int w, int h) {
+    p.palette = 0x8000;
+    p.delay = w + h;  // the big ones bounce about for a while
+  });
 }
 }  // namespace marionette
 
@@ -3876,10 +3902,6 @@ void update_marionette(Enemy& e, EnemyContext& c) {
   using namespace marionette;
   if (e.defeated && e.step < FALL_APART) {
     e.hitbox_state = 0;
-    // TODO(verify): the US game reads this palette from past the end of the
-    // slinger's set-up; the PSP release's fix gives the slinger's palette + 1.
-    const auto* sl = c.init_for(0xB2);
-    e.palette = e.hit_effect = (sl ? sl->at(3) : 0) + 1;
     set_step(e, FALL_APART);
     c.sfx_at(sfx::MARIONETTE_YELL, px(e) - c.cam_x, py(e) - c.cam_y);
   }
@@ -4050,20 +4072,33 @@ void update_marionette(Enemy& e, EnemyContext& c) {
 }
 
 // A piece of a beaten marionette: thrown up a little either way, it tumbles
-// and falls, and after a short while burns away.
-// TODO(verify): the original keeps its biggest parts bouncing on the floor
-// for longer, and starts each piece where its part lies in the picture;
-// here every piece falls the short way, spread over the body.
+// and falls. The big ones (width and height 48 or more together) bounce on
+// the floor, half as high each time, for up to 256 frames; the others burn
+// away after a short while.
+constexpr int kBigPiece = 48;
 void update_marionette_piece(Enemy& e, EnemyContext& c) {
-  if (e.step == 0) {
-    e.x += fx_from_int(((e.params * 5) % 13) - 6);
-    e.y += fx_from_int(((e.params * 7) % 29) - 14);
+  enum { START, BIG, SMALL };
+  if (e.step == START) {
+    if (!e.cycle) {  // the picture's layout isn't known: spread over the body
+      e.x += fx_from_int(((e.params * 5) % 13) - 6);
+      e.y += fx_from_int(((e.params * 7) % 29) - 14);
+    }
     e.vx = ((c.rnd() & 31) << 12) - FX(1);
     e.vy = -((c.rnd() & 31) << 12);
-    e.timer = (c.rnd() & 15) * 4 + 8;
-    e.step = 1;
+    const bool big = e.delay >= kBigPiece;
+    e.timer = big ? 0x100 : (c.rnd() & 15) * 4 + 8;
+    e.step = big ? BIG : SMALL;
   }
   move(e);
+  if (e.step == BIG) {
+    const Collider k = col(c, px(e), py(e) + 4);
+    if (k.effects & fx_bits::SOLID) {
+      set_py(e, py(e) + k.top);
+      if (e.vy < FX(0.25)) e.timer = 1;
+      e.vy = -e.vy;
+      e.vy -= e.vy / 2;
+    }
+  }
   e.rotate += e.vx > 0 ? -32 : 32;
   e.vy += 0x1800;
   if (--e.timer == 0) {
@@ -5646,6 +5681,16 @@ Point reach(Point p, int len, int angle, bool flip) {
   return {p.x - fx(len * isin(angle) * 16), p.y + fx(len * icos(angle) * 16)};
 }
 
+// A part's pictures and colours, from the stage's set-up: his own for all
+// but the ball, which has its own.
+void dress(Enemy& e, const EnemyContext& c) {
+  if (e.step != 0) return;
+  const auto* in = c.init_for(e.kind == EnemyKind::PlateLordBall ? 0x62 : 0x61);
+  if (!in) return;
+  e.anim_set = in->at(0);
+  e.palette = in->at(3);
+}
+
 // A leg's lengths and widths: [thigh, thigh width, shin + 4, shin width].
 int leg(int which, int k) { return kPlateLegs[size_t(which * 4 + k)]; }
 
@@ -7142,6 +7187,7 @@ void bleed(Enemy& e, EnemyContext& c, EnemyKind kind, int dx, int dy, bool right
   set_py(b, py(e) + dy);
   b.flip = right;
   b.anim_set = -1;
+  b.z = e.z + (kind == EnemyKind::BloodSplatter ? 2 : 1);
   spawn(c, b);
 }
 
@@ -7223,7 +7269,7 @@ void update_bloody_zombie(Enemy& e, EnemyContext& c) {
         if (!e.timer) c.sfx_at(sfx::BLOODY_ZOMBIE_SPLATTER, sx, sy);
         ++e.timer;
         if (c.timer % 4 == 0) {
-          bleed(e, c, EnemyKind::BloodSplatter, e.flip ? 8 : -8, 0, e.backward);
+          bleed(e, c, EnemyKind::BloodSpurt, e.flip ? -8 : 8, 0, e.backward);
           e.backward = !e.backward;
         }
       }
@@ -7231,7 +7277,7 @@ void update_bloody_zombie(Enemy& e, EnemyContext& c) {
         Enemy x = child(e, EnemyKind::Explosion);
         x.params = 2;
         set_py(x, py(e) + 16);
-        set_px(x, px(e) + (e.flip ? 8 : -8));
+        set_px(x, px(e) + (e.flip ? -8 : 8));  // over where it crumpled, behind its feet
         spawn(c, x);
         e.timer = 64;
         e.frame = 0;
@@ -7249,9 +7295,10 @@ void update_bloody_zombie(Enemy& e, EnemyContext& c) {
 }
 
 // A drop of blood: falls (3/32 px a frame faster each frame) as a short red
-// streak, and runs out on the floor. A splatter: a short-lived red spray.
-// TODO(verify): the splatter's own pictures (texture page 0x1A, palette
-// 0x1B7) aren't cut yet; a plain spray stands in.
+// streak, and runs out on the floor. A splatter: two clouds of blood that
+// swell, turn and dim as they drift its way (drawn from their age: render.cpp).
+// A spurt: one drop thrown up at 2 px a frame, drifting 1/4 px, gone when it
+// falls as fast as it rose.
 void update_blood(Enemy& e, EnemyContext& c) {
   if (e.kind == EnemyKind::BloodDrip) {
     if (e.step == 0) { e.timer = 0; e.step = 1; }
@@ -7264,7 +7311,19 @@ void update_blood(Enemy& e, EnemyContext& c) {
     }
     return;
   }
-  if (++e.timer > 32) e.gone = true;
+  if (e.kind == EnemyKind::BloodSpurt) {
+    if (e.step == 0) {
+      e.vx = e.flip ? FX(0.25) : FX(-0.25);
+      e.vy = FX(-2);
+      e.step = 1;
+      return;
+    }
+    move(e);
+    e.vy += FX(0.125);
+    if (e.vy > FX(2)) e.gone = true;
+    return;
+  }
+  if (++e.timer > 2 + 32) e.gone = true;  // two frames to appear
 }
 
 // ---------------------------------------------------------------------------
@@ -7288,6 +7347,15 @@ const GameTable<uint8_t> kKnightDie("enemy.knight_die", 10);
 const GameTable<std::array<int, 4>> kKnightBoxes("enemy.knight_boxes", 4);
 const GameTable<uint8_t> kKnightBoxOf("enemy.knight_box_of", 48);
 const GameTable<std::array<int, 2>> kKnightBursts("enemy.knight_bursts", 8);
+
+// An axe knight's armour (both kinds): update_knight_piece.
+void knight_pieces(Enemy& e, EnemyContext& c) {
+  break_into(e, c, EnemyKind::KnightPiece, [](Enemy& p, int, int h) {
+    p.vy = FX(-1);
+    p.timer = 0x100;
+    p.delay = h ? h / 3 : 4;  // how far below its middle it meets the floor
+  });
+}
 
 void update_axe_knight(Enemy& e, EnemyContext& c) {
   enum { INIT, IDLE, TOWARD, AWAY, STAND_THROW, DUCK_THROW, DYING = 8 };
@@ -7367,7 +7435,7 @@ void update_axe_knight(Enemy& e, EnemyContext& c) {
       break;
     }
     case DYING:
-      if (e.timer > 0) {
+      if (e.step_s == 0 && e.timer > 0) {  // (once apart, the timer waits for the pieces)
         const int t = --e.timer;
         if (!(t & 7)) {
           Enemy x = child(e, EnemyKind::Explosion);
@@ -7381,17 +7449,7 @@ void update_axe_knight(Enemy& e, EnemyContext& c) {
         if (e.step_s == 0) {
           // The armour comes apart: each part of the last picture a piece.
           c.sfx_at(sfx::FM_EXPLODE_B, sx, sy);
-          for (int k = 0; k < 24; ++k) {
-            Enemy p = child(e, EnemyKind::KnightPiece);
-            p.anim_set = e.anim_set;
-            p.palette = e.palette;
-            p.frame = 35;
-            p.params = k;       // which part; the renderer skips parts the frame lacks
-            p.vy = FX(-1);
-            p.timer = 0x100;
-            p.z = e.z + 2;
-            spawn(c, p);
-          }
+          knight_pieces(e, c);
           e.step_s = 1;
           e.frame = 0;
           e.timer = 0;
@@ -7446,15 +7504,13 @@ void update_knight_axe(Enemy& e, EnemyContext& c) {
 // half its speed, and after 256 frames (or once it stops bouncing) blows up.
 void update_knight_piece(Enemy& e, EnemyContext& c) {
   if (e.step == 0) {
-    // Spread the pieces as the parts lie in the picture; the renderer
-    // draws part `params` alone.
-    // TODO(verify): the original places each piece where its part lies in
-    // the picture; here they are spread over the body above the feet.
-    e.x += fx_from_int(((e.params * 7) % 17) - 8);
-    e.y += fx_from_int(((e.params * 5) % 23) - 22);
+    if (!e.cycle) {  // the picture's layout isn't known: spread over the body
+      e.x += fx_from_int(((e.params * 7) % 17) - 8);
+      e.y += fx_from_int(((e.params * 5) % 23) - 22);
+    }
     e.step = 1;
   }
-  const Collider k = e.vy > 0 ? col(c, px(e), py(e) + 4) : Collider{};
+  const Collider k = col(c, px(e), py(e) + e.delay);
   if (k.effects & fx_bits::SOLID) {
     set_py(e, py(e) + k.top);
     if (e.vy < FX(0.25)) e.timer = 1;
@@ -9150,6 +9206,8 @@ void prize_fall2(Enemy& e, EnemyContext& c, bool heavy) {
   if (!(k.effects & NOTHROUGH)) { move(e); prize_fall(e); }
 }
 
+constexpr int kExchangeOpens = 16;  // frames the exchange's light takes to open, and to close
+
 void update_prize_drop(Enemy& e, EnemyContext& c) {
   int item = e.item & 0x7FFF;
   if (e.held) {  // floating in its cloche: bobbing, out of reach
@@ -9221,6 +9279,42 @@ void update_prize_drop(Enemy& e, EnemyContext& c) {
       prize_fall2(e, c, item != 0);
       if (--e.life) { if (e.life & 2) e.frame = 0; }
       else e.gone = true;
+      break;
+    case 7:
+      // A sub-weapon thrown back out in exchange: unseen but for a point of
+      // light until it lands, then the light opens over it and fades.
+      if (e.step_s == 0) {
+        move(e);
+        const Collider k = col(c, px(e), py(e) + 7);
+        if ((k.effects & NOTHROUGH) && e.vy > 0) {
+          e.vx = e.vy = 0;
+          set_py(e, py(e) + k.top);
+          e.timer2 = 0;
+          e.step_s = 1;
+        } else {
+          fall(e);
+        }
+        field_collision(e, c, kPrizeSensors, 2);
+        e.frame = 0;
+        if (e.timer2) --e.timer2;
+        else e.alpha = 2;
+        break;
+      }
+      prize_fall2(e, c, item != 0);
+      ++e.timer2;
+      if (e.timer2 <= kExchangeOpens) {
+        e.frame = 0;
+        e.alpha = e.timer2 * 2;
+      } else {
+        e.alpha = (kExchangeOpens * 2 - e.timer2) * 2;
+        e.pal2 -= 8;
+      }
+      if (e.timer2 == kExchangeOpens * 2) {
+        e.alpha = 0;
+        e.life = 208;
+        e.step = 3;
+        e.step_s = 0;
+      }
       break;
   }
 }
@@ -10738,17 +10832,7 @@ bool finish(Enemy& e, EnemyContext& c) {
   switch (e.step_s) {
     case PIECES:
       c.sfx_at(sfx::FM_EXPLODE_B, sx, sy);
-      for (int k = 0; k < 24; ++k) {
-        Enemy p = child(e, EnemyKind::KnightPiece);
-        p.anim_set = e.anim_set;
-        p.palette = e.palette;
-        p.frame = e.frame;
-        p.params = k;
-        p.vy = FX(-1);
-        p.timer = 0x100;
-        p.z = e.z + 2;
-        spawn(c, p);
-      }
+      knight_pieces(e, c);
       e.timer2 = 0;
       e.step_s = PIECES_WAIT;
       return false;
@@ -13126,7 +13210,7 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SpittlePiece: update_spittle_piece(*this, c); break;
     case EnemyKind::WallDebris: update_wall_debris(*this, c); break;
     case EnemyKind::AcidDrop: update_acid_drop(*this, c); break;
-    case EnemyKind::BloodDrip: case EnemyKind::BloodSplatter: update_blood(*this, c); break;
+    case EnemyKind::BloodDrip: case EnemyKind::BloodSplatter: case EnemyKind::BloodSpurt: update_blood(*this, c); break;
     case EnemyKind::SkeletonBone: update_skeleton_bone(*this, c); break;
     case EnemyKind::SkeletonPiece: update_skeleton_piece(*this, c); break;
     case EnemyKind::Slinger: update_slinger(*this, c); break;
@@ -13202,12 +13286,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::DiploTail: update_diplo_tail(*this, c); break;
     case EnemyKind::DiploFireball: update_diplo_fireball(*this, c); break;
     case EnemyKind::DiploDrool: update_diplo_drool(*this, c); break;
-    case EnemyKind::PlateLord: update_plate_lord(*this, c); break;
-    case EnemyKind::PlateLordFoot: update_plate_lord_foot(*this, c); break;
-    case EnemyKind::PlateLordArm: update_plate_lord_arm(*this, c); break;
-    case EnemyKind::PlateLordPiece: update_plate_lord_piece(*this, c); break;
-    case EnemyKind::PlateLordChain: update_plate_lord_chain(*this, c); break;
-    case EnemyKind::PlateLordBall: update_plate_lord_ball(*this, c); break;
+    case EnemyKind::PlateLord: plate::dress(*this, c); update_plate_lord(*this, c); break;
+    case EnemyKind::PlateLordFoot: plate::dress(*this, c); update_plate_lord_foot(*this, c); break;
+    case EnemyKind::PlateLordArm: plate::dress(*this, c); update_plate_lord_arm(*this, c); break;
+    case EnemyKind::PlateLordPiece: plate::dress(*this, c); update_plate_lord_piece(*this, c); break;
+    case EnemyKind::PlateLordChain: plate::dress(*this, c); update_plate_lord_chain(*this, c); break;
+    case EnemyKind::PlateLordBall: plate::dress(*this, c); update_plate_lord_ball(*this, c); break;
     case EnemyKind::SluiceWraith: update_sluice_wraith(*this, c); break;
     case EnemyKind::WraithHook: update_wraith_hook(*this, c); break;
     case EnemyKind::GargoyleSpout: update_gargoyle_spout(*this, c); break;
@@ -13430,6 +13514,19 @@ Enemy make_drop(int item, int x, int y, bool persistent, bool pop) {
   d.half_w = d.half_h = 0;
   d.immune_for[2] = 0x10;  // the player can't touch it for 16 frames (unk6D)
   return d;
+}
+
+void throw_back_drop(Enemy& d, int item, int y, bool facing_left) {
+  d.item = item;
+  set_py(d, y);
+  d.step = 7;
+  d.step_s = 0;
+  d.frame = 0;
+  d.timer2 = 5;
+  d.pal2 = 0x80;
+  d.alpha = 0;
+  d.vx = facing_left ? FX(2) : FX(-2);
+  d.vy = FX(-2.5);
 }
 
 Enemy make_water_splash(int x, int surface_y, int z) {

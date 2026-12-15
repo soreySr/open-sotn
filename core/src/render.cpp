@@ -2116,10 +2116,11 @@ void draw_pic_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], c
   tri(1, 3, 2);
 }
 
-// The stage's weed picture (<stage>_weed, texture page 0x14) in a palette.
-const Framebuffer* weed_picture(int palette) {
+// A whole picture of the stage's, cut from a texture page (<stage>_<name>),
+// in a palette.
+const Framebuffer* stage_picture(const char* name, int palette) {
   static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
-  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_weed") : nullptr;
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_" + name) : nullptr;
   if (!set || !set->has_frame(1)) return nullptr;
   auto it = made.find({set, palette});
   if (it == made.end()) {
@@ -2132,6 +2133,53 @@ const Framebuffer* weed_picture(int palette) {
     it = made.emplace(std::make_pair(set, palette), std::move(p)).first;
   }
   return &it->second;
+}
+const Framebuffer* weed_picture(int palette) { return stage_picture("weed", palette); }
+
+// Plate Lord's legs, forearm and chain (enemy.cpp): strips of his armour
+// and the links, stretched between his joints; plain strokes without them.
+const GameTable<int16_t> kPlateLimbs("enemy.plate_lord_legs", 8);  // thigh, its half-width, shin, its half-width, for each leg
+
+// One strip from (x0, y0) to (x1, y1), `half` px to either side across
+// `angle` (0 straight down, a 0x1000 turn; mirrored with him).
+void draw_plate_limb(Framebuffer& fb, int palette, int x0, int y0, int x1, int y1, int angle, int half, bool flip,
+                     const int (&u)[4], const int (&v)[4], int cam_x, int cam_y) {
+  const int across = (half * icos(angle) >> 12) * (flip ? -1 : 1), down = half * isin(angle) >> 12;
+  const int x[4] = {x0 - across, x0 + across, x1 - across, x1 + across};
+  const int y[4] = {y0 - down, y0 + down, y1 - down, y1 + down};
+  draw_pic_quad(fb, stage_picture("plate_limbs", palette), x, y, u, v, 0x80, false, rgb(140, 140, 155), cam_x, cam_y);
+}
+
+void draw_plate_lord_limbs(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  constexpr int kSteel = 0x22B, kPlate = 0x22C;
+  if (e.kind == EnemyKind::PlateLordFoot) {  // his thigh, then his shin from 4 px over the knee
+    const bool near = e.delay != 0;
+    const int hip = e.anchor, knee = e.cycle;
+    const int half_thigh = kPlateLimbs[size_t(e.delay * 4 + 1)], half_shin = kPlateLimbs[size_t(e.delay * 4 + 3)];
+    const int kx = fx_floor(e.aux_x), ky = fx_floor(e.aux_y);
+    static constexpr int far_u[4] = {0x7A, 0x82, 0x6D, 0x77}, far_v[4] = {0x19, 0x22, 0x25, 0x2E};
+    static constexpr int near_u[4] = {0x6B, 0x7A, 0x73, 0x82}, near_v[4] = {2, 2, 0xF, 0xF};
+    static constexpr int far_shin_u[4] = {0x24, 0x34, 0x24, 0x34}, far_shin_v[4] = {0x39, 0x39, 0x57, 0x57};
+    static constexpr int near_shin_u[4] = {0x36, 0x47, 0x3F, 0x4F}, near_shin_v[4] = {0x3B, 0x3B, 0x59, 0x59};
+    draw_plate_limb(fb, kPlate, e.death_x, e.death_y, kx, ky, hip, half_thigh, e.flip, near ? near_u : far_u,
+                    near ? near_v : far_v, cam_x, cam_y);
+    const int top_x = fx_floor(e.aux_x + (e.flip ? -1 : 1) * 4 * isin(knee) * 16), top_y = fx_floor(e.aux_y - 4 * icos(knee) * 16);
+    draw_plate_limb(fb, kSteel, top_x, top_y, fx_floor(e.x), fx_floor(e.y), knee, half_shin, e.flip,
+                    near ? near_shin_u : far_shin_u, near ? near_shin_v : far_shin_v, cam_x, cam_y);
+  } else if (e.kind == EnemyKind::PlateLordArm) {  // his forearm, then the whip's handle
+    const auto& t = e.joint.trail;
+    static constexpr int fore_u[4] = {0x37, 0x3F, 0x30, 0x38}, fore_v[4] = {0, 5, 0xC, 0x10};
+    static constexpr int grip_u[4] = {0x50, 0x50, 0x38, 0x38}, grip_v[4] = {0x10, 0x20, 0x10, 0x20};
+    draw_plate_limb(fb, kPlate, t[0], t[1], t[2], t[3], e.turn_left, 4, e.flip, fore_u, fore_v, cam_x, cam_y);
+    draw_plate_limb(fb, kSteel, t[4], t[5], t[6], t[7], e.cycle, 8, e.flip, grip_u, grip_v, cam_x, cam_y);
+  } else {  // the ten links, 6 px each
+    static constexpr int u[4] = {0x68, 0x6E, 0x68, 0x6E}, v[4] = {0x48, 0x48, 0x4E, 0x4E};
+    for (size_t i = 0; i < 10; ++i) {
+      const int x = (e.joint.trail[i * 2] >> 8) - 3, y = (e.joint.trail[i * 2 + 1] >> 8) - 3;
+      draw_pic_quad(fb, stage_picture("plate_limbs", kPlate), {x, x + 6, x, x + 6}, {y, y, y + 6, y + 6}, u, v, 0x80, false,
+                    rgb(110, 110, 120), cam_x, cam_y);
+    }
+  }
 }
 
 // The Corpseweed's stalk and leaves (enemy.cpp, update_corpseweed), behind
@@ -2548,11 +2596,83 @@ void stroke(Framebuffer& fb, int x0, int y0, int x1, int y1, int width, uint32_t
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 
-// The glow an Outer Wall axe knight or a sword lord goes up in: `alpha` px
-// across about it, its shade `pal2` (0x80 full), added in.
-// TODO(verify): the original's glow is a 64 x 64 picture from the shared
-// effects page (0x1A, palette 0x19D) not cut yet; a soft white disc stands in.
+// The shared effect pictures (extras.json, "effects"), by frame.
+namespace effect_picture {
+constexpr int BLOOD_SMALL = 1, BLOOD_BIG = 5, BLOOD_DROP = 11, ROUND_GLOW = 12, SMALL_LIGHT = 13;
+}
+const SpriteSet* effect_pictures(int frame) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find("effects") : nullptr;
+  return set && set->has_frame(frame) ? set : nullptr;
+}
+
+// One of them stretched to w x h px about (x, y).
+void draw_effect(Framebuffer& fb, const SpriteSet& set, int frame, int x, int y, int w, int h, SpriteDraw d) {
+  const SpriteSet::Part& p = set.frames[size_t(frame)][0];
+  if (w <= 0 || h <= 0 || !p.w || !p.h) return;
+  d.scale_x = w * 0x100 / p.w;
+  d.scale_y = h * 0x100 / p.h;
+  draw_sprite(fb, g_sprite_bank->palettes, set, frame, x, y, d);
+}
+
+// The bloody zombie's blood (enemy.cpp, update_blood).
+void draw_blood(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
+  if (e.kind == EnemyKind::BloodDrip) {  // a red streak 8 px long, added in, shortening into the floor
+    for (int k = 0; k < 8 - e.timer; ++k) {
+      const uint32_t b = fb.get(x, y - k);
+      fb.put(x, y - k, rgb(uint8_t(std::min(255, red(b) + 255 - k * 28)), green(b),
+                           uint8_t(std::min(255, blue(b) + 48 - k * 4))));
+    }
+    return;
+  }
+  const SpriteSet* set = effect_pictures(effect_picture::BLOOD_DROP);
+  if (e.kind == EnemyKind::BloodSpurt) {
+    if (!e.step) return;
+    if (set) draw_effect(fb, *set, effect_picture::BLOOD_DROP, x, y, 16, 16, SpriteDraw{});
+    else fb.fill_rect(x - 1, y - 1, 3, 3, rgb(160, 0, 16));
+    return;
+  }
+  const int t = e.timer - 2, way = e.flip ? 1 : -1;  // frames since the clouds came out
+  if (t < 1) return;
+  if (!set) {  // stand-in: a few red specks flung its way
+    for (int k = 0; k < 6 && t < 28; ++k)
+      fb.fill_rect(x + way * (t * (k + 2)) / 6, y - (t * (8 - k)) / 10 + t * t / 40, 2, 2, rgb(uint8_t(200 - t * 4), 0, 16));
+    return;
+  }
+  // The small cloud: 16 px, a px wider every other frame, drifting 5/8 px a
+  // frame and up at 3/8, slowing by 3/64; it turns a little faster as it
+  // goes and flickers between its red and the shared red cycle.
+  SpriteDraw d;
+  const int small_x = x + way * 4 + fx_floor(way * t * FX(0.625));
+  const int small_y = y + fx_floor(-t * FX(0.375) + t * (t - 1) / 2 * FX(0.046875));
+  const int small = 16 + (t - 1) / 2;
+  d.rotate = way * (0x200 + (t - 1) * 0x18);
+  d.opacity = 0x60 - (t - 1) * 2;
+  if (t & 1) d.palette = 0x8000 | 0x16D;
+  draw_effect(fb, *set, effect_picture::BLOOD_SMALL + std::min((t - 1) / 8, 3), small_x, small_y, small, small, d);
+  // The big one: for 24 frames, 8 x 16 px and 2 px more each way a frame,
+  // drifting 3/4 px across and 1/2 up; its last pictures are 16 px high.
+  if (t > 24) return;
+  d = SpriteDraw{};
+  const int k = (t - 1) / 4;
+  d.rotate = way * 0x200;
+  d.opacity = 0x80 - (t - 1) * 3;
+  draw_effect(fb, *set, effect_picture::BLOOD_BIG + k, x + fx_floor(way * t * FX(0.75)), y - t / 2, 8 + (t - 1) * 2,
+              k >= 4 ? 16 : 16 + (t - 1) * 2, d);
+}
+
+// The glow an Outer Wall axe knight or a sword lord goes up in, and the
+// light over a sub-weapon thrown back out: `alpha` px across about it, its
+// shade `pal2` (0x80 full), added in. Without the pictures, a soft white disc.
 void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int frame = e.kind == EnemyKind::PrizeDrop ? effect_picture::SMALL_LIGHT : effect_picture::ROUND_GLOW;
+  if (const SpriteSet* set = effect_pictures(frame)) {
+    SpriteDraw d;
+    d.blend = e.spin == 2 ? blend_mode::QUARTER : blend_mode::ADD;
+    d.opacity = e.pal2;
+    draw_effect(fb, *set, frame, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, e.alpha, e.alpha, d);
+    return;
+  }
   const int size = e.alpha, r = size / 2;
   if (r <= 0) return;
   const int cx = fx_floor(e.x) - cam_x, cy = fx_floor(e.y) - cam_y;
@@ -2660,6 +2780,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::FrozenShade) draw_shade_melt(fb, e, cam_x, cam_y);
   if (lib_fight_entity) draw_lib_fight_extras(fb, e, cam_x, cam_y, true);
   if (e.kind == EnemyKind::ArmorLord || e.kind == EnemyKind::ArmorLordFlame) draw_armor_fire(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::PrizeDrop && e.step == 7 && e.alpha) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
 }
@@ -2709,26 +2830,9 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::Spellbook || e.kind == EnemyKind::MagicTome) { draw_book(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::Corpseweed) draw_corpseweed_growth(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::CorpseweedSpit && e.step == 2) draw_spit_splash(fb, e, cam_x, cam_y);
-  // Plate Lord's legs, forearm and chain.
-  // TODO(verify): the original draws these as textured quads from its
-  // stage's texture page; until those pages are imported they are plain
-  // shapes, sized as the original's.
-  if (e.kind == EnemyKind::PlateLordFoot && e.step != 0) {
-    const int hx = e.death_x - cam_x, hy = e.death_y - cam_y;
-    const int kx = fx_floor(e.aux_x) - cam_x, ky = fx_floor(e.aux_y) - cam_y;
-    stroke(fb, hx, hy, kx, ky, 8, rgb(150, 150, 165));
-    stroke(fb, kx, ky, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, 7, rgb(130, 130, 145));
-  }
-  if (e.kind == EnemyKind::PlateLordArm && e.step != 0) {
-    const auto& t = e.joint.trail;
-    stroke(fb, t[0] - cam_x, t[1] - cam_y, t[2] - cam_x, t[3] - cam_y, 4, rgb(150, 150, 165));
-    stroke(fb, t[4] - cam_x, t[5] - cam_y, t[6] - cam_x, t[7] - cam_y, 8, rgb(130, 130, 145));
-  }
-  if (e.kind == EnemyKind::PlateLordChain && e.step != 0) {
-    for (int i = 0; i < 10; ++i)
-      fb.fill_rect((e.joint.trail[size_t(i * 2)] >> 8) - 3 - cam_x, (e.joint.trail[size_t(i * 2 + 1)] >> 8) - 3 - cam_y,
-                   6, 6, rgb(110, 110, 120));
-  }
+  if ((e.kind == EnemyKind::PlateLordFoot || e.kind == EnemyKind::PlateLordArm || e.kind == EnemyKind::PlateLordChain) &&
+      e.step != 0)
+    draw_plate_lord_limbs(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FlailGuardFlail && e.path.size() == 4) {
     // Its chain: three links out from the guard's hand toward the ball.
     // TODO(verify): the original draws them as 3 px squares of a texture
@@ -2778,19 +2882,8 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
     return;
   }
-  if (e.kind == EnemyKind::BloodDrip || e.kind == EnemyKind::BloodSplatter) {
-    // Stand-ins: the drip a red streak 8 px long (shortening into the floor),
-    // the splatter a few red specks flung its way.
-    const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
-    if (e.kind == EnemyKind::BloodDrip) {
-      for (int k = 0; k < 8 - e.timer; ++k) fb.put(x, y - k, rgb(uint8_t(255 - k * 28), 0, uint8_t(48 - k * 4)));
-      return;
-    }
-    const int t = e.timer;
-    for (int k = 0; k < 6; ++k) {
-      const int dx = (e.flip ? 1 : -1) * (t * (k + 2)) / 6, dy = -(t * (8 - k)) / 10 + t * t / 40;
-      if (t < 28) fb.fill_rect(x + dx, y + dy, 2, 2, rgb(uint8_t(200 - t * 4), 0, 16));
-    }
+  if (e.kind == EnemyKind::BloodDrip || e.kind == EnemyKind::BloodSplatter || e.kind == EnemyKind::BloodSpurt) {
+    draw_blood(fb, e, cam_x, cam_y);
     return;
   }
   if (e.def_name == "relic_orb") {
@@ -2945,12 +3038,12 @@ void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int
     }
     if (p.broken && p.remains == 0) return;
     if (!g_sprite_bank) { draw_standin(fb, p.x - 8 - cam_x, p.y - 8 - cam_y, 16, 16, Standin::Item); return; }
-    if (p.glow) {  // behind the flame; the quad's abr from texture page 0x12 is 0: half mixed
+    if (p.glow) {  // behind the flame, added in at a quarter (the quad's draw mode 0x60)
       const SpriteSet* glow = g_sprite_bank->find(g_sprite_stage + "_torch_glow");
       if (glow && glow->has_frame(1)) {
         SpriteDraw g;
         g.palette = 0x8000 | ((p.ticks & 2) ? 0x21B : 0x21C);
-        g.blend = blend_mode::HALF;
+        g.blend = blend_mode::QUARTER;
         draw_sprite(fb, g_sprite_bank->palettes, *glow, 1, p.x - 23 - cam_x, p.y - 23 - cam_y, g);
       }
     }
@@ -3186,19 +3279,15 @@ void draw_red_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
   if (set && d.step == RedDoor::Closed && set->has_frame(2)) {
     // Waiting shut, the original hides the leaf's quads and shows the
     // entity's own picture: DRA set 7 frame 1, the door edge-on inside a red
-    // outline whose colour-cycling palette (0x16D: entries 1-5, repeated
-    // three times) turns, so the glow runs round it.
+    // outline. The shared palette programs cycle its colours (palette 0x16D,
+    // palette_anims.h), so the glow runs round it.
     const PaletteTable& pals = g_sprite_bank->palettes;
     const auto& parts = set->frames[2];
     for (size_t k = parts.size(); k-- > 0;) {  // the first part on top
       const SpriteSet::Part& part = parts[k];
       const auto* pal = pals.find(part.palette);
       if (!pal) continue;
-      std::array<uint16_t, 16> colours = *pal;
-      if (part.palette == RedDoor::kGlowPalette) {
-        const int phase = (d.glow / RedDoor::kGlowStep) % 5;
-        for (int i = 1; i < 16; ++i) colours[size_t(i)] = (*pal)[size_t((i - 1 + phase) % 5 + 1)];
-      }
+      const std::array<uint16_t, 16>& colours = *pal;
       for (int yy = 0; yy < part.h; ++yy) {
         const int sy = d.y + part.y + yy - cam_y;
         if (sy < 0 || sy >= fb.height()) continue;

@@ -162,6 +162,22 @@ bool import_extras(DiscImage& disc, const std::string& content_dir, const std::s
     }
   }
 
+  // --- Shared effect pictures: rectangles of the texture pages, centred.
+  {
+    std::vector<IndexFrame> frames(1);
+    for (const Json& r : cfg["effects"]["rects"].a) {
+      const int page = int(num(r.a[0])), u0 = r.a[1].as_int(), v0 = r.a[2].as_int(), w = r.a[3].as_int(), h = r.a[4].as_int();
+      IndexPart p{-w / 2, -h / 2, w, h, int(num(r.a[5])), {}};
+      for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) p.index.push_back(uint8_t(vram.texel4(page, u0 + x, v0 + y)));
+      frames.push_back({std::move(p)});
+    }
+    if (!write_index_set((sprites / "effects.isprites").string(), frames)) {
+      error = "cannot write effects.isprites";
+      return false;
+    }
+  }
+
   // --- Sub-weapons and spells: stats, then pictures.
   {
     const Json& c = cfg["subweapons"];
@@ -283,7 +299,7 @@ bool import_extras(DiscImage& disc, const std::string& content_dir, const std::s
     f << text;
     if (!f) { error = "cannot write palette_anims.txt"; return false; }
   }
-  std::printf("save_coffin.txt, palette_anims.txt, red_door.isprites, subweapons.txt, subweapons.isprites\n");
+  std::printf("save_coffin.txt, palette_anims.txt, red_door.isprites, effects.isprites, subweapons.txt, subweapons.isprites\n");
   return true;
 }
 

@@ -418,6 +418,8 @@ bool Player::check_gravity_boots(uint16_t held, uint16_t pressed, const Relics& 
   if (combo_stage != 2 || window_closed()) return false;  // the jump must come before the window shuts
   const bool can_launch = state == PlayerState::Crouch || (state == PlayerState::Jump && air_move_used);
   if (!relics.gravity_boots || !(pressed & BTN_JUMP) || !can_launch) return false;
+  if (purse.left <= 4) return false;  // the Gravity Boots cost 4 MP and won't take the last point
+  purse.left -= 4;
   start_high_jump(held);
   combo_stage = 0;
   return true;
@@ -768,6 +770,19 @@ void Player::step_hit(uint16_t held) {
 // Bat form
 // ---------------------------------------------------------------------------
 
+bool Player::afford_form(uint16_t form, const Relics& relics, bool drain) {
+  int toll = 1;
+  uint32_t every = 60;
+  if (form == BTN_WOLF) every = 120;
+  if (form == BTN_MIST) {
+    toll = relics.power_of_mist ? 2 : 10;
+    every = relics.power_of_mist ? 30 : 8;
+  }
+  if (purse.left <= toll) return false;
+  if (drain && purse.clock % every == 0) purse.left -= toll;
+  return true;
+}
+
 bool Player::try_transform(uint16_t pressed, const Relics& relics) {
   if (transform_lockout) return false;
   const bool human = state == PlayerState::Stand || state == PlayerState::Walk || state == PlayerState::Crouch ||
@@ -776,6 +791,8 @@ bool Player::try_transform(uint16_t pressed, const Relics& relics) {
   // can be taken, and the wolf only with the Holy Symbol.
   if (deep_water) pressed &= uint16_t(~(BTN_MIST | BTN_BAT));
   if (deep_water && !relics.holy_symbol) pressed &= uint16_t(~BTN_WOLF);
+  for (const uint16_t form : {uint16_t(BTN_MIST), uint16_t(BTN_BAT), uint16_t(BTN_WOLF)})
+    if ((pressed & form) && !afford_form(form, relics, false)) pressed &= uint16_t(~form);
   if ((pressed & BTN_MIST) && relics.form_of_mist &&
       (human || (state == PlayerState::Bat && sub != sub::BAT_ENTER) ||
        (state == PlayerState::Wolf && sub != sub::WOLF_START && sub != sub::WOLF_ENTER))) {
@@ -837,7 +854,10 @@ void Player::step_bat(uint16_t held, uint16_t pressed, const Relics& relics) {
     stuck = false;
     vy >>= 1;
   };
-  if (sub != sub::BAT_ENTER && ((pressed & BTN_BAT) || deep_water)) { finish(); return; }
+  if (sub != sub::BAT_ENTER && ((pressed & BTN_BAT) || deep_water || !afford_form(BTN_BAT, relics, true))) {
+    finish();
+    return;
+  }
 
   uint16_t dirs = held & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT);
   const bool jump_held = held & BTN_JUMP;
@@ -848,7 +868,7 @@ void Player::step_bat(uint16_t held, uint16_t pressed, const Relics& relics) {
     // The Doppelganger's bat charges at a press of attack (his CheckWingSmashInput).
     const bool smash = smash_on_attack ? (pressed & BTN_ATTACK) != 0
                                        : check_wing_smash_input(held) && !jump_held && relics.wing_smash;
-    if (smash && sub != sub::BAT_ENTER) {
+    if (smash && sub != sub::BAT_ENTER && spend_mp(purse.wing_smash)) {
       set_speed_x(bat::SMASH_SPEED);
       sub = sub::BAT_SMASH;
       smash_timer = bat::SMASH_FRAMES;
@@ -1043,7 +1063,7 @@ void Player::step_mist(uint16_t held, uint16_t pressed, const Relics& relics) {
 
   // Ends on L1 again, or when time runs out without Power of Mist.
   if (sub != sub::MIST_START) {
-    bool done = (pressed & BTN_MIST) || deep_water;
+    bool done = (pressed & BTN_MIST) || deep_water || !afford_form(BTN_MIST, relics, true);
     if (!done && !relics.power_of_mist) {
       if (mist_timer) --mist_timer;
       done = mist_timer == 0;
@@ -1277,7 +1297,7 @@ void Player::wolf_crouch() {
 }
 
 void Player::wolf_try_charge(uint16_t held, const Relics& relics) {
-  if (qcf_stage == 3 && relics.skill_of_wolf) {
+  if (qcf_stage == 3 && relics.skill_of_wolf && spend_mp(purse.wolf_charge)) {
     check_move_direction(held);
     sub = sub::WOLF_MOVE;
     wolf_mode = sub::WOLF_CHARGING;
@@ -1327,6 +1347,7 @@ void Player::step_wolf(uint16_t held, uint16_t pressed, const Relics& relics, co
   if (sub != sub::WOLF_START && sub != sub::WOLF_ENTER && (pressed & BTN_WOLF)) { finish_wolf(); return; }
   // Deep water turns him back unless he has the Holy Symbol (WolfFormFinished).
   if (sub != sub::WOLF_START && sub != sub::WOLF_ENTER && deep_water && !relics.holy_symbol) { finish_wolf(); return; }
+  if (sub != sub::WOLF_START && sub != sub::WOLF_ENTER && !afford_form(BTN_WOLF, relics, true)) { finish_wolf(); return; }
   if (wolf_swim_lock) --wolf_swim_lock;
   // Swimming (the original's wolf step 9, its "glide"): in water more than
   // 12 px past the deep mark, off the ground, with the Holy Symbol and the
