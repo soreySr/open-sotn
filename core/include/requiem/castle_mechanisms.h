@@ -408,6 +408,7 @@ class Mechanisms {
     std::vector<Streak> rain;
     int fog_x[5] = {}, fog_y[5] = {};
     int tick = 0;
+    int ticks = 0;  // frames the sky has been out: its ripples and sway
     uint32_t seed = 0x2545F491u;
     int next() { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0x7FFF; }
   } weather;

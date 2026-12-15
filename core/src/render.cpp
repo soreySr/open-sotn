@@ -1208,9 +1208,64 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
 // behind it (set 1, added over what is behind), and the chips and stones
 // (small squares; TODO(verify): their pictures). Without the pictures: a
 // box per crack, a platform.
-// The Outer Wall's sky and weather, on the original's screen (simple
-// shapes for now): where the wall opens, a glow above the sea's horizon
-// and the sea; the rain's streaks; the fog's drifting veils.
+const Framebuffer* stage_picture(const char* name, int palette);
+
+// The Outer Wall's sky from your disc (decomp: st/no1/unk_36490.c), where the
+// wall opens onto it: the glow over the horizon, the rippling sea, and the
+// clouds rolling by in rows that sway, or on a clear night the moon. Each
+// picture repeats across, so a wider screen's sky runs to its edges. False
+// without the pictures.
+bool draw_outer_wall_sky(Framebuffer& fb, const Mechanisms::Weather& w) {
+  const bool night = w.kind == 1;
+  // The sea's four ripples, four frames each.
+  static constexpr int kSeaRain[4] = {0x3C, 0xF8, 0xF9, 0xF8}, kSeaNight[4] = {0xFF, 0xFA, 0xFB, 0xFA};
+  const int ripple = (w.ticks / 4) % 4;
+  const Framebuffer* glow = stage_picture(night ? "sky_night" : "sky_glow", night ? 0x45 : 0x46);
+  const Framebuffer* sea = stage_picture("sky_sea", night ? kSeaNight[ripple] : kSeaRain[ripple]);
+  if (!glow || !sea) return false;
+  if (w.sky_lo >= 0x100) return true;
+  const int off = g_screen_off;
+  const int x0 = w.sky_lo <= 0 ? 0 : off + w.sky_lo, x1 = w.sky_hi >= 0xFF ? fb.width() - 1 : off + w.sky_hi;
+  auto dot = [&](int x, int y, uint32_t c, int shade = 0x80) {
+    if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height() || !(c >> 24)) return;
+    fb.put(x, y, rgb(uint8_t(std::min(255, red(c) * shade / 0x80)), uint8_t(std::min(255, green(c) * shade / 0x80)),
+                     uint8_t(std::min(255, blue(c) * shade / 0x80))));
+  };
+  // 127 of their 128 columns stretched over 128 px: the last is a blank edge.
+  auto across = [](int x) { return (x & 0x7F) * 127 / 128; };
+  const int top = night ? 0x14 : 0x8E, bottom = night ? 0x4F : 0xB4;
+  for (int x = x0; x <= x1; ++x) {
+    const int u = (x1 > x0) ? (x - x0) * glow->width() / (x1 - x0 + 1) : 0;
+    for (int y = top; y < bottom; ++y) dot(x, y, glow->get(u, (y - top) * glow->height() / (bottom - top)));
+    if (!night)
+      for (int y = 0xB4; y < 0xBC; ++y) dot(x, y, rgb(48, 8, 136));  // the horizon
+    for (int y = 0xB5; y < 0xE3; ++y) dot(x, y, sea->get(across(x - off), y - 0xB5));
+  }
+  if (night)
+    if (const Framebuffer* moon = stage_picture("sky_moon", 0x3A))
+      for (int x = std::max(x0, off + 0xA0); x <= std::min(x1, off + 0xF8 - 1); ++x)
+        for (int y = 0x14; y < 0x74; ++y) {
+          const int lit = 0x30 + int(w.ticks & 1) * 0x10;  // its top flickers dimmer than its foot
+          dot(x, y, moon->get(x - off - 0xA0, y - 0x14), lit + (0x80 - lit) * (y - 0x14) / 0x60);
+        }
+  if (w.kind == 2) return true;  // the fog covers the rest
+  const Framebuffer* clouds = stage_picture("sky_clouds", night ? 0x3B : 0xFE);
+  if (!clouds) return true;
+  static constexpr int kSway[14] = {4, 5, 6, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2};
+  auto sway = [&](int row) { return (isin((row * 0x1000 / 7 + w.ticks * 0x10) & 0xFFF) >> 10) * kSway[row] >> 3; };
+  for (int row = 0; row < 13; ++row) {
+    const int from = sway(row), to = sway(row + 1);
+    for (int line = 0; line < 8; ++line) {
+      const int shift = from + (to - from) * line / 8 - 0x10;
+      for (int x = x0; x <= x1; ++x)
+        dot(x, (night ? 0x50 : 0) + row * 8 + line, clouds->get(across(x - off - shift), row * 8 + line));
+    }
+  }
+  return true;
+}
+
+// The weather over it, on the original's screen: the rain's streaks; the
+// fog's drifting veils. (Without the pictures the sky is three plain bands.)
 void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
   if (!g_mechs) return;
   const Mechanisms::Weather& w = g_mechs->weather;
@@ -1221,6 +1276,7 @@ void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
     if (lo < 0x100 && hi > lo) fb.fill_rect(off + lo, y0, hi - lo + 1, y1 - y0, c);
   };
   if (m.kind == Mechanism::Kind::OwSky) {
+    if (draw_outer_wall_sky(fb, w)) return;
     if (w.kind == 1) {
       band(0x14, 0x4F, rgb(28, 30, 70));  // the clear night's glow, high up
     } else {

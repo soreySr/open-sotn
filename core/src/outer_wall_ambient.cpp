@@ -235,6 +235,7 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, bool touched, Player& p
       }
       std::tie(weather.sky_lo, weather.sky_hi) = sky_span(m.params, cam_x, cam_y);
       weather.cam_y = cam_y;
+      ++weather.ticks;
       return;
     case Kind::OwWeather:
       update_weather(m);
