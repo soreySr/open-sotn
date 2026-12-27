@@ -30,7 +30,19 @@
  "palette_table": "0x90",
  "per_stage": {
   "dai": {"door_tiles": {"red_door": "0x80180ADC"}},
-  "top": {"door_tiles": {"red_door": "0x80180A68"}},
+  "top": {"door_tiles": {"red_door": "0x80180A68"},
+   "_tile_sets": "The Castle Keep's great hall (e_secret_stairs.c, e_breakable_wall.c): the hidden stairway shut and open, the switch that lowers it, the floor it drops through, and the two cracked walls whole and broken.",
+   "tile_sets": {"2": [
+    {"name": "keep_stairs_open", "cells": [[86, 50], [87, 50], [86, 51], [87, 51], [88, 51], [87, 52], [88, 52], [89, 52], [88, 53], [89, 53], [90, 53], [89, 54], [90, 54], [91, 54], [90, 55], [91, 55], [92, 55]], "at": "0x80180C1C", "index": [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33]},
+    {"name": "keep_stairs_shut", "cells": [[86, 50], [87, 50], [86, 51], [87, 51], [88, 51], [87, 52], [88, 52], [89, 52], [88, 53], [89, 53], [90, 53], [89, 54], [90, 54], [91, 54], [90, 55], [91, 55], [92, 55]], "at": "0x80180C64", "index": [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33]},
+    {"name": "keep_switch_0", "cells": [[100, 53]], "tiles": ["0x327"]},
+    {"name": "keep_switch_1", "cells": [[100, 53]], "tiles": ["0x328"]},
+    {"name": "keep_drop_0", "cells": [[87, 49], [88, 49], [89, 49], [90, 49], [91, 49]], "tiles": ["0x1D", "0x1D", "0x1D", "0x1D", "0x1D"]},
+    {"name": "keep_drop_1", "cells": [[87, 49], [88, 49], [89, 49], [90, 49], [91, 49]], "tiles": ["0x32E", "0x32E", "0x32E", "0x32E", "0x32E"]},
+    {"name": "keep_wall1_0", "cells": [[24, 74], [24, 75], [24, 76]], "at": "0x80180CBC", "index": [0, 1, 2]},
+    {"name": "keep_wall1_3", "cells": [[24, 74], [24, 75], [24, 76]], "at": "0x80180CBC", "index": [3, 4, 5]},
+    {"name": "keep_wall2_0", "cells": [[24, 106], [24, 107], [24, 108]], "at": "0x80180CBC", "index": [0, 1, 2]},
+    {"name": "keep_wall2_3", "cells": [[24, 106], [24, 107], [24, 108]], "at": "0x80180CBC", "index": [3, 4, 5]}]}},
   "bo5": {"door_tiles": {"red_door": "0x80180514"},
    "_tile_sets": "The Hippogryph's room (e_rbo3door.c): the gargoyle gates' columns of four tiles at each end, solid while the fight is on (the tile the gate's code puts in), and clear again.",
    "tile_sets": {"0": [

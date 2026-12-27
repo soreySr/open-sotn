@@ -104,6 +104,12 @@ enum class UpperFlag : uint8_t {
   ChapelName,  // DAI's STAGE_FLAG: the Royal Chapel's name has been shown
   KeepName,    // TOP's STAGE_FLAG: the Castle Keep's name has been shown
   Hippogryph,  // HIPPOGRYPH_DEFEATED (hippogryph.h)
+  SavedRichter,     // TIMEATTACK_EVENT_SAVE_RICHTER: Richter has been set free (not reachable yet)
+  KeepLiftLit,      // TOP_LION_LIGHTS bit 0: the Keep's lift has been woken and the lamps lit
+  KeepLamps,        // and bits 2-9 (the lamps lit one by one) follow from here
+  KeepStairs = KeepLamps + 8,  // TOP_SECRET_STAIRS: the hidden stairway is down
+  KeepWall1,        // TOP_SECRET_WALL_1_BROKEN
+  KeepWall2,        // TOP_SECRET_WALL_2_BROKEN
 };
 
 struct CastleFlags {
@@ -274,6 +280,11 @@ struct Mechanism {
     // only: the castle's walls seen beyond the towers, and the shade under
     // the long staircase.
     ChBell, ChGargoyle, ChWall1, ChWall2, ChStairShade,
+    // The Castle Keep's (keep_works.cpp): the lamp shaft's lift and the two
+    // that ride without rest, the lion lamps and their lights, the hidden
+    // stairway's switch, the cover knocked off it, the ceiling's trapdoor and
+    // the stairway's pieces, and the two cracked walls.
+    KpLift, KpTriLift, KpLamp, KpLampLight, KpSwitch, KpCover, KpTrapdoor, KpStairs, KpWall,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -447,6 +458,11 @@ class Mechanisms {
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
+  // The stage's item table (PrizeDrops): what a broken wall leaves.
+  std::vector<int> prizes;
+  // The Keep's lamp shaft lift's room y: the lamp lights catch as it passes
+  // (0 once it rests at the top; 0 in rooms without it).
+  int keep_lift_y = 0;
 
   // Looking through the Outer Wall's spyglass: the view, drawn over the
   // screen (render.cpp), and Alucard hidden and the pause menu shut while
@@ -481,6 +497,7 @@ class Mechanisms {
   } weather;
   void clear() {
     list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
+    keep_lift_y = 0;
     pad_active = hush = false;
     spyglass = SpyglassView{};
     hide_player = no_pause = false;
@@ -541,6 +558,10 @@ class Mechanisms {
   // The Royal Chapel's moving parts (chapel_works.cpp).
   bool spawn_chapel(Mechanism& m, const Room::Object& o, Room& room);
   void update_chapel(Mechanism& m, Player& p, int cam_y);
+  // The Castle Keep's (keep_works.cpp).
+  bool spawn_keep(Mechanism& m, Room& room, const CastleFlags& f);
+  void update_keep(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
+                   std::vector<Mechanism>& made);
 };
 
 }  // namespace rq

@@ -62,6 +62,7 @@
   "confessional_blade": {"id": "0x065", "behavior": "confessional_blade"},
   "karasuman": {"id": "0x118", "behavior": "karasuman"},
   "hippogryph": {"id": "0x12C", "behavior": "hippogryph"},
+  "flea_rider": {"id": "0x030", "behavior": "flea_rider"},
   "hippogryph_egg": {"id": "0x12D", "behavior": "hippogryph_egg"},
   "hippogryph_fire": {"id": "0x12E", "behavior": "hippogryph_fire"},
   "karasuman_feather": {"id": "0x119", "behavior": "karasuman_feather_shot"},

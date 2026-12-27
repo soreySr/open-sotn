@@ -279,6 +279,9 @@ enum class EnemyKind : uint8_t {
   HipEgg,             // an egg it lays, that hatches into a bird
   HipFeather,         // a loose feather (params 1: one that sways)
   HipGate,            // a gargoyle gate (params 0/1 the left/right tongue, 2 a block below)
+  // The Castle Keep's (keep_enemies.cpp).
+  FleaRider,          // a bird ridden by a flea man, wheeling round Alucard
+  FleaRiderPiece,     // a piece of a beaten one
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -570,6 +573,9 @@ void update_caverns_entity(Enemy& e, EnemyContext& c);
 // The Royal Chapel's (chapel_enemies.cpp).
 void update_chapel_entity(Enemy& e, EnemyContext& c);
 bool is_chapel_enemy(EnemyKind k);  // placed by rooms as objects
+// The Castle Keep's (keep_enemies.cpp).
+void update_keep_entity(Enemy& e, EnemyContext& c);
+bool is_keep_enemy(EnemyKind k);    // placed by rooms as objects
 
 // A new enemy whose feet (or, for the original's enemies, whose position)
 // rest on the given point (room pixels).

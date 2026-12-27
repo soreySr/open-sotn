@@ -1828,7 +1828,8 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::CloakedKnight || def->second.behavior == EnemyKind::Toad ||
             def->second.behavior == EnemyKind::Frog || def->second.behavior == EnemyKind::KillerFish ||
             def->second.behavior == EnemyKind::FishheadPost || def->second.behavior == EnemyKind::FrozenShade ||
-            is_giant(def->second.behavior) || is_chapel_enemy(def->second.behavior))) {
+            is_giant(def->second.behavior) || is_chapel_enemy(def->second.behavior) ||
+            is_keep_enemy(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
     if ((def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) &&
@@ -3136,6 +3137,11 @@ void Game::step(const InputFrame& input) {
       mechanisms_.barrel_y = fx_floor(e.y);
     }
   set_clock_inputs();
+  {
+    const auto sd = stage_data_.find(room_.stage);
+    if (sd != stage_data_.end() && mechanisms_.prizes.size() != sd->second.prize_drops.size())
+      mechanisms_.prizes = sd->second.prize_drops;
+  }
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
   if (mechanisms_.message) open_message_box(mechanisms_.message);
@@ -3461,18 +3467,25 @@ const GameTable<uint8_t> kLibLockHeights("camera_lock.lib_heights", 8);
 // by whether he is above or below it.
 const GameTable<uint16_t> kNz1LockBounds("camera_lock.nz1_bounds", 16);
 const GameTable<uint8_t> kNz1LockHeights("camera_lock.nz1_heights", 4);
+// The Castle Keep's five: 1 and 4 lie flat. Until Richter has been saved,
+// 0 and 1 are 3 and 4 once he has.
+const GameTable<uint16_t> kTopLockBounds("camera_lock.top_bounds", 40);
+const GameTable<uint8_t> kTopLockHeights("camera_lock.top_heights", 5);
+const GameTable<uint8_t> kTopLockFlat("camera_lock.top_flat", 5);
 void Game::apply_camera_locks() {
   if (camera_locks_.empty()) return;
   const bool no0 = room_.stage == "no0", lib = room_.stage == "lib", nz1 = room_.stage == "nz1";
-  const GameTable<uint16_t>& bounds = lib ? kLibLockBounds : nz1 ? kNz1LockBounds : kNo0LockBounds;
-  const GameTable<uint8_t>& heights = lib ? kLibLockHeights : nz1 ? kNz1LockHeights : kNo0LockHeights;
-  if (!(no0 || lib || nz1) || !bounds.loaded()) return;
-  const int last = lib ? 6 : nz1 ? 1 : 5;
+  const bool top = room_.stage == "top";
+  const GameTable<uint16_t>& bounds = top ? kTopLockBounds : lib ? kLibLockBounds : nz1 ? kNz1LockBounds : kNo0LockBounds;
+  const GameTable<uint8_t>& heights = top ? kTopLockHeights : lib ? kLibLockHeights : nz1 ? kNz1LockHeights : kNo0LockHeights;
+  if (!(no0 || lib || nz1 || top) || !bounds.loaded()) return;
+  const int last = top ? 4 : lib ? 6 : nz1 ? 1 : 5;
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   for (const CameraLock& c : camera_locks_) {
-    const int p = std::clamp(c.params, 0, last);
+    int p = std::clamp(c.params, 0, last);
+    if (top && p < 2 && castle_flags_.has(UpperFlag::SavedRichter)) p += 3;
     // By where he is, not his hit box: the mist has none.
-    const bool flat = nz1 && p == 1;
+    const bool flat = (nz1 && p == 1) || (top && kTopLockFlat.loaded() && kTopLockFlat[size_t(p)]);
     const int reach = int(heights[size_t(p)]);
     if (std::abs(px - c.x) > (flat ? reach : 20) || std::abs(py - c.y) > (flat ? 20 : reach)) continue;
     if (no0 && (p == 4 || p == 5) && cam_bounds_[0] != 0) continue;

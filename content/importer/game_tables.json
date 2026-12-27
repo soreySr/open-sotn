@@ -3889,6 +3889,96 @@
    "type": "u8",
    "count": 104
   },
+  "top.flea_points": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 6556,
+   "type": "s16",
+   "count": 16
+  },
+  "top.flea_fast": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 6512,
+   "type": "u8",
+   "count": 12
+  },
+  "top.flea_slow": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 6524,
+   "type": "u8",
+   "count": 12
+  },
+  "camera_lock.top_heights": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 2712,
+   "type": "u8",
+   "count": 5
+  },
+  "camera_lock.top_flat": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 2720,
+   "type": "u8",
+   "count": 5
+  },
+  "camera_lock.top_bounds": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 2728,
+   "type": "u16",
+   "count": 40
+  },
+  "top.lift_bob": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3272,
+   "type": "s16",
+   "count": 8
+  },
+  "top.stairs_at": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3084,
+   "type": "s16",
+   "count": 8
+  },
+  "top.stairs_open": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3100,
+   "type": "u16",
+   "count": 36
+  },
+  "top.stairs_shut": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3172,
+   "type": "u16",
+   "count": 36
+  },
+  "top.switch_feet": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3244,
+   "type": "s16",
+   "count": 8
+  },
+  "top.wall_tiles": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3260,
+   "type": "s16",
+   "count": 6
+  },
+  "top.lion_cluts": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3324,
+   "type": "u8",
+   "count": 20
+  },
+  "top.lift_cluts": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3288,
+   "type": "u8",
+   "count": 24
+  },
+  "top.lion_lamp": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 3312,
+   "type": "u8",
+   "count": 12
+  },
   "camera_lock.nz1_heights": {
    "file": "ST/NZ1/NZ1.BIN",
    "offset": 3488,

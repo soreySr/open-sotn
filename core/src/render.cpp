@@ -1701,7 +1701,8 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       }
       continue;
     }
-    if (m.kind == Mechanism::Kind::CvLeak || m.kind == Mechanism::Kind::CvGlint) {
+    if (m.kind == Mechanism::Kind::CvLeak || m.kind == Mechanism::Kind::CvGlint || m.kind == Mechanism::Kind::KpLampLight ||
+        m.kind == Mechanism::Kind::KpLamp) {
       // The caverns' leak in its own colours, and the glint off broken ice added in.
       const SpriteSet* own = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
       if (!m.frame || !own || !own->has_frame(m.frame)) continue;

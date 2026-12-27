@@ -134,6 +134,10 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"cavern_front", Kind::CvCaveFront},
       {"bell_spawner", Kind::ChBell}, {"gargoyle_tongue", Kind::ChGargoyle},
       {"castle_wall_1", Kind::ChWall1}, {"castle_wall_2", Kind::ChWall2}, {"staircase", Kind::ChStairShade},
+      {"keep_elevator", Kind::KpLift}, {"triangle_elevator", Kind::KpTriLift}, {"lion_lamp", Kind::KpLamp},
+      {"lion_lamp_light", Kind::KpLampLight}, {"stair_switch", Kind::KpSwitch},
+      {"secret_stairs_drop", Kind::KpTrapdoor}, {"secret_stairs", Kind::KpStairs},
+      {"keep_breakable_wall", Kind::KpWall},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -159,6 +163,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   };
   m.slot = o.slot;
   if (m.kind == Kind::CtWall && room.stage == "no4") m.kind = Kind::CvWall;
+  if (m.kind >= Kind::KpLift) return spawn_keep(m, room, f);
   if (m.kind >= Kind::ChBell) return spawn_chapel(m, o, room);
   if (m.kind >= Kind::CvBox) return spawn_caverns(m, room, f);
   if (m.kind >= Kind::FerryBoat) return spawn_ferry(m, room, p, f);
@@ -1183,6 +1188,17 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::ChWall2:
       case Kind::ChStairShade:
         update_chapel(m, p, cam_y);
+        break;
+      case Kind::KpLift:
+      case Kind::KpTriLift:
+      case Kind::KpLamp:
+      case Kind::KpLampLight:
+      case Kind::KpSwitch:
+      case Kind::KpCover:
+      case Kind::KpTrapdoor:
+      case Kind::KpStairs:
+      case Kind::KpWall:
+        update_keep(m, hit, room, p, cam_y, f, made);
         break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10

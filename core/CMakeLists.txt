@@ -90,7 +90,9 @@ add_library(requiem_core STATIC
   src/render_chapel.cpp
   src/chapel_enemies.cpp
   src/chapel_works.cpp
+  src/keep_works.cpp
   src/hippogryph.cpp
+  src/keep_enemies.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

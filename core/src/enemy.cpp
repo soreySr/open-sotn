@@ -268,6 +268,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::HipEgg: return "hippogryph_egg";
     case EnemyKind::HipFeather: return "hippogryph_feather";
     case EnemyKind::HipGate: return "hippogryph_gate";
+    case EnemyKind::FleaRider: return "flea_rider";
+    case EnemyKind::FleaRiderPiece: return "flea_rider_piece";
   }
   return "?";
 }
@@ -315,7 +317,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::BlackCrow, EnemyKind::BlueRaven,
                                               EnemyKind::HuntingGirl, EnemyKind::SpectralSword,
                                               EnemyKind::SpectralWeapon, EnemyKind::ConfessionalBlade,
-                                              EnemyKind::Hippogryph, EnemyKind::HipEgg, EnemyKind::HipFire};
+                                              EnemyKind::Hippogryph, EnemyKind::HipEgg, EnemyKind::HipFire,
+                                              EnemyKind::FleaRider};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -404,6 +407,7 @@ EnemyDefs builtin_enemy_defs() {
   d["hippogryph"].flags = eflag::COUNTS_KILL;
   add("hippogryph_egg", EnemyKind::HipEgg, 10, 15, 6, 6);
   add("hippogryph_fire", EnemyKind::HipFire, 0, 20, 12, 12);
+  add("flea_rider", EnemyKind::FleaRider, 17, 18, 6, 10);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
@@ -13440,6 +13444,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Hippogryph: case EnemyKind::HipPart: case EnemyKind::HipFire: case EnemyKind::HipSpark:
     case EnemyKind::HipEgg: case EnemyKind::HipFeather: case EnemyKind::HipGate:
       update_hippogryph_entity(*this, c); break;
+    case EnemyKind::FleaRider: case EnemyKind::FleaRiderPiece:
+      update_keep_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
     case EnemyKind::FrozenShadeIcicleTip:
       update_frozen_shade_entity(*this, c); break;
