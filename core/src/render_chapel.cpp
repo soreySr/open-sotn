@@ -295,7 +295,47 @@ void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, int cam_x, int cam
   shade_quad(fb, nullptr, q, QUAD_OVER);
 }
 
+namespace {
+
+// Light added to what is there (the original's additive lines and tiles).
+void add_light(Framebuffer& fb, int x, int y, int r, int g, int b) {
+  if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) return;
+  const uint32_t q = fb.get(x, y);
+  fb.put(x, y, rgb(uint8_t(std::min(255, red(q) + r)), uint8_t(std::min(255, green(q) + g)),
+                   uint8_t(std::min(255, blue(q) + b))));
+}
+// The Hippogryph's death (hippogryph.cpp keeps its numbers in e.path): two
+// beams out along the floor, then rays wheeling out from it and sparks
+// flying off, shrinking.
+void draw_hippogryph_death(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
+  if (e.step_s == 4 && e.path.size() >= 2) {
+    static constexpr int kNear[3] = {0x80, 0x60, 0x60}, kFar[3] = {0x40, 0x20, 0x20};
+    add_line(fb, x, y, x + e.path[0], y, kNear, kFar);
+    add_line(fb, x, y, x + e.path[1], y, kNear, kFar);
+    return;
+  }
+  constexpr int RAYS = 31, SPARKS = 80, SPARK_AT = 2 + RAYS;
+  if ((e.step_s != 6 && e.step_s != 7) || e.path.size() < size_t(SPARK_AT + SPARKS * 6)) return;
+  for (int k = 0; k < SPARKS; ++k) {
+    const int* s = &e.path[size_t(SPARK_AT + k * 6)];
+    const int size = s[5] > 0x30 ? 0 : s[5] > 0x20 ? 1 : 2;
+    for (int dy = 0; dy < size; ++dy)
+      for (int dx = 0; dx < size; ++dx) add_light(fb, fx_floor(s[0]) - cam_x + dx, fx_floor(s[1]) - cam_y + dy, 0x70, 0x70, 0x70);
+  }
+  const int dim = e.step_s == 7 ? e.alpha : 0;
+  const int c0[3] = {std::max(0, 0x60 - dim * 2), std::max(0, 0x40 - dim), std::max(0, 0x40 - dim)};
+  static constexpr int kTip[3] = {0x10, 8, 8};
+  for (int k = 0; k < RAYS; ++k) {
+    const int turn = (k << 7) + e.timer * 16, len = fx_floor(e.path[size_t(2 + k)]);
+    add_line(fb, x, y, x + ((len * icos(turn)) >> 12), y + ((len * isin(turn)) >> 12), c0, kTip);
+  }
+}
+
+}  // namespace
+
 void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.kind == EnemyKind::Hippogryph && e.step == 36) draw_hippogryph_death(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::HuntingGirl) draw_girl(fb, e, cam_x, cam_y);
   // The confessional's curtain, gathered up to one side until a wicked
   // ghost draws it; its foot shakes as the blades come.

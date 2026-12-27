@@ -3661,6 +3661,234 @@
    "type": "s16",
    "count": 6
   },
+  "hip.spit": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2052,
+   "type": "u8",
+   "count": 32
+  },
+  "hip.run": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2084,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.flap": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2096,
+   "type": "u8",
+   "count": 20
+  },
+  "hip.hover": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2116,
+   "type": "u8",
+   "count": 20
+  },
+  "hip.fire_breath": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2136,
+   "type": "u8",
+   "count": 44
+  },
+  "hip.glide": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2180,
+   "type": "u8",
+   "count": 8
+  },
+  "hip.grab_approach": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2188,
+   "type": "u8",
+   "count": 8
+  },
+  "hip.grab": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2196,
+   "type": "u8",
+   "count": 8
+  },
+  "hip.grab_lift": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2204,
+   "type": "u8",
+   "count": 16
+  },
+  "hip.grab_carry": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2220,
+   "type": "u8",
+   "count": 16
+  },
+  "hip.takeoff": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2236,
+   "type": "u8",
+   "count": 24
+  },
+  "hip.takeoff_end": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2260,
+   "type": "u8",
+   "count": 40
+  },
+  "hip.charge": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2300,
+   "type": "u8",
+   "count": 32
+  },
+  "hip.idle": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2332,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.knockback": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2344,
+   "type": "u8",
+   "count": 16
+  },
+  "hip.dive": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2360,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.dive_land": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2372,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.land": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2384,
+   "type": "u8",
+   "count": 28
+  },
+  "hip.swoop_land": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2412,
+   "type": "u8",
+   "count": 32
+  },
+  "hip.lay_eggs": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2444,
+   "type": "u8",
+   "count": 44
+  },
+  "hip.dead": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2488,
+   "type": "u8",
+   "count": 32
+  },
+  "hip.dead_fade": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2520,
+   "type": "u8",
+   "count": 24
+  },
+  "hip.egg_idle": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2544,
+   "type": "u8",
+   "count": 8
+  },
+  "hip.egg_fly": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2552,
+   "type": "u8",
+   "count": 8
+  },
+  "hip.fire_grow": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2560,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.fire_fade": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2572,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.fire_spark": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2584,
+   "type": "u8",
+   "count": 20
+  },
+  "hip.feather_fall": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2604,
+   "type": "u8",
+   "count": 28
+  },
+  "hip.feather_sway": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2632,
+   "type": "u8",
+   "count": 12
+  },
+  "hip.rays": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 1764,
+   "type": "s32",
+   "count": 64
+  },
+  "hip.particles": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2020,
+   "type": "s32",
+   "count": 8
+  },
+  "hip.feet": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2732,
+   "type": "s16",
+   "count": 8
+  },
+  "hip.egg_feet": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2748,
+   "type": "s16",
+   "count": 8
+  },
+  "hip.feather_feet": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2764,
+   "type": "s16",
+   "count": 8
+  },
+  "hip.ground_probe": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2780,
+   "type": "s16",
+   "count": 4
+  },
+  "hip.front_probe": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2788,
+   "type": "s16",
+   "count": 4
+  },
+  "hip.attacks": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2796,
+   "type": "u8",
+   "count": 16
+  },
+  "hip.part_frames": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 2828,
+   "type": "u8",
+   "count": 104
+  },
   "camera_lock.nz1_heights": {
    "file": "ST/NZ1/NZ1.BIN",
    "offset": 3488,

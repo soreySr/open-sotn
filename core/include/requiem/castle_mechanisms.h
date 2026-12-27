@@ -103,6 +103,7 @@ struct Player;
 enum class UpperFlag : uint8_t {
   ChapelName,  // DAI's STAGE_FLAG: the Royal Chapel's name has been shown
   KeepName,    // TOP's STAGE_FLAG: the Castle Keep's name has been shown
+  Hippogryph,  // HIPPOGRYPH_DEFEATED (hippogryph.h)
 };
 
 struct CastleFlags {

@@ -30,7 +30,7 @@
   },
   "bo5": {
    "_about": "The Hippogryph's room: overlay sets 1 the stage's own objects, 3 the Hippogryph and its eggs, 4 the scene's actor.",
-   "sets": {"1": [null, "0x0"], "3": [null, "0x48"], "4": [null, "0x50"]}
+   "sets": {"1": [1, "0x0"], "3": [null, "0x48"], "4": [null, "0x50"]}
   },
   "bo6": {
    "_about": "Richter's room: overlay set 1 Richter (shift 8).",

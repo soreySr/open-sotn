@@ -271,6 +271,14 @@ enum class EnemyKind : uint8_t {
   ConfessionalGhost,  // the confessional's ghost, priest or penitent, that comes as Alucard sits
   ConfessionalBlade,  // a blade thrust out through the confessional's screen (params 0-4)
   ConfessionalChip,   // a splinter of the screen it breaks out through
+  // The Hippogryph's fight (hippogryph.h).
+  Hippogryph,         // the boss
+  HipPart,            // the second box that takes hits for it, shaped by its pose
+  HipFire,            // a puff of its fire breath (params 0/1 upper/lower, 2/3 their twins; 3 burns)
+  HipSpark,           // a spark off a puff
+  HipEgg,             // an egg it lays, that hatches into a bird
+  HipFeather,         // a loose feather (params 1: one that sways)
+  HipGate,            // a gargoyle gate (params 0/1 the left/right tongue, 2 a block below)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -382,6 +390,7 @@ struct EnemyContext {
   uint32_t* lib_fight = nullptr;    // the Lesser Demon's fight's flags (lesser_demon.h), when one is on
   DreamFight* dream = nullptr;      // the Succubus's dream (succubus.h), while he is in it
   uint32_t* kara_fight = nullptr;   // Karasuman's fight's flags (karasuman.h), when one is on
+  uint32_t* hip_fight = nullptr;    // the Hippogryph's fight's flags (hippogryph.h), in its room
   std::vector<std::string>* tile_swaps = nullptr;  // room tile swaps an entity asks for (applied after the frame)
   // The visible screen's edges across (room px; wider than the original's
   // 256 in a wide view), and the shield's box while he holds one up.

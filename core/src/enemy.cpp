@@ -1,5 +1,6 @@
 #include "requiem/enemy.h"
 #include "requiem/frozen_shade.h"
+#include "requiem/hippogryph.h"
 #include "requiem/karasuman.h"
 #include "requiem/succubus.h"
 #include "requiem/scylla.h"
@@ -260,6 +261,13 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::ConfessionalGhost: return "confessional_ghost";
     case EnemyKind::ConfessionalBlade: return "confessional_blade";
     case EnemyKind::ConfessionalChip: return "confessional_chip";
+    case EnemyKind::Hippogryph: return "hippogryph";
+    case EnemyKind::HipPart: return "hippogryph_part";
+    case EnemyKind::HipFire: return "hippogryph_fire";
+    case EnemyKind::HipSpark: return "hippogryph_spark";
+    case EnemyKind::HipEgg: return "hippogryph_egg";
+    case EnemyKind::HipFeather: return "hippogryph_feather";
+    case EnemyKind::HipGate: return "hippogryph_gate";
   }
   return "?";
 }
@@ -306,7 +314,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::BonePillarFire, EnemyKind::WingedGuard,
                                               EnemyKind::BlackCrow, EnemyKind::BlueRaven,
                                               EnemyKind::HuntingGirl, EnemyKind::SpectralSword,
-                                              EnemyKind::SpectralWeapon, EnemyKind::ConfessionalBlade};
+                                              EnemyKind::SpectralWeapon, EnemyKind::ConfessionalBlade,
+                                              EnemyKind::Hippogryph, EnemyKind::HipEgg, EnemyKind::HipFire};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -391,6 +400,10 @@ EnemyDefs builtin_enemy_defs() {
   add("spectral_sword", EnemyKind::SpectralSword, 60, 12, 8, 16);
   add("spectral_sword_weapon", EnemyKind::SpectralWeapon, 10, 10, 6, 6);
   add("confessional_blade", EnemyKind::ConfessionalBlade, 0, 10, 16, 4);
+  add("hippogryph", EnemyKind::Hippogryph, 800, 20, 20, 8);
+  d["hippogryph"].flags = eflag::COUNTS_KILL;
+  add("hippogryph_egg", EnemyKind::HipEgg, 10, 15, 6, 6);
+  add("hippogryph_fire", EnemyKind::HipFire, 0, 20, 12, 12);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
@@ -13424,6 +13437,9 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SpectralAura: case EnemyKind::ConfessionalGhost: case EnemyKind::ConfessionalBlade:
     case EnemyKind::ConfessionalChip:
       update_chapel_entity(*this, c); break;
+    case EnemyKind::Hippogryph: case EnemyKind::HipPart: case EnemyKind::HipFire: case EnemyKind::HipSpark:
+    case EnemyKind::HipEgg: case EnemyKind::HipFeather: case EnemyKind::HipGate:
+      update_hippogryph_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
     case EnemyKind::FrozenShadeIcicleTip:
       update_frozen_shade_entity(*this, c); break;

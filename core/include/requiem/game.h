@@ -33,6 +33,7 @@
 #include "requiem/red_door.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
+#include "requiem/hippogryph.h"
 #include "requiem/karasuman.h"
 #include "requiem/succubus.h"
 #include "requiem/scylla.h"
@@ -513,6 +514,9 @@ class Game {
   void update_lib_demon_fight();
   KarasumanFight kara_;       // the Clock Tower's Karasuman fight (karasuman.h)
   void update_kara_fight();
+  HippogryphFight hip_;       // the Hippogryph's fight in the chapel's gallery (hippogryph.h)
+  bool hip_prize_out_ = false;  // its Life Max Up is lying there
+  void update_hip_fight();
   // The Succubus's nightmare (succubus.h): the fight and the talks' staging,
   // while he is in her stage; waking_: on his way back to the save room.
   DreamFight dream_;

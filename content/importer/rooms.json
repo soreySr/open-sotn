@@ -31,7 +31,13 @@
  "per_stage": {
   "dai": {"door_tiles": {"red_door": "0x80180ADC"}},
   "top": {"door_tiles": {"red_door": "0x80180A68"}},
-  "bo5": {"door_tiles": {"red_door": "0x80180514"}},
+  "bo5": {"door_tiles": {"red_door": "0x80180514"},
+   "_tile_sets": "The Hippogryph's room (e_rbo3door.c): the gargoyle gates' columns of four tiles at each end, solid while the fight is on (the tile the gate's code puts in), and clear again.",
+   "tile_sets": {"0": [
+    {"name": "hip_gate_0", "cells": [[1, 6], [1, 7], [1, 8], [1, 9]], "tiles": ["0x4B3", "0x4B3", "0x4B3", "0x4B3"]},
+    {"name": "hip_gate_1", "cells": [[30, 6], [30, 7], [30, 8], [30, 9]], "tiles": ["0x4B3", "0x4B3", "0x4B3", "0x4B3"]},
+    {"name": "hip_gate_0_open", "cells": [[1, 6], [1, 7], [1, 8], [1, 9]], "tiles": ["0x0", "0x0", "0x0", "0x0"]},
+    {"name": "hip_gate_1_open", "cells": [[30, 6], [30, 7], [30, 8], [30, 9]], "tiles": ["0x0", "0x0", "0x0", "0x0"]}]}},
   "bo6": {"door_tiles": {"red_door": "0x80180510"}},
   "bo3": {
    "_tile_sets": "Scylla's rooms (scylla.h): the gates that shut behind Alucard, a column of four tiles each from y 6 (the original's column numbers are in D_us_80180CC4), open and shut.",

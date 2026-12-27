@@ -3027,7 +3027,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::PrizeDrop && e.step == 7 && e.alpha) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
-  if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::ConfessionalGhost) draw_chapel_after(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::ConfessionalGhost || e.kind == EnemyKind::Hippogryph) draw_chapel_after(fb, e, cam_x, cam_y);
 }
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {

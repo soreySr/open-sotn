@@ -684,6 +684,13 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
       if (!o.gone && o.tag == struck.tag && is_giant(o.kind)) owner = &o;
     if (!owner || owner->defeated) return;
   }
+  // So does the Hippogryph's second box to it.
+  if (struck.kind == EnemyKind::HipPart) {
+    owner = nullptr;
+    for (Enemy& o : enemies_)
+      if (!o.gone && o.tag == struck.tag && o.kind == EnemyKind::Hippogryph) owner = &o;
+    if (!owner || owner->defeated) return;
+  }
   // So does the wolf's head to Scylla, and any part of a Wyrm to its root.
   if (scylla_part(struck)) {
     owner = nullptr;
@@ -742,6 +749,11 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   e.flash_kind = flash_kind;
   e.flash = enemy_tuning::FLASH_FRAMES;
   if (is_giant(e.kind) || scylla_body(e)) spread_hit(e, struck, attacker);
+  // The Hippogryph and its second box wait out the same attacker together.
+  if (&e != &struck) struck.immune_for[size_t(attacker)] = e.immune_for[size_t(attacker)];
+  if (e.kind == EnemyKind::Hippogryph)
+    for (Enemy& p : enemies_)
+      if (!p.gone && p.kind == EnemyKind::HipPart && p.tag == e.tag) p.immune_for[size_t(attacker)] = e.immune_for[size_t(attacker)];
 }
 
 void Game::beat_everything() {
@@ -1139,6 +1151,7 @@ void Game::update_entities() {
   c.twin = twin_.active ? &twin_.link : nullptr;
   c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
   c.kara_fight = kara_.active ? &kara_.flags : nullptr;
+  c.hip_fight = hip_.active ? &hip_.flags : nullptr;
   if (dream_.active) {
     dream_.cues = &cutscene_flags_;
     dream_.cursed = status_.curse > 0;
@@ -1385,6 +1398,8 @@ void Game::start_room_scenery() {
   twin_ = TwinBossFight{};
   lib_demon_ = LibDemonFight{};
   kara_ = KarasumanFight{};
+  hip_ = HippogryphFight{};
+  hip_prize_out_ = false;
   enter_dream_stage();
   librarian_ = LibrarianScene{};
   dop_ = DopFight{};
@@ -1585,6 +1600,33 @@ void Game::spawn_object(int i) {
       Enemy k = make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("karasuman"), kara_fight::BOSS_X,
                            kara_fight::BOSS_Y);
       k.tag = ++tags_;
+      enemies_.push_back(k);
+    }
+  }
+  else if (room_.stage == "bo5" && (o.name == "hippogryph" || o.name == "rbo3door")) {
+    // The Hippogryph's fight (hippogryph.h): the boss, until it has been
+    // beaten, and the gargoyle gates at the gallery's ends, each a tongue
+    // above and a block below.
+    if (o.name == "rbo3door") {
+      for (int part = 0; part < 2; ++part) {
+        Enemy d;
+        d.kind = EnemyKind::HipGate;
+        d.params = (o.params & 1) | (part ? 2 : 0);
+        const bool right = o.params & 1;
+        d.x = fx_from_int(right ? (part ? 480 : 464) : 16);
+        d.y = fx_from_int(part ? 160 : 32);
+        d.hitbox_state = 0;
+        d.half_w = d.half_h = 0;
+        d.flags = 0;
+        enemies_.push_back(d);
+      }
+    } else if (!hip_.active && !castle_flags_.has(UpperFlag::Hippogryph)) {
+      hip_.start();
+      const EnemyDefs builtin = builtin_enemy_defs();
+      const auto it = enemy_defs_.find("hippogryph");
+      Enemy k = make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("hippogryph"), o.x, o.y);
+      k.tag = ++tags_;
+      k.object = i;
       enemies_.push_back(k);
     }
   }
@@ -2232,6 +2274,7 @@ int Game::music_id() const {
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
+  if (hip_.active && hip_.music >= 0) return hip_.music;    // the Hippogryph's theme, then quiet
   if (scylla_stage() && !room_.loading_room) return scylla_.music;
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
@@ -3156,6 +3199,7 @@ void Game::step(const InputFrame& input) {
   update_dop_fight();
   update_lib_demon_fight();
   update_kara_fight();
+  update_hip_fight();
   step_dream_hold();
   update_scylla();
   update_librarian();
@@ -3619,6 +3663,33 @@ void Game::update_kara_fight() {
   if (kara_.prize_due)
     enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
   if (kara_.won) castle_flags_.nz1_karasuman = true;
+}
+
+// ---- the Hippogryph (hippogryph.h) ----
+
+// Its theme once the fight is on; quiet from its prize on. Once the prize is
+// taken the gates open, the stage's music is back and the castle remembers.
+void Game::update_hip_fight() {
+  if (!hip_.active) return;
+  using namespace hip_fight;
+  if ((hip_.flags & ON) && hip_.music < 0 && !(hip_.flags & PRIZE)) hip_.music = BOSS_MUSIC;
+  if ((hip_.flags & PRIZE) && !hip_prize_out_ && !hip_.won) {
+    hip_prize_out_ = true;
+    hip_.music = 0;
+    castle_flags_.set(UpperFlag::Hippogryph);
+    enemies_.push_back(make_drop(prize::LIFE_VESSEL, PRIZE_X, PRIZE_Y, true, false));
+  }
+  if (hip_prize_out_) {
+    const bool lying = std::any_of(enemies_.begin(), enemies_.end(), [](const Enemy& d) {
+      return !d.gone && d.kind == EnemyKind::PrizeDrop && (d.item & 0x7FFF) == prize::LIFE_VESSEL;
+    });
+    if (!lying) {
+      hip_prize_out_ = false;
+      hip_.won = true;
+      hip_.flags &= ~ON;
+      hip_.music = -1;
+    }
+  }
 }
 
 // ---- the Succubus's nightmare (succubus.h) ----
@@ -4334,7 +4405,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);
