@@ -1030,6 +1030,10 @@ int g_mech_cam_y = 0;
 // One frame of the stage's set 1 at (sx, sy): mirrored when it faces left,
 // turned (4096 a turn) and scaled (0x100 as is) about that point.
 // A shadow is a see-through dark copy: what lies under its pixels, halved.
+namespace CtBridgeDraw {
+constexpr int FALLEN_Z = 0x6E;  // sections 0 and 3 once loose
+constexpr int CUT_Y = 0x4CF;    // room px
+}
 void draw_set1_frame(Framebuffer& fb, const ObjectSprites& set, int frame, int sx, int sy, bool mirror, int rotate,
                      int scale, int shade = 0x80, bool shadow = false) {
   // Shaded (the original's opacity, 0x80 as is): each colour scaled.
@@ -1653,6 +1657,17 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
     if (set && m.frame > 0 && m.shadow_dy)
       draw_set1_frame(fb, *set, m.frame, sx, sy + m.shadow_dy, m.facing_left, m.rotating ? m.rotate : 0, m.scale, 0x80,
                       true);
+    if (set && m.frame > 0 && m.kind == Mechanism::Kind::CtBridge && m.z == CtBridgeDraw::FALLEN_Z) {
+      // The two sections that fall furthest show only down to a line across
+      // the pit (e_breakable_bridge.c, EntityBridgeBackgroundPiece, narrows
+      // the drawing area around them).
+      const int cut = std::clamp(CtBridgeDraw::CUT_Y - cam_y, 0, fb.height());
+      const size_t kept = size_t(cut) * size_t(fb.width());
+      const std::vector<uint32_t> below(fb.data() + kept, fb.data() + size_t(fb.height()) * size_t(fb.width()));
+      draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, m.rotating ? m.rotate : 0, m.scale, m.shade);
+      std::copy(below.begin(), below.end(), fb.data() + kept);
+      continue;
+    }
     if (set && m.frame > 0)
       draw_set1_frame(fb, *set, m.frame, sx, sy, m.facing_left, m.rotating ? m.rotate : 0, m.scale, m.shade);
     else if (!set && (m.frame > 0 || m.pic > 0)) {  // stand-in: its hit box, or 16 px

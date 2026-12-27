@@ -67,6 +67,31 @@ int Game::find_room_at(int wx, int wy) const {
   return -1;
 }
 
+// The Clock Tower's rooms 3 and 9 cover a first screen that belongs, at one
+// height, to the room beside them (e_secrets.c, EntityRoomExit): stepping
+// left into it near the exit there leaves the room as its own edge would.
+// The edge's x at the player's place: the exit's screen, else 0.
+int Game::inner_exit(int px, int py) const {
+  for (const Room::Object& o : room_.objects)
+    if (o.name == "room_exit" && px >= 0 && px < 256 && std::abs(px - o.x) < 16 && std::abs(py - o.y) < 32) return 256;
+  return 0;
+}
+
+// Whether one of the Clock Tower's cracked walls, still whole, fills the
+// place (world px) he would come out at in the room beside. It only breaks
+// from its own side; without this he'd arrive inside it and be squeezed out
+// of the level. TODO(verify): what the original does with him there.
+bool Game::walled_off(int next, int wx, int wy) const {
+  const Room& r = world_[size_t(next)];
+  if (r.stage != "nz1") return false;
+  const int x = wx - r.map_x * 256, y = wy - r.map_y * 256;
+  for (const Room::Object& o : r.objects)
+    if (o.name == "breakable_wall" && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 &&
+        !(o.params ? castle_flags_.nz1_upper_wall : castle_flags_.nz1_lower_wall))
+      return true;
+  return false;
+}
+
 // Room edges, following the original: the player leaves through the left or
 // right edge when the body centre passes it, through the top when it is
 // within 4 px of it, and through the bottom 28 px above it (on the ground, or
@@ -80,11 +105,15 @@ void Game::check_room_exit() {
   const int bottom_exit = h - bottom_margin + 20;
 
   int dir_x = 0, dir_y = 0;
-  if (px < 0) dir_x = -1;
+  // The room's left edge: its own, or an exit standing inside it.
+  const int edge = inner_exit(px, py);
+  if (px < edge) dir_x = -1;
   else if (px >= w) dir_x = 1;
   else if (py < 4) dir_y = -1;
   else if (py >= bottom_exit) dir_y = 1;
   if (!dir_x && !dir_y) return;
+  // (Nothing beyond an exit inside the room: he walks on through this one.)
+  if (edge > 0 && find_room_at(room_.map_x * 256 + edge - 1, room_.map_y * 256 + py) < 0) return;
 
   // Found a way on: the game stands still while the screen fades out
   // (step_room_transition), and the room changes behind the black.
@@ -100,7 +129,7 @@ void Game::check_room_exit() {
   if (room_.has_map) {
     const int ox = room_.map_x * 256, oy = room_.map_y * 256;
     // The square just beyond the edge, level with (or in line with) the player.
-    const int wx = ox + (dir_x < 0 ? -1 : dir_x > 0 ? w : px);
+    const int wx = ox + (dir_x < 0 ? edge - 1 : dir_x > 0 ? w : px);
     const int wy = oy + (dir_y < 0 ? -1 : dir_y > 0 ? h : py);
     // A boss's room comes first while the boss is unbeaten (the original's
     // FindBossTeleport).
@@ -115,7 +144,7 @@ void Game::check_room_exit() {
         }
     }
     const int next = find_room_at(wx, wy);
-    if (next >= 0) {
+    if (next >= 0 && !walled_off(next, ox + px, oy + py)) {
       const Room& r = world_[size_t(next)];
       start(next, r.map_x * 256 - ox, r.map_y * 256 - oy, false);
       return;
@@ -141,7 +170,7 @@ void Game::check_room_exit() {
     for (size_t k = 0; k < world_.size(); ++k)
       if (world_[k].id == room_.exit_right) { start(int(k), 0, 0, true); return; }
   }
-  if (dir_x < 0) player_.x = fx_from_int(0);
+  if (dir_x < 0) player_.x = fx_from_int(edge);
   if (dir_x > 0) player_.x = fx_from_int(w - 1);
   if (dir_y < 0) player_.y = fx_from_int(4);
   if (dir_y > 0) player_.y = fx_from_int(h - bottom_margin + 19);
@@ -3087,20 +3116,26 @@ const GameTable<uint8_t> kNo0LockHeights("camera_lock.no0_heights", 8);
 // fight's controller places and lets go).
 const GameTable<uint16_t> kLibLockBounds("camera_lock.lib_bounds", 56);
 const GameTable<uint8_t> kLibLockHeights("camera_lock.lib_heights", 8);
+// The Clock Tower's two, in room 9: 1 lies flat under the way up, so it goes
+// by whether he is above or below it.
+const GameTable<uint16_t> kNz1LockBounds("camera_lock.nz1_bounds", 16);
+const GameTable<uint8_t> kNz1LockHeights("camera_lock.nz1_heights", 4);
 void Game::apply_camera_locks() {
   if (camera_locks_.empty()) return;
-  const bool no0 = room_.stage == "no0", lib = room_.stage == "lib";
-  const GameTable<uint16_t>& bounds = lib ? kLibLockBounds : kNo0LockBounds;
-  const GameTable<uint8_t>& heights = lib ? kLibLockHeights : kNo0LockHeights;
-  if (!(no0 || lib) || !bounds.loaded()) return;
-  const int last = lib ? 6 : 5;
+  const bool no0 = room_.stage == "no0", lib = room_.stage == "lib", nz1 = room_.stage == "nz1";
+  const GameTable<uint16_t>& bounds = lib ? kLibLockBounds : nz1 ? kNz1LockBounds : kNo0LockBounds;
+  const GameTable<uint8_t>& heights = lib ? kLibLockHeights : nz1 ? kNz1LockHeights : kNo0LockHeights;
+  if (!(no0 || lib || nz1) || !bounds.loaded()) return;
+  const int last = lib ? 6 : nz1 ? 1 : 5;
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   for (const CameraLock& c : camera_locks_) {
     const int p = std::clamp(c.params, 0, last);
     // By where he is, not his hit box: the mist has none.
-    if (std::abs(px - c.x) > 20 || std::abs(py - c.y) > int(heights[size_t(p)])) continue;
+    const bool flat = nz1 && p == 1;
+    const int reach = int(heights[size_t(p)]);
+    if (std::abs(px - c.x) > (flat ? reach : 20) || std::abs(py - c.y) > (flat ? 20 : reach)) continue;
     if (no0 && (p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
-    const size_t at = size_t(p * 8 + (c.x > px ? 4 : 0));
+    const size_t at = size_t(p * 8 + ((flat ? c.y > py : c.x > px) ? 4 : 0));
     for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = bounds[at + k];
   }
 }

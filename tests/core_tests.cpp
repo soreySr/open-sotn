@@ -2577,6 +2577,50 @@ static void test_camera_lock_slots() {
   CHECK(g.camera_y() >= 500, "the camera follows him down the last bend (%d)", g.camera_y());
 }
 
+// The Clock Tower's rooms 1 and 3 share a map square: room 3's exit there
+// leads back into room 1, and elsewhere in the square he stays put.
+static void test_inner_room_exit() {
+  auto room = [](const char* id, int map_x, int screens) {
+    Room r;
+    r.id = id;
+    r.stage = "nz1";
+    r.has_map = true;
+    r.map_x = map_x;
+    r.map_y = 10;
+    r.width = screens * 16;
+    r.height = 32;
+    r.codes.assign(size_t(r.width * r.height), 0);
+    return r;
+  };
+  Room near = room("near", 41, 3), wide = room("wide", 43, 3);
+  Room::Object o;
+  o.name = "room_exit"; o.x = 261; o.y = 128; o.slot = 2;
+  wide.objects.push_back(o);
+  Game g;
+  g.set_world({near, wide}, 1);
+  g.place_player(250, 300);
+  for (int i = 0; i < 3; ++i) g.step(InputFrame{0});
+  CHECK(g.room().id == "wide", "far below the exit he stays in the room");
+  g.place_player(258, 128);
+  g.step(InputFrame{0});
+  CHECK(!g.in_room_transition(), "standing at the edge isn't through it");
+  g.place_player(250, 128);
+  for (int i = 0; i < 120 && g.room().id == "wide"; ++i) g.step(InputFrame{0});
+  CHECK(g.room().id == "near" && px(g.player().x) == 762, "through the exit into the room beside (%s, x %d)",
+        g.room().id.c_str(), px(g.player().x));
+
+  // A cracked wall on the far side holds him at the edge until it's broken.
+  Room::Object wall;
+  wall.name = "breakable_wall"; wall.x = 752; wall.y = 128; wall.params = 1;
+  near.objects.push_back(wall);
+  Game shut;
+  shut.set_world({near, wide}, 1);
+  shut.place_player(250, 128);
+  for (int i = 0; i < 120; ++i) { shut.place_player(250, 128); shut.step(InputFrame{0}); }
+  CHECK(shut.room().id == "wide" && px(shut.player().x) >= 256, "a whole cracked wall beyond holds him (%s, x %d)",
+        shut.room().id.c_str(), px(shut.player().x));
+}
+
 // The Outer Wall's sky is only a picture: nobody is held back by it.
 static void test_outer_wall_sky() {
   Room r;
@@ -5004,6 +5048,7 @@ int main() {
   test_forms_spend_mp();
   if (have_tables) test_subweapon_exchange();
   if (have_tables) test_camera_lock_slots();
+  test_inner_room_exit();
   test_outer_wall_sky();
   test_wide_view();
   test_content_packs();

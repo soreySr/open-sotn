@@ -466,6 +466,8 @@ class Game {
   void resolve_combat();
   void check_room_exit();
   int find_room_at(int wx, int wy) const;  // world px; -1 if none
+  bool walled_off(int next, int wx, int wy) const;  // a whole cracked wall fills the way in
+  int inner_exit(int px, int py) const;  // a room_exit object he is stepping through: its edge, else 0
 
   Room room_;
   std::vector<Room> world_;

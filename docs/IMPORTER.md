@@ -231,10 +231,15 @@ the core tests guard the importer's output. A developer cache:
     (`_open` swaps), the Life Max Up drops and castle flag NZ1_KARASUMAN
     (saved) keeps him gone. The stage-name banner uses the `stage_name`
     rects (bank 5) and castle flag nz1_name.
-  - TODO: the room exits in rooms 3 and 9 (EntityRoomExit: the camera stops
-    showing the secret area's screen once Alucard leaves it) and the
-    bridge's background piece. (The Sword Lord, Flea Armor and Medusa Heads
-    it places use the behaviours other stages share.)
+  - The exits inside rooms 3 and 9 (`room_exit`, `Game::inner_exit`):
+    their first screen shares a map square with the room beside (1 and 6),
+    and stepping left by the exit leaves for that room. A cracked wall still
+    whole on the far side holds Alucard at the edge (`Game::walled_off`).
+    TODO(verify): what the original does with him behind such a wall.
+  - Room 9's two camera locks (`camera_lock.nz1_*`), and the line the two
+    furthest-falling bridge sections are cut off at
+    (EntityBridgeBackgroundPiece). (The Sword Lord, Flea Armor and Medusa
+    Heads it places use the behaviours other stages share.)
 - **The Underground Caverns (no4)** are imported: their 38 rooms, tiles,
   music, map squares and red door tiles, overlay sets 1-4 and 6-11
   (`sprites.json`: 2 Spear Guard, 3 Toad and Frog, 4 Fishhead, 6 Bat,
