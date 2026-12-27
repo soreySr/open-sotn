@@ -9928,6 +9928,7 @@ const GameTable<uint8_t> kSpearThrow("spear_guard.throw", 20);
 const GameTable<uint8_t> kSpearDie("spear_guard.die", 16);
 const GameTable<uint8_t> kSpearPokeLow("spear_guard.poke_low", 26);
 const GameTable<uint8_t> kSpearPokeHigh("spear_guard.poke_high", 30);
+const GameTable<uint8_t> kTrappedJab("no4.trapped_guard_jab", 20);
 const GameTable<int16_t> kSpearBoxAt("spear_guard.box_offsets", 86);
 const GameTable<int16_t> kSpearBoxSize("spear_guard.box_sizes", 86);
 
@@ -9992,19 +9993,65 @@ void ease(Enemy& e, fx by) {
   if (e.vx > 0) e.vx -= by;
   else if (e.vx < 0) e.vx += by;
 }
+
+// The four in the caverns' alcove (decomp: st/no4/482B8.c): they stand
+// where they are, turned to Alucard, jabbing one after another; when the
+// alcove floods they turn about in a panic, and drown.
+void trapped(Enemy& e, EnemyContext& c) {
+  enum { STAND = 1, TURN, JABBING, PANIC };
+  if (e.step && e.step < PANIC && c.alcove_water > 1) {
+    set_step(e, PANIC);
+    e.frame = 31;
+    e.timer = 0;
+  }
+  switch (e.step) {
+    case SETUP: {
+      if (c.alcove_water > 2) { e.gone = true; return; }
+      const auto* in = c.init_for(0x5D);
+      e.anim_set = in ? in->at(0) : OVL | 12;
+      e.palette = (in ? in->at(3) : 0) + 2;
+      e.frame = 5;
+      e.off_y = 4;
+      e.timer = (e.params & 0xFF) * 8;
+      e.step = STAND;
+      break;
+    }
+    case STAND:
+      if (--e.timer < 0) set_step(e, TURN);
+      break;
+    case TURN:
+      face_player(e, c);
+      set_step(e, JABBING);
+      break;
+    case JABBING: {
+      const int r = animate(e, kTrappedJab);
+      arm(e, e.bite_damage, e.cycle);
+      if (!r) set_step(e, TURN);
+      else if ((r & 0x80) && e.frame == 45) c.sfx_at(sfx::WEAPON_SWISH_B, px(e) - c.cam_x, py(e) - c.cam_y);
+      break;
+    }
+    case PANIC:
+      if (e.timer) { --e.timer; break; }
+      e.flip = !e.flip;
+      e.timer = (c.rnd() & 7) + 4;
+      break;
+  }
+}
 }  // namespace spear
 
 void update_spear_guard(Enemy& e, EnemyContext& c) {
   using namespace spear;
   if (!kSpearPace.loaded()) return;
   if (e.step && !e.attack_timer) arm(e, e.contact_damage, e.element);
-  if (e.step < DYING && e.defeated) {
+  const bool caged = (e.params & TRAPPED_GUARD) != 0;
+  if (e.step < DYING && (e.defeated || (caged && e.step && c.alcove_water > 2))) {
     set_step(e, DYING);
     e.hitbox_state = 0;
     e.timer = 0x40;
     e.opacity = 0x7F;
     e.mail = 0xFFFFFFFFu;  // the spear goes
   }
+  if (caged && e.step < DYING) return trapped(e, c);
   const auto sound = [&](int id) { c.sfx_at(id, px(e) - c.cam_x, py(e) - c.cam_y); };
   switch (e.step) {
     case SETUP: {
@@ -10163,7 +10210,7 @@ void update_spear_block(Enemy& e, EnemyContext& c) {
   if (!g || g->defeated || g->mail == 0xFFFFFFFFu) { e.gone = true; return; }
   if (e.step == 0) {
     e.step = 1;
-    e.anim_set = -1;
+    e.anim_set = g->anim_set;  // no picture of its own: the guard's show it
     e.frame = 0;
   }
   if (e.hit_flags && !(e.hit_flags & 0x80)) c.sfx_at(sfx::METAL_CLANG_E, px(e) - c.cam_x, py(e) - c.cam_y);

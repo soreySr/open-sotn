@@ -3841,6 +3841,66 @@
    "type": "u8",
    "count": 64
   },
+  "no4.ice_sizes": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5520,
+   "type": "u16",
+   "count": 6
+  },
+  "no4.stream_boxes": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5676,
+   "type": "s16",
+   "count": 12
+  },
+  "no4.plank_x": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5564,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.plank_y": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5580,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.plank_frames": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5596,
+   "type": "u16",
+   "count": 8
+  },
+  "no4.plank_flips": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5612,
+   "type": "u16",
+   "count": 8
+  },
+  "no4.plank_spins": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5628,
+   "type": "s16",
+   "count": 8
+  },
+  "no4.plank_speeds": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5644,
+   "type": "s32",
+   "count": 8
+  },
+  "no4.bridge_text": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5700,
+   "type": "u8",
+   "count": 50
+  },
+  "no4.trapped_guard_jab": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 6252,
+   "type": "u8",
+   "count": 20
+  },
   "no4.toad_look": {
    "file": "ST/NO4/NO4.BIN",
    "offset": 9676,

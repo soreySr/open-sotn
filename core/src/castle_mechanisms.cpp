@@ -126,6 +126,10 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"background_gears", Kind::CtBgGears}, {"water_foreground", Kind::CtWater}, {"clouds", Kind::CtClouds},
       {"ferryman_controller", Kind::FerryBoat}, {"ferryman_gate_controller", Kind::FerryGate},
       {"boat_elevator_controller", Kind::BoatLift}, {"boat_elevator_chains", Kind::BoatLiftChains},
+      {"waterbox", Kind::CvBox}, {"water_spray", Kind::CvLeak}, {"ice_platform", Kind::CvIce},
+      {"water_stream", Kind::CvStream}, {"thin_ice", Kind::CvThinIce}, {"crystal_floor", Kind::CvCrystal},
+      {"bridge_block", Kind::CvBlock}, {"trap_floor", Kind::CvTrapFloor}, {"wooden_bridge", Kind::CvBridge},
+      {"cavern_front", Kind::CvCaveFront},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
@@ -148,6 +152,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     for (int i = 0; i < kSpecks; ++i) specks.push_back(DoorSpeck{false, 0, 0, 0, 0, z + 0x18});
   };
   m.slot = o.slot;
+  if (m.kind == Kind::CtWall && room.stage == "no4") m.kind = Kind::CvWall;
+  if (m.kind >= Kind::CvBox) return spawn_caverns(m, room, f);
   if (m.kind >= Kind::FerryBoat) return spawn_ferry(m, room, p, f);
   if (m.kind >= Kind::CtConveyor) return spawn_clock_tower(m, o, room, f);
   switch (m.kind) {
@@ -607,6 +613,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   pad_active = hush = false;
   ferry_talk = -1;
   hold_enemies = false;
+  call_ape = false;
   bool ticked = false;  // the pendulums' tick, once a frame however many swing
   // The clock's tick (LOW_CLOCK_TICK) at a volume (0-127, 0 silent) and pan.
   auto tick = [&](int volume, int pan) {
@@ -1130,6 +1137,22 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         update_ferry(m, room, p, f);
         break;
       case Kind::FerryBoat:  // after the rest (update_boat)
+        break;
+      case Kind::CvBox:
+      case Kind::CvLeak:
+      case Kind::CvIce:
+      case Kind::CvStream:
+      case Kind::CvThinIce:
+      case Kind::CvCrystal:
+      case Kind::CvWall:
+      case Kind::CvBlock:
+      case Kind::CvTrapFloor:
+      case Kind::CvBridge:
+      case Kind::CvCaveFront:
+      case Kind::CvGlint:
+      case Kind::CvStone:
+      case Kind::CvPlank:
+        update_caverns(m, hit, room, p, cam_y, f, random, made);
         break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10

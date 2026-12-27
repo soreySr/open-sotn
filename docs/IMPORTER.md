@@ -276,10 +276,17 @@ the core tests guard the importer's output. A developer cache:
     spray, bubbles and roar, the light and columns behind the cave's gaps,
     and the passage hidden in the dark at its foot. Objects 0x1C-0x2C and
     0x50. The mixer can now change a loop's volume (`Mixer::LOOP_LEVEL`).
+  - Its other moving parts (`cavern_works.cpp`, `no4.*` game tables, the
+    `cv_*` tile swaps): the box that stops the leak and floods the alcove
+    (its four guards are the Spear Guard's trapped kind), the ice
+    platforms, the falling water's drag (0x39), room 25's thin ice (0x53,
+    0x54), the crystal floor, the cracked wall, and the wooden bridge: the
+    block in room 17 (0x5D), the floor there (0x60), the ape (0x5E) and
+    bridge (0x5B, 0x5C) in room 15. 0x11 is a rock before the background,
+    0x5F the item left once the Succubus is beaten (she isn't made yet).
+    Saved: the leak, floor, wall and bridge.
   - TODO: the boat's own splashes and bow waves (the shared merman splash
-    stands in), the ice
-    platforms, the crystal floor, the breakable wall, the water box and
-    spray, and Scylla.
+    stands in), and Scylla.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

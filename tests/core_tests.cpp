@@ -4492,6 +4492,163 @@ static void test_cavern_scenery() {
   CHECK(heard(g, Mixer::RELEASE_LOOP) == 1, "until he leaves");
 }
 
+// The caverns' moving parts (cavern_works.cpp), in a made-up room.
+static void test_cavern_works(bool have_tables) {
+  Room r;
+  r.width = 208;
+  r.height = 16;
+  r.stage = "no4";
+  r.codes.assign(size_t(r.width * r.height), 0);
+  r.fg.assign(r.codes.size(), 0);
+  struct Set {
+    Mechanisms m;
+    Player p;
+    CastleFlags f;
+    int tick = 0;
+  };
+  auto put = [&](Set& s, const char* name, int x, int y, int params = 0) {
+    Room::Object o;
+    o.name = name;
+    o.x = x;
+    o.y = y;
+    o.params = params;
+    s.m.spawn(o, int(s.m.list.size()), r, s.p, 0, s.f);
+  };
+  auto step = [&](Set& s, int frames) {
+    for (int i = 0; i < frames; ++i) s.m.update(r, s.p, 0, s.f, uint32_t(s.tick++), [] { return 1; });
+  };
+  auto count = [](const Set& s, Mechanism::Kind k) {
+    return std::count_if(s.m.list.begin(), s.m.list.end(), [k](const Mechanism& m) { return m.kind == k; });
+  };
+  using K = Mechanism::Kind;
+  {  // the box stops the leak, and the alcove floods
+    Set s;
+    put(s, "waterbox", 1872, 100);
+    put(s, "water_spray", 1504, 100);
+    put(s, "water_spray", 1808, 100);
+    CHECK(s.m.list.size() == 2 && s.m.leaking() && s.m.alcove_water(s.f) == 0, "one leak, running");
+    s.p.state = PlayerState::Walk;
+    s.p.contact.ground = true;
+    s.p.y = fx_from_int(92);
+    s.p.vx = -FX(1.5);
+    s.p.x = s.m.list[0].x + fx_from_int(23);
+    step(s, 9);
+    CHECK(fx_floor(s.m.list[0].x) == 0x760 - 3 && fx_floor(s.p.x) == 0x760 - 3 + 23, "a pixel every fourth frame (%d)",
+          fx_floor(s.m.list[0].x));
+    step(s, 400);
+    CHECK(fx_floor(s.m.list[0].x) == 0x720 && s.f.no4_water && !s.m.leaking(), "home, the leak stopped");
+    s.p.vx = 0;
+    step(s, 700);
+    CHECK(s.f.no4_water == 3 && s.m.alcove_water(s.f) == 64, "flooded (%d, %d)", s.f.no4_water, s.m.alcove_water(s.f));
+  }
+  {  // an ice platform
+    Set s;
+    put(s, "ice_platform", 300, 100);
+    const int half = s.m.list[0].solid_h;
+    s.p.contact.ground = true;
+    s.p.x = fx_from_int(320);
+    s.p.y = fx_from_int(100 - half - sensors::FEET);
+    step(s, 10);
+    CHECK(s.m.list[0].count == 4 && fx_floor(s.p.y) == 104 - half - sensors::FEET, "sinks 4 px with him");
+    CHECK(s.m.list[0].rotate > 0 && s.m.list[0].rotate < 0x100, "leaning his way (%d)", s.m.list[0].rotate);
+    s.p.y -= fx_from_int(40);
+    step(s, 10);
+    CHECK(s.m.list[0].count == 0 && s.m.list[0].rotate == 0 && fx_floor(s.m.list[0].y) == 100, "and comes back up level");
+  }
+  {  // the wall: three hits, a wait between
+    Set s;
+    put(s, "breakable_wall", 8, 128);
+    const Rect blow{0, 100, 40, 20};
+    s.m.attack(blow, 5, 1);
+    step(s, 2);
+    CHECK(s.m.list[0].count == 1, "one stage");
+    s.m.attack(blow, 5, 1);
+    step(s, 3);
+    CHECK(s.m.list[0].count == 1, "not again so soon");
+    step(s, 20);
+    for (int k = 0; k < 2; ++k) {
+      s.m.attack(blow, 5, 1);
+      step(s, 25);
+    }
+    CHECK(s.f.no4_wall && count(s, K::CvWall) == 0 && count(s, K::CvStone) == 16, "open, throwing sixteen stones (%d)",
+          int(count(s, K::CvStone)));
+    Set f;
+    put(f, "crystal_floor", 80, 100);
+    for (int k = 0; k < 3; ++k) {
+      f.m.attack(Rect{70, 90, 20, 20}, 5, 1);
+      step(f, 35);
+    }
+    CHECK(f.f.no4_floor && f.m.list.empty(), "the crystal floor too");
+  }
+  {  // the block in the wall, the ape it brings, and both wooden floors
+    Set s;
+    put(s, "bridge_block", 128, 100);
+    put(s, "trap_floor", 128, 160);
+    s.p.state = PlayerState::Walk;
+    s.p.contact.ground = true;
+    s.p.y = fx_from_int(100);
+    s.p.vx = -FX(1.5);
+    s.p.x = fx_from_int(52 + 15);
+    bool called = false;
+    for (int i = 0; i < 40; ++i) { step(s, 1); called |= s.m.call_ape; }
+    CHECK(s.f.no4_bridge == 1 && fx_floor(s.m.list[0].x) == 44 && called, "pushed in, calling the ape");
+    s.p.vx = 0;
+    s.p.x = fx_from_int(140);
+    step(s, 1);
+    CHECK(s.m.message == 2, "the message on his way back");
+    s.m.barrel_burst = true;
+    step(s, 1);
+    CHECK(count(s, K::CvTrapFloor) == 0, "its barrel breaks the floor");
+    Set b;
+    b.f.no4_bridge = 1;
+    put(b, "wooden_bridge", 832, 160);
+    put(b, "wooden_bridge", 960, 160);
+    b.m.barrel_burst = true;
+    b.m.barrel_x = 0x300;
+    b.m.barrel_y = 150;
+    step(b, 1);
+    CHECK(b.f.no4_bridge == 1 && count(b, K::CvBridge) == 1, "a barrel off the bridge does nothing");
+    b.m.barrel_x = 0x380;
+    step(b, 1);
+    CHECK(b.f.no4_bridge == 3 && count(b, K::CvBridge) == 0, "one on it brings it down");
+  }
+  {  // thin ice breaks once underfoot
+    r.swaps = {{"cv_ice_a", 0, 0, 1, 77}, {"cv_ice_b", 0, 0, 1, 78}, {"cv_ice_c", 0, 0, 1, 79},
+               {"cv_ice_broken", 0, 0, 0, 5}, {"cv_ice_bare", 0, 0, 0, 6}};
+    for (int x = 0; x < r.width; ++x) r.fg[size_t(11 * r.width + x)] = 77;
+    Set s;
+    put(s, "thin_ice", 100, 100);
+    s.p.x = fx_from_int(0xA58);
+    s.p.y = fx_from_int(0xA0);
+    step(s, 1);
+    CHECK(r.fg[size_t(11 * r.width + 0xA5)] == 5 && r.fg[size_t(11 * r.width + 0xA8)] == 77, "only where he stands");
+    const auto glints = count(s, K::CvGlint);
+    step(s, 40);
+    CHECK(glints == 2 && count(s, K::CvGlint) == 0, "a glint a tile, soon gone (%d)", int(glints));
+  }
+  if (have_tables) {  // in the falling water of room 25
+    Set s;
+    put(s, "water_stream", 128, 256);
+    s.p.x = fx_from_int(0x270);
+    s.p.y = fx_from_int(0xE0);
+    s.p.vy = -FX(4);
+    step(s, 1);
+    CHECK(s.p.vy == -FX(3.5) && !s.p.with_the_fall, "rising through it is slower");
+    s.p.vy = FX(2);
+    step(s, 1);
+    CHECK(s.p.vy == FX(2) && s.p.with_the_fall, "going down with it isn't");
+  }
+  {  // kept in a save
+    SaveData a, b;
+    a.castle.no4_water = 3;
+    a.castle.no4_floor = a.castle.no4_wall = true;
+    a.castle.no4_bridge = 1;
+    std::string err;
+    CHECK(save_from_text(save_to_text(a), b, err), "%s", err.c_str());
+    CHECK(b.castle.no4_water == 3 && b.castle.no4_floor && b.castle.no4_wall && b.castle.no4_bridge == 1, "saved");
+  }
+}
+
 // The first hallway: dark (flashing with the lightning) until the player is
 // past x 0x300, then the lights fade up over 120 frames with the castle's
 // flag set. Made-up room, no game data.
@@ -5188,6 +5345,7 @@ int main() {
   test_water();
   test_water_effects();
   test_cavern_scenery();
+  test_cavern_works(have_tables);
   test_hallway_lights();
   test_lightning();
   test_candles();

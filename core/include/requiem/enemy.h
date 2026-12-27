@@ -363,6 +363,7 @@ struct EnemyContext {
   bool player_threw = false;                 // a sub-weapon left his hand in the last 4 frames (ALU_T_USE_SUBWPN)
   bool player_casting = false;               // he is casting a spell (ALU_T_USE_SPELL)
   bool* shake = nullptr;                     // set to shake the camera (the hammer's blow)
+  int alcove_water = 0;                      // the caverns' alcove flooding (CastleFlags::no4_water)
   std::vector<Enemy>* everyone = nullptr;    // all the room's enemies (partners find each other by tag)
   // The enemy definitions in play (an enemy that becomes another takes its stats).
   const std::map<std::string, EnemyDef>* defs = nullptr;
@@ -526,6 +527,8 @@ Enemy make_drop(int item, int x, int y, bool persistent = false, bool pop = true
 // sub-weapon he gives up for a new one).
 void throw_back_drop(Enemy& d, int item, int y, bool facing_left);
 // The shared explosion at a point (params as the original's E_EXPLOSION).
+constexpr int APE_BARREL_BURST = 4;   // the step a Skeleton Ape's barrel bursts in
+constexpr int TRAPPED_GUARD = 0x100;  // a Spear Guard's params: one of the four in the caverns' alcove
 Enemy make_explosion(int x, int y, int params, int z = 0x88);
 // The original's EntityIntenseExplosion: DRA set 5 rising 0.25 px a frame,
 // a frame every 2, gone after 36; palette 0x170 added, or with any of

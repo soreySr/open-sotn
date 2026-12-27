@@ -137,6 +137,10 @@ struct CastleFlags {
   bool met_ferryman_1 = false;  // MET_FERRYMAN_1: the Ferryman's talk at the boat lifts (ferry.cpp)
   bool met_ferryman_2 = false;  // MET_FERRYMAN_2: and at the gate
   bool ferry_gate = false;      // FERRYMAN_GATE_OPEN: the boat has raised the gate in the caverns' room 23
+  int no4_water = 0;            // NO4_WATER_BLOCKED: the caverns' leak stopped (1), its alcove filling (2), full (3) (cavern_works.cpp)
+  bool no4_floor = false;       // NO4_SECRET_FLOOR_OPEN: the caverns' crystal floor
+  bool no4_wall = false;        // NO4_SECRET_WALL_OPEN: and cracked wall
+  int no4_bridge = 0;           // NO4_SKELETON_APE_AND_BRIDGE: the block pushed (1), the wooden bridge gone (3)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |
@@ -224,6 +228,13 @@ struct Mechanism {
     // rows it; his picture goes with it), the gate it raises, the two boat
     // lifts and the chains and gears that turn as they climb.
     FerryBoat, FerryGate, BoatLift, BoatLiftChains,
+    // The caverns' other moving parts (cavern_works.cpp): the box that stops
+    // the leak and the alcove it floods, ice platforms, falling water's
+    // drag, ice that breaks underfoot, the crystal floor and cracked wall,
+    // the wooden bridge's block, floor and bridge, a rock in front of the
+    // background, and the pieces they throw.
+    CvBox, CvLeak, CvIce, CvStream, CvThinIce, CvCrystal, CvWall, CvBlock, CvTrapFloor, CvBridge, CvCaveFront,
+    CvGlint, CvStone, CvPlank,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -367,7 +378,7 @@ class Mechanisms {
   // The Outer Wall's hidden lift was carrying Alucard on the last frame (kept
   // across the room change, so the next room's lift picks him up).
   bool lift_rider = false;
-  // A message box asked for this frame (0: none; 1: the mist door's).
+  // A message box asked for this frame (0: none; 1: the mist door's; 2: the caverns' bridge's).
   int message = 0;
   // The ferry (ferry.cpp). Set by the game: the cutscene's flags (bit 7:
   // the Ferryman has had his say) and whether the Merman Statue is on.
@@ -377,6 +388,15 @@ class Mechanisms {
   bool merman_statue = false;
   int ferry_talk = -1;
   bool hold_enemies = false;
+  // The caverns' bridges (cavern_works.cpp). Set by the game: a Skeleton
+  // Ape's barrel bursting, and where. Asked of it: an ape to drop in.
+  bool barrel_burst = false;
+  int barrel_x = 0, barrel_y = 0;
+  bool call_ape = false;
+  int ape_x = 0, ape_y = 0;
+  // How far the water in the caverns' alcove has risen (0-64 px).
+  int alcove_water(const CastleFlags& f) const;
+  bool leaking() const;  // and whether the leak that would fill it still runs
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
@@ -463,6 +483,10 @@ class Mechanisms {
   bool spawn_ferry(Mechanism& m, Room& room, const Player& p, const CastleFlags& f);
   void update_ferry(Mechanism& m, Room& room, Player& p, CastleFlags& f);
   void update_boat(Mechanism& m, Player& p, CastleFlags& f);
+  // The caverns' other moving parts (cavern_works.cpp).
+  bool spawn_caverns(Mechanism& m, Room& room, const CastleFlags& f);
+  void update_caverns(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
+                      const std::function<int()>& random, std::vector<Mechanism>& made);
   Mechanism* ferry_part(Mechanism::Kind kind, int params);
 };
 

@@ -107,10 +107,14 @@ struct View {
 // The pools: a tint over everything in the water, and a line of light along
 // the top, sliding with the current. Where a surface ends at a fall the
 // edge flutters, taking the next one's with it.
-void draw_tints(const View& v, int params) {
+// The alcove's row of each table, which rises as it floods.
+constexpr int kAlcove = 13;
+
+void draw_tints(const View& v, const CavernScenery& c, int params) {
   for (int i = params & 0xFF, n = params >> 8; n > 0 && size_t(i) < kTints.size(); ++i, --n) {
     const Box& b = kTints[size_t(i)];
-    for (int y = std::max(0, b.y - v.y); y < std::min(v.fb.height(), b.bottom - v.y); ++y)
+    const int top = b.y - (i == kAlcove ? c.alcove : 0);
+    for (int y = std::max(0, top - v.y); y < std::min(v.fb.height(), b.bottom - v.y); ++y)
       for (int x = std::max(0, b.x - v.x); x < std::min(v.fb.width(), b.x + b.width - v.x); ++x)
         mix_in(v.fb, x, y, {0, 0x10, 0x20}, blend_mode::HALF);
   }
@@ -126,7 +130,7 @@ void draw_surfaces(const View& v, const CavernScenery& c, int params) {
     if (pours && i + 1 < end && kSurfaces[size_t(i + 1)].x + kSurfaces[size_t(i + 1)].width == left) left += c.flutter;
     if (pours && i > first && kSurfaces[size_t(i - 1)].x == right) right += c.flutter;
     Paint p{SURFACE + kSheen[c.ticks / 10 % 4], 0, blend_mode::HALF};
-    paint(v.fb, p, left - v.x, s.y - v.y, right - left, 1,
+    paint(v.fb, p, left - v.x, s.y - (i == kAlcove ? c.alcove : 0) - v.y, right - left, 1,
           [&](int dx, int) { return Texel{wrap(left + dx - s.drift * c.ticks, 126), 0}; });
   }
 }
@@ -270,7 +274,7 @@ void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) 
         case C::NearFall: draw_near_fall(v, p, flow); break;
         case C::GreatFall: draw_great_fall(v, flow); break;
         case C::Pouring: draw_pouring(v, flow); break;
-        case C::Tint: draw_tints(v, p.params); break;
+        case C::Tint: draw_tints(v, c, p.params); break;
         case C::Surface: draw_surfaces(v, c, p.params); break;
         case C::Mist: draw_mist(v, c.ticks); break;
         case C::FrontFalls: draw_front_falls(v, flow); break;

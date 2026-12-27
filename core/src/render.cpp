@@ -1558,7 +1558,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       }
     }
     if (m.kind == Mechanism::Kind::Lift && 0x6A >= z0 && 0x6A < z1) draw_lift_rope(fb, m, sx, sy, cam_x, cam_y);
-    if (m.kind >= Mechanism::Kind::FerryBoat) {
+    if (m.kind >= Mechanism::Kind::FerryBoat && m.kind < Mechanism::Kind::CvBox) {
       draw_ferry(fb, m, set, cam_x, cam_y, z0, z1);
       continue;
     }
@@ -1640,6 +1640,18 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
             draw_sprite(fb, g_sprite_bank->palettes, *lab, 8, sx - 3, ry, d);
           }
       }
+      continue;
+    }
+    if (m.kind == Mechanism::Kind::CvLeak || m.kind == Mechanism::Kind::CvGlint) {
+      // The caverns' leak in its own colours, and the glint off broken ice added in.
+      const SpriteSet* own = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
+      if (!m.frame || !own || !own->has_frame(m.frame)) continue;
+      SpriteDraw d;
+      d.palette = m.palette;
+      d.blend = m.blend;
+      if (m.blend) d.opacity = m.shade;
+      d.rotate = m.rotate;
+      draw_sprite(fb, g_sprite_bank->palettes, *own, m.frame, sx, sy, d);
       continue;
     }
     if (m.kind == Mechanism::Kind::CavernGate) {

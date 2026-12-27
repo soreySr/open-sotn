@@ -35,11 +35,14 @@ struct CavernScenery {
   std::vector<Puff> puffs;
   int ticks = 0;      // frames in this room
   int flutter = 0;    // where two surfaces meet at a fall, this frame's shift of the edge
+  int alcove = 0;     // how far room 22's alcove has flooded (Mechanisms::alcove_water)
   bool has(Kind k) const;
 
   // Into a room: takes its objects.
   void enter(const Room& room);
   void update();
+  // The leak by room 22's water box, on or stopped, and the alcove's water.
+  void set_alcove(bool leaking, int height);
 
   // How loud the great fall is where the player stands (0-127) and from
   // which side (-8 left .. 8 right); false in a room that says nothing.

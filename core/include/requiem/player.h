@@ -409,6 +409,7 @@ struct Player {
   // How deep the player stands in water (the original's D_80097448: px from
   // the surface to 25 px below the body's centre; 0 out of water). The game
   // works it out from the stage's water before each update.
+  bool with_the_fall = false;  // going down with falling water: it doesn't slow him this frame (cavern_works.cpp)
   int water_depth = 0;
   // Under deep water (the original's D_8009744C): bat and mist end and
   // can't be taken; the wolf only with the Holy Symbol. The game sets it.

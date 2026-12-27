@@ -48,13 +48,24 @@ void CavernScenery::enter(const Room& room) {
   pieces.clear();
   specks.clear();
   puffs.clear();
-  ticks = flutter = 0;
+  ticks = flutter = alcove = 0;
   for (const Room::Object& o : room.objects) {
     Piece p{kind_of(o.name), o.x, o.y, o.params};
     if (p.kind == None) continue;
     const bool placed = p.kind == NearFall || p.kind == PourBubbles || p.kind == PourSpray;
     if (!placed && has(p.kind)) continue;
     pieces.push_back(p);
+  }
+}
+
+void CavernScenery::set_alcove(bool leaking, int height) {
+  alcove = height;
+  auto leak = [](const Piece& p) { return (p.kind == Lip || p.kind == Foam) && p.params == 1; };
+  const bool on = std::any_of(pieces.begin(), pieces.end(), leak);
+  if (on && !leaking) std::erase_if(pieces, leak);
+  if (!on && leaking) {
+    pieces.push_back({Lip, 0, 0, 1});
+    pieces.push_back({Foam, 0, 0, 1});
   }
 }
 

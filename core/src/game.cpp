@@ -20,6 +20,9 @@
 
 namespace rq {
 
+constexpr int SUCCUBUS_EVENT = 9;   // the time attack's event (TIMEATTACK_EVENT_SUCCUBUS_DEFEAT)
+constexpr int SUCCUBUS_PRIZE = 10;  // the caverns' item left in her room, by the stage's prize table
+
 Game::Game() {
   // A minimal built-in room so the game can run before any content loads.
   std::string err;
@@ -78,19 +81,34 @@ int Game::inner_exit(int px, int py) const {
   return 0;
 }
 
-// Whether one of the Clock Tower's cracked walls, still whole, fills the
+// Whether a cracked wall of the Clock Tower's or the caverns', still whole, fills the
 // place (world px) he would come out at in the room beside. It only breaks
 // from its own side; without this he'd arrive inside it and be squeezed out
 // of the level. TODO(verify): what the original does with him there.
 bool Game::walled_off(int next, int wx, int wy) const {
   const Room& r = world_[size_t(next)];
-  if (r.stage != "nz1") return false;
+  if (r.stage != "nz1" && r.stage != "no4") return false;
+  const auto open = [&](const Room::Object& o) {
+    if (r.stage == "no4") return castle_flags_.no4_wall;
+    return o.params ? castle_flags_.nz1_upper_wall : castle_flags_.nz1_lower_wall;
+  };
   const int x = wx - r.map_x * 256, y = wy - r.map_y * 256;
   for (const Room::Object& o : r.objects)
-    if (o.name == "breakable_wall" && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 &&
-        !(o.params ? castle_flags_.nz1_upper_wall : castle_flags_.nz1_lower_wall))
+    if (o.name == "breakable_wall" && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 && !open(o))
       return true;
   return false;
+}
+
+// A Skeleton Ape as something calls for one (params 1 carrying a barrel, 2
+// dropping in and hurling it at once).
+void Game::place_ape(int x, int y, int params, int object) {
+  const auto def = enemy_defs_.find("skeleton_ape");
+  if (def == enemy_defs_.end()) return;
+  Enemy e = make_enemy(def->second, x, y);
+  e.params = params;
+  e.object = object;
+  e.tag = ++tags_;
+  enemies_.push_back(e);
 }
 
 // Room edges, following the original: the player leaves through the left or
@@ -1067,6 +1085,7 @@ void Game::update_entities() {
   c.player_crouching = player_.state == PlayerState::Crouch;
   c.player_threw = threw_timer_ > 0;
   c.everyone = &enemies_;
+  c.alcove_water = castle_flags_.no4_water;
   c.defs = &enemy_defs_;
   bool shake = false;
   c.shake = &shake;
@@ -1473,12 +1492,12 @@ void Game::spawn_object(int i) {
       enemies_.push_back(part);
     }
   }
-  else if (const auto def = enemy_defs_.find(o.name);
+  else if (const auto def = enemy_defs_.find(o.name == "trapped_guard" ? "spear_guard" : o.name);
            def != enemy_defs_.end() && def->second.behavior == EnemyKind::SpearGuard) {
     // The spear guard comes with its spear's hitbox, sharing its tag.
     Enemy g = make_enemy(def->second, o.x, o.y);
     g.object = i;
-    g.params = o.params;
+    g.params = o.params | (o.name == "trapped_guard" ? TRAPPED_GUARD : 0);
     g.tag = ++tags_;
     Enemy spear;
     spear.kind = EnemyKind::SpearGuardBlock;
@@ -1640,12 +1659,17 @@ void Game::spawn_object(int i) {
     if (std::none_of(camera_locks_.begin(), camera_locks_.end(), [i](const CameraLock& c) { return c.object == i; }))
       camera_locks_.push_back({i, o.x, o.y, o.params});
   }
-  else if (o.name == "persistent_item_drop") {
+  else if (o.name == "bridge_ape") {
+    // By the wooden bridge, once its block has been pushed (cavern_works.cpp).
+    if (castle_flags_.no4_bridge) place_ape(o.x, o.y, o.params, i);
+  }
+  else if (o.name == "persistent_item_drop" || (o.name == "succubus_prize" && status_.recorded(SUCCUBUS_EVENT))) {
     // An item the room places (the stage's PrizeDrops table), until taken.
     const auto sd = stage_data_.find(room_.stage);
-    if (!taken_.count(room_.id + ":" + std::to_string(i)) && sd != stage_data_.end() && o.params >= 0 &&
-        size_t(o.params) < sd->second.prize_drops.size()) {
-      Enemy d = make_drop(sd->second.prize_drops[size_t(o.params)], o.x, o.y, true, false);
+    const int which = o.name == "succubus_prize" ? SUCCUBUS_PRIZE : o.params;
+    if (!taken_.count(room_.id + ":" + std::to_string(i)) && sd != stage_data_.end() && which >= 0 &&
+        size_t(which) < sd->second.prize_drops.size()) {
+      Enemy d = make_drop(sd->second.prize_drops[size_t(which)], o.x, o.y, true, false);
       d.object = i;
       d.immune_for[2] = 0;
       enemies_.push_back(d);
@@ -2094,27 +2118,30 @@ void Game::draw_relic_message(Framebuffer& fb) const {
 // The mist door's words, from the stage (a width and height in px, then
 // the text: Shift-JIS punctuation, 1 a new line, 0 the end).
 const GameTable<uint8_t> kMistText("no1.mist_text", 20);
+// And the caverns', once an ape is by the wooden bridge.
+const GameTable<uint8_t> kBridgeText("no4.bridge_text", 50);
 
 void Game::open_message_box(int which) {
-  if (which != 1) return;
+  if (which != 1 && which != 2) return;
+  const GameTable<uint8_t>& words = which == 1 ? kMistText : kBridgeText;
   MessageBox b;
   b.x = 0x80;
   b.y = 0xB0;
   b.frames = 0x100;
   b.step = 1;
-  if (kMistText[0]) {
-    b.w = kMistText[0];
-    b.h = kMistText[1];
-    for (size_t i = 2; i < kMistText.size() && kMistText[i]; ++i) {
-      const int c = kMistText[i];
+  if (words[0]) {
+    b.w = words[0];
+    b.h = words[1];
+    for (size_t i = 2; i < words.size() && words[i]; ++i) {
+      const int c = words[i];
       if (c == 1) b.text += '\n';
-      else if (c >= 0x81 && i + 1 < kMistText.size()) { b.text += char(sjis_to_ascii(c << 8 | kMistText[i + 1])); ++i; }
+      else if (c >= 0x81 && i + 1 < words.size()) { b.text += char(sjis_to_ascii(c << 8 | words[i + 1])); ++i; }
       else b.text += char(c);
     }
   } else {
     b.w = 0x40;  // no disc: a box with a mark in it
     b.h = 0x0E;
-    b.text = "(mist)";
+    b.text = which == 1 ? "(mist)" : "(bridge)";
   }
   message_box_ = b;
 }
@@ -2832,11 +2859,20 @@ void Game::step(const InputFrame& input) {
     if (!e.gone && e.kind == EnemyKind::BloodSkeleton && e.tag == kButtonSkeleton)
       mechanisms_.rider_x = fx_floor(e.x);
   mechanisms_.cam_x = cam_x_;
+  mechanisms_.barrel_burst = false;
+  for (const Enemy& e : enemies_)
+    if (!e.gone && e.kind == EnemyKind::ApeBarrel && e.step == APE_BARREL_BURST) {
+      mechanisms_.barrel_burst = true;
+      mechanisms_.barrel_x = fx_floor(e.x);
+      mechanisms_.barrel_y = fx_floor(e.y);
+    }
   set_clock_inputs();
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
   if (mechanisms_.message) open_message_box(mechanisms_.message);
   mechanisms_.message = 0;
+  if (mechanisms_.call_ape) place_ape(mechanisms_.ape_x, mechanisms_.ape_y, 2, -1);
+  cavern_.set_alcove(mechanisms_.leaking(), mechanisms_.alcove_water(castle_flags_));
   if (mechanisms_.ferry_talk >= 0) start_ferry_talk(mechanisms_.ferry_talk);
   update_message_box();
   cam_dy_ = mechanisms_.cam_dy;

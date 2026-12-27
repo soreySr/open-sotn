@@ -82,8 +82,11 @@ Left, in this order (also the no4 TODO in docs/IMPORTER.md):
    (`core/src/water_effects.cpp`).
 2. Done 2026-12-27: the falls, pools and backgrounds
    (`core/src/cavern_scenery.cpp`, `render_caverns.cpp`).
-3. Ice platforms, the crystal floor, the breakable wall, the water box and
-   spray, and the unknown objects (0x39, 0x53, 0x5B-0x60, id 0x11).
+3. Done 2026-12-27: ice platforms, the crystal floor, the breakable wall,
+   the water box and its alcove, the wooden bridge and the unknown objects
+   (`core/src/cavern_works.cpp`). Not tried by hand: breaking the crystal
+   floor with a real weapon (a crouching stab doesn't reach it) and room
+   15's ape bringing the bridge down (both pass in the tests).
 4. Scylla, the boss.
 
 Headless runs can start anywhere in a room with `--place X,Y`.

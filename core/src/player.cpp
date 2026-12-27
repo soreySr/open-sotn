@@ -1894,7 +1894,7 @@ void Player::collide(const Room& room) {
   // Deep water: the move is made at 3/4 of the speed, and the speed scaled
   // back up by 4/3 after it (as the original does, so rounding can shave a
   // little off).
-  const bool slowed = slowed_by_water();
+  const bool slowed = slowed_by_water() && !with_the_fall;
   if (slowed) { vx = vx * 3 / 4; vy = vy * 3 / 4; }
   if (abs_fx(vx) >= fx_from_int(2) || state == PlayerState::HighJump) {
     const ContactFlags before = contact;
@@ -1908,6 +1908,7 @@ void Player::collide(const Room& room) {
     collide_pass(room);
   }
   if (slowed) { vx = vx * 4 / 3; vy = vy * 4 / 3; }
+  with_the_fall = false;
 }
 
 Collider Player::probe(const Room& room, int px, int py) const {
