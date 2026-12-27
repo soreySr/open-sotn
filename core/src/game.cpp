@@ -1322,6 +1322,14 @@ void Game::start_room_scenery() {
   sky_flashes_.clear();
   wildlife_.clear();
   marble_sky_.clear();
+  chapel_sky_ = ChapelSky{};
+  if (room_.stage == "dai" || room_.stage == "bo5")
+    for (const Room::Object& o : room_.objects)
+      if (o.name == "clouds") {
+        chapel_sky_.here = true;
+        chapel_sky_.anchor_x = o.x;
+        break;
+      }
   castle_door_ = CastleDoor{};
   door_ = DoorPush{};
   run_ = OpeningRun{};
@@ -1721,7 +1729,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::CloakedKnight || def->second.behavior == EnemyKind::Toad ||
             def->second.behavior == EnemyKind::Frog || def->second.behavior == EnemyKind::KillerFish ||
             def->second.behavior == EnemyKind::FishheadPost || def->second.behavior == EnemyKind::FrozenShade ||
-            is_giant(def->second.behavior))) {
+            is_giant(def->second.behavior) || is_chapel_enemy(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
     if ((def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) &&
@@ -1743,7 +1751,8 @@ void Game::spawn_object(int i) {
         e.tag = ++tags_;  // its weapon and pieces find it by this
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
-      if (e.kind == EnemyKind::Toad || e.kind == EnemyKind::FishheadPost || e.kind == EnemyKind::FrozenShade)
+      if (e.kind == EnemyKind::Toad || e.kind == EnemyKind::FishheadPost || e.kind == EnemyKind::FrozenShade ||
+          is_chapel_enemy(e.kind))
         e.tag = ++tags_;  // its tongue, or its heads, find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
@@ -3002,6 +3011,7 @@ void Game::step(const InputFrame& input) {
   for (int id : wildlife_.take_sounds()) play_sfx(id);
   sky_flashes_.update();
   marble_sky_.update(frame_, [this] { return rand8(); });
+  ++chapel_sky_.ticks;
   door_.update(player_, cam_x_);
   // The doors, switches, weights and rocks: their rules, what they throw
   // out, and the solids they leave for the next frame's collision.
@@ -3960,6 +3970,7 @@ void Game::render(Framebuffer& fb) const {
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
   set_marble_sky(&marble_sky_);
+  set_chapel_sky(&chapel_sky_);
   set_twin_fight(&twin_);
   set_dop_fight(&dop_, vx, cam_y_);
   set_red_doors(&red_doors_);

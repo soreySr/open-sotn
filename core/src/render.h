@@ -83,6 +83,8 @@ void draw_spyglass_view(Framebuffer& fb);
 // Marble Gallery room 8's view outside (marble_sky.h), drawn by priority.
 class MarbleSky;
 void set_marble_sky(const MarbleSky* sky);
+struct ChapelSky;
+void set_chapel_sky(const ChapelSky* sky);  // render_chapel.cpp
 // The room's twin boss fight (twin_boss.h): its sealing blocks are drawn with the mechanisms.
 struct TwinBossFight;
 void set_twin_fight(const TwinBossFight* t);
@@ -129,6 +131,7 @@ void draw_dream_veil(Framebuffer& fb, const DreamScene& s);
 const Framebuffer* stage_picture_piece(const char* name, int palette, int piece);
 bool cavern_backdrop();  // its cave gaps show the backdrop colour
 void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
+void draw_chapel_sky(Framebuffer& fb, int cam_x);  // render_chapel.cpp
 // A puff of spray 18 px wide from `foot` up to `top` (screen px).
 void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot);
 void set_water_effects(const WaterEffects* fx);

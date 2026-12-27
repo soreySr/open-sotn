@@ -238,6 +238,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SuccubusSpike: return "succubus_spike";
     case EnemyKind::SuccubusSpikeTip: return "succubus_spike_tip";
     case EnemyKind::SuccubusBite: return "succubus_bite";
+    case EnemyKind::BoneHalberd: return "bone_halberd";
+    case EnemyKind::BoneHalberdAttack: return "bone_halberd_attack";
+    case EnemyKind::ChapelPiece: return "chapel_piece";
   }
   return "?";
 }
@@ -277,7 +280,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::ScyllaSkull, EnemyKind::ScyllaOrb, EnemyKind::ScyllaRock,
                                               EnemyKind::Wyrm,
                                               EnemyKind::Succubus, EnemyKind::SuccubusPetal, EnemyKind::SuccubusClone,
-                                              EnemyKind::SuccubusBall, EnemyKind::SuccubusSpikeTip, EnemyKind::SuccubusBite};
+                                              EnemyKind::SuccubusBall, EnemyKind::SuccubusSpikeTip, EnemyKind::SuccubusBite,
+                                              EnemyKind::BoneHalberd, EnemyKind::BoneHalberdAttack};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -348,6 +352,8 @@ EnemyDefs builtin_enemy_defs() {
   add("fishhead_fireball", EnemyKind::FishheadFireball, 1, 15, 4, 4);
   add("fishhead_flame", EnemyKind::FishheadFlame, 0, 18, 20, 16);
   add("frozen_shade", EnemyKind::FrozenShade, 20, 12, 4, 20);
+  add("bone_halberd", EnemyKind::BoneHalberd, 30, 12, 6, 22);
+  add("bone_halberd_attack", EnemyKind::BoneHalberdAttack, 0, 14, 0, 0);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
@@ -1004,6 +1010,11 @@ void update_bat(Enemy& e, EnemyContext& c) {
     case BAT_START:
       e.anim_set = OVL | 5;
       e.palette = 0x2C8;
+      // Stages other than the entrance keep the bat in a set of their own.
+      if (const auto* in = c.init_for(0x40)) {
+        e.anim_set = (*in)[0];
+        e.palette = (*in)[3];
+      }
       e.z = ZCENTER - 0xC;
       e.frame = 31;
       e.step = BAT_HANG;
@@ -13367,6 +13378,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::FishheadFireball: case EnemyKind::FishheadBubble: case EnemyKind::FishheadFlame:
     case EnemyKind::FishheadPart:
       update_caverns_entity(*this, c); break;
+    case EnemyKind::BoneHalberd: case EnemyKind::BoneHalberdAttack: case EnemyKind::ChapelPiece:
+      update_chapel_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
     case EnemyKind::FrozenShadeIcicleTip:
       update_frozen_shade_entity(*this, c); break;

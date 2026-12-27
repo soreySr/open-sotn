@@ -3253,6 +3253,132 @@
    "type": "s16",
    "count": 8
   },
+  "chapel.cloud_grids": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9348,
+   "type": "u8",
+   "count": 192
+  },
+  "chapel.cloud_planes": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9540,
+   "type": "s16",
+   "count": 12
+  },
+  "hippogryph.cloud_grids": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 6468,
+   "type": "u8",
+   "count": 192
+  },
+  "hippogryph.cloud_planes": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 6660,
+   "type": "s16",
+   "count": 12
+  },
+  "dai.halberd_idle": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7488,
+   "type": "u8",
+   "count": 14
+  },
+  "dai.halberd_lunge": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7504,
+   "type": "u8",
+   "count": 14
+  },
+  "dai.halberd_move": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7520,
+   "type": "u8",
+   "count": 14
+  },
+  "dai.halberd_spin_stab": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7536,
+   "type": "u8",
+   "count": 60
+  },
+  "dai.halberd_hop": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7596,
+   "type": "u8",
+   "count": 10
+  },
+  "dai.halberd_land": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7608,
+   "type": "u8",
+   "count": 12
+  },
+  "dai.halberd_piece_spin": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7620,
+   "type": "u16",
+   "count": 9
+  },
+  "dai.halberd_piece_life": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7640,
+   "type": "u8",
+   "count": 9
+  },
+  "dai.halberd_piece_vx": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7652,
+   "type": "s32",
+   "count": 9
+  },
+  "dai.halberd_piece_vy": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7688,
+   "type": "s32",
+   "count": 9
+  },
+  "dai.halberd_piece_x": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7724,
+   "type": "s16",
+   "count": 10
+  },
+  "dai.halberd_piece_y": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7744,
+   "type": "s16",
+   "count": 10
+  },
+  "dai.halberd_waits": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7764,
+   "type": "u8",
+   "count": 8
+  },
+  "dai.halberd_feet": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7772,
+   "type": "s16",
+   "count": 7
+  },
+  "dai.halberd_stride": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7788,
+   "type": "s16",
+   "count": 4
+  },
+  "dai.halberd_hop_feel": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7796,
+   "type": "s16",
+   "count": 6
+  },
+  "dai.halberd_reach": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 7808,
+   "type": "s16",
+   "count": 32
+  },
   "camera_lock.nz1_heights": {
    "file": "ST/NZ1/NZ1.BIN",
    "offset": 3488,

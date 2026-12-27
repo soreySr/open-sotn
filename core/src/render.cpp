@@ -1872,6 +1872,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   };
   marble_sky(0, bg_z);
   draw_cavern_scenery(fb, cam_x, cam_y, 0, bg_z);
+  draw_chapel_sky(fb, cam_x + g_screen_off);
   // The Clock Tower's clouds: priority 0x16, under the background layer.
   if (g_mechs)
     for (const Mechanism& m : g_mechs->list)

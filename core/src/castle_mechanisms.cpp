@@ -140,6 +140,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   // Other stages' objects share the lift's names.
   if ((*kind == Kind::Lift || *kind == Kind::LiftPiece) && room.stage != "no0" && room.stage != "cen") return false;
   if (*kind >= Kind::ChamberPlatform && *kind <= Kind::ChamberDark && room.stage != "cen") return false;
+  if (*kind == Kind::CtClouds && room.stage != "nz1") return false;  // the chapel's sky is its own (chapel_sky.h)
   for (const Mechanism& m : list)
     if (m.object == index) return true;  // already here
   Mechanism m;

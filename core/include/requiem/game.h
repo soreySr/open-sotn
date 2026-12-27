@@ -14,6 +14,7 @@
 #include "requiem/content_pack.h"
 #include "requiem/intro_wildlife.h"
 #include "requiem/marble_sky.h"
+#include "requiem/chapel_sky.h"
 #include "requiem/lightning_sprites.h"
 #include "requiem/pickups.h"
 #include "requiem/enemy.h"
@@ -586,6 +587,7 @@ private:
   CastleDoor castle_door_;
   IntroWildlife wildlife_;
   MarbleSky marble_sky_;
+  ChapelSky chapel_sky_;  // the Royal Chapel's and the Hippogryph's sky (display only)
   struct GhostSpawner { int object = -1, params = 0, timer = 1; };
   struct MedusaSpawner { int object = -1, params = 0, timer = 0; };
   std::vector<MedusaSpawner> medusa_spawners_;  // the Outer Wall's Medusa Head spawners (update_medusa_spawners)

@@ -87,6 +87,8 @@ add_library(requiem_core STATIC
   src/succubus.cpp
   src/dream_scene.cpp
   src/render_dream.cpp
+  src/render_chapel.cpp
+  src/chapel_enemies.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

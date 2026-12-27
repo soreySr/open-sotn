@@ -248,6 +248,10 @@ enum class EnemyKind : uint8_t {
   SuccubusSpike,     // a spike stretching from her wings
   SuccubusSpikeTip,  // its tip, the part that hurts
   SuccubusBite,      // never in the room: the numbers of her bite
+  // The Royal Chapel (chapel_enemies.cpp).
+  BoneHalberd,        // jabs, spins its halberd, lunges, hops over gaps
+  BoneHalberdAttack,  // its halberd's reach, following its picture
+  ChapelPiece,        // a piece of a beaten chapel enemy, spinning as it falls, then bursting
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -529,6 +533,9 @@ int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 // The Underground Caverns' own creatures (caverns_enemies.cpp).
 void update_caverns_entity(Enemy& e, EnemyContext& c);
+// The Royal Chapel's (chapel_enemies.cpp).
+void update_chapel_entity(Enemy& e, EnemyContext& c);
+bool is_chapel_enemy(EnemyKind k);  // placed by rooms as objects
 
 // A new enemy whose feet (or, for the original's enemies, whose position)
 // rest on the given point (room pixels).
