@@ -80,12 +80,15 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
       std::vector<int> first;
       for (const Json& v : cfg["water_first"].a) first.push_back(v.as_int());
       const bool listed = cfg["water_tables"].has(stage);  // a table not found by its first entry
-      const size_t at = listed ? size_t(num(cfg["water_tables"][stage]) - kStageBase) : find(ovl, halves(first));
-      for (size_t o = at; at != std::string::npos && o + 16 <= ovl.size() && water.list.size() < size_t(cfg["water_max"].as_int());
+      const Json& known = cfg["water_tables"][stage];  // where, or [where, how many rows]
+      const bool counted = listed && known.is_array();
+      const size_t at = listed ? size_t(num(counted ? known.a[0] : known) - kStageBase) : find(ovl, halves(first));
+      const size_t most = size_t(counted ? known.a[1].as_int() : cfg["water_max"].as_int());
+      for (size_t o = at; at != std::string::npos && o + 16 <= ovl.size() && water.list.size() < most;
            o += 16) {
         std::vector<int> e;
         for (size_t k = 0; k < 8; ++k) e.push_back(s16_at(ovl, o + 2 * k));
-        if (!(0 <= e[3] && e[3] < e[4] && e[4] <= 0x1000 && 0 <= e[5] && e[5] <= 7 && 0 <= e[6] && e[6] <= 7 && e[1] > 0)) break;
+        if (!counted && !(0 <= e[3] && e[3] < e[4] && e[4] <= 0x1000 && 0 <= e[5] && e[5] <= 7 && 0 <= e[6] && e[6] <= 7 && e[1] > 0)) break;
         water.list.push_back(ints(e));
       }
     }

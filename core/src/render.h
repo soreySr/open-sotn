@@ -107,6 +107,8 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front);
 // drawn (null: none).
 struct TransformFx;
 void set_transform_fx(const TransformFx* fx);
+class WaterEffects;
+void set_water_effects(const WaterEffects* fx);
 // What render_world draws entities from: the indexed animation sets (null:
 // placeholders), the stage whose overlay sets "0x8000 | n" means, and the
 // item data (equipment drops draw their icons).

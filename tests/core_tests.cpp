@@ -30,6 +30,7 @@
 #include "requiem/cutscene.h"
 #include "requiem/red_door.h"
 #include "requiem/sfx_ids.h"
+#include "requiem/water_effects.h"
 
 using namespace rq;
 
@@ -4416,6 +4417,42 @@ static void test_water() {
   CHECK(g.player().state != PlayerState::Wolf, "no wolf in deep water without the Holy Symbol");
 }
 
+// A room with several water areas, one with a current; what he throws up.
+static void test_water_effects() {
+  const std::vector<WaterArea> areas = {{0, 50, 0, 100, 200, 7, 7, 0}, {100, 60, 0, 100, 200, 7, 7, -0x2000}, {200, 60, 0, 100, 200, 7, 7, 0}};
+  CHECK(!WaterEffects::read(areas, 0, 2, 210, 150).in, "only the room's own areas count");
+  CHECK(!WaterEffects::read(areas, 0, 3, 70, 150).in && !WaterEffects::read(areas, 0, 3, 110, 99).in, "dry between and above");
+  const WaterReading at = WaterEffects::read(areas, 0, 2, 110, 150);
+  CHECK(at.in && at.depth == 50 && at.to_left == 10 && at.to_right == 50, "in the second area (depth %d)", at.depth);
+  WaterEffects fx;
+  WaterEffects::Wader w;
+  w.x = 110;
+  w.y = 150;
+  fx.update(at, w);
+  CHECK(fx.update(at, w) == -0x1000 * 16, "deep in it the current pulls at half its strength");
+  w.wall_left = true;
+  CHECK(fx.update(at, w) == 0, "not into a wall");
+  w.wall_left = false;
+  w.bat = true;
+  CHECK(fx.update(at, w) == -0x1800 * 16, "three quarters for the bat");
+  w.bat = false;
+  w.vy = FX(3);
+  CHECK(fx.update(at, w) == 0, "not while he falls");
+  // Falling in from above: one splash sound, then quiet.
+  fx.clear();
+  w.x = 230;
+  w.y = 95;
+  fx.update(WaterEffects::read(areas, 0, 3, w.x, w.y), w);
+  w.y = 104;
+  fx.update(WaterEffects::read(areas, 0, 3, w.x, w.y), w);
+  CHECK(fx.sounds.size() == 1 && fx.sounds[0].id == sfx::WATER_SPLASH_JUMP, "a splash as he falls in");
+  w.y = 108;
+  fx.update(WaterEffects::read(areas, 0, 3, w.x, w.y), w);
+  CHECK(fx.sounds.empty(), "only once");
+  for (int i = 0; i < 200; ++i) fx.update(WaterReading{}, WaterEffects::Wader{});
+  CHECK(fx.sheets.empty() && fx.drops.empty() && fx.puffs.empty(), "it all falls back");
+}
+
 // The first hallway: dark (flashing with the lightning) until the player is
 // past x 0x300, then the lights fade up over 120 frames with the castle's
 // flag set. Made-up room, no game data.
@@ -5110,6 +5147,7 @@ int main() {
   if (have_tables) test_status_and_menu();
   if (have_tables) test_drops_and_inventory();
   test_water();
+  test_water_effects();
   test_hallway_lights();
   test_lightning();
   test_candles();

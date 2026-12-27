@@ -245,7 +245,12 @@ the core tests guard the importer's output. A developer cache:
   (`sprites.json`: 2 Spear Guard, 3 Toad and Frog, 4 Fishhead, 6 Bat,
   7 Frozen Shade, 8 Bone Archer, 9 Killer Fish, 10 Skeleton Ape, 11 the
   breakables), its 37 prizes, its set-up table, its breakables (laid out
-  like the Clock Tower's) and its thirteen water areas (`water_tables`).
+  like the Clock Tower's) and its 34 water areas (`water_tables`; two
+  rows are blank, so the table's length is given).
+  - Alucard in the water (`water_effects.cpp`, the `water.*` game tables,
+    every stage): a room's object gives its first area and how many
+    (params: count << 8 | first). Splashes going in and out, spray on
+    slopes and falls, ripples as he wades, and the current's pull.
   The stage-name banner (castle flag no4_name, saved) and the bats work;
   the Spear Guard, Bone Archer and Skeleton Ape use the behaviours other
   stages share.
@@ -266,8 +271,8 @@ the core tests guard the importer's output. A developer cache:
     iron gate, which rises (the `ferry_gate_open` tile swap). Saved: met
     him (both places) and the gate.
   - TODO: the boat's own splashes and bow waves (the shared merman splash
-    stands in), the waterfalls and water
-    effects (objects 0x16, 0x1C-0x2C), the column parallax, the ice
+    stands in), the waterfalls and background
+    effects (objects 0x1C-0x2C), the column parallax, the ice
     platforms, the crystal floor, the breakable wall, the water box and
     spray, and Scylla.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall

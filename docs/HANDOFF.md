@@ -63,7 +63,11 @@ the layout (12 grid rooms), the way in from the trapdoor shaft, the
 trapdoor open from the start. Next is whatever the owner picks from the
 "Not done yet" list there (tile art, waterfalls, under water, enemies).
 
-## Paused (2026-12-08): the Underground Caverns (no4)
+## In progress (picked up again 2026-12-27): the Underground Caverns (no4)
+
+The Clock Tower's leftovers were finished first. One guess there: a cracked
+wall still whole keeps Alucard from coming out inside it from the next room
+(`Game::walled_off`); what the original does isn't known.
 
 Done: the rooms and sprite sets, the stage's own enemies (Toad, Frog,
 Killer Fish, Fishhead, Frozen Shade) and the Ferryman (`core/src/ferry.cpp`:
@@ -74,10 +78,8 @@ use the shared merman splash as a stand-in; in room 23 a standing Alucard
 hits the low ceiling and has to crouch, as in the original.
 
 Left, in this order (also the no4 TODO in docs/IMPORTER.md):
-1. Water effects (the shared EntityAlucardWaterEffect and its splash,
-   surfacing, side-splash and drop objects, no4 ids 0x16-0x1B, and the
-   water's current pushing Alucard). Requiem has only the depth, pain and
-   sounds (`Game::update_water`).
+1. Done 2026-12-27: water effects and the current
+   (`core/src/water_effects.cpp`).
 2. Waterfalls and the cavern background effects (0x1C-0x2C), the column
    parallax (0x1F).
 3. Ice platforms, the crystal floor, the breakable wall, the water box and

@@ -3169,6 +3169,30 @@
    "type": "u16",
    "count": 6
   },
+  "water.slopes": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9488,
+   "type": "s16",
+   "count": 8
+  },
+  "water.splash_rise": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9520,
+   "type": "s32",
+   "count": 8
+  },
+  "water.puff_speeds": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9564,
+   "type": "s32",
+   "count": 16
+  },
+  "water.puff_angles": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 9628,
+   "type": "s16",
+   "count": 8
+  },
   "camera_lock.nz1_heights": {
    "file": "ST/NZ1/NZ1.BIN",
    "offset": 3488,

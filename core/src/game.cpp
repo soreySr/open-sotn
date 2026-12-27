@@ -1202,6 +1202,8 @@ void Game::start_room_scenery() {
   camera_locks_.clear();
   cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
   water_index_ = -1;
+  water_count_ = 0;
+  water_fx_.clear();
   sky_flashes_.clear();
   wildlife_.clear();
   marble_sky_.clear();
@@ -1675,7 +1677,12 @@ void Game::spawn_object(int i) {
     const bool* shown = stage_name_flag();
     if (shown && !*shown && !stage_name_.active()) stage_name_.start();
   }
-  else if (o.name == "alu_water_effect") { if (water_index_ < 0) water_index_ = o.params & 0xFF; }
+  else if (o.name == "alu_water_effect" || o.name == "alucard_water_effect") {
+    if (water_index_ < 0) {
+      water_index_ = o.params & 0xFF;
+      water_count_ = o.params >> 8;
+    }
+  }
   else if (o.name == "zombie_spawner") { if (zombie_spawner_.object < 0) zombie_spawner_ = ZombieSpawner{i, o.y, 1, 0}; }
   else if (o.name == "castle_door") { castle_door_ = CastleDoor{}; castle_door_.active = true; castle_door_.x = o.x; castle_door_.y = o.y; }
   else if (o.name == "candle_table") {
@@ -2355,55 +2362,48 @@ bool Game::water_tile(int x, int y) const {
 // centre, 5 as a bat or mist), and whether he is under it (deeper than 16
 // standing, 8 crouching or as the wolf, 6 as a bat or mist, 4 as a crouching
 // wolf). Under it, without the Holy Symbol, it hurts: 1 HP every 10 frames,
-// the scrape each time and the pain voice at most every 32.
+// the scrape each time and the pain voice at most every 32. The splashes,
+// ripples and the pull of a current are water_effects.h.
 void Game::update_water() {
-  const int depth_before = player_.water_depth;
   player_.water_depth = 0;
   player_.deep_water = false;
   player_.deep_depth = 0;
   if (water_pain_) --water_pain_;
-  if (wade_timer_) --wade_timer_;
   const auto sd = stage_data_.find(room_.stage);
-  const bool table = water_index_ >= 0 && sd != stage_data_.end() && size_t(water_index_) < sd->second.water.size();
-  const int px = fx_floor(player_.x);
   const PlayerState st = player_.state;
-  const bool small = st == PlayerState::Bat || st == PlayerState::Mist;
+  const bool bat = st == PlayerState::Bat, mist = st == PlayerState::Mist, small = bat || mist;
   const bool wolf = st == PlayerState::Wolf;
   const bool crouch = st == PlayerState::Crouch || (wolf && player_.sub == sub::WOLF_CROUCH);
-  const int py = fx_floor(player_.y) + (small ? 5 : 25);
-  // The surface: the stage's water table, or else (a room of a pack's own
-  // stage) the top of the water tiles over the point it is measured from.
-  int surface = 0;
-  if (table) {
-    const std::array<int, 8>& w = sd->second.water[size_t(water_index_)];
-    if (px < w[0] || px >= w[0] + w[1] || py <= w[3] || py >= w[4]) return;
-    surface = w[3];
-  } else {
-    // Only a stage with no water table of its own (the disc's stages keep
-    // the original's rule: no water effect in the room, no water).
-    if ((sd != stage_data_.end() && !sd->second.water.empty()) || !water_tile(px, py)) return;
-    surface = py - (py & 15);
-    while (surface > 0 && water_tile(px, surface - 1)) surface -= 16;
+  WaterEffects::Wader w;
+  w.x = fx_floor(player_.x);
+  w.y = fx_floor(player_.y) + (small ? 5 : 25);
+  w.vx = player_.vx;
+  w.vy = player_.vy;
+  w.full = crouch ? (wolf ? 10 : 20) : small ? 12 : wolf ? 20 : 40;
+  w.bat = bat;
+  w.mist = mist;
+  w.wall_left = player_.contact.wall_left;
+  w.wall_right = player_.contact.wall_right;
+  // The stage's water areas, or else (a room of a pack's own stage, with no
+  // table) the top of the water tiles over the point it is measured from.
+  WaterReading at;
+  if (sd != stage_data_.end() && !sd->second.water.empty()) {
+    if (water_index_ >= 0) at = WaterEffects::read(sd->second.water, water_index_, water_count_, w.x, w.y);
+  } else if (water_tile(w.x, w.y)) {
+    int surface = w.y - (w.y & 15);
+    while (surface > 0 && water_tile(w.x, surface - 1)) surface -= 16;
+    at.in = true;
+    at.depth = w.y - surface;
+    at.to_left = at.to_right = 0x100;
+    at.area = {w.x - 0x100, 0x200, 0, surface, room_.pixel_height(), 7, 7, 0};
   }
-  const int depth = py - surface;
-  player_.water_depth = depth;
+  player_.x += water_fx_.update(at, w);
+  for (const WaterEffects::Heard& h : water_fx_.sounds) play_sfx(h.id, 0x7F, water_pan(h.x - cam_x_));
+  if (!at.in) return;
   const int limit = crouch ? (wolf ? 4 : 8) : small ? 6 : wolf ? 8 : 16;
-  const int full = crouch ? (wolf ? 10 : 20) : small ? 12 : wolf ? 20 : 40;  // sp4A: wading depth
-  player_.deep_water = depth > limit;
-  player_.deep_depth = std::max(0, depth - limit);
-  // The water's sounds: a splash going in, a ripple wading along.
-  // Both panned by where Alucard is on screen (EntitySplashWater,
-  // EntityWaterSurface), at full volume. Going in he throws up the same
-  // spray as a merman breaking the surface.
-  // TODO(verify): that Alucard's splash is the merman's spray (EntitySplashWater) at his feet.
-  if (!depth_before && !small && player_.vy > 0) {
-    play_sfx(SFX_WATER_SPLASH, 0x7F, water_pan(px - cam_x_));
-    enemies_.push_back(make_water_splash(px, surface, 0x94));
-  }
-  if (!small && depth <= full && player_.vx != 0 && !wade_timer_) {
-    play_sfx(SFX_WATER_WADE, 0x7F, water_pan(px - cam_x_));
-    wade_timer_ = 8;
-  }
+  player_.water_depth = at.depth;
+  player_.deep_water = at.depth > limit;
+  player_.deep_depth = std::max(0, at.depth - limit);
   if (!player_.deep_water || relics_.holy_symbol || dying_ || player_.invincible_timer > 0 ||
       player_.state == PlayerState::Hit)
     return;
@@ -2553,7 +2553,6 @@ void Game::step(const InputFrame& input) {
   const PlayerState state_before = player_.state;
   const FrameSet set_before = frame_set_of(player_.anim.anim);
   const int frame_before = player_.anim.frame();
-  const int depth_before = player_.water_depth;
   // Up + attack throws the sub-weapon carried, when there are hearts for it
   // and fewer than its chainLimit are out (subweapons.h).
   // The hands hold what the equipment says (also after a change from outside the menu).
@@ -2672,7 +2671,6 @@ void Game::step(const InputFrame& input) {
     bat_screech_ = straight;
   }
   if (player_.wolf_bark) play_sfx(SFX_WOLF_BARK);
-  (void)depth_before;  // TODO: the water's splash pictures (EntitySplashWater) aren't drawn yet
   if (player_.swing_sound) play_sfx(player_.swing_sound);  // the weapon's own sound, at its pose
   else if (player_.swing_count != swings_before && !player_.swing.data) play_sfx(SFX_WEAPON_SWISH);  // stand-in sword
   // Half the time a swing comes with one of Alucard's four attack shouts
@@ -3518,6 +3516,7 @@ void Game::render(Framebuffer& fb) const {
   // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
   set_player_hidden(mist_.active() && mist_.step != MistCloud::DONE);
   set_transform_fx(&transform_fx_);
+  set_water_effects(&water_fx_);
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);

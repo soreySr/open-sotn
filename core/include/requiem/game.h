@@ -22,6 +22,7 @@
 #include "requiem/menu_graphics.h"
 #include "requiem/save.h"
 #include "requiem/palette_anims.h"
+#include "requiem/water_effects.h"
 #include "requiem/enemy_book.h"
 #include "requiem/save_coffin.h"
 #include "requiem/hud.h"
@@ -621,10 +622,11 @@ private:
   std::set<std::string> taken_;
   std::vector<uint8_t> beaten_;
   int ferry_talk_ = -1;        // the Ferryman's talk playing (the boat's parameter), -1 none
-  int water_index_ = -1;      // the room's water area (alu_water_effect), -1 none
+  int water_index_ = -1;      // the room's first water area (alu_water_effect), -1 none
+  int water_count_ = 0;       // and how many it has
+  WaterEffects water_fx_;     // what he throws up in it
   int water_pain_ = 0;        // deep water: frames before the next pain voice
   bool bat_screech_ = false;
-  int wade_timer_ = 0;        // frames before the next wading ripple sound  // the bat flew straight last frame (g_BatScreechDone)
   int pending_damage_ = -1;   // damage of an enemy's hit about to land; -1: none queued
   int pending_element_ = 0;
   int dying_ = 0;            // frames until coming back; 0: alive

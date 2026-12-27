@@ -26,6 +26,7 @@
 #include "requiem/font.h"
 #include "requiem/trig.h"
 #include "requiem/transform_fx.h"
+#include "requiem/water_effects.h"
 #include "requiem/red_door.h"
 #include "requiem/death_encounter.h"
 #include "requiem/castle_mechanisms.h"
@@ -1022,6 +1023,7 @@ void add_glare(Framebuffer& fb, int k) {
 
 // The castle's mechanisms (castle_mechanisms.h), set for the frame drawn.
 const Mechanisms* g_mechs = nullptr;
+const WaterEffects* g_water_fx = nullptr;
 const MarbleSky* g_marble_sky = nullptr;
 const StageSprites* g_mech_set = nullptr;
 const Tileset* g_mech_tiles = nullptr;
@@ -1987,6 +1989,7 @@ void set_marble_sky(const MarbleSky* sky) { g_marble_sky = sky; }
 void set_screen_offset(int x) { g_screen_off = x; }
 void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
+void set_water_effects(const WaterEffects* fx) { g_water_fx = fx; }
 std::string g_sprite_stage = "no3";
 int g_sprite_gfx_bank = -1;
 
@@ -2669,7 +2672,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 
 // The shared effect pictures (extras.json, "effects"), by frame.
 namespace effect_picture {
-constexpr int BLOOD_SMALL = 1, BLOOD_BIG = 5, BLOOD_DROP = 11, ROUND_GLOW = 12, SMALL_LIGHT = 13;
+constexpr int BLOOD_SMALL = 1, BLOOD_BIG = 5, BLOOD_DROP = 11, ROUND_GLOW = 12, SMALL_LIGHT = 13, WATER_SHEET = 14, SPRAY = 15;
 }
 const SpriteSet* effect_pictures(int frame) {
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find("effects") : nullptr;
@@ -2683,6 +2686,92 @@ void draw_effect(Framebuffer& fb, const SpriteSet& set, int frame, int x, int y,
   d.scale_x = w * 0x100 / p.w;
   d.scale_y = h * 0x100 / p.h;
   draw_sprite(fb, g_sprite_bank->palettes, set, frame, x, y, d);
+}
+
+// A standing piece of water: straight sides from x0 to x1, its top and foot
+// (left and right end each) shaded `lit_top` to `lit_foot`, added in whole or
+// at a quarter. `u0`-`u1` are the picture's columns, all of its rows from top
+// to foot; a palette of 0 is white. Without the picture, plain pale blue.
+struct WaterSheetDraw {
+  int x0, x1, top_l, top_r, foot_l, foot_r;
+  double u0, u1;
+  int lit_top, lit_foot, palette;
+  bool quarter;
+};
+void draw_water_sheet(Framebuffer& fb, int picture, const WaterSheetDraw& s) {
+  const SpriteSet* set = effect_pictures(picture);
+  const SpriteSet::Part* part = set ? &set->frames[size_t(picture)][0] : nullptr;
+  const auto* pal = part && s.palette ? g_sprite_bank->palettes.find(s.palette) : nullptr;
+  if (s.x1 <= s.x0) return;
+  for (int x = std::max(0, s.x0); x < std::min(fb.width(), s.x1); ++x) {
+    const double across = (x - s.x0 + 0.5) / (s.x1 - s.x0);
+    const double top = s.top_l + (s.top_r - s.top_l) * across, foot = s.foot_l + (s.foot_r - s.foot_l) * across;
+    if (top == foot) continue;
+    const int from = std::max(0, int(std::ceil(std::min(top, foot) - 0.5)));
+    const int to = std::min(fb.height(), int(std::ceil(std::max(top, foot) - 0.5)));
+    for (int y = from; y < to; ++y) {
+      const double down = std::clamp((y + 0.5 - top) / (foot - top), 0.0, 0.9999);
+      uint32_t c = rgb(150, 170, 220);
+      if (part) {
+        const int u = std::clamp(int(s.u0 + (s.u1 - s.u0) * across), 0, part->w - 1), v = int(down * part->h);
+        const uint8_t ink = part->index[size_t(v) * size_t(part->w) + size_t(u)];
+        if (!ink) continue;
+        if (s.palette && !pal) continue;
+        const uint16_t raw = pal ? (*pal)[ink & 15] : 0x7FFF;
+        if (!raw) continue;
+        c = psx_rgb(raw);
+      }
+      const double lit = (s.lit_top + (s.lit_foot - s.lit_top) * down) / 128 / (s.quarter ? 4 : 1);
+      const uint32_t under = fb.get(x, y);
+      auto add = [&](int below, int ch) { return uint8_t(std::min(255, below + std::min(255, int(ch * lit)))); };
+      fb.put(x, y, rgb(add(red(under), red(c)), add(green(under), green(c)), add(blue(under), blue(c))));
+    }
+  }
+}
+
+// What Alucard throws up in the water (water_effects.h), over him.
+void draw_water_effects(Framebuffer& fb, int cam_x, int cam_y) {
+  if (!g_water_fx) return;
+  constexpr int kBlue = 0x162, kPale = 0x161;
+  for (const WaterEffects::Sheet& s : g_water_fx->sheets) {
+    if (!s.age) continue;
+    const int foot = fx_floor(s.base) - cam_y, top = foot - fx_floor(s.rise);
+    WaterSheetDraw d{s.left - cam_x, s.right - cam_x, top + s.lean, top - s.lean, foot + s.lean, foot - s.lean,
+                     0, 30, s.top, s.foot, kBlue, true};
+    if (!s.ripple) {
+      d.u0 = s.cut_left * 32.0 / 28;
+      d.u1 = d.u0 + (s.right - s.left) * 32.0 / 28;
+    }
+    draw_water_sheet(fb, effect_picture::WATER_SHEET, d);
+    // Again over it: a ripple in a paler tone, a splash as plain white light
+    // from its foot.
+    if (s.ripple) {
+      d.palette = kPale;
+    } else {
+      d.palette = 0;
+      d.quarter = false;
+      d.lit_top = 0;
+      d.lit_foot = s.glow;
+    }
+    draw_water_sheet(fb, effect_picture::WATER_SHEET, d);
+  }
+  for (const WaterEffects::Puff& p : g_water_fx->puffs) {
+    if (!p.age) continue;
+    const int x = fx_floor(p.x) - cam_x, y = fx_floor(p.y) - cam_y, half = (p.age - 1) / 2 + 4;
+    draw_water_sheet(fb, effect_picture::SPRAY,
+                     {x - half, x + half, y - half, y - half, y + half, y + half, 0, 15, 128 - 3 * p.age,
+                      std::max(0, 128 - 4 * p.age), kPale, false});
+  }
+  for (const WaterEffects::Drop& w : g_water_fx->drops) {
+    if (!w.age) continue;
+    const int x = fx_floor(w.x) - cam_x, y = fx_floor(w.y) - cam_y, k = w.light / 4;
+    for (int dy = 0; dy < 2; ++dy)
+      for (int dx = 0; dx < 2; ++dx) {
+        const uint32_t c = fb.get(x + dx, y + dy);
+        fb.put(x + dx, y + dy, rgb(uint8_t(std::min(255, red(c) + k)), uint8_t(std::min(255, green(c) + k)),
+                                   uint8_t(std::min(255, blue(c) + k))));
+      }
+  }
 }
 
 // The bloody zombie's blood (enemy.cpp, update_blood).
@@ -3203,6 +3292,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
       draw_sprite(fb, g_sprite_bank->palettes, *g_weapon->front, g_weapon->frame, g_weapon->x - cam_x,
                   g_weapon->y - cam_y, g_weapon->draw);
     if (shield && !g_shield_flying) draw_shield(g_shield->front);
+    draw_water_effects(fb, cam_x, cam_y);
     if (shield && g_shield_flying) { draw_shield(g_shield->set); draw_shield(g_shield->front); }
     // A stand-in streak for the stand-in sword only: a swing from your disc's
     // weapon data with no picture (a punch) shows Alucard's own pose alone.
