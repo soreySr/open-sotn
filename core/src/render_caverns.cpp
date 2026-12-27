@@ -9,6 +9,7 @@
 #include "render.h"
 #include "requiem/cavern_scenery.h"
 #include "requiem/game_tables.h"
+#include "requiem/scylla.h"
 #include "requiem/sprites.h"
 
 namespace rq {
@@ -48,6 +49,7 @@ constexpr int kBroadNear = 0x20;     // the near falls' palettes, from the front
 constexpr int kLand = 0x5B0, kMistTop = 0x3E0, kMistEnd = 0x5E0;
 
 const CavernScenery* g_cavern = nullptr;
+const ScyllaFight* g_flood = nullptr;  // Scylla's rising water moves her rooms' rows
 int g_player_x = 0, g_room_width = 0;
 
 int wrap(int v, int m) { return (v % m + m) % m; }
@@ -113,7 +115,7 @@ constexpr int kAlcove = 13;
 void draw_tints(const View& v, const CavernScenery& c, int params) {
   for (int i = params & 0xFF, n = params >> 8; n > 0 && size_t(i) < kTints.size(); ++i, --n) {
     const Box& b = kTints[size_t(i)];
-    const int top = b.y - (i == kAlcove ? c.alcove : 0);
+    const int top = g_flood ? g_flood->tint_y(i, b.y) : b.y - (i == kAlcove ? c.alcove : 0);
     for (int y = std::max(0, top - v.y); y < std::min(v.fb.height(), b.bottom - v.y); ++y)
       for (int x = std::max(0, b.x - v.x); x < std::min(v.fb.width(), b.x + b.width - v.x); ++x)
         mix_in(v.fb, x, y, {0, 0x10, 0x20}, blend_mode::HALF);
@@ -130,7 +132,8 @@ void draw_surfaces(const View& v, const CavernScenery& c, int params) {
     if (pours && i + 1 < end && kSurfaces[size_t(i + 1)].x + kSurfaces[size_t(i + 1)].width == left) left += c.flutter;
     if (pours && i > first && kSurfaces[size_t(i - 1)].x == right) right += c.flutter;
     Paint p{SURFACE + kSheen[c.ticks / 10 % 4], 0, blend_mode::HALF};
-    paint(v.fb, p, left - v.x, s.y - (i == kAlcove ? c.alcove : 0) - v.y, right - left, 1,
+    const int y = g_flood ? g_flood->surface_y(i, s.y) : s.y - (i == kAlcove ? c.alcove : 0);
+    paint(v.fb, p, left - v.x, y - v.y, right - left, 1,
           [&](int dx, int) { return Texel{wrap(left + dx - s.drift * c.ticks, 126), 0}; });
   }
 }
@@ -243,7 +246,8 @@ int depth_of(CavernScenery::Kind k) {
 
 }  // namespace
 
-void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width) {
+void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width, const ScyllaFight* flood) {
+  g_flood = flood;
   g_cavern = c && !c->pieces.empty() ? c : nullptr;
   g_player_x = player_x;
   g_room_width = room_width;

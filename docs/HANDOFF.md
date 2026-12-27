@@ -63,7 +63,7 @@ the layout (12 grid rooms), the way in from the trapdoor shaft, the
 trapdoor open from the start. Next is whatever the owner picks from the
 "Not done yet" list there (tile art, waterfalls, under water, enemies).
 
-## In progress (picked up again 2026-12-27): the Underground Caverns (no4)
+## Done 2026-12-27: the Underground Caverns (no4) and Scylla (bo3)
 
 The Clock Tower's leftovers were finished first. One guess there: a cracked
 wall still whole keeps Alucard from coming out inside it from the next room
@@ -73,11 +73,10 @@ Done: the rooms and sprite sets, the stage's own enemies (Toad, Frog,
 Killer Fish, Fishhead, Frozen Shade) and the Ferryman (`core/src/ferry.cpp`:
 his talk in the stage's compact dialogue box, the boat, the drop over the
 falls, the boat lifts, and in room 23 with the Merman Statue the long row
-past the iron gate). Known gaps there: the boat's splashes and bow waves
-use the shared merman splash as a stand-in; in room 23 a standing Alucard
-hits the low ceiling and has to crouch, as in the original.
+past the iron gate). In room 23 a standing Alucard hits the low ceiling and
+has to crouch, as in the original.
 
-Left, in this order (also the no4 TODO in docs/IMPORTER.md):
+The list it was picked up for, now done:
 1. Done 2026-12-27: water effects and the current
    (`core/src/water_effects.cpp`).
 2. Done 2026-12-27: the falls, pools and backgrounds
@@ -87,7 +86,11 @@ Left, in this order (also the no4 TODO in docs/IMPORTER.md):
    (`core/src/cavern_works.cpp`). Not tried by hand: breaking the crystal
    floor with a real weapon (a crouching stab doesn't reach it) and room
    15's ape bringing the bridge down (both pass in the tests).
-4. Scylla, the boss.
+4. Done 2026-12-27: Scylla and the Scylla Wyrm (`core/src/scylla.cpp`,
+   `render_scylla.cpp`, stage bo3): both fights, the gates, the passage that
+   floods and drains, the music and the prize. The headless runs use
+   Alucard's opening equipment, so how hard she is with what a player really
+   has by then hasn't been felt out by hand.
 
 Headless runs can start anywhere in a room with `--place X,Y`.
 

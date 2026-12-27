@@ -16,13 +16,20 @@
  "dra_sets_with": "no3",
  "dra_sets_bank": 6,
  "stages": {
+  "bo3": {
+   "_about": "Scylla's rooms: overlay sets 1 the stage's own objects (the gates), 2 Scylla and the Wyrms, 3 the flames she burns in, 11 the breakables. The blade of water she throws (page 0x12) and a Wyrm's body, its head end first (page 0x13), are drawn as quads. cavern: the caverns' water, as no4's.",
+   "rects": {"water_blade": [[18, 96, 224, 32, 32, "0x203"]], "wyrm_body": [[19, 73, 96, 183, 32, "0x205"]],
+             "cavern": [[15, 129, 129, 126, 1, "0x5E"], [15, 129, 137, 126, 1, "0x5E"], [15, 129, 145, 126, 1, "0x5E"], [15, 1, 129, 126, 70, "0x85"], [14, 233, 1, 20, 126, "0x84"], [14, 252, 132, 2, 96, "0x90"], [14, 233, 132, 14, 96, "0xB0"], [15, 130, 4, 27, 96, "0x90"], [14, 135, 1, 96, 254, "0xA0"], [15, 204, 1, 49, 126, "0xA0"], [15, 17, 1, 111, 126, "0xA0"]]},
+   "rect_banks": {"water_blade": 1, "wyrm_body": 1, "cavern": 1},
+   "sets": {"1": [1, "0x0"], "2": [null, "0x48"], "3": [null, "0x54"], "11": [null, "0x5B"]}
+  },
   "no4": {
    "_about": "Underground Caverns: overlay sets 2 Spear Guard, 3 Toad and Frog, 4 Fishhead, 6 Bat, 7 Frozen Shade, 8 Bone Archer, 9 Killer Fish, 10 Skeleton Ape, 11 the breakables; 1 the stage's own objects (the ferryman's boat, the waterfalls); the stage-name banner from page 17 (its room's bank, 1); the boat lifts' hooks, links and cradle and their chains and gears from page 0xF (room 25's bank, 5): gear, chain, hook, link, cradle; cavern, the water scenery (cavern_scenery.h): the surface's light in three states, the light behind the gaps, a column, a far thread of water, a narrow and a broad fall, the great fall's head and body, the river pouring over (falling water runs through 14 palettes from the first). Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
              "ferry": [[15, 193, 225, 30, 30, "0x5F"], [15, 244, 156, 8, 96, "0x5F"], [15, 228, 196, 8, 18, "0x5F"], [15, 226, 225, 12, 30, "0x5F"], [15, 128, 225, 64, 30, "0x5F"]],
              "cavern": [[15, 129, 129, 126, 1, "0x5E"], [15, 129, 137, 126, 1, "0x5E"], [15, 129, 145, 126, 1, "0x5E"], [15, 1, 129, 126, 70, "0x85"], [14, 233, 1, 20, 126, "0x84"], [14, 252, 132, 2, 96, "0x90"], [14, 233, 132, 14, 96, "0xB0"], [15, 130, 4, 27, 96, "0x90"], [14, 135, 1, 96, 254, "0xA0"], [15, 204, 1, 49, 126, "0xA0"], [15, 17, 1, 111, 126, "0xA0"]]},
    "rect_banks": {"stage_name": 1, "ferry": 5},
-   "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x4B"], "4": [null, "0x4A"], "6": [null, "0x4F"], "7": [null, "0x4C"], "8": [null, "0x4E"], "9": [null, "0x50"], "10": [null, "0x4C"], "11": [null, "0x5B"]}
+   "sets": {"1": [1, "0x0"], "2": [null, "0x48"], "3": [null, "0x4B"], "4": [null, "0x4A"], "6": [null, "0x4F"], "7": [null, "0x4C"], "8": [null, "0x4E"], "9": [null, "0x50"], "10": [null, "0x4C"], "11": [null, "0x5B"]}
   },
   "nz1": {
    "_about": "Clock Tower: the sky's clouds from texture page 0x15 (room 10's bank, 3). Overlay sets 3 Skull Lord, 4 Harpy, 5 Cloaked Knight, 6 Sword Lord and Vandal Sword, 7 Phantom Skull and Flail Guard, 8 Flea Armor and Flea Man, 9 the wall sconce, 10 the candelabras, urns, jug and bust (breakables), 11 Karasuman, 12 Medusa Head; 1 the stage's own objects. Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
@@ -512,6 +519,7 @@
    "no0": [[0, 0]],
    "nz1": [[0, 0]],
    "no4": [[0, 0]],
+   "bo3": [[0, 0]],
    "no3": [
     [
      0,

@@ -636,6 +636,13 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
       if (!o.gone && o.tag == struck.tag && is_giant(o.kind)) owner = &o;
     if (!owner || owner->defeated) return;
   }
+  // So does the wolf's head to Scylla, and any part of a Wyrm to its root.
+  if (scylla_part(struck)) {
+    owner = nullptr;
+    for (Enemy& o : enemies_)
+      if (!o.gone && o.tag == struck.tag && scylla_body(o)) owner = &o;
+    if (!owner || owner->defeated) return;
+  }
   Enemy& e = *owner;
   ++hits_landed_;
   // 0x7FFF HP (the furniture, a summon fading in): no damage and no flash,
@@ -686,7 +693,7 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   }
   e.flash_kind = flash_kind;
   e.flash = enemy_tuning::FLASH_FRAMES;
-  if (is_giant(e.kind)) spread_hit(e, struck, attacker);
+  if (is_giant(e.kind) || scylla_body(e)) spread_hit(e, struck, attacker);
 }
 
 void Game::beat_everything() {
@@ -706,7 +713,8 @@ void Game::spread_hit(const Enemy& body, const Enemy& struck, int attacker) {
   bool after = false;
   for (Enemy& p : enemies_) {
     if (&p == &struck) after = true;
-    if (p.gone || p.tag != body.tag || p.kind != EnemyKind::GiantPart) continue;
+    if (p.gone || p.tag != body.tag || (p.kind != EnemyKind::GiantPart && !scylla_part(p))) continue;
+    if (body.defeated && scylla_part(p)) p.defeated = true;
     if (!body.defeated) {
       p.immune_for[size_t(attacker)] = body.immune_for[size_t(attacker)] + (after && &p != &struck ? 1 : 0);
       p.stun = body.stun;
@@ -1079,6 +1087,7 @@ void Game::update_entities() {
   c.twin = twin_.active ? &twin_.link : nullptr;
   c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
   c.kara_fight = kara_.active ? &kara_.flags : nullptr;
+  c.scylla = scylla_stage() ? &scylla_ : nullptr;
   std::vector<std::string> tile_swaps;
   c.tile_swaps = &tile_swaps;
   c.dop = dop_.active ? &dop_ : nullptr;
@@ -1254,11 +1263,17 @@ void Game::start_room_scenery() {
   if (room_.stage != flags_stage_) {
     castle_flags_.trapdoor = castle_flags_.no1_rising = false;
     flags_stage_ = room_.stage;
+    scylla_ = ScyllaFight{};
     mechanisms_.ct_gears = mechanisms_.ct_bridge = 0;
     for (int& t : mechanisms_.ct_gear_turn) t = 0;
     // The Outer Wall's weather is picked again on every change of stage,
     // once it has been seen (dra/game_handlers.c, the stage loading step).
     if (castle_flags_.no1_weather & 0x80) castle_flags_.no1_weather = 0x80 + kNo1Weathers[size_t(rand8() & 0xF)];
+  }
+  if (scylla_stage()) {
+    scylla_.boss_beaten = castle_flags_.scylla;
+    scylla_.wyrm_beaten = castle_flags_.scylla_wyrm;
+    scylla_.enter(room_);
   }
   sky_angle_ = 0;
   lightning_idle_ = false;
@@ -1377,6 +1392,7 @@ void Game::spawn_object(int i) {
     librarian_.walls.push_back({o.x, o.y});  // the chair's alcove's sides
   }
   else if (o.name == "lib_shop_2b") {}  // the door's trigger: part of the librarian's scene
+  else if (scylla_stage() && place_scylla(o, i)) {}
   else if (o.name == "boss_door_trigger" && room_.stage == "nz1") {
     // Karasuman's fight (karasuman.h): him crouched in the middle of the
     // room, until he has been beaten.
@@ -2026,6 +2042,7 @@ int Game::music_id() const {
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
+  if (scylla_stage() && !room_.loading_room) return scylla_.music;
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
   // A cutscene's spoken line has the stream; once the scene has stopped the
@@ -2302,6 +2319,7 @@ int Game::music_volume() const {
 }
 
 void Game::reset() {
+  scylla_ = ScyllaFight{};
   // A restart: the room as converted (undoing tile swaps), the opening not
   // yet played and full health, so a reset always reproduces the same run.
   status_.new_game();
@@ -2403,6 +2421,14 @@ void Game::update_roar() {
   roar_ = now;
 }
 
+void Game::splash_water(std::vector<WaterMark>& marks) {
+  for (const WaterMark& m : marks) {
+    water_fx_.mark(m);
+    if (!m.wave) play_sfx(sfx::WATER_SPLASH_JUMP, 0x7F, water_pan(m.x - cam_x_));
+  }
+  marks.clear();
+}
+
 // Alucard and the water (the original's EntityAlucardWaterEffect): how
 // deep he is below the room's water surface (measured from 25 px below his
 // centre, 5 as a bat or mist), and whether he is under it (deeper than 16
@@ -2433,7 +2459,10 @@ void Game::update_water() {
   // The stage's water areas, or else (a room of a pack's own stage, with no
   // table) the top of the water tiles over the point it is measured from.
   WaterReading at;
-  if (sd != stage_data_.end() && !sd->second.water.empty()) {
+  if (scylla_stage()) {  // rising and falling
+    if (water_index_ >= 0) at = WaterEffects::read(scylla_.water(), water_index_, water_count_, w.x, w.y);
+    water_fx_.shift(scylla_.moved);
+  } else if (sd != stage_data_.end() && !sd->second.water.empty()) {
     if (water_index_ >= 0) at = WaterEffects::read(sd->second.water, water_index_, water_count_, w.x, w.y);
   } else if (water_tile(w.x, w.y)) {
     int surface = w.y - (w.y & 15);
@@ -2873,6 +2902,7 @@ void Game::step(const InputFrame& input) {
   mechanisms_.message = 0;
   if (mechanisms_.call_ape) place_ape(mechanisms_.ape_x, mechanisms_.ape_y, 2, -1);
   cavern_.set_alcove(mechanisms_.leaking(), mechanisms_.alcove_water(castle_flags_));
+  splash_water(mechanisms_.water_marks);
   if (mechanisms_.ferry_talk >= 0) start_ferry_talk(mechanisms_.ferry_talk);
   update_message_box();
   cam_dy_ = mechanisms_.cam_dy;
@@ -2928,6 +2958,7 @@ void Game::step(const InputFrame& input) {
   update_dop_fight();
   update_lib_demon_fight();
   update_kara_fight();
+  update_scylla();
   update_librarian();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
@@ -3379,6 +3410,72 @@ void Game::update_kara_fight() {
   if (kara_.won) castle_flags_.nz1_karasuman = true;
 }
 
+// Scylla's rooms (scylla.h): the gates, the Wyrm (until it is beaten), and
+// Scylla with her tentacles. True if the object was one of theirs.
+bool Game::place_scylla(const Room::Object& o, int index) {
+  static const EnemyDefs builtin = builtin_enemy_defs();
+  if (o.name == "scylla_flood" || o.name == "scylla_music" || o.name == "scylla_wyrm_music") return true;  // ScyllaFight::enter
+  if (o.name == "scylla_wyrm") {
+    if (castle_flags_.scylla_wyrm) return true;
+    EnemyContext c;
+    c.defs = enemy_defs_.count("scylla_wyrm") ? &enemy_defs_ : &builtin;
+    const auto sd = stage_data_.find(room_.stage);
+    if (sd != stage_data_.end() && !sd->second.einit.empty()) c.einit = &sd->second.einit;
+    std::vector<Enemy> w = make_wyrm(c, o.x, o.y, 0x88, ++tags_, 0);
+    w.front().object = index;
+    for (Enemy& p : w) enemies_.push_back(std::move(p));
+    return true;
+  }
+  if (o.name == "scylla") {
+    if (castle_flags_.scylla) return true;
+    const auto it = enemy_defs_.find("scylla");
+    Enemy e = make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("scylla"), o.x, o.y);
+    e.object = index;
+    e.tag = ++tags_;
+    enemies_.push_back(e);
+    return true;
+  }
+  const bool gate = o.name == "scylla_gate";
+  if (!gate && o.name != "scylla_tentacle") return false;
+  if (!gate && castle_flags_.scylla) return true;
+  Enemy e;
+  e.kind = gate ? EnemyKind::ScyllaGate : EnemyKind::ScyllaTentacle;
+  e.x = fx_from_int(o.x);
+  e.y = fx_from_int(o.y);
+  e.params = o.params;
+  e.object = index;
+  e.hitbox_state = 0;
+  e.half_w = e.half_h = 0;
+  enemies_.push_back(e);
+  return true;
+}
+
+// After the entities: the water, the moving gates pushing Alucard out from
+// under them, the prize, and what the castle remembers.
+void Game::update_scylla() {
+  if (!scylla_stage()) return;
+  scylla_.update(fx_floor(player_.x));
+  splash_water(scylla_.splashes);
+  for (const Enemy& g : enemies_) {
+    if (g.kind != EnemyKind::ScyllaGate || g.gone || g.vy == 0) continue;
+    const int gx = fx_floor(g.x) + (g.flip ? scylla::GATE_OFF : -scylla::GATE_OFF);
+    const int dx = fx_floor(player_.x) - gx, dy = fx_floor(player_.y) - fx_floor(g.y);
+    const int clear = scylla::GATE_HALF_W + sensors::WALL_X + 1;
+    if (std::abs(dy) >= scylla::GATE_HALF_H + sensors::FEET || std::abs(dx) >= clear) continue;
+    player_.x = fx_from_int(gx + (dx > 0 ? clear : -clear)) | (player_.x & 0xFFFF);
+  }
+  if (scylla_.met) status_.bosses_met |= 1u << scylla::BEATEN_EVENT;
+  if (scylla_.boss_beaten && !castle_flags_.scylla) {
+    castle_flags_.scylla = true;
+    status_.record(scylla::BEATEN_EVENT);
+  }
+  if (scylla_.wyrm_beaten) castle_flags_.scylla_wyrm = true;
+  if (scylla_.prize_due) {
+    scylla_.prize_due = false;
+    enemies_.push_back(make_drop(prize::LIFE_VESSEL, scylla::PRIZE_X, scylla::PRIZE_Y, true, false));
+  }
+}
+
 void Game::update_camera(bool snap) {
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   // The area the camera keeps to: the room, or what a camera lock set.
@@ -3574,7 +3671,7 @@ void Game::render(Framebuffer& fb) const {
   set_player_hidden(mist_.active() && mist_.step != MistCloud::DONE);
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
-  set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width());
+  set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
@@ -3873,7 +3970,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);

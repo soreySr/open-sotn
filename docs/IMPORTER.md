@@ -285,8 +285,16 @@ the core tests guard the importer's output. A developer cache:
     bridge (0x5B, 0x5C) in room 15. 0x11 is a rock before the background,
     0x5F the item left once the Succubus is beaten (she isn't made yet).
     Saved: the leak, floor, wall and bridge.
-  - TODO: the boat's own splashes and bow waves (the shared merman splash
-    stands in), and Scylla.
+  - Scylla's rooms, bo3 (`scylla.cpp`, `render_scylla.cpp`, `scylla.*` game
+    tables, overlay sets 1-3 and 11, rects `cavern`, `water_blade` and
+    `wyrm_body`): room 1 the Scylla Wyrm, a root, 11 joints and a head with
+    its body a strip of pictures drawn between them; room 2 the passage
+    that fills with water once Alucard is in it (`ScyllaFight`); room 0
+    Scylla, whose health is hit through the wolf's head, with three Wyrms
+    of her own; room 3 the prize. The gates are the `sy_gate_*` tile swaps.
+    Saved: both beaten.
+  - A stage's overlay set 1 is read over graphics bank 1 (`"1": [1, ..]` in
+    `sprites.json`) for no4 and bo3.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for

@@ -3841,6 +3841,246 @@
    "type": "u8",
    "count": 64
   },
+  "scylla.water_areas": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3176,
+   "type": "s16",
+   "count": 12
+  },
+  "scylla.breathe": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3404,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.blade_ready": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3416,
+   "type": "u8",
+   "count": 16
+  },
+  "scylla.blade_hold": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3432,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.blade_cast": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3444,
+   "type": "u8",
+   "count": 24
+  },
+  "scylla.skulls_ready": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3468,
+   "type": "u8",
+   "count": 16
+  },
+  "scylla.skulls_hold": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3484,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.skulls_done": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3496,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.hurt": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3508,
+   "type": "u8",
+   "count": 20
+  },
+  "scylla.dying": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3528,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.wolf_breathe": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3540,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.wolf_growl": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3552,
+   "type": "u8",
+   "count": 8
+  },
+  "scylla.wolf_look": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3560,
+   "type": "u8",
+   "count": 28
+  },
+  "scylla.wolf_bite": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3588,
+   "type": "u8",
+   "count": 20
+  },
+  "scylla.wolf_shut": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3608,
+   "type": "u8",
+   "count": 16
+  },
+  "scylla.howl_first": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3676,
+   "type": "u8",
+   "count": 16
+  },
+  "scylla.howl_second": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3692,
+   "type": "u8",
+   "count": 20
+  },
+  "scylla.howl_third": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3712,
+   "type": "u8",
+   "count": 20
+  },
+  "scylla.howl_done": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3732,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.tentacle_1": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3744,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.tentacle_2": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3756,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.tentacle_3": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3768,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.tentacle_4": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3780,
+   "type": "u8",
+   "count": 8
+  },
+  "scylla.tentacle_5": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3788,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.blade_spin": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3800,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.orb_spin": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3812,
+   "type": "u8",
+   "count": 16
+  },
+  "scylla.orb_grow": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3828,
+   "type": "u8",
+   "count": 24
+  },
+  "scylla.skull_rise": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3852,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.skull_hang": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3864,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.drop": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3876,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.skull_turn": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3888,
+   "type": "u8",
+   "count": 16
+  },
+  "scylla.skull_fly": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3904,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.tentacle_places": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3916,
+   "type": "s16",
+   "count": 30
+  },
+  "scylla.rock_feet": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3976,
+   "type": "s16",
+   "count": 4
+  },
+  "scylla.rock_floor": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 3984,
+   "type": "s16",
+   "count": 8
+  },
+  "scylla.wyrm_coil": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 4044,
+   "type": "u8",
+   "count": 12
+  },
+  "scylla.wyrm_open": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 4056,
+   "type": "u8",
+   "count": 8
+  },
+  "scylla.wyrm_shut": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 4064,
+   "type": "u8",
+   "count": 8
+  },
+  "scylla.flame_fast": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 4128,
+   "type": "u8",
+   "count": 28
+  },
+  "scylla.flame_slow": {
+   "file": "BOSS/BO3/BO3.BIN",
+   "offset": 4100,
+   "type": "u8",
+   "count": 28
+  },
   "no4.ice_sizes": {
    "file": "ST/NO4/NO4.BIN",
    "offset": 5520,

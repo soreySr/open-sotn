@@ -31,6 +31,7 @@ namespace rq {
 struct Room;
 struct TwinLink;
 struct DopFight;
+struct ScyllaFight;
 
 enum class EnemyKind : uint8_t {
   Dummy,   // stands still; for testing hits
@@ -222,6 +223,20 @@ enum class EnemyKind : uint8_t {
   Toad, ToadTongue, Frog, KillerFish, KillerFishPuff,
   FishheadPost, Fishhead, FishheadFireball, FishheadBubble, FishheadFlame, FishheadPart,
   FrozenShade, FrozenShadeCrystal, FrozenShadeIcicle, FrozenShadeIcicleTip,
+  // Scylla's and the Wyrm's fights (scylla.h).
+  Scylla,          // the boss
+  ScyllaWolf,      // the wolf's head on her
+  ScyllaTentacle,  // one of her five tentacles
+  ScyllaBlade,     // the blade of water she throws
+  ScyllaJet,       // a jet of water feeding it
+  ScyllaSkull,     // a skull of bubbles
+  ScyllaOrb,       // the wolf's orb of water, following Alucard
+  ScyllaRock,      // a rock its howl brings down
+  ScyllaDroplet,   // a drop of a burst orb or skull
+  ScyllaFlame,     // a flame of her end (params 0: a joint's puff)
+  Wyrm, WyrmJoint, WyrmHead,  // a Wyrm's root in the wall, a piece of its body, its head
+  ScyllaGate,      // a gate that shuts Alucard in
+  ScyllaDebris,    // a chip off the Wyrm's wall
   BloodSpurt,  // a drop of blood thrown up as the bloody zombie crumples
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
@@ -359,6 +374,7 @@ struct EnemyContext {
   uint32_t relics_found = 0;                 // Relics::found (a relic jar doesn't release one already had)
   TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
   DopFight* dop = nullptr;                   // the Doppelganger's fight (doppelganger.h), when one is on
+  ScyllaFight* scylla = nullptr;             // Scylla's rooms' state (scylla.h), in her stage
   bool player_crouching = false;             // Alucard is ducking (the original's PLAYER_STATUS_CROUCH)
   bool player_threw = false;                 // a sub-weapon left his hand in the last 4 frames (ALU_T_USE_SUBWPN)
   bool player_casting = false;               // he is casting a spell (ALU_T_USE_SPELL)

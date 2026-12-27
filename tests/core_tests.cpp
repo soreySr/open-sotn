@@ -10,6 +10,8 @@
 #include <set>
 #include <string>
 
+#include "requiem/scylla.h"
+#include "requiem/water_effects.h"
 #include "requiem/disc_image.h"
 #include "requiem/importer.h"
 #include "requiem/game_tables.h"
@@ -5241,6 +5243,108 @@ static void test_giant_brothers() {
   }
 }
 
+// Scylla's rooms (scylla.h): the tide, the gates, the Wyrm and the fight.
+static void test_scylla(bool have_tables) {
+  auto room_with = [](const char* a, const char* b) {
+    Room r;
+    r.width = 80;
+    r.height = 16;
+    r.stage = "bo3";
+    r.codes.assign(size_t(r.width * r.height), 0);
+    r.fg.assign(r.codes.size(), 0);
+    for (const char* n : {a, b}) {
+      Room::Object o;
+      o.name = n;
+      if (*n) r.objects.push_back(o);
+    }
+    return r;
+  };
+  const Room passage = room_with("scylla_flood", ""), den = room_with("scylla_flood", "scylla_music"),
+             wyrm_den = room_with("scylla_wyrm_music", "");
+  {  // the tide
+    ScyllaFight f;
+    f.enter(passage);
+    for (int i = 0; i < 100; ++i) f.update(0x37);
+    CHECK(f.level == 0 && !(f.gates & 1), "dry until he is past the gate");
+    f.update(0x38);
+    CHECK(f.gates & 1, "the gate falls behind him");
+    int rose = 0;
+    for (int i = 0; i < 16 + 4 * scylla::FULL + 8; ++i) { f.update(0x100); rose -= f.moved; }
+    CHECK(f.level == scylla::FULL && rose == scylla::FULL, "it fills a pixel every 4 frames (%d, %d)", f.level, rose);
+    f.enter(den);
+    CHECK(f.level == scylla::FULL && f.music == 0, "the water and the hush meet him in her room");
+    f.flags |= scylla::ON;
+    f.update(300);
+    CHECK(f.music == scylla::BOSS_MUSIC, "her music");
+    f.boss_beaten = true;
+    f.flags |= scylla::DOWN | scylla::OVER;
+    for (int i = 0; i < 2 * scylla::FULL + 8; ++i) f.update(300);
+    CHECK(f.level == 0 && !(f.gates & 1) && f.music == scylla::CAVERN_MUSIC, "beaten, it drains and the gate lifts (%d)", f.level);
+    ScyllaFight later;
+    later.boss_beaten = true;
+    later.enter(passage);
+    for (int i = 0; i < 200; ++i) later.update(300);
+    CHECK(later.level == 0 && !later.gates, "and stays so");
+  }
+  {  // kept in the save
+    SaveData sd, back;
+    std::string err;
+    sd.castle.scylla = sd.castle.scylla_wyrm = true;
+    CHECK(save_from_text(save_to_text(sd), back, err) && back.castle.scylla && back.castle.scylla_wyrm, "both kept: %s", err.c_str());
+  }
+  {  // a boat's splash and wave
+    WaterEffects w;
+    w.mark({100, 50, 0, false});
+    CHECK(w.sheets.size() == (have_tables ? 1u : 0u), "a splash, given its tables");
+    w.clear();
+    w.mark({100, 50, 0, true});
+    CHECK(w.sheets.size() == 1 && w.sheets[0].ripple, "a bow wave");
+    for (int i = 0; i < 60; ++i) w.update({}, {});
+    CHECK(w.sheets.empty(), "which fades");
+  }
+  // The Wyrm, with and without tables: it wakes, stays in one piece, and
+  // beaten burns away and says so.
+  ScyllaFight fight;
+  fight.enter(wyrm_den);
+  std::vector<Enemy> live;
+  uint32_t tick = 0, seed = 7;
+  auto step = [&](int frames) {
+    for (int n = 0; n < frames; ++n) {
+      std::vector<Enemy> out;
+      EnemyContext c;
+      c.room = &wyrm_den;
+      c.player_x = 100;
+      c.player_y = 190;
+      c.timer = tick++;
+      c.random = [&seed] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+      c.spawned = &out;
+      c.everyone = &live;
+      c.scylla = &fight;
+      if (live.empty()) live = make_wyrm(c, 256, 16, 0x9B, 1, 0);
+      for (size_t i = 0; i < live.size(); ++i)
+        if (!live[i].gone) live[i].update(c);
+      for (Enemy& e : out) live.push_back(e);
+      fight.update(100);
+    }
+  };
+  auto pieces = [&] { return std::count_if(live.begin(), live.end(), [](const Enemy& e) { return !e.gone && (scylla_part(e) || scylla_body(e)); }); };
+  step(400);
+  CHECK(pieces() == scylla::WYRM_HEAD + 1, "a root, %d joints and a head (%d)", scylla::WYRM_JOINTS, int(pieces()));
+  CHECK((fight.gates & 0xE) && fight.music == scylla::BOSS_MUSIC, "shut in with it, its music playing");
+  bool joined = true;
+  for (int i = 0; i < 300; ++i) {
+    step(1);
+    for (int n = 1; n <= scylla::WYRM_HEAD; ++n)
+      joined &= std::abs(fx_floor(live[size_t(n)].x) - fx_floor(live[size_t(n - 1)].x)) < 32 &&
+                std::abs(fx_floor(live[size_t(n)].y) - fx_floor(live[size_t(n - 1)].y)) < 32;
+  }
+  CHECK(joined, "in one piece");
+  for (Enemy& e : live) if (scylla_part(e) || scylla_body(e)) e.defeated = true;
+  step(600);
+  CHECK(pieces() == 0 && fight.wyrm_beaten, "beaten, it burns away (%d left)", int(pieces()));
+  CHECK(!(fight.gates & 0xE) && fight.music == scylla::CAVERN_MUSIC, "and the gates open");
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -5346,6 +5450,7 @@ int main() {
   test_water_effects();
   test_cavern_scenery();
   test_cavern_works(have_tables);
+  test_scylla(have_tables);
   test_hallway_lights();
   test_lightning();
   test_candles();

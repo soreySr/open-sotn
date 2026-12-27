@@ -612,6 +612,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   cam_dy = 0;
   pad_active = hush = false;
   ferry_talk = -1;
+  water_marks.clear();
   hold_enemies = false;
   call_ape = false;
   bool ticked = false;  // the pendulums' tick, once a frame however many swing

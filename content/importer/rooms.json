@@ -10,7 +10,8 @@
   "lib",
   "nz1",
   "no4",
-  "bo4"
+  "bo4",
+  "bo3"
  ],
  "start": "no3_18",
  "dra": {
@@ -22,6 +23,29 @@
  },
  "palette_table": "0x90",
  "per_stage": {
+  "bo3": {
+   "_tile_sets": "Scylla's rooms (scylla.h): the gates that shut behind Alucard, a column of four tiles each from y 6 (the original's column numbers are in D_us_80180CC4), open and shut.",
+   "tile_sets": {
+    "0": [
+     {"name": "sy_gate_4_open", "cells": [[31, 6], [31, 7], [31, 8], [31, 9]], "at": "0x80180CD8", "index": [32, 33, 34, 35]},
+     {"name": "sy_gate_4_shut", "cells": [[31, 6], [31, 7], [31, 8], [31, 9]], "at": "0x80180CD8", "index": [36, 37, 38, 39]},
+     {"name": "sy_gate_5_open", "cells": [[0, 6], [0, 7], [0, 8], [0, 9]], "at": "0x80180CD8", "index": [40, 41, 42, 43]},
+     {"name": "sy_gate_5_shut", "cells": [[0, 6], [0, 7], [0, 8], [0, 9]], "at": "0x80180CD8", "index": [44, 45, 46, 47]}
+    ],
+    "1": [
+     {"name": "sy_gate_1_open", "cells": [[0, 6], [0, 7], [0, 8], [0, 9]], "at": "0x80180CD8", "index": [8, 9, 10, 11]},
+     {"name": "sy_gate_1_shut", "cells": [[0, 6], [0, 7], [0, 8], [0, 9]], "at": "0x80180CD8", "index": [12, 13, 14, 15]},
+     {"name": "sy_gate_2_open", "cells": [[1, 6], [1, 7], [1, 8], [1, 9]], "at": "0x80180CD8", "index": [16, 17, 18, 19]},
+     {"name": "sy_gate_2_shut", "cells": [[1, 6], [1, 7], [1, 8], [1, 9]], "at": "0x80180CD8", "index": [20, 21, 22, 23]},
+     {"name": "sy_gate_3_open", "cells": [[14, 6], [14, 7], [14, 8], [14, 9]], "at": "0x80180CD8", "index": [24, 25, 26, 27]},
+     {"name": "sy_gate_3_shut", "cells": [[14, 6], [14, 7], [14, 8], [14, 9]], "at": "0x80180CD8", "index": [28, 29, 30, 31]}
+    ],
+    "2": [
+     {"name": "sy_gate_0_open", "cells": [[0, 6], [0, 7], [0, 8], [0, 9]], "at": "0x80180CD8", "index": [0, 1, 2, 3]},
+     {"name": "sy_gate_0_shut", "cells": [[0, 6], [0, 7], [0, 8], [0, 9]], "at": "0x80180CD8", "index": [4, 5, 6, 7]}
+    ]
+   }
+  },
   "no3": {
    "lightning": "0x80180F90",
    "hall": [

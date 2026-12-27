@@ -44,6 +44,23 @@
    "22": "boss_door",
    "24": "granfaloon"
   },
+  "bo3": {
+   "1": "breakable",
+   "5": "red_door",
+   "8": "room_foreground",
+   "11": "relic_orb",
+   "12": "persistent_item_drop",
+   "28": "water_surface",
+   "29": "water_tint",
+   "45": "scylla_flood",
+   "46": "alucard_water_effect",
+   "49": "scylla",
+   "50": "scylla_tentacle",
+   "58": "scylla_wyrm",
+   "62": "scylla_gate",
+   "65": "scylla_music",
+   "66": "scylla_wyrm_music"
+  },
   "bo4": {
    "24": "dop_arena",
    "27": "dop_entrance"

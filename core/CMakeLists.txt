@@ -82,6 +82,8 @@ add_library(requiem_core STATIC
   src/render_caverns.cpp
   src/ferry.cpp
   src/karasuman.cpp
+  src/scylla.cpp
+  src/render_scylla.cpp
   src/caverns_enemies.cpp
   src/frozen_shade.cpp
   src/lesser_demon.cpp

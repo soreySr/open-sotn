@@ -2975,6 +2975,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     return;
   }
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
+  if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
   if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
       (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {
@@ -3564,6 +3565,11 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
 
 void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot) {
   draw_water_sheet(fb, effect_picture::WATER_SHEET, {x, x + 18, top, top, foot, foot, 0, 30, lit_top, lit_foot, 0x161, true});
+}
+
+void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],
+                     const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y) {
+  draw_pic_quad(fb, stage_picture(name, palette), x, y, u, v, 0x80, false, flat, cam_x, cam_y);
 }
 
 }  // namespace rq

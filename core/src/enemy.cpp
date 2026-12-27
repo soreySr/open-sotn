@@ -1,6 +1,7 @@
 #include "requiem/enemy.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/karasuman.h"
+#include "requiem/scylla.h"
 #include "requiem/lesser_demon.h"
 
 #include <cmath>
@@ -213,6 +214,21 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::FrozenShadeCrystal: return "frozen_shade_crystal";
     case EnemyKind::FrozenShadeIcicle: return "frozen_shade_icicle";
     case EnemyKind::FrozenShadeIcicleTip: return "frozen_shade_icicle_tip";
+    case EnemyKind::Scylla: return "scylla";
+    case EnemyKind::ScyllaWolf: return "scylla_wolf";
+    case EnemyKind::ScyllaTentacle: return "scylla_tentacle";
+    case EnemyKind::ScyllaBlade: return "scylla_blade";
+    case EnemyKind::ScyllaJet: return "scylla_jet";
+    case EnemyKind::ScyllaSkull: return "scylla_skull";
+    case EnemyKind::ScyllaOrb: return "scylla_orb";
+    case EnemyKind::ScyllaRock: return "scylla_rock";
+    case EnemyKind::ScyllaDroplet: return "scylla_droplet";
+    case EnemyKind::ScyllaFlame: return "scylla_flame";
+    case EnemyKind::Wyrm: return "scylla_wyrm";
+    case EnemyKind::WyrmJoint: return "scylla_wyrm_joint";
+    case EnemyKind::WyrmHead: return "scylla_wyrm_head";
+    case EnemyKind::ScyllaGate: return "scylla_gate";
+    case EnemyKind::ScyllaDebris: return "scylla_debris";
   }
   return "?";
 }
@@ -247,7 +263,10 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::KaraRaven, EnemyKind::Toad, EnemyKind::Frog, EnemyKind::KillerFish,
                                               EnemyKind::FishheadPost, EnemyKind::Fishhead, EnemyKind::FishheadFireball,
                                               EnemyKind::FishheadFlame, EnemyKind::FrozenShade,
-                                              EnemyKind::FrozenShadeCrystal, EnemyKind::FrozenShadeIcicle};
+                                              EnemyKind::FrozenShadeCrystal, EnemyKind::FrozenShadeIcicle,
+                                              EnemyKind::Scylla, EnemyKind::ScyllaWolf, EnemyKind::ScyllaBlade,
+                                              EnemyKind::ScyllaSkull, EnemyKind::ScyllaOrb, EnemyKind::ScyllaRock,
+                                              EnemyKind::Wyrm};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -320,6 +339,15 @@ EnemyDefs builtin_enemy_defs() {
   add("frozen_shade", EnemyKind::FrozenShade, 20, 12, 4, 20);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
+  add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
+  d["scylla"].flags = eflag::COUNTS_KILL;
+  add("scylla_wolf", EnemyKind::ScyllaWolf, 0x7FFF, 18, 24, 20);
+  add("scylla_blade", EnemyKind::ScyllaBlade, 0x7FFF, 20, 8, 8);
+  d["scylla_blade"].hitbox_state = 1;
+  add("scylla_skull", EnemyKind::ScyllaSkull, 4, 8, 4, 4);
+  add("scylla_orb", EnemyKind::ScyllaOrb, 0, 18, 12, 12);
+  add("scylla_rock", EnemyKind::ScyllaRock, 8, 12, 6, 6);
+  add("scylla_wyrm", EnemyKind::Wyrm, 130, 14, 8, 8);
   add("lesser_demon", EnemyKind::LesserDemon, 400, 20, 12, 22);
   d["lesser_demon"].bite_attack = 24;
   d["lesser_demon"].shot_attack = 22;
@@ -13303,6 +13331,11 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Karasuman: case EnemyKind::KaraFeatherShot: case EnemyKind::KaraOrb: case EnemyKind::KaraRaven:
     case EnemyKind::KaraFeather: case EnemyKind::KaraRavenAbsorb: case EnemyKind::KaraDoor:
       update_karasuman_entity(*this, c); break;
+    case EnemyKind::Scylla: case EnemyKind::ScyllaWolf: case EnemyKind::ScyllaTentacle: case EnemyKind::ScyllaBlade:
+    case EnemyKind::ScyllaJet: case EnemyKind::ScyllaSkull: case EnemyKind::ScyllaOrb: case EnemyKind::ScyllaRock:
+    case EnemyKind::ScyllaDroplet: case EnemyKind::ScyllaFlame: case EnemyKind::Wyrm: case EnemyKind::WyrmJoint:
+    case EnemyKind::WyrmHead: case EnemyKind::ScyllaGate: case EnemyKind::ScyllaDebris:
+      update_scylla_entity(*this, c); break;
     case EnemyKind::SpikePiece: update_spike_piece(*this, c); break;
     case EnemyKind::SpikeDust: update_spike_dust(*this, c); break;
     case EnemyKind::Toad: case EnemyKind::ToadTongue: case EnemyKind::Frog: case EnemyKind::KillerFish:

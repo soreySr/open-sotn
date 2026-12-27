@@ -33,6 +33,7 @@
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
 #include "requiem/karasuman.h"
+#include "requiem/scylla.h"
 #include "requiem/lesser_demon.h"
 #include "requiem/librarian.h"
 #include "requiem/doppelganger.h"
@@ -505,6 +506,10 @@ class Game {
   void update_lib_demon_fight();
   KarasumanFight kara_;       // the Clock Tower's Karasuman fight (karasuman.h)
   void update_kara_fight();
+  ScyllaFight scylla_;        // Scylla's rooms (scylla.h), while he is in them
+  bool scylla_stage() const { return room_.stage == "bo3"; }
+  bool place_scylla(const Room::Object& o, int index);
+  void update_scylla();
   void break_spikes();
   LibrarianScene librarian_;  // the Master Librarian and his shop (librarian.h)
   void update_librarian();
@@ -665,6 +670,7 @@ private:
   void update_entities();
   void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);
   void update_water();
+  void splash_water(std::vector<WaterMark>& marks);  // others' splashes; empties the list
   bool water_tile(int x, int y) const;
   void step_menu(uint16_t held);
   void show_notice(const std::string& text) { notice_.text = text; notice_.timer = 0x130; }

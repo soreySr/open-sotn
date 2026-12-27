@@ -46,9 +46,8 @@
 // 24); the lifts' hangers and the chains are quads cut from texture page
 // 0xF (<stage>_ferry). Tables are no4.ferry_* game tables.
 //
-// TODO(verify) against the original: the bow waves the boat raises as it
-// moves, the gate's spray and the splashes' own pictures (water effects,
-// not done yet; the splashes are the shared merman splash for now).
+// Its splashes and bow waves are the water's own (water_effects.h).
+// TODO(verify) against the original: the gate's spray.
 #include <algorithm>
 #include <cstdlib>
 
@@ -429,7 +428,20 @@ void Mechanisms::update_boat(Mechanism& m, Player& p, CastleFlags& f) {
   const int x = fx_floor(m.x), y = fx_floor(m.y);
   const bool right = m.facing_left;  // facing away from him: it goes right when facing left
   // The splash where it comes down on a stream: one now, three more along it.
-  auto splash = [&](int surface, int dx) { spawned.push_back(make_water_splash(x + (right ? dx : -dx), surface, 0x9B)); };
+  auto splash = [&](int surface, int dx) {
+    water_marks.push_back({x + (right ? dx : -dx), surface, surface == kLower ? 0 : 2, false});
+  };
+  // Every ninth frame under way a wave at the bow, and one astern while the
+  // oar is in the water.
+  auto raise_waves = [&]() {
+    if (m.wave_wait) { --m.wave_wait; return; }
+    if (m.floor & kNoWaves) return;
+    const int surface = m.floor & kLowStream ? kLower : kUpper, bow = right ? 1 : -1, at = fx_floor(m.x);
+    water_marks.push_back({at + bow * 40, surface, 0, true});
+    if (m.oar_frame == kFerrymanFrame + 2 || m.oar_frame == kFerrymanFrame + 3)
+      water_marks.push_back({at - bow * 56, surface, 0, true});
+    m.wave_wait = 8;
+  };
   // The move: its speed (or the lift's hold), carrying him along.
   auto move = [&]() {
     const int ox = fx_floor(m.x), oy = fx_floor(m.y);
@@ -441,6 +453,7 @@ void Mechanisms::update_boat(Mechanism& m, Player& p, CastleFlags& f) {
       m.y += m.vy;
     }
     const int dx = fx_floor(m.x) - ox, dy = fx_floor(m.y) - oy;
+    if (dx && !m.lifted) raise_waves();
     if (aboard) {
       if (dx > 0 ? !wall_right : !wall_left) p.x += fx_from_int(dx);
       p.y += fx_from_int(dy);

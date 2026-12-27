@@ -33,6 +33,14 @@ struct WaterReading {
   WaterArea area{};
 };
 
+// Something else meeting the water: a boat, a falling rock. A splash of the
+// given strength (0 the highest, to 3), or with `wave` a bow wave.
+struct WaterMark {
+  int x = 0, surface = 0;  // room px
+  int strength = 0;
+  bool wave = false;
+};
+
 class WaterEffects {
  public:
   struct Wader {
@@ -49,7 +57,11 @@ class WaterEffects {
 
   // One frame. Returns how far the current carries him.
   fx update(const WaterReading& now, const Wader& w);
+  // Something else's splash or bow wave (the game plays the splash's sound).
+  void mark(const WaterMark& m);
   void clear();
+  // The surface has moved: what stands on it goes with it.
+  void shift(int down);
 
   std::vector<Heard> sounds;  // this frame's
 
@@ -70,6 +82,7 @@ class WaterEffects {
   std::vector<Drop> drops;
 
  private:
+  void throw_up(Sheet sheet, int x, int surface, int strength);
   void break_surface(const WaterReading& at, int x, int surface, bool slower);
   void ripple(const WaterReading& at, const Wader& w, int size);
   void step_pieces();

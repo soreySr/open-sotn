@@ -52,6 +52,10 @@ void WaterEffects::clear() {
   last_ = WaterReading{};
 }
 
+void WaterEffects::shift(int down) {
+  for (Sheet& s : sheets) s.base += fx_from_int(down);
+}
+
 int WaterEffects::roll(int mask) {
   seed_ ^= seed_ << 13;
   seed_ ^= seed_ >> 17;
@@ -109,7 +113,6 @@ void WaterEffects::break_surface(const WaterReading& at, int x, int surface, boo
     }
     return;
   }
-  if (!kSplashRise.loaded()) return;
   Sheet sheet;
   sheet.left = x - kEdgeReach;
   sheet.right = x + kEdgeReach;
@@ -119,10 +122,16 @@ void WaterEffects::break_surface(const WaterReading& at, int x, int surface, boo
   } else if (edge == kWall) {
     sheet.right = x + at.to_right;
   }
+  throw_up(sheet, x, surface, slower ? 1 : 0);
+}
+
+// A sheet of water, already as wide as it is to be, and its drops.
+void WaterEffects::throw_up(Sheet sheet, int x, int surface, int strength) {
+  if (!kSplashRise.loaded()) return;
   sheet.x = fx_from_int(x);
   sheet.base = fx_from_int(surface);
-  sheet.vy = kSplashRise[slower ? 1 : 0][0];
-  sheet.slow = kSplashRise[slower ? 1 : 0][1];
+  sheet.vy = kSplashRise[size_t(strength & 3)][0];
+  sheet.slow = kSplashRise[size_t(strength & 3)][1];
   for (int i = 0; i < 32; ++i) {
     Drop d;
     d.vy = sheet.vy + roll(0x7FFF) * 8;
@@ -132,6 +141,21 @@ void WaterEffects::break_surface(const WaterReading& at, int x, int surface, boo
     drops.push_back(d);
   }
   sheets.push_back(sheet);
+}
+
+void WaterEffects::mark(const WaterMark& m) {
+  Sheet s;
+  if (m.wave) {  // a ripple, standing where the bow was
+    s.ripple = true;
+    s.x = fx_from_int(m.x);
+    s.base = fx_from_int(m.surface);
+    s.rise = fx_from_int(12 + roll(1));
+    sheets.push_back(s);
+    return;
+  }
+  s.left = m.x - kEdgeReach;
+  s.right = m.x + kEdgeReach;
+  throw_up(s, m.x, m.surface, m.strength);
 }
 
 void WaterEffects::ripple(const WaterReading& at, const Wader& w, int size) {

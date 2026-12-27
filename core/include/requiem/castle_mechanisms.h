@@ -91,6 +91,7 @@
 #include "requiem/enemy.h"
 #include "requiem/fixed.h"
 #include "requiem/room.h"
+#include "requiem/water_effects.h"
 
 namespace rq {
 
@@ -140,6 +141,8 @@ struct CastleFlags {
   int no4_water = 0;            // NO4_WATER_BLOCKED: the caverns' leak stopped (1), its alcove filling (2), full (3) (cavern_works.cpp)
   bool no4_floor = false;       // NO4_SECRET_FLOOR_OPEN: the caverns' crystal floor
   bool no4_wall = false;        // NO4_SECRET_WALL_OPEN: and cracked wall
+  bool scylla = false;          // SCYLLA_DEFEATED (scylla.h)
+  bool scylla_wyrm = false;     // SCYLLA_WYRM_DEFEATED: and the Wyrm before her
   int no4_bridge = 0;           // NO4_SKELETON_APE_AND_BRIDGE: the block pushed (1), the wooden bridge gone (3)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
@@ -292,6 +295,7 @@ struct Mechanism {
   // (0 the lowest), whether a door called it (it goes without him), and
   // where its box is from (x, y) (the lever's moves as it turns).
   int floor = 0, goal = 0;
+  int wave_wait = 0;            // the ferry: frames until its next bow wave
   bool called = false;
   int box_dx = 0, box_dy = 0;
   // The ferry (ferry.cpp). The boat: its push along (16.16, the original's
@@ -387,6 +391,7 @@ class Mechanisms {
   uint32_t cutscene_flags = 0;
   bool merman_statue = false;
   int ferry_talk = -1;
+  std::vector<WaterMark> water_marks;  // the boat's splashes and bow waves this frame
   bool hold_enemies = false;
   // The caverns' bridges (cavern_works.cpp). Set by the game: a Skeleton
   // Ape's barrel bursting, and where. Asked of it: an ape to drop in.

@@ -111,7 +111,14 @@ class WaterEffects;
 // The Underground Caverns' water scenery (cavern_scenery.h, drawn in
 // render_caverns.cpp), by priority in [z0, z1).
 struct CavernScenery;
-void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width);
+struct ScyllaFight;
+void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width, const ScyllaFight* flood = nullptr);
+// Scylla's fight's own drawing (render_scylla.cpp): true if it was all of e.
+bool draw_scylla_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// A quad (corners 0 1 / 2 3, room px) of one of the stage's cut pictures
+// (`<stage>_<name>`), see-through texels skipped; `flat` without it.
+void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],
+                     const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y);
 bool cavern_backdrop();  // its cave gaps show the backdrop colour
 void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 // A puff of spray 18 px wide from `foot` up to `top` (screen px).

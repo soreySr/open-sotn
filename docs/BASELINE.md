@@ -54,13 +54,18 @@ the fight's state, so every state hash changes. Every frame hash is the
 same, and the same build without that one term gives the previous lines
 exactly.
 
+Scylla's rooms (Dec 27 2026): adding bo3's 4 rooms ("bo3" sorts first) moves
+every room's place again, so the same five state hashes change. Every frame
+hash is the same, and a copy of the cache with bo3's rooms, its stage entry
+and the caverns' boss teleport taken out gives the previous lines exactly.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
 no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
-packs_disc: hash f971688b56600ace frames:705b65cd6d74b83b n=22
-packs_disc_r5: hash 550ac226d8a78349 frames:efd1b3da0a3f27c3 n=22
-front: hash aa109be43bebab88 frames:627bb6b0489b9a9c n=22
-layered: hash 33652e979a184fc4 frames:ea041062ffe67e48 n=22
-default_layers: hash aa109be43bebab88 frames:627bb6b0489b9a9c n=22
+packs_disc: hash 671510a251b2e852 frames:705b65cd6d74b83b n=22
+packs_disc_r5: hash e658c36bae26173d frames:efd1b3da0a3f27c3 n=22
+front: hash b9c223c096808094 frames:627bb6b0489b9a9c n=22
+layered: hash 401e5481fa2afe10 frames:ea041062ffe67e48 n=22
+default_layers: hash b9c223c096808094 frames:627bb6b0489b9a9c n=22
 ```
