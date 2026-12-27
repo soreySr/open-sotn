@@ -99,6 +99,12 @@ struct Player;
 
 // What the castle remembers (the original's g_CastleFlags, and the stage's
 // own trapdoor flag).
+// The upper castle's flags (CastleFlags::upper), by bit.
+enum class UpperFlag : uint8_t {
+  ChapelName,  // DAI's STAGE_FLAG: the Royal Chapel's name has been shown
+  KeepName,    // TOP's STAGE_FLAG: the Castle Keep's name has been shown
+};
+
 struct CastleFlags {
   bool cavern = false;        // NO4_TO_NP3_SHORTCUT: the cavern door opened by its lever
   bool heart = false;         // WRP_TO_NP3_SHORTCUT: the heart room's gold door opened
@@ -147,6 +153,14 @@ struct CastleFlags {
   int no4_bridge = 0;           // NO4_SKELETON_APE_AND_BRIDGE: the block pushed (1), the wooden bridge gone (3)
   bool dream_name = false;      // DRE's STAGE_FLAG: the Nightmare's name has been shown
   bool succubus_talk = false;   // SUCCUBUS_CS: the Succubus's last talk has been had (succubus.h)
+  // The Royal Chapel's, the Castle Keep's and their bosses' flags, a bit each
+  // (UpperFlag), saved as one number.
+  uint32_t upper = 0;
+  bool has(UpperFlag f) const { return (upper >> unsigned(f)) & 1; }
+  void set(UpperFlag f, bool on = true) {
+    if (on) upper |= 1u << unsigned(f);
+    else upper &= ~(1u << unsigned(f));
+  }
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |

@@ -54,6 +54,14 @@ the core tests guard the importer's output. A developer cache:
 
 ## Open items (must not be dropped)
 
+- **The Royal Chapel (dai), the Castle Keep (top), the Hippogryph's room
+  (bo5) and Richter's (bo6).** Imported Dec 27 2026: rooms, sprite sets,
+  prizes, breakables, red door tiles, and names for every object type they
+  place (`object_types.json`). The chapel's tower exits work (rooms that
+  overlap on the map end where an exit stands, `Game::inner_right`). Next:
+  the chapel's sky and scenery, its enemies, mechanisms and Maria's scene,
+  the Hippogryph, the Keep, Richter.
+
 - **np3's enemies.** np3's 147 placed objects are imported and every enemy
   among them has its behaviour: Slogra and Gaibon's first meeting
   (`twin_boss.h`), the Owl Knight and his owl (`enemy.cpp`), and Gurkha and

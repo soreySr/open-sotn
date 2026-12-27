@@ -73,8 +73,8 @@
    "41": "play_boss_music"
   },
   "bo6": {
-   "22": "0x16",
-   "23": "id_17"
+   "22": "richter",
+   "23": "bo6_cutscene_dialogue"
   },
   "cat": {
    "1": "breakable",
@@ -859,19 +859,19 @@
    "11": "relic_orb",
    "12": "persistent_item_drop",
    "18": "lock_camera",
-   "22": "unk_16",
+   "22": "secret_stairs_drop",
    "23": "stair_switch",
    "24": "secret_stairs",
-   "25": "unk_19",
-   "26": "unk_1a",
-   "27": "unk_1b",
-   "28": "unk_1c",
-   "29": "unk_1d",
-   "30": "unk_1e",
-   "31": "unk_1f",
-   "32": "unk_20",
+   "25": "clock_tower_3d",
+   "26": "keep_clouds",
+   "27": "keep_breakable_wall",
+   "28": "triangle_elevator",
+   "29": "lion_lamp",
+   "30": "lion_lamp_light",
+   "31": "castle_warp_trigger",
+   "32": "keep_elevator",
    "33": "flea_rider",
-   "34": "unk_22",
+   "34": "richter_fight_trigger",
    "35": "cutscene",
    "40": "axe_knight_blue"
   },

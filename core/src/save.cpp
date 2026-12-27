@@ -65,6 +65,7 @@ std::string save_to_text(const SaveData& s) {
     << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << " " << c.cen_open << " " << c.no0_name << " " << c.no1_name << " " << c.no1_lift << " " << c.no1_wall << " " << c.no1_birds << " " << c.no1_weather << " " << c.lib_shelf << " " << c.lib_demon << " " << c.met_librarian << " " << int(c.librarian_drops) << " " << c.bought_map << " " << c.nz1_lower_wall << " " << c.nz1_upper_wall << " " << int(c.nz1_statue_walls) << " " << c.nz1_karasuman << " " << c.nz1_name << " " << c.no4_name << " " << c.met_ferryman_1 << " " << c.met_ferryman_2 << " " << c.ferry_gate << " " << c.no4_water << " " << c.no4_floor << " " << c.no4_wall << " " << c.no4_bridge << " " << c.scylla << " " << c.scylla_wyrm << "\n";
   o << "center " << c.met_maria_cen << "\n";
   if (c.dream_name || c.succubus_talk) o << "dream " << c.dream_name << " " << c.succubus_talk << "\n";
+  if (c.upper) o << "upper " << c.upper << "\n";
   o << "map_squares " << s.map.squares << "\nmap ";
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
@@ -81,6 +82,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   std::string line;
   bool header = false, center_met = false;
   int dream_name = 0, dream_talk = 0;
+  uint32_t upper = 0;
   int line_no = 0;
   while (std::getline(in, line)) {
     ++line_no;
@@ -195,6 +197,8 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       center_met = mc != 0;
     } else if (key == "dream") {
       ok = bool(v >> dream_name >> dream_talk);
+    } else if (key == "upper") {
+      ok = bool(v >> upper);
     } else if (key == "map_squares") ok = bool(v >> s.map.squares);
     else if (key == "map") {
       ok = val.size() == s.map.bits.size() * 2;
@@ -213,6 +217,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   s.castle.met_maria_cen = center_met;  // lines of their own, whichever order the lines come in
   s.castle.dream_name = dream_name != 0;
   s.castle.succubus_talk = dream_talk != 0;
+  s.castle.upper = upper;
   if (!header) { error = "not a Requiem save"; return false; }
   out = std::move(s);
   return true;

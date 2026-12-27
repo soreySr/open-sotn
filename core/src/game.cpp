@@ -75,9 +75,27 @@ int Game::find_room_at(int wx, int wy) const {
 // left into it near the exit there leaves the room as its own edge would.
 // The edge's x at the player's place: the exit's screen, else 0.
 int Game::inner_exit(int px, int py) const {
-  for (const Room::Object& o : room_.objects)
+  for (const Room::Object& o : room_.objects) {
     if (o.name == "room_exit" && px >= 0 && px < 256 && std::abs(px - o.x) < 16 && std::abs(py - o.y) < 32) return 256;
+    if (o.name == "tower_exit" && !tower_exit_right(o.params) && px <= o.x + 16 && std::abs(py - o.y) < 48) return o.x;
+  }
   return 0;
+}
+
+// The Royal Chapel's towers and the halls between them overlap on the map
+// (e_tower_exit.c): a tower exit marks where, at its height, the room really
+// ends, and passing it leaves the room as an edge there would. Which way each
+// faces, by its parameter (bit set: the room ends to its right).
+bool Game::tower_exit_right(int params) {
+  constexpr uint32_t kFacesRight = 0b110'1010'1101'0101;
+  return params >= 0 && params < 15 && ((kFacesRight >> params) & 1);
+}
+int Game::inner_right(int px, int py) const {
+  int edge = room_.pixel_width();
+  for (const Room::Object& o : room_.objects)
+    if (o.name == "tower_exit" && tower_exit_right(o.params) && px >= o.x - 16 && std::abs(py - o.y) < 48)
+      edge = std::min(edge, int(o.x));
+  return edge;
 }
 
 // Whether a cracked wall of the Clock Tower's or the caverns', still whole, fills the
@@ -124,14 +142,15 @@ void Game::check_room_exit() {
 
   int dir_x = 0, dir_y = 0;
   // The room's left edge: its own, or an exit standing inside it.
-  const int edge = inner_exit(px, py);
+  const int edge = inner_exit(px, py), right = inner_right(px, py);
   if (px < edge) dir_x = -1;
-  else if (px >= w) dir_x = 1;
+  else if (px >= right) dir_x = 1;
   else if (py < 4) dir_y = -1;
   else if (py >= bottom_exit) dir_y = 1;
   if (!dir_x && !dir_y) return;
   // (Nothing beyond an exit inside the room: he walks on through this one.)
   if (edge > 0 && find_room_at(room_.map_x * 256 + edge - 1, room_.map_y * 256 + py) < 0) return;
+  if (right < w && find_room_at(room_.map_x * 256 + right, room_.map_y * 256 + py) < 0) return;
 
   // Found a way on: the game stands still while the screen fades out
   // (step_room_transition), and the room changes behind the black.
@@ -147,7 +166,7 @@ void Game::check_room_exit() {
   if (room_.has_map) {
     const int ox = room_.map_x * 256, oy = room_.map_y * 256;
     // The square just beyond the edge, level with (or in line with) the player.
-    const int wx = ox + (dir_x < 0 ? edge - 1 : dir_x > 0 ? w : px);
+    const int wx = ox + (dir_x < 0 ? edge - 1 : dir_x > 0 ? right : px);
     const int wy = oy + (dir_y < 0 ? -1 : dir_y > 0 ? h : py);
     // A boss's room comes first while the boss is unbeaten (the original's
     // FindBossTeleport).
@@ -1194,6 +1213,24 @@ bool* Game::stage_name_flag() {
   if (in_dream()) return &castle_flags_.dream_name;
   return nullptr;
 }
+// The upper castle's stages keep theirs among CastleFlags::upper.
+static bool upper_name_flag(const std::string& stage, UpperFlag& f) {
+  if (stage == "dai") f = UpperFlag::ChapelName;
+  else if (stage == "top") f = UpperFlag::KeepName;
+  else return false;
+  return true;
+}
+int Game::stage_name_state() {
+  UpperFlag f;
+  if (upper_name_flag(room_.stage, f)) return castle_flags_.has(f) ? 1 : 0;
+  const bool* shown = stage_name_flag();
+  return shown ? int(*shown) : -1;
+}
+void Game::mark_stage_name_shown() {
+  UpperFlag f;
+  if (upper_name_flag(room_.stage, f)) castle_flags_.set(f);
+  else if (bool* shown = stage_name_flag()) *shown = true;
+}
 
 // What Marble Gallery's clock room reads: the play time, the rings worn and
 // the stopwatch.
@@ -1799,9 +1836,8 @@ void Game::spawn_object(int i) {
     }
   }
   else if (o.name == "stage_name_popup") {
-    // Shown once: the stage's flag (the laboratory's, Marble Gallery's, the Outer Wall's and the Clock Tower's).
-    const bool* shown = stage_name_flag();
-    if (shown && !*shown && !stage_name_.active()) stage_name_.start();
+    // Shown once: the stage's flag.
+    if (stage_name_state() == 0 && !stage_name_.active()) stage_name_.start();
   }
   else if (o.name == "alu_water_effect" || o.name == "alucard_water_effect") {
     if (water_index_ < 0) {
@@ -2940,7 +2976,7 @@ void Game::step(const InputFrame& input) {
   update_entities();
   update_relic_orbs();
   if (stage_name_.active() && stage_name_.update([this] { return int(next_random() >> 24) & 0xFF; }))
-    if (bool* shown = stage_name_flag()) *shown = true;
+    mark_stage_name_shown();
   for (Prop& p : props_) {
     const uint32_t slams = p.slams;
     p.update();

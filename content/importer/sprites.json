@@ -16,6 +16,26 @@
  "dra_sets_with": "no3",
  "dra_sets_bank": 6,
  "stages": {
+  "dai": {
+   "_about": "Royal Chapel: overlay sets 1 the stage's own objects, 2 the confessional's ghosts and blades, 3 the chairs (shift 0x20), 4 Corner Guard, 5 Bone Pillar, 7 Bone Halberd, 8 Winged Guard, 9 Bat, 10 the crows, 11 Skelerang, 12 Hunting Girl, 13 Spectral Sword, 14 the breakables, 15 Maria in the chapel's scene; the stage-name banner from page 17 (its room's bank, 5). Page shifts from the stage's set-up table (EInit), the chair, the breakable table and the scene's actors; banks left to the first that fills every block.",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
+   "rect_banks": {"stage_name": 5},
+   "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x20"], "4": [null, "0x48"], "5": [null, "0x49"], "7": [null, "0x48"], "8": [null, "0x4B"], "9": [null, "0x4A"], "10": [null, "0x4F"], "11": [null, "0x48"], "12": [null, "0x54"], "13": [null, "0x51"], "14": [null, "0x5B"], "15": [null, "0x48"]}
+  },
+  "top": {
+   "_about": "Castle Keep: overlay sets 1 the stage's own objects, 2, 4 and 5 the actors of the scene after Richter, 3 Flea Rider, 6 the breakables, 7 Axe Knight (blue); the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit), the breakable table and the scene's actors; banks left to the first that fills every block.",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
+   "rect_banks": {"stage_name": 1},
+   "sets": {"1": [null, "0x0"], "2": [null, "0xF"], "3": [null, "0x4B"], "4": [null, "0x46"], "5": [null, "0x48"], "6": [null, "0x5B"], "7": [null, "0x50"]}
+  },
+  "bo5": {
+   "_about": "The Hippogryph's room: overlay sets 1 the stage's own objects, 3 the Hippogryph and its eggs, 4 the scene's actor.",
+   "sets": {"1": [null, "0x0"], "3": [null, "0x48"], "4": [null, "0x50"]}
+  },
+  "bo6": {
+   "_about": "Richter's room: overlay set 1 Richter (shift 8).",
+   "sets": {"1": [null, "0x8"]}
+  },
   "bo3": {
    "_about": "Scylla's rooms: overlay sets 1 the stage's own objects (the gates), 2 Scylla and the Wyrms, 3 the flames she burns in, 11 the breakables. The blade of water she throws (page 0x12) and a Wyrm's body, its head end first (page 0x13), are drawn as quads. cavern: the caverns' water, as no4's.",
    "rects": {"water_blade": [[18, 96, 224, 32, 32, "0x203"]], "wyrm_body": [[19, 73, 96, 183, 32, "0x205"]],
@@ -532,7 +552,7 @@
    "mar": [[0, 0]],
    "dre": [[0, 0]],
    "no4": [[0, 0]],
-   "bo3": [[0, 0]],
+   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]],
    "no3": [
     [
      0,

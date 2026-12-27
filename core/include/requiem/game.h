@@ -475,6 +475,8 @@ class Game {
   void place_ape(int x, int y, int params, int object);  // a Skeleton Ape at the caverns' wooden bridge
   bool walled_off(int next, int wx, int wy) const;  // a whole cracked wall fills the way in
   int inner_exit(int px, int py) const;  // a room_exit object he is stepping through: its edge, else 0
+  int inner_right(int px, int py) const; // and on the right: the room's width, or a tower exit's x
+  static bool tower_exit_right(int params);
 
   Room room_;
   std::vector<Room> world_;
@@ -544,6 +546,8 @@ private:
   void update_dop_fight();
   void start_twin_fight();
   bool* stage_name_flag();  // the current stage's name banner flag
+  int stage_name_state();   // whether it has been shown (1), not yet (0), or the stage has no banner (-1)
+  void mark_stage_name_shown();
   void take_saved_state(const SaveData& s);
   const SaveData* loading_ = nullptr;  // the save being loaded, while its room is entered
   void set_clock_inputs();

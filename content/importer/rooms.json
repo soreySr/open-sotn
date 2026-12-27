@@ -13,7 +13,11 @@
   "bo4",
   "bo3",
   "mar",
-  "dre"
+  "dre",
+  "dai",
+  "top",
+  "bo5",
+  "bo6"
  ],
  "start": "no3_18",
  "dra": {
@@ -25,6 +29,10 @@
  },
  "palette_table": "0x90",
  "per_stage": {
+  "dai": {"door_tiles": {"red_door": "0x80180ADC"}},
+  "top": {"door_tiles": {"red_door": "0x80180A68"}},
+  "bo5": {"door_tiles": {"red_door": "0x80180514"}},
+  "bo6": {"door_tiles": {"red_door": "0x80180510"}},
   "bo3": {
    "_tile_sets": "Scylla's rooms (scylla.h): the gates that shut behind Alucard, a column of four tiles each from y 6 (the original's column numbers are in D_us_80180CC4), open and shut.",
    "tile_sets": {
