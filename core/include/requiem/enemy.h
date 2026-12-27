@@ -252,6 +252,22 @@ enum class EnemyKind : uint8_t {
   BoneHalberd,        // jabs, spins its halberd, lunges, hops over gaps
   BoneHalberdAttack,  // its halberd's reach, following its picture
   ChapelPiece,        // a piece of a beaten chapel enemy, spinning as it falls, then bursting
+  ChapelPart,         // one part (params) of a beaten enemy's last picture, tossed off
+  CornerGuard,        // keeps to a staircase: slashes up it, lunges down it
+  CornerGuardAttack,  // its sword's reach
+  BonePillar,         // one of a pillar's two dragon skulls (params 1: the upper)
+  BonePillarBall,     // the spiked ball some pillars carry
+  BonePillarFire,     // a skull's breath of fire, then its sparks
+  BonePillarPart,     // a piece of a beaten skull
+  WingedGuard,        // a skeleton on bat's wings flying across
+  WingedGuardPart,    // one of its eight pieces
+  BlackCrow,          // perches, dives at Alucard, climbs back
+  BlueRaven,          // comes to his height, then darts at him
+  HuntingGirl,        // the Hunting Girl: a ghost girl with a long sword, and her spirit behind her
+  HuntingGirlBlade,   // a point along her sword (params 1-3: a quarter, half, three quarters out)
+  SpectralSword,      // the Spectral Sword: a haunted blade in a ring of swords
+  SpectralWeapon,     // one sword of its ring (params 0: of the twelve small, 1: of the four large)
+  SpectralAura,       // a glow swelling off it
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -391,6 +407,7 @@ struct EnemyContext {
   DopFight* dop = nullptr;                   // the Doppelganger's fight (doppelganger.h), when one is on
   ScyllaFight* scylla = nullptr;             // Scylla's rooms' state (scylla.h), in her stage
   bool player_crouching = false;             // Alucard is ducking (the original's PLAYER_STATUS_CROUCH)
+  bool player_bat = false, player_wolf = false;  // Alucard is a bat, a wolf (PLAYER_STATUS_BAT_FORM, _WOLF_FORM)
   bool player_threw = false;                 // a sub-weapon left his hand in the last 4 frames (ALU_T_USE_SUBWPN)
   bool player_casting = false;               // he is casting a spell (ALU_T_USE_SPELL)
   bool* shake = nullptr;                     // set to shake the camera (the hammer's blow)
@@ -531,6 +548,9 @@ int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 // wall and the floor ahead (1 fine, 0 no floor, 0xFF a wall, 0x80 no floor
 // ahead, 0x61 a slope).
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors);
+// Small rising puffs of dust (the original's EntityExplosionVariantsSpawner):
+// `count` of them from (dx, dy) off `from`, `gap` px apart, sizes from `index`.
+void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap);
 // The Underground Caverns' own creatures (caverns_enemies.cpp).
 void update_caverns_entity(Enemy& e, EnemyContext& c);
 // The Royal Chapel's (chapel_enemies.cpp).

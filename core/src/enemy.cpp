@@ -241,6 +241,22 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::BoneHalberd: return "bone_halberd";
     case EnemyKind::BoneHalberdAttack: return "bone_halberd_attack";
     case EnemyKind::ChapelPiece: return "chapel_piece";
+    case EnemyKind::ChapelPart: return "chapel_part";
+    case EnemyKind::CornerGuard: return "corner_guard";
+    case EnemyKind::CornerGuardAttack: return "corner_guard_attack";
+    case EnemyKind::BonePillar: return "bone_pillar_skull";
+    case EnemyKind::BonePillarBall: return "bone_pillar_ball";
+    case EnemyKind::BonePillarFire: return "bone_pillar_fire";
+    case EnemyKind::BonePillarPart: return "bone_pillar_part";
+    case EnemyKind::WingedGuard: return "winged_guard";
+    case EnemyKind::WingedGuardPart: return "winged_guard_part";
+    case EnemyKind::BlackCrow: return "black_crow";
+    case EnemyKind::BlueRaven: return "blue_crow";
+    case EnemyKind::HuntingGirl: return "hunting_girl";
+    case EnemyKind::HuntingGirlBlade: return "hunting_girl_blade";
+    case EnemyKind::SpectralSword: return "spectral_sword";
+    case EnemyKind::SpectralWeapon: return "spectral_sword_weapon";
+    case EnemyKind::SpectralAura: return "spectral_sword_aura";
   }
   return "?";
 }
@@ -281,7 +297,13 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Wyrm,
                                               EnemyKind::Succubus, EnemyKind::SuccubusPetal, EnemyKind::SuccubusClone,
                                               EnemyKind::SuccubusBall, EnemyKind::SuccubusSpikeTip, EnemyKind::SuccubusBite,
-                                              EnemyKind::BoneHalberd, EnemyKind::BoneHalberdAttack};
+                                              EnemyKind::BoneHalberd, EnemyKind::BoneHalberdAttack,
+                                              EnemyKind::CornerGuard, EnemyKind::CornerGuardAttack,
+                                              EnemyKind::BonePillar, EnemyKind::BonePillarBall,
+                                              EnemyKind::BonePillarFire, EnemyKind::WingedGuard,
+                                              EnemyKind::BlackCrow, EnemyKind::BlueRaven,
+                                              EnemyKind::HuntingGirl, EnemyKind::SpectralSword,
+                                              EnemyKind::SpectralWeapon};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -354,6 +376,17 @@ EnemyDefs builtin_enemy_defs() {
   add("frozen_shade", EnemyKind::FrozenShade, 20, 12, 4, 20);
   add("bone_halberd", EnemyKind::BoneHalberd, 30, 12, 6, 22);
   add("bone_halberd_attack", EnemyKind::BoneHalberdAttack, 0, 14, 0, 0);
+  add("corner_guard", EnemyKind::CornerGuard, 20, 10, 7, 22);
+  add("corner_guard_attack", EnemyKind::CornerGuardAttack, 0, 12, 0, 0);
+  add("bone_pillar_skull", EnemyKind::BonePillar, 30, 12, 10, 10);
+  add("bone_pillar_ball", EnemyKind::BonePillarBall, 30, 12, 13, 13);
+  add("bone_pillar_fire", EnemyKind::BonePillarFire, 0, 15, 0, 0);
+  add("winged_guard", EnemyKind::WingedGuard, 15, 10, 8, 14);
+  add("black_crow", EnemyKind::BlackCrow, 10, 8, 8, 8);
+  add("blue_crow", EnemyKind::BlueRaven, 10, 8, 8, 8);
+  add("hunting_girl", EnemyKind::HuntingGirl, 20, 10, 10, 10);
+  add("spectral_sword", EnemyKind::SpectralSword, 60, 12, 8, 16);
+  add("spectral_sword_weapon", EnemyKind::SpectralWeapon, 10, 10, 6, 6);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
@@ -13379,6 +13412,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::FishheadPart:
       update_caverns_entity(*this, c); break;
     case EnemyKind::BoneHalberd: case EnemyKind::BoneHalberdAttack: case EnemyKind::ChapelPiece:
+    case EnemyKind::ChapelPart: case EnemyKind::CornerGuard: case EnemyKind::CornerGuardAttack:
+    case EnemyKind::BonePillar: case EnemyKind::BonePillarBall: case EnemyKind::BonePillarFire:
+    case EnemyKind::BonePillarPart: case EnemyKind::WingedGuard: case EnemyKind::WingedGuardPart:
+    case EnemyKind::BlackCrow: case EnemyKind::BlueRaven: case EnemyKind::HuntingGirl:
+    case EnemyKind::HuntingGirlBlade: case EnemyKind::SpectralSword: case EnemyKind::SpectralWeapon:
+    case EnemyKind::SpectralAura:
       update_chapel_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
     case EnemyKind::FrozenShadeIcicleTip:
@@ -13471,6 +13510,9 @@ void Enemy::update(const Room& room, int player_x, int player_y, uint32_t random
 
 int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision3(e, c, sensors); }
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision2(e, c, sensors); }
+void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap) {
+  spawn_explosion_variants(c, from, count, params, dx, dy, index, gap);
+}
 
 Enemy make_enemy(const EnemyDef& def, int feet_x, int feet_y) {
   Enemy e;

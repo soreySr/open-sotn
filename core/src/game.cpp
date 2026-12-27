@@ -385,6 +385,36 @@ void Game::update_ghost_spawners() {
   }
 }
 
+// The Royal Chapel's Winged Guard spawners (decomp: st/dai/e_winged_guard.c,
+// EntityWingedGuardSpawner, the ghosts' spawner over again): every 192 to
+// 239 frames, while Alucard is inside the spawner's area (dai.guard_areas,
+// by parameter; parameter 0 anywhere), a guard flies in from just off one
+// side of the screen at random, near his height. At most four at once.
+const GameTable<int16_t> kGuardAreas("dai.guard_areas", 8);
+void Game::update_guard_spawners() {
+  for (GhostSpawner& s : guard_spawners_) {
+    if (--s.timer > 0) continue;
+    s.timer = (rand8() & 47) + 192;
+    const int x = fx_floor(player_.x), y = fx_floor(player_.y);
+    if (s.params) {
+      const size_t at = size_t(std::clamp(s.params - 1, 0, 1)) * 4;
+      if (!kGuardAreas.loaded() || x < kGuardAreas[at] || x > kGuardAreas[at + 1] || y < kGuardAreas[at + 2] ||
+          y > kGuardAreas[at + 3])
+        continue;
+    }
+    if (std::count_if(enemies_.begin(), enemies_.end(),
+                      [](const Enemy& e) { return e.kind == EnemyKind::WingedGuard && !e.gone; }) >= 4)
+      continue;
+    const auto def = enemy_defs_.find("winged_guard");
+    if (def == enemy_defs_.end()) continue;
+    const int gx = (rand8() & 1) ? cam_x_ + view_w_ + 32 : cam_x_ - 32;
+    const int gy = y + (rand8() & 127) - 64;
+    Enemy g = make_enemy(def->second, gx, gy);
+    g.z = 176;
+    enemies_.push_back(g);
+  }
+}
+
 // The Medusa Head spawners (decomp: st/e_medusa_head.h,
 // EntityMedusaHeadSpawner). Each row of the stage's table (no1.medusa_spawners or nz1's,
 // by the spawner's parameter): the camera's lowest and highest y for it,
@@ -1126,6 +1156,8 @@ void Game::update_entities() {
   c.tile_swaps = &tile_swaps;
   c.dop = dop_.active ? &dop_ : nullptr;
   c.player_crouching = player_.state == PlayerState::Crouch;
+  c.player_bat = player_.state == PlayerState::Bat || player_.state == PlayerState::UnmorphBat;
+  c.player_wolf = player_.state == PlayerState::Wolf || player_.state == PlayerState::UnmorphWolf;
   c.player_threw = threw_timer_ > 0;
   c.everyone = &enemies_;
   c.alcove_water = castle_flags_.no4_water;
@@ -1312,6 +1344,7 @@ void Game::start_room_scenery() {
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
   ghost_spawners_.clear();
+  guard_spawners_.clear();
   medusa_spawners_.clear();
   camera_locks_.clear();
   cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
@@ -1769,6 +1802,10 @@ void Game::spawn_object(int i) {
   else if (o.name == "medusa_head_spawner") {
     if (std::none_of(medusa_spawners_.begin(), medusa_spawners_.end(), [i](const MedusaSpawner& s) { return s.object == i; }))
       medusa_spawners_.push_back({i, o.params, 0});
+  }
+  else if (o.name == "winged_guard_spawner") {
+    if (std::none_of(guard_spawners_.begin(), guard_spawners_.end(), [i](const GhostSpawner& s) { return s.object == i; }))
+      guard_spawners_.push_back({i, o.params, 1});
   }
   else if (o.name == "ghost_spawner") {
     if (std::none_of(ghost_spawners_.begin(), ghost_spawners_.end(), [i](const GhostSpawner& s) { return s.object == i; }))
@@ -2980,6 +3017,7 @@ void Game::step(const InputFrame& input) {
     update_zombie_spawner();
     update_merman_spawner();
     update_ghost_spawners();
+    update_guard_spawners();
     update_medusa_spawners();
   }
   update_entities();

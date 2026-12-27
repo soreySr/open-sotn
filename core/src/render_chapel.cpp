@@ -7,11 +7,14 @@
 // the screen's middle, 160 px down. Pictures from the stage's texture page
 // 15 (sprites.json rects "sky_land", "sky_clouds"); without them, nothing.
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 
 #include "render.h"
 #include "render_quad.h"
 #include "requiem/chapel_sky.h"
+#include "requiem/enemy.h"
+#include "requiem/sprites.h"
 #include "requiem/game_tables.h"
 #include "requiem/room.h"
 
@@ -19,6 +22,7 @@ namespace rq {
 
 extern int g_screen_off;
 extern std::string g_sprite_stage;
+extern const SpriteBank* g_sprite_bank;
 
 namespace {
 
@@ -113,6 +117,117 @@ void draw_chapel_sky(Framebuffer& fb, int cam_x) {
         shade_quad(fb, pic, q, QUAD_OVER);
       }
     }
+  }
+}
+
+namespace {
+
+// One part of a picture, coloured, as a picture of its own.
+Framebuffer part_picture(const SpriteSet::Part& p, int palette) {
+  Framebuffer pic(std::max(1, p.w), std::max(1, p.h));
+  for (int y = 0; y < pic.height(); ++y)
+    for (int x = 0; x < pic.width(); ++x) pic.put(x, y, 0);
+  const auto* colours = g_sprite_bank ? g_sprite_bank->palettes.find(palette) : nullptr;
+  if (!colours) return pic;
+  for (int y = 0; y < p.h; ++y)
+    for (int x = 0; x < p.w; ++x) {
+      const uint8_t i = p.index[size_t(y * p.w + x)];
+      if (i) pic.put(x, y, psx_rgb((*colours)[i & 15]));
+    }
+  return pic;
+}
+
+// A Bone Pillar's breath: its picture stretched along a slant away from the
+// skull, up and right from the upper one, down and left from the lower.
+void draw_breath(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  static constexpr int kUpX[4] = {48, -4, 64, 4}, kUpY[4] = {-96, -8, -32, 8};
+  static constexpr int kDownX[4] = {-64, -4, -48, 4}, kDownY[4] = {0, -8, 64, 8};
+  int x[4], y[4];
+  for (int k = 0; k < 4; ++k) {
+    x[k] = fx_floor(e.x) + (e.flip ? kUpX[k] : kDownX[k]);
+    y[k] = fx_floor(e.y) + (e.flip ? kUpY[k] : kDownY[k]);
+  }
+  const SpriteSet* set = sprite_set_of(e);
+  if (!set || !set->has_frame(e.frame)) {
+    draw_picture_quad(fb, nullptr, x, y, {0, 1, 0, 1}, {0, 0, 1, 1}, rgb(230, 120, 40), cam_x, cam_y);
+    return;
+  }
+  const SpriteSet::Part& part = set->frames[size_t(e.frame)][0];
+  const Framebuffer pic = part_picture(part, e.pal2);
+  const int w = pic.width() - 1, h = pic.height() - 1;
+  draw_picture_quad(fb, &pic, x, y, {0, w, 0, w}, {0, 0, h, h}, rgb(230, 120, 40), cam_x, cam_y);
+}
+
+// Its sparks: single points added in, dimming.
+void draw_sparks(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int r = std::max(0, 224 - e.life), g = std::max(0, 160 - e.life), b = std::max(0, 136 - e.life);
+  for (size_t i = 0; i + 3 <= e.path.size(); i += 3) {
+    const int sx = e.path[i] - cam_x, sy = e.path[i + 1] - cam_y;
+    if (sx < 0 || sy < 0 || sx >= fb.width() || sy >= fb.height()) continue;
+    const uint32_t was = fb.get(sx, sy);
+    fb.put(sx, sy, rgb(std::min(255, red(was) + r), std::min(255, green(was) + g), std::min(255, blue(was) + b)));
+  }
+}
+
+// The ring of spikes behind a pillar's ball, 32 px across.
+void draw_spike_ring(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  const int l = fx_floor(e.x) - 15, t = fx_floor(e.y) - 16;
+  draw_stage_quad(fb, "spike_ring", e.alpha, {l, l + 32, l, l + 32}, {t, t, t + 32, t + 32}, {0, 31, 0, 31},
+                  {0, 0, 31, 31}, rgb(150, 150, 160), cam_x, cam_y);
+}
+
+// A line added in, its colour going from (r0, g0, b0) at one end to
+// (r1, g1, b1) at the other.
+void add_line(Framebuffer& fb, int x0, int y0, int x1, int y1, const int (&c0)[3], const int (&c1)[3]) {
+  const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+  for (int k = 0; k <= n; ++k) {
+    const int x = x0 + (n ? (x1 - x0) * k / n : 0), y = y0 + (n ? (y1 - y0) * k / n : 0);
+    if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
+    const uint32_t was = fb.get(x, y);
+    auto mix = [&](int i, int under) { return std::min(255, under + (n ? c0[i] + (c1[i] - c0[i]) * k / n : c0[i])); };
+    fb.put(x, y, rgb(mix(0, red(was)), mix(1, green(was)), mix(2, blue(was))));
+  }
+}
+
+const GameTable<int16_t> kGirlSpirits("dai.girl_spirits", 30);
+
+// The Hunting Girl's spirit, a picture added in at its brightness, mirrored
+// with her; and her sword's streaks.
+void draw_girl(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.alpha > 0 && e.pal2 > 0 && kGirlSpirits.loaded()) {
+    const size_t k = size_t(std::clamp(e.alpha - 1, 0, 4)) * 6;
+    const int w = kGirlSpirits[k + 2], h = kGirlSpirits[k + 3];
+    const int near_x = fx_floor(e.x) + (e.flip ? -kGirlSpirits[k + 4] : kGirlSpirits[k + 4]);
+    const int far_x = near_x + (e.flip ? -w : w);
+    const int top = fx_floor(e.y) + kGirlSpirits[k + 5];
+    const Framebuffer* pic = stage_picture_piece("girl_spirit", e.palette - 1, e.alpha);
+    draw_picture_quad(fb, pic, {near_x, far_x, near_x, far_x}, {top, top, top + h, top + h}, {0, w, 0, w},
+                      {0, 0, h, h}, rgb(e.pal2 / 2, e.pal2 / 2, e.pal2), cam_x, cam_y, e.pal2, true);
+  }
+  for (size_t i = 0; i + 8 <= e.path.size(); i += 8) {
+    const int* l = &e.path[i];
+    const int lit[3] = {l[5], l[6], l[7]};
+    add_line(fb, l[0] - cam_x, l[1] - cam_y, l[2] - cam_x, l[3] - cam_y, lit, lit);
+  }
+}
+
+}  // namespace
+
+void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.kind == EnemyKind::HuntingGirl) draw_girl(fb, e, cam_x, cam_y);
+}
+
+bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  switch (e.kind) {
+    case EnemyKind::BonePillarFire:
+      if (e.step >= 2) draw_sparks(fb, e, cam_x, cam_y);
+      else draw_breath(fb, e, cam_x, cam_y);
+      return true;
+    case EnemyKind::BonePillarBall:
+      if (e.alpha) draw_spike_ring(fb, e, cam_x, cam_y);
+      return false;
+    default:
+      return false;
   }
 }
 

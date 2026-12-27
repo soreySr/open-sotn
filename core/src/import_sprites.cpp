@@ -323,6 +323,7 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       if (ovl.u8(a + 6)) room_banks.insert(ovl.u8(a + 6) - 1);
 
     const uint32_t sets = ovl.u32(kStageBase + sprite_banks_at);
+    std::map<std::string, int> set_banks;  // the bank each set was read from, by its number
     for (const auto& [key, s] : scfg["sets"].o) {
       const uint32_t number = uint32_t(std::stoul(key));
       const uint32_t list = ovl.has(sets + 4 * number, 4) ? ovl.u32(sets + 4 * number) : 0;
@@ -330,6 +331,7 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       const int shift = int(num(s.a[1]));
       int bank = s.a[0].is_number() ? s.a[0].as_int() : find_bank(ovl, list, shift, ovl.u32(kStageBase + gfx_banks_at));
       if (bank < 0) continue;
+      set_banks[key] = bank;
       const std::vector<Frame> main = read_set(ovl, list, stage_vram(bank), shift);
       if (!write_set(out / (stage + "_ovl" + key + ".isprites"), main)) {
         error = "cannot write " + stage + "_ovl" + key + ".isprites";
@@ -356,7 +358,14 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
     // Pictures cut straight from the texture pages: frame 0 empty, then one
     // rectangle a frame.
     for (const auto& [name, rects] : scfg["rects"].o) {
-      const Vram& v = stage_vram(scfg["rect_banks"][name].as_int(2));
+      // A bank by number, or "set N": whichever bank set N's pictures came from.
+      const Json& which = scfg["rect_banks"][name];
+      int bank = which.is_number() ? which.as_int() : 2;
+      if (which.is_string() && which.s.rfind("set ", 0) == 0) {
+        const auto it = set_banks.find(which.s.substr(4));
+        if (it != set_banks.end()) bank = it->second;
+      }
+      const Vram& v = stage_vram(bank);
       std::vector<Frame> frames(1);
       for (const Json& r : rects.a) {
         const int page = r.a[0].as_int(), u0 = r.a[1].as_int(), v0 = r.a[2].as_int(), w = r.a[3].as_int(),

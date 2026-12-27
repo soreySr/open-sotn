@@ -117,6 +117,18 @@ struct ScyllaFight;
 void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width, const ScyllaFight* flood = nullptr);
 // Scylla's fight's own drawing (render_scylla.cpp): true if it was all of e.
 bool draw_scylla_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// The Royal Chapel's (render_chapel.cpp): true if it was all of e.
+bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// The pictures an entity draws from (null: none), and a quad textured from
+// any picture (corners 0 1 / 2 3, room px; see-through texels skipped).
+struct SpriteSet;
+const SpriteSet* sprite_set_of(const Enemy& e);
+// Colours scaled by shade / 0x80; `add`: added in.
+void draw_picture_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], const int (&y)[4],
+                       const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y, int shade = 0x80,
+                       bool add = false);
+// What the chapel's draw over their pictures (the Hunting Girl's spirit and streaks).
+void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // A quad (corners 0 1 / 2 3, room px) of one of the stage's cut pictures
 // (`<stage>_<name>`), see-through texels skipped; `flat` without it.
 void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],

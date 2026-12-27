@@ -3019,6 +3019,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::PrizeDrop && e.step == 7 && e.alpha) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::HuntingGirl) draw_chapel_after(fb, e, cam_x, cam_y);
 }
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
@@ -3035,6 +3036,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
   if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
+  if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
   if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
       (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {
@@ -3230,7 +3232,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   } else {
     if (frame <= 0) return;
     d.palette = e.palette;
-    if (e.kind == EnemyKind::KnightPiece || e.kind == EnemyKind::MarionettePiece) {  // one part of a last picture
+    if (e.kind == EnemyKind::KnightPiece || e.kind == EnemyKind::MarionettePiece || e.kind == EnemyKind::ChapelPart) {  // one part of a last picture
       if (e.params >= int(set->frames[size_t(frame)].size())) return;
       d.only_part = e.params;
     }
@@ -3634,6 +3636,13 @@ const Framebuffer* stage_picture_piece(const char* name, int palette, int piece)
 void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],
                      const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y) {
   draw_pic_quad(fb, stage_picture(name, palette), x, y, u, v, 0x80, false, flat, cam_x, cam_y);
+}
+
+const SpriteSet* sprite_set_of(const Enemy& e) { return enemy_set(e); }
+
+void draw_picture_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], const int (&y)[4],
+                       const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y, int shade, bool add) {
+  draw_pic_quad(fb, pic, x, y, u, v, shade, add, flat, cam_x, cam_y);
 }
 
 }  // namespace rq
