@@ -2,6 +2,7 @@
 //test purpose of this project
 
 #include "requiem/game_tables.h"
+#include "requiem/sound.h"
 #include "requiem/standin.h"
 #include "requiem/game.h"
 #include "requiem/giant_brothers.h"
@@ -1204,6 +1205,7 @@ void Game::start_room_scenery() {
   water_index_ = -1;
   water_count_ = 0;
   water_fx_.clear();
+  cavern_.enter(room_);
   sky_flashes_.clear();
   wildlife_.clear();
   marble_sky_.clear();
@@ -2357,6 +2359,23 @@ bool Game::water_tile(int x, int y) const {
   return classify(room_, x, y).effects & fx_bits::WATER;
 }
 
+// The caverns' great fall is heard from the rooms around it, a loop that
+// runs on from one into the next and stops where it has faded out. (The
+// original only starts it from the rooms beside the shaft; here the shaft
+// does too, for a game loaded there.)
+void Game::update_roar() {
+  int volume = 0, pan = 0;
+  cavern_.roar(fx_floor(player_.x), cam_y_, volume, pan);
+  if (!volume) {
+    if (roar_) play_sfx(Mixer::RELEASE_LOOP);
+    roar_ = 0;
+    return;
+  }
+  const int now = volume << 8 | (pan + 8);
+  if (now != roar_) play_sfx(roar_ ? int(Mixer::LOOP_LEVEL) : int(sfx::WATERFALL_LOOP), volume, pan);
+  roar_ = now;
+}
+
 // Alucard and the water (the original's EntityAlucardWaterEffect): how
 // deep he is below the room's water surface (measured from 25 px below his
 // centre, 5 as a bat or mist), and whether he is under it (deeper than 16
@@ -2549,6 +2568,8 @@ void Game::step(const InputFrame& input) {
   // A hit queued last frame by the player's own collision on spikes.
   const bool spike_hit = player_.hit_pending && player_.contact.spikes;
   update_water();
+  cavern_.update();
+  update_roar();
   player_.swing_roll = rand8();
   const PlayerState state_before = player_.state;
   const FrameSet set_before = frame_set_of(player_.anim.anim);
@@ -3517,6 +3538,7 @@ void Game::render(Framebuffer& fb) const {
   set_player_hidden(mist_.active() && mist_.step != MistCloud::DONE);
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
+  set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width());
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);

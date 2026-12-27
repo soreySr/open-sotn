@@ -270,9 +270,14 @@ the core tests guard the importer's output. A developer cache:
     across, and in room 23 with the Merman Statue the long row past the
     iron gate, which rises (the `ferry_gate_open` tile swap). Saved: met
     him (both places) and the gate.
+  - The water scenery (`cavern_scenery.cpp`, `render_caverns.cpp`, the
+    `cavern.*` game tables, rects `cavern`): the pools' tint and surface,
+    the falls near, far and in front, the great shaft's fall with its mist,
+    spray, bubbles and roar, the light and columns behind the cave's gaps,
+    and the passage hidden in the dark at its foot. Objects 0x1C-0x2C and
+    0x50. The mixer can now change a loop's volume (`Mixer::LOOP_LEVEL`).
   - TODO: the boat's own splashes and bow waves (the shared merman splash
-    stands in), the waterfalls and background
-    effects (objects 0x1C-0x2C), the column parallax, the ice
+    stands in), the ice
     platforms, the crystal floor, the breakable wall, the water box and
     spray, and Scylla.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall

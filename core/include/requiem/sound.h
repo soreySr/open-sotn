@@ -82,6 +82,10 @@ bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicT
 
 class Mixer {
  public:
+  // Effect ids that command channels 22-23, where the long loops play
+  // (a waterfall): let go of them (the original's 0xA6), and set how loud
+  // and from which side (its SetVolumeCommand22_23; our own number).
+  enum Command { RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0 };
   // Play a song: `first` once, then `loop` over and over (or `first` again
   // if `loop` is empty and `first_loops`). An empty `first` stops the music.
   void set_music(MusicTrack first, MusicTrack loop, bool first_loops);
@@ -102,6 +106,7 @@ class Mixer {
     int loop = -1;            // where the sample loops back to (-1 plays once)
     double pos = 0, step = 1;
     float left = 0, right = 0;
+    float full_left = 0, full_right = 0;  // the same at full volume, in the middle
     int adsr1 = 0, adsr2 = 0;
     int phase = 0;            // 0 attack, 1 decay, 2 sustain, 3 release, 4 off
     int level = 0, counter = 0;

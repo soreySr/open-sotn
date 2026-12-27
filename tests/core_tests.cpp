@@ -4453,6 +4453,45 @@ static void test_water_effects() {
   CHECK(fx.sheets.empty() && fx.drops.empty() && fx.puffs.empty(), "it all falls back");
 }
 
+// The caverns' great fall: its spray and bubbles come and go, and its roar
+// starts once, follows him, and stops in a room without it.
+static void test_cavern_scenery() {
+  std::string grid, err;
+  for (int y = 0; y < 14; ++y) {
+    std::string row(20, y == 0 || y == 13 ? '#' : '.');
+    row[0] = row[19] = '#';
+    if (y == 12) row[5] = 'P';
+    grid += row + "\n";
+  }
+  Room with, without;
+  CHECK(parse_room_text("name w\nobject great_fall 256 224 0 1 0\nobject great_fall 256 1280 0 1 0\nobject great_fall_bubbles 256 224 0 2 0\n---\n" + grid, with, err),
+        "%s", err.c_str());
+  CHECK(parse_room_text("name n\n---\n" + grid, without, err), "%s", err.c_str());
+  CavernScenery c;
+  c.enter(with);
+  CHECK(c.pieces.size() == 2, "the two ends of a room place the same fall (%zu)", c.pieces.size());
+  for (int i = 0; i < 200; ++i) c.update();
+  CHECK(c.specks.size() > 60 && c.specks.size() <= 128, "bubbles come and go (%zu)", c.specks.size());
+  int volume = 0, pan = 0, low = 0;
+  CHECK(c.roar(0xD8, 0, volume, pan) && volume == 77 && pan == 0, "beside it, at the top");
+  c.roar(0xD8, 1200, low, pan);
+  CHECK(low == 127, "louder at the bottom");
+  auto heard = [](Game& g, int id) {
+    int n = 0;
+    for (int e : g.take_sound_events()) n += (e & 0xFFFF) == id;
+    return n;
+  };
+  Game g;
+  g.set_room(with);
+  run(g, 20, 0);
+  CHECK(heard(g, sfx::WATERFALL_LOOP) == 1, "the loop starts once");
+  run(g, 60, BTN_RIGHT);
+  CHECK(heard(g, Mixer::LOOP_LEVEL) > 0, "and follows him");
+  g.set_room(without);
+  run(g, 2, 0);
+  CHECK(heard(g, Mixer::RELEASE_LOOP) == 1, "until he leaves");
+}
+
 // The first hallway: dark (flashing with the lightning) until the player is
 // past x 0x300, then the lights fade up over 120 frames with the castle's
 // flag set. Made-up room, no game data.
@@ -5148,6 +5187,7 @@ int main() {
   if (have_tables) test_drops_and_inventory();
   test_water();
   test_water_effects();
+  test_cavern_scenery();
   test_hallway_lights();
   test_lightning();
   test_candles();

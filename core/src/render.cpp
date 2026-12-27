@@ -1794,6 +1794,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   uint32_t sky = rgb(0, 0, 0);
   if (room.lightning) sky = lit ? rgb(0x30, 0x30, 0x48) : rgb(0x10, 0x08, 0x38);
   sky = library_backdrop_colour(room, sky);
+  if (cavern_backdrop()) sky = rgb(8, 8, 0x10);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
   // Marble Gallery's view outside (marble_sky.h), by priority; what lies
   // below the background layer's priority is drawn before it.
@@ -1805,6 +1806,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
                     g_screen_off);
   };
   marble_sky(0, bg_z);
+  draw_cavern_scenery(fb, cam_x, cam_y, 0, bg_z);
   // The Clock Tower's clouds: priority 0x16, under the background layer.
   if (g_mechs)
     for (const Mechanism& m : g_mechs->list)
@@ -1846,6 +1848,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     if (z == 0x50 && g_glare > 0) add_glare(fb, g_glare);  // the encounter's glare tile
     draw_blocks(fb, blocks, sprites, z, z + 1);
     draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
+    if (z >= bg_z) draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
     draw_library_backdrop(fb, room, cam_x, cam_y, alive, z, z + 1);
     if (z >= bg_z) marble_sky(z, z + 1);
     draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);
@@ -1863,11 +1866,13 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   draw_mechanisms(fb, cam_x, cam_y, kParallaxZ, fg_z);
   draw_library_backdrop(fb, room, cam_x, cam_y, alive, kParallaxZ, fg_z + 1);  // TODO(verify): the shadows tie the layer (0x60)
   marble_sky(std::max(kParallaxZ, bg_z), fg_z);
+  draw_cavern_scenery(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   if (fg_layer_z(room) <= kPlayerZ)
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
   draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
   draw_mechanisms(fb, cam_x, cam_y, fg_z, kPlayerZ);
   marble_sky(std::max(fg_z, bg_z), kPlayerZ);
+  draw_cavern_scenery(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
   draw_room_foregrounds(fb, cam_x, cam_y, false);  // the pieces behind the player
 }
 
@@ -3310,6 +3315,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
       if (z == fg_layer_z(room) && z > kPlayerZ) draw_room_fg_front(fb, room, cam_x, cam_y, lightning_lit);
       draw_blocks(fb, blocks, stage_sprites, z, z + 1);
       draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
+      draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
       if (bridge && room.pages) draw_castle_bridge(fb, *room.pages, *bridge, cam_x, z);
       if (critters && stage_sprites) draw_critters(fb, *critters, *stage_sprites, z, g_screen_off);
     }
@@ -3542,6 +3548,10 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
           else fb.put(px, py, c);
         }
   }
+}
+
+void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot) {
+  draw_water_sheet(fb, effect_picture::WATER_SHEET, {x, x + 18, top, top, foot, foot, 0, 30, lit_top, lit_foot, 0x161, true});
 }
 
 }  // namespace rq

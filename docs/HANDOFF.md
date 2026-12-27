@@ -80,10 +80,10 @@ hits the low ceiling and has to crouch, as in the original.
 Left, in this order (also the no4 TODO in docs/IMPORTER.md):
 1. Done 2026-12-27: water effects and the current
    (`core/src/water_effects.cpp`).
-2. Waterfalls and the cavern background effects (0x1C-0x2C), the column
-   parallax (0x1F).
+2. Done 2026-12-27: the falls, pools and backgrounds
+   (`core/src/cavern_scenery.cpp`, `render_caverns.cpp`).
 3. Ice platforms, the crystal floor, the breakable wall, the water box and
-   spray, and the unknown objects (0x39, 0x50, 0x53, 0x5B-0x60, id 0x11).
+   spray, and the unknown objects (0x39, 0x53, 0x5B-0x60, id 0x11).
 4. Scylla, the boss.
 
 Headless runs can start anywhere in a room with `--place X,Y`.

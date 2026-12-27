@@ -17,9 +17,10 @@
  "dra_sets_bank": 6,
  "stages": {
   "no4": {
-   "_about": "Underground Caverns: overlay sets 2 Spear Guard, 3 Toad and Frog, 4 Fishhead, 6 Bat, 7 Frozen Shade, 8 Bone Archer, 9 Killer Fish, 10 Skeleton Ape, 11 the breakables; 1 the stage's own objects (the ferryman's boat, the waterfalls); the stage-name banner from page 17 (its room's bank, 1); the boat lifts' hooks, links and cradle and their chains and gears from page 0xF (room 25's bank, 5): gear, chain, hook, link, cradle. Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
+   "_about": "Underground Caverns: overlay sets 2 Spear Guard, 3 Toad and Frog, 4 Fishhead, 6 Bat, 7 Frozen Shade, 8 Bone Archer, 9 Killer Fish, 10 Skeleton Ape, 11 the breakables; 1 the stage's own objects (the ferryman's boat, the waterfalls); the stage-name banner from page 17 (its room's bank, 1); the boat lifts' hooks, links and cradle and their chains and gears from page 0xF (room 25's bank, 5): gear, chain, hook, link, cradle; cavern, the water scenery (cavern_scenery.h): the surface's light in three states, the light behind the gaps, a column, a far thread of water, a narrow and a broad fall, the great fall's head and body, the river pouring over (falling water runs through 14 palettes from the first). Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
-             "ferry": [[15, 193, 225, 30, 30, "0x5F"], [15, 244, 156, 8, 96, "0x5F"], [15, 228, 196, 8, 18, "0x5F"], [15, 226, 225, 12, 30, "0x5F"], [15, 128, 225, 64, 30, "0x5F"]]},
+             "ferry": [[15, 193, 225, 30, 30, "0x5F"], [15, 244, 156, 8, 96, "0x5F"], [15, 228, 196, 8, 18, "0x5F"], [15, 226, 225, 12, 30, "0x5F"], [15, 128, 225, 64, 30, "0x5F"]],
+             "cavern": [[15, 129, 129, 126, 1, "0x5E"], [15, 129, 137, 126, 1, "0x5E"], [15, 129, 145, 126, 1, "0x5E"], [15, 1, 129, 126, 70, "0x85"], [14, 233, 1, 20, 126, "0x84"], [14, 252, 132, 2, 96, "0x90"], [14, 233, 132, 14, 96, "0xB0"], [15, 130, 4, 27, 96, "0x90"], [14, 135, 1, 96, 254, "0xA0"], [15, 204, 1, 49, 126, "0xA0"], [15, 17, 1, 111, 126, "0xA0"]]},
    "rect_banks": {"stage_name": 1, "ferry": 5},
    "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x4B"], "4": [null, "0x4A"], "6": [null, "0x4F"], "7": [null, "0x4C"], "8": [null, "0x4E"], "9": [null, "0x50"], "10": [null, "0x4C"], "11": [null, "0x5B"]}
   },

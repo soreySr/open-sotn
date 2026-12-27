@@ -23,6 +23,7 @@
 #include "requiem/save.h"
 #include "requiem/palette_anims.h"
 #include "requiem/water_effects.h"
+#include "requiem/cavern_scenery.h"
 #include "requiem/enemy_book.h"
 #include "requiem/save_coffin.h"
 #include "requiem/hud.h"
@@ -625,6 +626,9 @@ private:
   int water_index_ = -1;      // the room's first water area (alu_water_effect), -1 none
   int water_count_ = 0;       // and how many it has
   WaterEffects water_fx_;     // what he throws up in it
+  CavernScenery cavern_;      // the Underground Caverns' falls and pools
+  int roar_ = 0;              // the great fall's sound as last set (volume << 8 | pan + 8), 0 off
+  void update_roar();
   int water_pain_ = 0;        // deep water: frames before the next pain voice
   bool bat_screech_ = false;
   int pending_damage_ = -1;   // damage of an enemy's hit about to land; -1: none queued

@@ -3169,6 +3169,66 @@
    "type": "u16",
    "count": 6
   },
+  "cavern.surfaces": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 4432,
+   "type": "s16",
+   "count": 125
+  },
+  "cavern.tints": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 4684,
+   "type": "s16",
+   "count": 120
+  },
+  "cavern.windows": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 4924,
+   "type": "s16",
+   "count": 212
+  },
+  "cavern.columns": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5348,
+   "type": "s16",
+   "count": 12
+  },
+  "cavern.far_falls": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5396,
+   "type": "s16",
+   "count": 5
+  },
+  "cavern.pool_spray_spots": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5420,
+   "type": "u16",
+   "count": 13
+  },
+  "cavern.foam": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5448,
+   "type": "s16",
+   "count": 10
+  },
+  "cavern.pour_spray_spots": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5468,
+   "type": "u16",
+   "count": 9
+  },
+  "cavern.front_falls": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5488,
+   "type": "s16",
+   "count": 10
+  },
+  "cavern.roar": {
+   "file": "ST/NO4/NO4.BIN",
+   "offset": 5532,
+   "type": "s16",
+   "count": 16
+  },
   "water.slopes": {
    "file": "ST/NO4/NO4.BIN",
    "offset": 9488,

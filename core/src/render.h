@@ -108,6 +108,14 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front);
 struct TransformFx;
 void set_transform_fx(const TransformFx* fx);
 class WaterEffects;
+// The Underground Caverns' water scenery (cavern_scenery.h, drawn in
+// render_caverns.cpp), by priority in [z0, z1).
+struct CavernScenery;
+void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width);
+bool cavern_backdrop();  // its cave gaps show the backdrop colour
+void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
+// A puff of spray 18 px wide from `foot` up to `top` (screen px).
+void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot);
 void set_water_effects(const WaterEffects* fx);
 // What render_world draws entities from: the indexed animation sets (null:
 // placeholders), the stage whose overlay sets "0x8000 | n" means, and the

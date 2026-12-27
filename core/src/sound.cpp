@@ -95,6 +95,9 @@ bool Mixer::key_on(int group, int bank_no, int program, int tone, int note, int 
     const float side = pan_ / 8.f;
     v.left = vol * std::min(1.f, 2 * (1 - pan)) * std::min(1.f, 1 - side);
     v.right = vol * std::min(1.f, 2 * pan) * std::min(1.f, 1 + side);
+    const float at_full = volume > 0 ? 127.f / std::min(volume, 127) : 0;
+    v.full_left = vol * at_full * std::min(1.f, 2 * (1 - pan));
+    v.full_right = vol * at_full * std::min(1.f, 2 * pan);
     v.adsr1 = t->adsr1;
     v.adsr2 = t->adsr2;
     v.group = group;
@@ -131,6 +134,16 @@ bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, 
   // Driver commands (include/sfx.h): SET_RELEASE_RATE_HIGH_20_21 lets go of
   // channels 20-21 (the death ambience, when Death's scene ends).
   if (effect == 0xA1) { key_off(kGroup20); groups_[kGroup20] = {}; return true; }
+  if (effect == RELEASE_LOOP) { key_off(kGroup22); groups_[kGroup22] = {}; return true; }
+  if (effect == LOOP_LEVEL) {
+    const float level = std::clamp(volume, 0, 127) / 127.f, side = pan_ / 8.f;
+    for (Voice& v : voices_)
+      if (v.group == kGroup22) {
+        v.left = v.full_left * level * std::min(1.f, 1 - side);
+        v.right = v.full_right * level * std::min(1.f, 1 + side);
+      }
+    return true;
+  }
   const auto e = lib.effects.find(effect);
   if (e == lib.effects.end()) return false;
   const SoundLibrary::Effect& fx = e->second;
