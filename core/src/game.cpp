@@ -1389,6 +1389,7 @@ void Game::start_room_scenery() {
   room_fgs_.clear();
   death_ = DeathEncounter{};
   clock_meeting_ = ClockMeeting{};
+  hip_meeting_ = HipMeeting{};
   maria_ = MariaScene{};
   dialogue_ = Dialogue{};
   cutscene_flags_ = 0;
@@ -1544,6 +1545,9 @@ void Game::spawn_object(int i) {
     enemies_.push_back(e);
   }
   else if (o.name == "cutscene" && room_.stage == "cen") {}  // Maria's talk: her chamber's platform starts it
+  // TODO: the Castle Keep's is Maria's talk once Richter is set free (st/top
+  // cutscene.c, post_richter_cutscene.c), with his fight.
+  else if (o.name == "cutscene" && room_.stage == "top") {}
   else if (o.name == "cutscene") {
     // The room's cutscene (Death's, in the Castle Entrance): its script
     // brings the actors in; without the converted script, they come at once.
@@ -2817,7 +2821,7 @@ void Game::step(const InputFrame& input) {
       if (coffin_frame_.dream) leave_through_black("dre_00", 16, 180);
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !clock_meeting_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
+                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
                            !mechanisms_.no_pause;
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
@@ -2849,6 +2853,7 @@ void Game::step(const InputFrame& input) {
                         : death_.active  ? death_.pad
                         : maria_.walker  ? maria_.pad
                         : clock_meeting_.guide ? clock_meeting_.pad
+                        : hip_meeting_.hold ? hip_meeting_.pad
                         : dream_scene_.holding() ? dream_scene_.pad
                         : librarian_.steering() ? librarian_.pad
                         : red            ? red->pad
@@ -3237,6 +3242,8 @@ void Game::step(const InputFrame& input) {
           else if (sp.id == 0x4C) maria_.spawn_visitor(sp.x, sp.y);
         } else if (room_.stage == "mar") {
           clock_meeting_.spawn(sp.id, sp.x, sp.y);
+        } else if (room_.stage == "bo5") {
+          hip_meeting_.spawn(sp.id, cam_x_ + sp.x, cam_y_ + sp.y);
         } else if (in_dream()) {
           dream_scene_.spawn(sp.id);
         } else if (sp.id == 0x58) death_.start_manager();
@@ -3249,6 +3256,10 @@ void Game::step(const InputFrame& input) {
     if (!dialogue_.active && room_.stage == "nz0") castle_flags_.met_maria = true;
     if (!dialogue_.active && room_.stage == "cen") chamber_scene_done();
     if (!dialogue_.active && room_.stage == "mar") status_.record(ClockMeeting::kEvent);
+    if (!dialogue_.active && room_.stage == "bo5") {  // the Hippogryph's gallery (its EntityCutscene step 7)
+      castle_flags_.set(UpperFlag::MetMariaHip);
+      castle_flags_.met_maria = true;
+    }
     if (!dialogue_.active && ferry_talk_ >= 0) {
       (ferry_talk_ ? castle_flags_.met_ferryman_1 : castle_flags_.met_ferryman_2) = true;
       ferry_talk_ = -1;
@@ -3260,6 +3271,16 @@ void Game::step(const InputFrame& input) {
     clock_meeting_.update(fx_floor(player_.x) - cam_x_, cutscene_flags_, dialogue_.skip, cs->second);
     for (const ClockMeeting::Sound& s : clock_meeting_.sounds) play_sfx(s.id, s.volume, s.pan);
     if (clock_meeting_.statue_due) mechanisms_.statue_aside[1] = !mechanisms_.statue_aside[1];
+  }
+  if (const auto cs = cutscenes_.find("bo5"); hip_meeting_.active() && cs != cutscenes_.end()) {
+    const bool lying = std::any_of(enemies_.begin(), enemies_.end(), [](const Enemy& d) {
+      return !d.gone && d.kind == EnemyKind::PrizeDrop && (d.item & 0x7FFF) == prize::LIFE_VESSEL;
+    });
+    hip_meeting_.update(fx_floor(player_.x), lying, cam_x_, cutscene_flags_, dialogue_.skip, cs->second);
+    if (hip_meeting_.stop_x >= 0) {
+      player_.x = fx_from_int(hip_meeting_.stop_x);
+      player_.vx = 0;
+    }
   }
   if (death_.active) {
     const int before = death_.step;
@@ -3691,6 +3712,14 @@ void Game::update_hip_fight() {
     hip_.music = 0;
     castle_flags_.set(UpperFlag::Hippogryph);
     enemies_.push_back(make_drop(prize::LIFE_VESSEL, PRIZE_X, PRIZE_Y, true, false));
+    // Maria's talk starts as it appears (hip_meeting.h), the first time only.
+    const auto cs = cutscenes_.find("bo5");
+    if (!castle_flags_.has(UpperFlag::MetMariaHip) && !dialogue_.active && cs != cutscenes_.end() && !cs->second.empty()) {
+      hip_meeting_ = HipMeeting{};
+      cutscene_flags_ = 0;
+      dialogue_.glyphs = &glyphs_;
+      dialogue_.start(cs->second, 0, glyphs_.font == nullptr);
+    }
   }
   if (hip_prize_out_) {
     const bool lying = std::any_of(enemies_.begin(), enemies_.end(), [](const Enemy& d) {
@@ -4121,6 +4150,7 @@ void Game::render(Framebuffer& fb) const {
   set_dop_fight(&dop_, vx, cam_y_);
   set_red_doors(&red_doors_);
   set_clock_meeting(clock_meeting_.here ? &clock_meeting_ : nullptr, cam_x_ - vx);
+  set_hip_meeting(hip_meeting_.here ? &hip_meeting_ : nullptr);
   if (room_.save_room) {
     static const SaveCoffinData kBuiltin = builtin_save_coffin();
     const SaveCoffinData& cd = coffin_data_ ? *coffin_data_ : kBuiltin;
@@ -4416,7 +4446,7 @@ uint64_t Game::state_hash() const {
   for (const RedDoor& d : red_doors_) { mix(uint32_t(d.object) | uint32_t(d.step) << 16); mix(uint32_t(d.angle)); }
   mix(uint32_t(death_.active) | uint32_t(death_.step) << 1 | uint32_t(death_.death_step) << 8 | uint32_t(robbed_) << 16);
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
-  mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
+  mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
   mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);

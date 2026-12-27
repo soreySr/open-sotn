@@ -172,3 +172,22 @@ is the Outer Wall (no1). Marble Gallery's list below is done
   `docs/BASELINE.md`.
 - `Claude outputs/import_screen_preview.png` is an untracked file from an
   earlier session that `check_clean.py` flags. Don't commit it.
+
+## Royal Chapel and Castle Keep (2026-12-27)
+
+Done and committed: chapel enemies and works (chapel_enemies.cpp, chapel_works.cpp, render_chapel.cpp); the Hippogryph
+(hippogryph.cpp) with Maria's talk after it (hip_meeting.cpp, cutscene.json "bo5"); the Keep's Flea Riders
+(keep_enemies.cpp), camera locks (camera_lock.top_*), lamp shaft lift, riding lifts, lion lamps, hidden stairway and
+switch, cracked walls (keep_works.cpp, rooms.json per_stage.top tile_sets). The Silver Ring (dai prize 2, dai_00) sits
+past the mist door and spikes, so it stays out of reach until Form of Mist and the Spike Breaker exist.
+
+Left for later:
+- Richter (bo6): his boss is the whole playable-Richter moveset (src/ric, ~13k lines) driven by RichterThinking.
+  Owner asked whether it gets its own thread. Also: richter_fight_trigger (walks Alucard left into the boss teleport),
+  the Keep's "cutscene" object (Maria once Richter is freed; now ignored in top), post_richter_cutscene.c.
+- Without the trigger, Alucard can walk into top_02's empty throne area (x < 1024).
+- Keep pictures: lamp glow palette cycling (g_ClutIds remap, no engine support), unlit lamp silhouettes, the
+  triangle lifts' ropes and glow, the switch's palette change, the lift's palette cycle.
+- The trapdoor's camera rebase (func_us_801A9CB8 step 3), the lifts' bump-from-below dip, the stair map reveal
+  (secret passages belong to the Castle Center thread).
+- Hippogryph scene: camera pan and the Belmont speech icons. Chapel: confessional bell music (SEQ 0x204).

@@ -47,6 +47,7 @@
 #include "requiem/cutscene.h"
 #include "requiem/death_encounter.h"
 #include "requiem/clock_meeting.h"
+#include "requiem/hip_meeting.h"
 #include "requiem/maria_scene.h"
 #include "requiem/input.h"
 #include "requiem/menu.h"
@@ -502,6 +503,7 @@ class Game {
   std::vector<RedDoor> red_doors_;  // the red doors between areas (red_door.h)
   DeathEncounter death_;  // Death taking the gear (death_encounter.h)
   MariaScene maria_;      // the laboratory's meeting (maria_scene.h)
+  HipMeeting hip_meeting_;      // Maria after the Hippogryph (hip_meeting.h)
   ClockMeeting clock_meeting_;  // the first meeting, in the clock room (clock_meeting.h)
   void update_maria_scene();
   Dialogue dialogue_;     // a cutscene script running (cutscene.h)

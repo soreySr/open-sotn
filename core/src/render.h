@@ -195,6 +195,9 @@ void set_red_doors(const std::vector<RedDoor>* doors);
 struct ClockMeeting;
 void set_clock_meeting(const ClockMeeting* m, int ox);
 void draw_clock_meeting(Framebuffer& fb, const ClockMeeting& m, const SpriteBank* bank, int ox);
+struct HipMeeting;
+void set_hip_meeting(const HipMeeting* m);
+void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);
 // The save coffin's picture this frame (save_coffin.h), or null.
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data);
 // The sword swing's arc while it can hit: a generic streak of light along

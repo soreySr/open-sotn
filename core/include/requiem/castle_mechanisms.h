@@ -110,6 +110,7 @@ enum class UpperFlag : uint8_t {
   KeepStairs = KeepLamps + 8,  // TOP_SECRET_STAIRS: the hidden stairway is down
   KeepWall1,        // TOP_SECRET_WALL_1_BROKEN
   KeepWall2,        // TOP_SECRET_WALL_2_BROKEN
+  MetMariaHip,      // MET_MARIA_AFTER_HIPPOGRYPH (hip_meeting.h)
 };
 
 struct CastleFlags {

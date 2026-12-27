@@ -1972,6 +1972,8 @@ void set_red_doors(const std::vector<RedDoor>* doors) { g_red_doors = doors; }
 const ClockMeeting* g_clock_meeting = nullptr;
 int g_clock_meeting_ox = 0;
 void set_clock_meeting(const ClockMeeting* m, int ox) { g_clock_meeting = m; g_clock_meeting_ox = ox; }
+const HipMeeting* g_hip_meeting = nullptr;
+void set_hip_meeting(const HipMeeting* m) { g_hip_meeting = m; }
 const SaveCoffin::Picture* g_coffin = nullptr;
 const SaveCoffinData* g_coffin_data = nullptr;
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data) { g_coffin = pic; g_coffin_data = data; }
@@ -3360,6 +3362,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_red_doors)
       for (const RedDoor& d : *g_red_doors) draw_red_door(fb, d, cam_x, cam_y);
     if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
+    if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     // The weapon's own picture (priority just below the player's).

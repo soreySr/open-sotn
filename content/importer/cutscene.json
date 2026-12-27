@@ -57,7 +57,8 @@
    "sweep": ["0x8A8", 72],
    "names": ["0x938", 3]
   },
-  "mar": {
+  "bo5": {"_about": "Maria after the Hippogryph (boss/bo5): her talk with Alucard as the gates open, her twelve poses (anim_step3 to anim_step14).", "scripts": ["0x1D5C"], "portrait_palettes": ["0xB80", 2], "text_palettes": ["0xB88", 2], "sweep": ["0xB90", 72], "names": ["0xC20", 2], "actor_anims": ["0xC28", 12]},
+    "mar": {
    "scripts": ["0x1424"],
    "portrait_palettes": ["0x5DC", 2],
    "text_palettes": ["0x5E8", 2],

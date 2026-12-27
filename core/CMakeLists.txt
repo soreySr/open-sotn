@@ -91,6 +91,7 @@ add_library(requiem_core STATIC
   src/chapel_enemies.cpp
   src/chapel_works.cpp
   src/keep_works.cpp
+  src/hip_meeting.cpp
   src/hippogryph.cpp
   src/keep_enemies.cpp
   src/scylla.cpp
