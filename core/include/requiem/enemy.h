@@ -268,6 +268,9 @@ enum class EnemyKind : uint8_t {
   SpectralSword,      // the Spectral Sword: a haunted blade in a ring of swords
   SpectralWeapon,     // one sword of its ring (params 0: of the twelve small, 1: of the four large)
   SpectralAura,       // a glow swelling off it
+  ConfessionalGhost,  // the confessional's ghost, priest or penitent, that comes as Alucard sits
+  ConfessionalBlade,  // a blade thrust out through the confessional's screen (params 0-4)
+  ConfessionalChip,   // a splinter of the screen it breaks out through
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -408,6 +411,8 @@ struct EnemyContext {
   ScyllaFight* scylla = nullptr;             // Scylla's rooms' state (scylla.h), in her stage
   bool player_crouching = false;             // Alucard is ducking (the original's PLAYER_STATUS_CROUCH)
   bool player_bat = false, player_wolf = false;  // Alucard is a bat, a wolf (PLAYER_STATUS_BAT_FORM, _WOLF_FORM)
+  bool player_sitting = false;               // he sits in a chair
+  int player_seat = -1;                      // the x (room px) of the chair he has just sat down in, or -1
   bool player_threw = false;                 // a sub-weapon left his hand in the last 4 frames (ALU_T_USE_SUBWPN)
   bool player_casting = false;               // he is casting a spell (ALU_T_USE_SPELL)
   bool* shake = nullptr;                     // set to shake the camera (the hammer's blow)

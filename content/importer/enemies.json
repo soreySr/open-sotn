@@ -59,6 +59,7 @@
   "hunting_girl": {"id": "0x0E3", "behavior": "hunting_girl"},
   "spectral_sword": {"id": "0x088", "behavior": "spectral_sword"},
   "spectral_sword_weapon": {"id": "0x089", "behavior": "spectral_sword_weapon"},
+  "confessional_blade": {"id": "0x065", "behavior": "confessional_blade"},
   "karasuman": {"id": "0x118", "behavior": "karasuman"},
   "karasuman_feather": {"id": "0x119", "behavior": "karasuman_feather_shot"},
   "karasuman_orb": {"id": "0x11A", "behavior": "karasuman_orb"},

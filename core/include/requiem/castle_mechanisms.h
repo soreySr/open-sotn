@@ -173,6 +173,16 @@ struct CastleFlags {
   }
 };
 
+struct Mechanism;
+// A chapel bell's rope as it hangs this frame: its edges, two points a
+// piece from the top, and where the bell hangs from, turned how far.
+struct BellShape {
+  struct Point { int x = 0, y = 0; };
+  std::vector<Point> edge;
+  int end_x = 0, end_y = 0, turn = 0, length = 0;
+};
+BellShape bell_shape(const Mechanism& m);
+
 struct Mechanism {
   enum class Kind : uint8_t {
     Lever, Platform, CavernDoor, HeartSwitch, HeartDoor, WeightsSwitch, SmallWeight, TallWeight, Trapdoor,
@@ -258,6 +268,11 @@ struct Mechanism {
     // background, and the pieces they throw.
     CvBox, CvLeak, CvIce, CvStream, CvThinIce, CvCrystal, CvWall, CvBlock, CvTrapFloor, CvBridge, CvCaveFront,
     CvGlint, CvStone, CvPlank,
+    // The Royal Chapel's (chapel_works.cpp): the towers' bells, and the
+    // gargoyle statues' tongues and blocks (pictures only); and pictures
+    // only: the castle's walls seen beyond the towers, and the shade under
+    // the long staircase.
+    ChBell, ChGargoyle, ChWall1, ChWall2, ChStairShade,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -522,6 +537,9 @@ class Mechanisms {
   void update_caverns(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
                       const std::function<int()>& random, std::vector<Mechanism>& made);
   Mechanism* ferry_part(Mechanism::Kind kind, int params);
+  // The Royal Chapel's moving parts (chapel_works.cpp).
+  bool spawn_chapel(Mechanism& m, const Room::Object& o, Room& room);
+  void update_chapel(Mechanism& m, Player& p, int cam_y);
 };
 
 }  // namespace rq

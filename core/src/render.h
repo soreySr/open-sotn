@@ -128,6 +128,8 @@ void draw_picture_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4
                        const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y, int shade = 0x80,
                        bool add = false);
 // What the chapel's draw over their pictures (the Hunting Girl's spirit and streaks).
+void draw_chapel_bell(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y);
+void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y);
 void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // A quad (corners 0 1 / 2 3, room px) of one of the stage's cut pictures
 // (`<stage>_<name>`), see-through texels skipped; `flat` without it.

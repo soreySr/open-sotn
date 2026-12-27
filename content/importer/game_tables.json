@@ -3613,6 +3613,54 @@
    "type": "s8",
    "count": 20
   },
+  "dai.confess_anims": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3412,
+   "type": "u8",
+   "count": 148
+  },
+  "dai.confess_anim_of": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3616,
+   "type": "u32",
+   "count": 8
+  },
+  "dai.confess_feet": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3560,
+   "type": "s16",
+   "count": 4
+  },
+  "dai.confess_seat": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3568,
+   "type": "s16",
+   "count": 8
+  },
+  "dai.confess_blade_at": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3584,
+   "type": "s16",
+   "count": 15
+  },
+  "dai.confess_ghosts": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3648,
+   "type": "s16",
+   "count": 16
+  },
+  "dai.bell_rig": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3372,
+   "type": "s16",
+   "count": 6
+  },
+  "dai.bell_at": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 3384,
+   "type": "s16",
+   "count": 6
+  },
   "camera_lock.nz1_heights": {
    "file": "ST/NZ1/NZ1.BIN",
    "offset": 3488,

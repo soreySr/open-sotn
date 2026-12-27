@@ -1619,6 +1619,14 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       continue;
     }
     if (m.kind == Mechanism::Kind::MistDoor) continue;  // not drawn
+    if (m.kind == Mechanism::Kind::ChBell) {
+      draw_chapel_bell(fb, m, cam_x, cam_y);
+      continue;
+    }
+    if (m.kind >= Mechanism::Kind::ChWall1 && m.kind <= Mechanism::Kind::ChStairShade) {
+      draw_chapel_scenery(fb, m, cam_x, cam_y);
+      continue;
+    }
     if (m.kind == Mechanism::Kind::CtWater) {  // the Clock Tower's pools: blue, half see-through
       const uint32_t blue = rgb(0x48, 0x40, 0xC0);
       for (int y = std::max(sy, 0); y < std::min(sy + m.half_h, fb.height()); ++y)
@@ -3019,7 +3027,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::PrizeDrop && e.step == 7 && e.alpha) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
-  if (e.kind == EnemyKind::HuntingGirl) draw_chapel_after(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::ConfessionalGhost) draw_chapel_after(fb, e, cam_x, cam_y);
 }
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {

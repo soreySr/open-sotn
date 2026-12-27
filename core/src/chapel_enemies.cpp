@@ -1714,6 +1714,232 @@ void update_weapon(Enemy& e, EnemyContext& c) {
   e.off_y = (out * isin(a)) >> 12;
 }
 }  // namespace spectral
+
+// ---------------------------------------------------------------------------
+// The confessional (e_confessional.c, e_chair.c). Each of its two chairs has
+// a ghost on the far side of the screen: sitting in one brings that ghost in,
+// fading up as it walks to its seat. A kind one prays a while and leaves (the
+// priest now and then leaving Grape Juice behind); a wicked one (half of them)
+// draws the curtain and thrusts blades through the screen at him. Standing up
+// sends it away.
+namespace confessional {
+enum : int { SETUP, READY, SEATED, COME, KIND, KIND_GO, WICKED, CURTAIN, SHAKE, PRIEST_CUTS, PENITENT_CUT,
+             WICKED_GO, BREAK = 13, DONE };
+enum : int { BLADE_SETUP, PRIEST_OUT, PRIEST_BACK, PENITENT_OUT, PENITENT_BACK };
+constexpr int PENITENT = 1, WICKED_ONE = 0x100;
+constexpr int GRAPE_JUICE = 0x80 + 0x38;  // the priest's gift (an equipment-table item)
+constexpr int BLADES_ID = 0x065;
+
+const GameTable<uint8_t> kAnims("dai.confess_anims", 148);    // both ghosts' walks, sittings and leavings
+const GameTable<uint32_t> kAnimsOf("dai.confess_anim_of", 8);  // where each starts: priest's four, penitent's four
+const GameTable<int16_t> kFeet("dai.confess_feet", 4);
+const GameTable<int16_t> kSeat("dai.confess_seat", 8);
+const GameTable<int16_t> kBladeAt("dai.confess_blade_at", 15);  // by blade: start x, y, thrust x
+const GameTable<int16_t> kGhosts("dai.confess_ghosts", 16);     // by ghost: curtain x0, x1, x2, pace, seat x, curtain pace
+
+const uint8_t* anim(int ghost, int which) {
+  return &kAnims[kAnimsOf[size_t(ghost * 4 + which)] - kAnimsOf[0]];
+}
+int ghost_row(const Enemy& e, int k) { return kGhosts[size_t((e.params & PENITENT) * 8 + k)]; }
+
+// Its screen's offset: the original works in screen px, from where the
+// camera stood as it came (path[0], path[1]).
+int ox(const Enemy& e) { return e.path.size() > 1 ? e.path[0] : 0; }
+int oy(const Enemy& e) { return e.path.size() > 1 ? e.path[1] : 0; }
+
+// e.turn: its chair's x; aux_y/aux_state: the curtain's left and right
+// (room px), spin its top, delay the shake of its foot.
+void update(Enemy& e, EnemyContext& c) {
+  if (!kGhosts.loaded()) return;
+  const int who = e.params & PENITENT;
+  switch (e.step) {
+    case SETUP: {
+      // It shares its blades' set and colours; a wicked one's are five on.
+      const auto* in = c.init_for(BLADES_ID);
+      e.anim_set = in ? in->at(0) : OVL | 2;
+      e.palette = (in ? in->at(3) : 0) + (e.params & WICKED_ONE ? 5 : 0);
+      e.frame = 0;
+      e.opacity = 0;
+      e.blend = blend_mode::ADD;
+      e.aux_y = ox(e) + ghost_row(e, 0);
+      e.aux_state = ox(e) + ghost_row(e, 1);
+      e.spin = oy(e) + 122;
+      e.step = READY;
+      break;
+    }
+    case READY:
+      if (c.player_seat == e.turn) e.step = SEATED;
+      break;
+    case SEATED:
+      if (enemy_land(e, c, &kSeat[0]) & 1) e.step = COME;
+      break;
+    case COME:
+      e.opacity = std::min(e.opacity + 4, 192);
+      play(e, anim(who, 0));
+      enemy_walk(e, c, &kFeet[0]);
+      e.x += ghost_row(e, 3);  // a 16-bit pace: below 0 to the left
+      if (px(e) == ox(e) + ghost_row(e, 4)) go(e, e.params & WICKED_ONE ? WICKED : KIND);
+      if (!c.player_sitting) go(e, BREAK);
+      break;
+    case KIND:
+      play(e, anim(who, 1));
+      if (!who) {
+        if (e.step_s == 0) {
+          e.timer = 256;
+          e.step_s = 1;
+        } else if (--e.timer == 0) {
+          go(e, KIND_GO);
+          break;
+        }
+        if (!c.player_sitting) {
+          e.timer = 1;
+          go(e, KIND_GO);
+        }
+      } else if (!c.player_sitting) {
+        go(e, KIND_GO);
+      }
+      break;
+    case KIND_GO:
+      play(e, anim(who, 2));
+      if (--e.opacity == 0) {
+        if (!who && e.timer == 0 && (c.rnd() & 3) == 0) emit(c, make_drop(GRAPE_JUICE, px(e), py(e)));
+        e.step = 128;  // nothing more
+      }
+      break;
+    case WICKED:
+      if (!play(e, anim(who, 3))) {
+        c.sfx(sfx::CONFESS_GHOST_CURTAIN_PULL);
+        e.step = CURTAIN;
+      }
+      break;
+    case CURTAIN:
+      e.aux_state += ghost_row(e, 5);
+      if (e.aux_state == ox(e) + ghost_row(e, 2)) {
+        e.timer = 16;
+        e.step = SHAKE;
+      }
+      break;
+    case SHAKE:
+      if (--e.timer == 0) go(e, who ? PENITENT_CUT : PRIEST_CUTS);
+      e.delay = (e.timer & 2) ? -1 : 1;
+      return;
+    case PRIEST_CUTS:
+    case PENITENT_CUT:
+      e.delay = 0;
+      if (e.step_s == 0) {
+        e.timer = 32;
+        e.cycle = 0;
+        e.step_s = 1;
+      } else if (e.step_s == 1 && --e.timer == 0) {
+        Enemy b = companion(c, e, EnemyKind::ConfessionalBlade, "confessional_blade");
+        b.params = e.step == PENITENT_CUT ? 4 : e.cycle;
+        b.path = e.path;
+        emit(c, b);
+        e.timer = 16;
+        if (e.step == PENITENT_CUT || ++e.cycle > 3) {
+          e.timer = 128;
+          e.step_s = 2;
+        }
+      } else if (e.step_s == 2 && --e.timer == 0) {
+        go(e, WICKED_GO);
+      }
+      break;
+    case WICKED_GO:
+      e.opacity -= 32;
+      if (e.opacity > 192) e.frame = 0;
+      e.aux_state -= ghost_row(e, 5);
+      if (e.aux_state == ox(e) + ghost_row(e, 1)) go(e, DONE);
+      break;
+    case BREAK:
+      e.opacity -= 4;
+      if (e.opacity > 192) {
+        e.frame = 0;
+        go(e, DONE);
+      }
+      break;
+    default:
+      e.frame = 0;
+      break;
+  }
+}
+
+void update_blade(Enemy& e, EnemyContext& c) {
+  if (!kBladeAt.loaded()) return;
+  if (e.defeated) {
+    emit(c, make_explosion(px(e), py(e), 1, e.z));
+    e.gone = true;
+    return;
+  }
+  const size_t row = size_t(std::clamp(e.params, 0, 4)) * 3;
+  const int home = ox(e) + kBladeAt[row], reach = ox(e) + kBladeAt[row + 2];
+  const bool penitent = e.params == 4;
+  const fx pace = penitent ? FX(3.5) : FX(2.5);
+  switch (e.step) {
+    case BLADE_SETUP: {
+      const auto* in = c.init_for(BLADES_ID);
+      e.anim_set = in ? in->at(0) : OVL | 2;
+      e.palette = in ? in->at(3) : e.palette;
+      e.frame = (in ? in->at(1) : 0x25) + e.params;
+      e.z = 158;
+      e.x = fx_from_int(home);
+      e.y = fx_from_int(oy(e) + kBladeAt[row + 1]);
+      e.step = penitent ? PENITENT_OUT : PRIEST_OUT;
+      for (int k = 0; k < 4; ++k) {
+        Enemy chip;
+        chip.kind = EnemyKind::ConfessionalChip;
+        chip.anim_set = e.anim_set;
+        chip.palette = e.palette;
+        chip.x = e.x;
+        chip.y = e.y;
+        chip.params = penitent;
+        chip.tag = e.tag;
+        chip.hitbox_state = 0;
+        chip.half_w = chip.half_h = 0;
+        emit(c, chip);
+      }
+      c.sfx(sfx::EXPLODE_B);
+      break;
+    }
+    case PRIEST_OUT:
+    case PENITENT_OUT: {
+      e.x += penitent ? pace : -pace;
+      const bool there = penitent ? px(e) > reach : px(e) < reach;
+      if (there) {
+        e.x = fx_from_int(reach);
+        e.timer = 96;
+        go(e, e.step + 1);
+      }
+      break;
+    }
+    default: {
+      if (e.timer) {
+        --e.timer;
+        break;
+      }
+      e.x += penitent ? -pace : pace;
+      if (penitent ? px(e) < home : px(e) > home) e.gone = true;
+      break;
+    }
+  }
+}
+
+void update_chip(Enemy& e, EnemyContext& c) {
+  if (e.step == 0) {
+    e.frame = 42;
+    e.z = 158;
+    const fx out = fx(c.rnd() << 8) + FX(0.25);
+    e.vx = e.params ? out : -out;
+    e.vy = -fx(c.rnd() * 256) - FX(1);
+    e.timer = (c.rnd() & 0x3F) + 16;
+    e.step = 1;
+  }
+  e.x += e.vx;
+  e.y += e.vy;
+  e.vy += FX(0.125);
+  e.rotate = (e.rotate + (e.params ? 32 : -32)) & 0xFFF;
+  if (--e.timer == 0) e.gone = true;
+}
+}  // namespace confessional
 }  // namespace
 
 bool is_chapel_enemy(EnemyKind k) {
@@ -1745,6 +1971,9 @@ void update_chapel_entity(Enemy& e, EnemyContext& c) {
     case EnemyKind::SpectralSword: return spectral::update(e, c);
     case EnemyKind::SpectralWeapon: return spectral::update_weapon(e, c);
     case EnemyKind::SpectralAura: return spectral::update_aura(e, c);
+    case EnemyKind::ConfessionalGhost: return confessional::update(e, c);
+    case EnemyKind::ConfessionalBlade: return confessional::update_blade(e, c);
+    case EnemyKind::ConfessionalChip: return confessional::update_chip(e, c);
     default: return;
   }
 }

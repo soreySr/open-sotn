@@ -257,6 +257,9 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SpectralSword: return "spectral_sword";
     case EnemyKind::SpectralWeapon: return "spectral_sword_weapon";
     case EnemyKind::SpectralAura: return "spectral_sword_aura";
+    case EnemyKind::ConfessionalGhost: return "confessional_ghost";
+    case EnemyKind::ConfessionalBlade: return "confessional_blade";
+    case EnemyKind::ConfessionalChip: return "confessional_chip";
   }
   return "?";
 }
@@ -303,7 +306,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::BonePillarFire, EnemyKind::WingedGuard,
                                               EnemyKind::BlackCrow, EnemyKind::BlueRaven,
                                               EnemyKind::HuntingGirl, EnemyKind::SpectralSword,
-                                              EnemyKind::SpectralWeapon};
+                                              EnemyKind::SpectralWeapon, EnemyKind::ConfessionalBlade};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -387,6 +390,7 @@ EnemyDefs builtin_enemy_defs() {
   add("hunting_girl", EnemyKind::HuntingGirl, 20, 10, 10, 10);
   add("spectral_sword", EnemyKind::SpectralSword, 60, 12, 8, 16);
   add("spectral_sword_weapon", EnemyKind::SpectralWeapon, 10, 10, 6, 6);
+  add("confessional_blade", EnemyKind::ConfessionalBlade, 0, 10, 16, 4);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
@@ -13417,7 +13421,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::BonePillarPart: case EnemyKind::WingedGuard: case EnemyKind::WingedGuardPart:
     case EnemyKind::BlackCrow: case EnemyKind::BlueRaven: case EnemyKind::HuntingGirl:
     case EnemyKind::HuntingGirlBlade: case EnemyKind::SpectralSword: case EnemyKind::SpectralWeapon:
-    case EnemyKind::SpectralAura:
+    case EnemyKind::SpectralAura: case EnemyKind::ConfessionalGhost: case EnemyKind::ConfessionalBlade:
+    case EnemyKind::ConfessionalChip:
       update_chapel_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
     case EnemyKind::FrozenShadeIcicleTip:

@@ -1158,6 +1158,10 @@ void Game::update_entities() {
   c.player_crouching = player_.state == PlayerState::Crouch;
   c.player_bat = player_.state == PlayerState::Bat || player_.state == PlayerState::UnmorphBat;
   c.player_wolf = player_.state == PlayerState::Wolf || player_.state == PlayerState::UnmorphWolf;
+  c.player_sitting = player_.state == PlayerState::Stand && player_.sub == sub::CHAIR_SIT;
+  c.player_seat = -1;
+  for (const Mechanism& m : mechanisms_.list)
+    if (m.kind == Mechanism::Kind::Chair && m.step == 4) c.player_seat = fx_floor(m.x);
   c.player_threw = threw_timer_ > 0;
   c.everyone = &enemies_;
   c.alcove_water = castle_flags_.no4_water;
@@ -1447,6 +1451,26 @@ void Game::spawn_object(int i) {
       if (sd != stage_data_.end())
         for (const auto& in : sd->second.einit)
           if (in[0] == m.set) { m.palette = in[3]; break; }
+    }
+    // The confessional's chairs each bring the ghost across the screen from
+    // them, at a screen place of its own: the priest's (176, 128) by the
+    // left chair, the penitent's (64, 128) by the right; wicked half the time.
+    const bool has_ghost = std::any_of(enemies_.begin(), enemies_.end(), [&](const Enemy& e) {
+      return !e.gone && e.kind == EnemyKind::ConfessionalGhost && e.turn == o.x;
+    });
+    if (o.name == "chair" && room_.stage == "dai" && (o.params & 0x300) && !has_ghost) {
+      Enemy g = make_enemy(EnemyKind::ConfessionalGhost, 0, 0);
+      const bool left = o.params & 0x100;
+      g.x = fx_from_int(cam_x_ + (left ? 176 : 64));
+      g.y = fx_from_int(cam_y_ + 128);
+      g.params = (left ? 0 : 1) | ((rand8() & 1) ? 0x100 : 0);
+      g.turn = o.x;
+      g.path = {cam_x_, cam_y_};
+      g.hitbox_state = 0;
+      g.half_w = g.half_h = 0;
+      g.flags = 0;
+      g.tag = ++tags_;
+      enemies_.push_back(g);
     }
     // Room 18's elevator button comes with its blood skeleton, at y 344 over it.
     if (o.name == "blood_skel_elev_button") {

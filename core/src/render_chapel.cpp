@@ -12,7 +12,9 @@
 
 #include "render.h"
 #include "render_quad.h"
+#include "requiem/castle_mechanisms.h"
 #include "requiem/chapel_sky.h"
+#include "requiem/trig.h"
 #include "requiem/enemy.h"
 #include "requiem/sprites.h"
 #include "requiem/game_tables.h"
@@ -37,6 +39,9 @@ constexpr int kEye = 256;           // the pinhole's distance from the screen
 constexpr int kHorizonY = 160;      // where the planes meet the distance
 constexpr int kNearest = 0x1C0;     // the first row's distance
 constexpr int kLandPalette = 0xC5, kCloudPalette = 0xC0;
+constexpr int kBellPalette = 0x75, kRopePalette = 0x76;
+constexpr int kWallPalette = 0x74, kFarWallPalette = 0xC8;
+constexpr int kWallStrip = 34;  // the near wall's strip starts this far across its page
 // Per plane, how far it slides each frame across and toward the viewer.
 constexpr int kDrift[3][2] = {{1, 5}, {2, 3}, {0, 5}};
 
@@ -213,8 +218,92 @@ void draw_girl(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 
 }  // namespace
 
+// A chapel bell: the cap it hangs from, the rope's pieces, then the knob
+// and the bell's two halves (the right one the left mirrored), turned with
+// the rope's last piece about where it ends.
+void draw_chapel_bell(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y) {
+  const BellShape s = bell_shape(m);
+  if (s.edge.size() < 2) return;
+  const int x = fx_floor(m.x), y = fx_floor(m.y);
+  const uint32_t rope = rgb(150, 110, 60), brass = rgb(190, 150, 60);
+  draw_stage_quad(fb, "bell_cap", kRopePalette, {x - 16, x + 16, x - 16, x + 16}, {y - 10, y - 10, y + 14, y + 14},
+                  {0, 32, 0, 32}, {0, 0, 24, 24}, rope, cam_x, cam_y);
+  for (size_t k = 2; k + 1 < s.edge.size(); k += 2) {
+    const auto &a = s.edge[k - 2], &b = s.edge[k - 1], &c = s.edge[k], &d = s.edge[k + 1];
+    draw_stage_quad(fb, "bell_rope", kRopePalette, {a.x, b.x, c.x, d.x}, {a.y, b.y, c.y, d.y}, {0, 8, 0, 8},
+                    {0, 0, s.length, s.length}, rope, cam_x, cam_y);
+  }
+  const int cs = icos(s.turn), sn = isin(s.turn);
+  auto at = [&](int px, int py, int& ox, int& oy) {
+    ox = s.end_x + ((px * cs - py * sn) >> 12);
+    oy = s.end_y + ((px * sn + py * cs) >> 12);
+  };
+  auto piece = [&](const char* name, int pal, const int (&px)[4], const int (&py)[4], const int (&u)[4],
+                   const int (&v)[4], uint32_t flat) {
+    int qx[4], qy[4];
+    for (int k = 0; k < 4; ++k) at(px[k], py[k], qx[k], qy[k]);
+    draw_stage_quad(fb, name, pal, qx, qy, u, v, flat, cam_x, cam_y);
+  };
+  piece("bell_knob", kRopePalette, {-16, 16, -16, 16}, {0, 0, 26, 26}, {0, 32, 0, 32}, {0, 0, 26, 26}, brass);
+  piece("bell", kBellPalette, {-50, 0, -50, 0}, {26, 26, 128, 128}, {0, 47, 0, 47}, {0, 0, 96, 96}, brass);
+  piece("bell", kBellPalette, {50, 0, 50, 0}, {26, 26, 128, 128}, {0, 47, 0, 47}, {0, 0, 96, 96}, brass);
+}
+
+// The chapel's pictures only. The near castle wall: two panels running out
+// from x (left, or right for parameter 1), the second narrower, from one
+// strip of the stage's page (its columns read backward, shifted by the
+// parameter). The far wall: rows (the low nibble) of three 61 px squares
+// running right, or left for 0x100. The staircase's shade: a flat brown
+// wedge fixed on the screen whose top follows Alucard while he is high up.
+void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y) {
+  const int x = fx_floor(m.x), y = fx_floor(m.y);
+  const uint32_t stone = rgb(90, 90, 110);
+  if (m.kind == Mechanism::Kind::ChWall1) {
+    const bool right = m.params != 0;
+    int from = x;
+    for (int k = 0; k < 2; ++k) {
+      const int width = 80 - 16 * k, u0 = 115 - 16 * k - m.params - kWallStrip, u1 = u0 - width;
+      const int to = right ? from + width : from - width;
+      draw_stage_quad(fb, "castle_wall_1", kWallPalette, {from, to, from, to}, {y, y, y + 96, y + 96}, {u0, u1, u0, u1},
+                      {0, 0, 96, 96}, stone, cam_x, cam_y);
+      from = to;
+    }
+    return;
+  }
+  if (m.kind == Mechanism::Kind::ChWall2) {
+    const int rows = m.params & 0xF, way = (m.params & 0x100) ? -1 : 1;
+    for (int r = 0; r < rows; ++r)
+      for (int k = 0; k < 3; ++k) {
+        const int a = x + way * k * 61, b = a + way * 61, t = y + r * 61;
+        draw_stage_quad(fb, "castle_wall_2", kFarWallPalette, {a, b, a, b}, {t, t, t + 61, t + 61}, {0, 61, 0, 61},
+                        {0, 0, 61, 61}, stone, cam_x, cam_y);
+      }
+    return;
+  }
+  // The shade, in the original's screen px (centred in a wider view).
+  const int ox = (fb.width() - 256) / 2;
+  const int high = m.count;
+  const int px[4] = {ox + 104, ox + 256, ox + 256, ox + 256}, py[4] = {232, 112 - high, 240, 240};
+  Corner q[4];
+  for (int k = 0; k < 4; ++k) {
+    q[k].x = px[k];
+    q[k].y = py[k];
+    q[k].r = 64;
+    q[k].g = 56;
+    q[k].b = 48;
+  }
+  shade_quad(fb, nullptr, q, QUAD_OVER);
+}
+
 void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::HuntingGirl) draw_girl(fb, e, cam_x, cam_y);
+  // The confessional's curtain, gathered up to one side until a wicked
+  // ghost draws it; its foot shakes as the blades come.
+  if (e.kind == EnemyKind::ConfessionalGhost && e.step > 0) {
+    const int l = e.aux_y, r = e.aux_state, t = e.spin, sh = e.delay;
+    draw_stage_quad(fb, "curtain", e.palette - ((e.params & 0x100) ? 5 : 0) + 3, {l, r, l + sh, r + sh}, {t, t, t + 64, t + 64}, {0, 39, 0, 39},
+                    {0, 0, 64, 64}, rgb(120, 40, 50), cam_x, cam_y);
+  }
 }
 
 bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
