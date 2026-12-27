@@ -55,10 +55,14 @@
    "sets": {"1": [2, "0x0"], "3": [2, "0x48"], "4": [2, "0x4A"], "5": [2, "0x4D"], "6": [2, "0x4E"], "7": [2, "0x4B"], "8": [2, "0x48"], "9": [2, "0x4C"], "10": [2, "0x50"], "11": [3, "0x52"], "12": [2, "0x53"], "13": [2, "0x50"], "14": [2, "0x4F"], "15": [2, "0x56"]}
   },
   "cen": {
-   "_about": "The Center: overlay set 11 the lift (bank 2, the same pictures as Marble Gallery's); the lift's rope (straight down, across, the pulley over the cage) cut from the shared texture page 0x12.",
-   "rects": {"lift_rope": [[18, 80, 6, 16, 32, "0x223"], [18, 2, 80, 32, 16, "0x223"], [18, 40, 40, 16, 16, "0x223"]]},
-   "rect_banks": {"lift_rope": 2},
-   "sets": {"11": [2, "0x48"]}
+   "_about": "The Center: overlay sets 1 Maria and 2 her chamber's platform and the stone under it (her room's bank, 1); the platform's pole, a strip of page 15 stretched below it; overlay set 11 the lift (bank 2, the same pictures as Marble Gallery's); the lift's rope (straight down, across, the pulley over the cage) cut from the shared texture page 0x12.",
+   "rects": {"chamber_pole": [[15, 160, 161, 16, 6, "0x2"]], "lift_rope": [[18, 80, 6, 16, 32, "0x223"], [18, 2, 80, 32, 16, "0x223"], [18, 40, 40, 16, 16, "0x223"]]},
+   "rect_banks": {"chamber_pole": 1, "lift_rope": 2},
+   "sets": {"1": [1, "0x48"], "2": [1, "0x0"], "11": [2, "0x48"]}
+  },
+  "mar": {
+   "_about": "The clock room of the first meeting: overlay sets 1 the clock's parts and 2 Maria (her room's bank, 1).",
+   "sets": {"1": [1, "0x0"], "2": [1, "0x48"]}
   },
   "no0": {
    "_about": "Marble Gallery: overlay sets 2 Ouija Table, 4 Skelerang, 5 Plate Lord, 6 Ghost, 7 Axe Knight, 8 Marionette, 9 Diplocephalus, 10 Slinger, 11 elevator, 12 Stone Rose, 13 fireballs and puffs, 14 Ctulhu, 15 Flea Man, 24 Skeleton; texture page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1; the Ouija Table (rooms with banks 4 and 6) and Slinger (2 and 6) are cut with bank 6, where most of their rooms are.",
@@ -518,6 +522,7 @@
   "stages": {
    "no0": [[0, 0]],
    "nz1": [[0, 0]],
+   "mar": [[0, 0]],
    "no4": [[0, 0]],
    "bo3": [[0, 0]],
    "no3": [

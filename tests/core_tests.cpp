@@ -28,6 +28,7 @@
 #include "requiem/scenery.h"
 #include "requiem/transform_fx.h"
 #include "requiem/twin_boss.h"
+#include "requiem/clock_meeting.h"
 #include "requiem/maria_scene.h"
 #include "requiem/cutscene.h"
 #include "requiem/red_door.h"
@@ -960,6 +961,53 @@ static void test_maria_scene() {
   CHECK(d.step == RedDoor::Opening && !d.controls_player(), "the actor's door doesn't steer the player");
 }
 
+// The first meeting, in the clock room (clock_meeting.h), with made-up
+// animations: the guide walks him in and lets go, Maria's poses follow the
+// script's flags, and she runs, leaps and is gone.
+static void test_clock_meeting() {
+  CutsceneData data;
+  data.anims.assign(15, std::vector<uint8_t>{2, 5, 2, 6, 0, 0});
+  data.anims[11] = {4, 28, 4, 29, 0xFF, 0};
+  data.anims[12] = {2, 32, 4, 33, 4, 34, 4, 35, 4, 36, 4, 37, 4, 38, 4, 39, 0, 0};
+  ClockMeeting m;
+  uint32_t flags = 0;
+  m.spawn(ClockMeeting::kGuideId, 0, 0);
+  m.spawn(ClockMeeting::kMariaId, 88, 163);
+  m.update(16, flags, false, data);
+  CHECK(m.pad == BTN_RIGHT && !flags && m.frame == 1, "she waits while he is walked in");
+  m.update(ClockMeeting::kInsideX, flags, false, data);
+  CHECK(flags == ClockMeeting::F_INSIDE && m.pad == BTN_RIGHT, "inside, the script may begin");
+  m.update(ClockMeeting::kTurnX, flags, false, data);
+  CHECK(m.pad == BTN_LEFT, "past the middle he turns to her");
+  m.update(ClockMeeting::kTurnX, flags, false, data);
+  CHECK(m.pad == 0 && m.guide, "then he is held where he is");
+  int shown[12] = {};
+  for (uint32_t f = ClockMeeting::F_FIRST_POSE; f <= ClockMeeting::F_LEAVE; f <<= 1) {
+    flags |= f;
+    m.update(ClockMeeting::kTurnX, flags, false, data);
+    m.update(ClockMeeting::kTurnX, flags, false, data);
+    if (m.step < 12) shown[m.step] = m.frame;
+  }
+  CHECK(shown[2] == 2 && shown[6] == 19 && shown[7] == 18, "each flag brings her next pose");
+  CHECK(m.step == ClockMeeting::Turning, "the last sends her off");
+  int guard = 0, top = 163, steps = 0;
+  while (m.here && guard++ < 600) {
+    m.update(ClockMeeting::kTurnX, flags, false, data);
+    top = std::min(top, fx_floor(m.y));
+    steps += int(m.sounds.size());
+  }
+  CHECK(!m.here && (flags & ClockMeeting::F_GONE), "she runs off to the right");
+  CHECK(top < ClockMeeting::kLedgeY && fx_floor(m.y) >= ClockMeeting::kLedgeY && steps > 4, "over the ledge, her steps heard");
+  flags |= ClockMeeting::F_RELEASE;
+  m.update(ClockMeeting::kTurnX, flags, false, data);
+  CHECK(!m.active() && m.statue_due, "he is let go, and the statue moves");
+  ClockMeeting s;
+  uint32_t f2 = 0;
+  s.spawn(ClockMeeting::kMariaId, 88, 163);
+  s.update(0, f2, true, data);
+  CHECK(s.step == ClockMeeting::Turning, "skipping sends her straight off");
+}
+
 static void test_red_door() {
   auto room = [](const char* spawn_row) {
     std::string grid = "################\n";
@@ -1369,6 +1417,47 @@ static void test_hand_items() {
   run(g, HandItems::kDrinkFrames + 4, 0);
   CHECK(g.status().hp == std::min(60, g.status().hp_max) && g.status().equipment[slot::HAND_2] == item::EMPTY_HAND,
         "a Potion gives back 50 HP (%d)", g.status().hp);
+}
+
+// Maria's chamber in the Center (center_chamber.cpp), in a made-up room and
+// with no converted script: the platform takes Alucard's buttons, carries him
+// up 96 px and back, the glasses change hands once, and it is remembered.
+static void test_center_chamber() {
+  std::string grid;
+  for (int y = 0; y < 48; ++y)
+    grid += y >= 37 ? std::string(48, '#') + "\n" : y == 36 ? "#..P" + std::string(18, '.') + "...." + std::string(21, '.') + "#\n"
+                                                            : "#" + std::string(46, '.') + "#\n";
+  Room r = make_room(grid.c_str());
+  r.stage = "cen";
+  r.objects.push_back({"platform", 384, 600, 0});
+  r.objects.push_back({"cutscene", 384, 544, 0});
+  r.objects.push_back({"boss_maria", 312, 455, 0});
+  Game g;
+  g.set_room(r);
+  g.place_player(384, 540);
+  run(g, 1, 0);
+  CHECK(!g.death_encounter().active, "not Death's cutscene");
+  auto platform = [&]() -> const Mechanism* {
+    for (const Mechanism& m : g.mechanisms().list)
+      if (m.kind == Mechanism::Kind::ChamberPlatform) return &m;
+    return nullptr;
+  };
+  CHECK(platform() != nullptr, "the platform is there");
+  if (!platform()) return;
+  int top = 600, f = 0;
+  for (; f < 1200 && platform()->step != 9; ++f) {
+    g.step(InputFrame{uint16_t(platform()->step < 8 ? BTN_RIGHT | BTN_START : 0)});  // his own buttons do nothing meanwhile
+    top = std::min(top, px(platform()->y));
+  }
+  CHECK(top == 504 && px(platform()->y) == 600, "up to %d and back to %d", top, px(platform()->y));
+  CHECK(!g.menu().active(), "no pausing during it");
+  CHECK(px(g.player().x) == 384 && g.player().contact.ground, "still standing on it");
+  CHECK(g.status().body_count[item::HOLY_GLASSES] == 1, "the Holy Glasses, once");
+  CHECK(g.castle_flags().met_maria_cen && g.status().recorded(24), "remembered (%d frames)", f);
+  SaveData back;
+  std::string err;
+  CHECK(save_from_text(save_to_text(g.make_save()), back, err) && back.castle.met_maria_cen, "and kept in a save: %s", err.c_str());
+  CHECK(save_from_text("requiem_save 1\n", back, err) && !back.castle.met_maria_cen, "an older save hasn't met her");
 }
 
 // Death's encounter: walks Alucard in, takes the six pieces of his gear,
@@ -5413,6 +5502,8 @@ int main() {
   test_wide_view_enemy_stays();
   test_red_door();
   test_maria_scene();
+  test_clock_meeting();
+  test_center_chamber();
   test_sealed_door();
   if (have_tables) test_death_encounter();
   test_cutscene_script();

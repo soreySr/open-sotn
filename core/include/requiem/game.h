@@ -43,6 +43,7 @@
 #include "requiem/castle_map.h"
 #include "requiem/cutscene.h"
 #include "requiem/death_encounter.h"
+#include "requiem/clock_meeting.h"
 #include "requiem/maria_scene.h"
 #include "requiem/input.h"
 #include "requiem/menu.h"
@@ -235,6 +236,7 @@ class Game {
   const DeathEncounter& death_encounter() const { return death_; }
   // The Alchemy Laboratory's meeting (maria_scene.h).
   const MariaScene& maria_scene() const { return maria_; }
+  const ClockMeeting& clock_meeting() const { return clock_meeting_; }
   // The cutscene script running (cutscene.h), and the flags it shares with the scene.
   const Dialogue& dialogue() const { return dialogue_; }
   // The castle's doors, switches, weights and breakable rocks (castle_mechanisms.h),
@@ -495,6 +497,7 @@ class Game {
   std::vector<RedDoor> red_doors_;  // the red doors between areas (red_door.h)
   DeathEncounter death_;  // Death taking the gear (death_encounter.h)
   MariaScene maria_;      // the laboratory's meeting (maria_scene.h)
+  ClockMeeting clock_meeting_;  // the first meeting, in the clock room (clock_meeting.h)
   void update_maria_scene();
   Dialogue dialogue_;     // a cutscene script running (cutscene.h)
   uint32_t cutscene_flags_ = 0;  // the original's g_CutsceneFlags
@@ -528,6 +531,8 @@ private:
   void take_saved_state(const SaveData& s);
   const SaveData* loading_ = nullptr;  // the save being loaded, while its room is entered
   void set_clock_inputs();
+  void chamber_scene_done();
+  void update_chamber_scene();  // Maria's chamber in the Center (center_chamber.cpp)
   void start_ferry_talk(int boat);  // castle_mechanisms.h: the clock room
   void start_twin_meeting(int object);  // the first meeting (np3), from the ground boss's object
   SubweaponTable subweapon_table_;

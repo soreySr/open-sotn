@@ -63,6 +63,7 @@ std::string save_to_text(const SaveData& s) {
   const CastleFlags& c = s.castle;
   o << "castle " << c.cavern << " " << c.heart << " " << c.weights << " " << c.jewel_steps << " " << c.jewel_open
     << " " << c.stairway << " " << c.lab_name << " " << c.lab_wall << " " << c.lab_floor << " " << c.lab_cannon << " " << c.lab_twins << " " << c.met_maria << " " << c.np3_twins << " " << c.no4_open << " " << c.cen_open << " " << c.no0_name << " " << c.no1_name << " " << c.no1_lift << " " << c.no1_wall << " " << c.no1_birds << " " << c.no1_weather << " " << c.lib_shelf << " " << c.lib_demon << " " << c.met_librarian << " " << int(c.librarian_drops) << " " << c.bought_map << " " << c.nz1_lower_wall << " " << c.nz1_upper_wall << " " << int(c.nz1_statue_walls) << " " << c.nz1_karasuman << " " << c.nz1_name << " " << c.no4_name << " " << c.met_ferryman_1 << " " << c.met_ferryman_2 << " " << c.ferry_gate << " " << c.no4_water << " " << c.no4_floor << " " << c.no4_wall << " " << c.no4_bridge << " " << c.scylla << " " << c.scylla_wyrm << "\n";
+  o << "center " << c.met_maria_cen << "\n";
   o << "map_squares " << s.map.squares << "\nmap ";
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
@@ -77,7 +78,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   SaveData s;
   std::istringstream in(text);
   std::string line;
-  bool header = false;
+  bool header = false, center_met = false;
   int line_no = 0;
   while (std::getline(in, line)) {
     ++line_no;
@@ -186,6 +187,10 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         s.castle.scylla = sc != 0;
         s.castle.scylla_wyrm = sy != 0;
       }
+    } else if (key == "center") {
+      int mc = 0;
+      ok = bool(v >> mc);
+      center_met = mc != 0;
     } else if (key == "map_squares") ok = bool(v >> s.map.squares);
     else if (key == "map") {
       ok = val.size() == s.map.bits.size() * 2;
@@ -201,6 +206,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     // Unknown keys are left for later versions.
     if (!ok) { error = "line " + std::to_string(line_no) + ": bad '" + key + "'"; return false; }
   }
+  s.castle.met_maria_cen = center_met;  // its own line, whichever order the lines come in
   if (!header) { error = "not a Requiem save"; return false; }
   out = std::move(s);
   return true;

@@ -208,10 +208,10 @@
    "8": "0x08"
   },
   "mar": {
-   "1": "0x01",
-   "17": "0x11",
-   "22": "0x16",
-   "30": "0x1e"
+   "1": "breakable",
+   "17": "clock_lamp",
+   "22": "clock_room_controller",
+   "30": "cutscene"
   },
   "no0": {
    "1": "breakable",

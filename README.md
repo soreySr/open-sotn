@@ -354,6 +354,17 @@ stage's own script, portraits and voice lines, its visitor drawn from set 15
 with the animations read from the overlay, the left red door opened and shut
 for her, and the castle flag kept in the save.
 
+The first meeting with Maria, in Marble Gallery's clock room
+(`core/src/clock_meeting.cpp`): the first time Alucard comes to the room by
+either side he is walked in and turned to her, the script plays with its
+portraits and voice lines, and she runs off over the right ledge. It has its
+own copy of the room on the disc; after it, the ordinary clock room is there.
+
+Maria's gift, in the Center under Marble Gallery's clock room
+(`core/src/center_chamber.cpp`): standing on the platform carries Alucard
+up into her chamber, the dark clears, the stage's own script plays, and she
+gives him the Holy Glasses; then it takes him back down. Once only.
+
 ### The twin boss fight
 
 The laboratory's boss room (room 16) holds a twin boss fight

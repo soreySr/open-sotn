@@ -39,6 +39,21 @@
    "names": ["0x146C", 2],
    "actor_anims": ["0x1474", 11]
   },
+  "cen": {
+   "scripts": ["0x13F0"],
+   "portrait_palettes": ["0x5E0", 2],
+   "text_palettes": ["0x5EC", 2],
+   "sweep": ["0x5F4", 72],
+   "names": ["0x684", 2]
+  },
+  "mar": {
+   "scripts": ["0x1424"],
+   "portrait_palettes": ["0x5DC", 2],
+   "text_palettes": ["0x5E8", 2],
+   "sweep": ["0x5F0", 72],
+   "names": ["0x680", 2],
+   "actor_anims": ["0x688", 15]
+  },
   "no4": {
    "_about": "The Ferryman: the left script (met at the boat-elevator room) and the right one (at the gate). One speaker whose palettes the stage's code sets (portrait 0x220, text 0x1A1) and whose name is a plain string; the compact box.",
    "scripts": ["0x5354", "0x53B7"],

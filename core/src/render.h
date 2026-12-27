@@ -166,6 +166,10 @@ struct MariaScene;
 void draw_maria_scene(Framebuffer& fb, const MariaScene& m, const SpriteBank* bank, const std::string& stage, int ox);
 // The room's red doors, drawn behind the player by render_world.
 void set_red_doors(const std::vector<RedDoor>* doors);
+// Maria in the clock room (clock_meeting.h), drawn just behind Alucard; null: not there.
+struct ClockMeeting;
+void set_clock_meeting(const ClockMeeting* m, int ox);
+void draw_clock_meeting(Framebuffer& fb, const ClockMeeting& m, const SpriteBank* bank, int ox);
 // The save coffin's picture this frame (save_coffin.h), or null.
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data);
 // The sword swing's arc while it can hit: a generic streak of light along

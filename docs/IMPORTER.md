@@ -154,9 +154,22 @@ the core tests guard the importer's output. A developer cache:
     0x12 (`lift_rope` rects), drawn behind Alucard. Left out: the cage's
     roof (a ledge 24 px over it that stops a jump out through the top) and
     the Center's unplaced moving car (type 28).
-  - Nothing else in it moves yet: `boss_maria`, `cutscene`, `platform`,
-    `room_darkness` and `background_block` have no behaviours, and it has
-    no set 1 pictures.
+  - Maria's chamber (room 1; `core/src/center_chamber.cpp`, kinds
+    Chamber*): the platform that carries Alucard up into it, the dark that
+    clears, Maria, her talk (the stage's own script, `cutscene.json` "cen")
+    and the Holy Glasses, once (MET_MARIA_IN_CEN, saved on the "center"
+    line). Pictures from overlay sets 1 (Maria, palette 0x210) and 2, and
+    the platform's pole from page 15 (`chamber_pole`); the hole in the
+    chamber's floor is the tile set `cen_shaft_open`.
+  - The first meeting with Maria (`mar`; `core/include/requiem/clock_meeting.h`):
+    a copy of Marble Gallery's clock room (no0 9) kept on the disc as a boss
+    area, BOSS/MAR. Marble Gallery's boss teleport (square 32, 26) leads to
+    it until time-attack event 26 is recorded, when the script ends; its own
+    two teleports lead back out. Its script is `cutscene.json` "mar" (15
+    actor animations), Maria is overlay set 2 (bank 1, palette 0x210), and
+    the clock is the same `clock_room_controller`, which here takes the left
+    statue from the clock alone and doesn't answer the rings. TODO(verify):
+    against a recording, the scene's timing.
 - **The Long Library (lib)** is imported: its 15 rooms, tiles, music,
   map squares and red door tiles, and overlay sets 1-3, 5-14
   (`sprites.json`). Its set-up table starts with its breakables' entry

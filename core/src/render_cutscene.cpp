@@ -8,6 +8,7 @@
 #include "requiem/standin.h"
 #include "requiem/cutscene.h"
 #include "requiem/death_encounter.h"
+#include "requiem/clock_meeting.h"
 #include "requiem/maria_scene.h"
 #include "requiem/fixed.h"
 #include "requiem/sprites.h"
@@ -215,6 +216,17 @@ void draw_maria_scene(Framebuffer& fb, const MariaScene& m, const SpriteBank* ba
   SpriteDraw sd;
   sd.palette = MariaScene::kPalette;  // facingLeft 0: drawn as stored
   draw_sprite(fb, bank->palettes, *set, m.anim.frame, fx_floor(m.x) + ox, m.y, sd);
+}
+
+void draw_clock_meeting(Framebuffer& fb, const ClockMeeting& m, const SpriteBank* bank, int ox) {
+  const SpriteSet* set = bank ? bank->find("mar_ovl" + std::to_string(ClockMeeting::kSet)) : nullptr;
+  if (!set) {
+    draw_standin(fb, fx_floor(m.x) + ox - 8, fx_floor(m.y) - 40, 16, 40, Standin::Npc, "NPC");
+    return;
+  }
+  SpriteDraw sd;
+  sd.palette = ClockMeeting::kPalette;
+  draw_sprite(fb, bank->palettes, *set, m.frame, fx_floor(m.x) + ox, fx_floor(m.y), sd);
 }
 
 }  // namespace rq

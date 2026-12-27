@@ -1537,6 +1537,51 @@ void draw_ferry(Framebuffer& fb, const Mechanism& m, const ObjectSprites* set, i
   }
 }
 
+// Maria's chamber in the Center (center_chamber.cpp): the platform on its
+// pole, the stone under it and Maria from the stage's sets; the dark taken
+// away from the picture, thinning out down the shaft.
+void draw_chamber(Framebuffer& fb, const Mechanism& m, int sx, int sy, int cam_y) {
+  using K = Mechanism::Kind;
+  if (m.kind == K::ChamberDark) {
+    constexpr int kTop = 288, kFloor = 480, kShaftEnd = 512;  // room px
+    for (int y = std::max(0, kTop - cam_y); y < std::min(fb.height(), kShaftEnd - cam_y); ++y) {
+      const int below = y + cam_y - kFloor;
+      const int half = below < 0 ? 112 : 32;
+      const int k = below < 0 ? m.shade : m.shade * (kShaftEnd - kFloor - below) / (kShaftEnd - kFloor);
+      const uint32_t grey = rgb(uint8_t(k), uint8_t(k), uint8_t(k));
+      for (int x = std::max(0, sx - half); x < std::min(fb.width(), sx + half); ++x) fb.put(x, y, blend(fb.get(x, y), grey, 0x40));
+    }
+    return;
+  }
+  if (m.kind == K::ChamberPlatform) {  // its pole, down to y 616
+    const int top = sy + 15, bottom = 616 - cam_y;
+    const SpriteSet* pole = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_chamber_pole") : nullptr;
+    if (pole && pole->has_frame(1) && bottom > top) {
+      const SpriteSet::Part& part = pole->frames[1].front();
+      Framebuffer pic(part.w, part.h);
+      pic.clear(0);
+      draw_sprite(pic, g_sprite_bank->palettes, *pole, 1, -part.x, -part.y, SpriteDraw{});
+      for (int y = std::max(0, top); y < std::min(fb.height(), bottom); ++y)
+        for (int x = 0; x < pic.width(); ++x) {
+          const uint32_t c = pic.get(x, (y - top) * pic.height() / (bottom - top));
+          if (c >> 24) fb.put(sx - 8 + x, y, c);
+        }
+    } else if (!pole && bottom > top) {
+      draw_standin(fb, sx - 8, top, 16, bottom - top, Standin::Platform);
+    }
+  }
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl" + std::to_string(m.set)) : nullptr;
+  if (set && set->has_frame(m.frame)) {
+    SpriteDraw d;
+    d.palette = m.palette;
+    draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, d);
+  } else if (m.kind == K::ChamberPlatform) {
+    draw_standin(fb, sx - 32, sy - 25, 64, 34, Standin::Platform);
+  } else if (m.kind == K::ChamberMaria) {
+    draw_standin(fb, sx - 8, sy - 24, 16, 48, Standin::Npc, "NPC");
+  }
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
@@ -1565,6 +1610,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
     if (m.z < z0 || m.z >= z1) continue;
     if (m.kind == Mechanism::Kind::Lift || m.kind == Mechanism::Kind::LiftPiece) {
       draw_lift(fb, m, sx, sy);
+      continue;
+    }
+    if (m.kind >= Mechanism::Kind::ChamberPlatform && m.kind <= Mechanism::Kind::ChamberDark) {
+      if (!m.gone) draw_chamber(fb, m, sx, sy, cam_y);
       continue;
     }
     if (m.kind == Mechanism::Kind::MistDoor) continue;  // not drawn
@@ -1905,6 +1954,9 @@ const WeaponPicture* g_weapon = nullptr;
 void set_weapon_picture(const WeaponPicture* w) { g_weapon = w; }
 const std::vector<RedDoor>* g_red_doors = nullptr;
 void set_red_doors(const std::vector<RedDoor>* doors) { g_red_doors = doors; }
+const ClockMeeting* g_clock_meeting = nullptr;
+int g_clock_meeting_ox = 0;
+void set_clock_meeting(const ClockMeeting* m, int ox) { g_clock_meeting = m; g_clock_meeting_ox = ox; }
 const SaveCoffin::Picture* g_coffin = nullptr;
 const SaveCoffinData* g_coffin_data = nullptr;
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data) { g_coffin = pic; g_coffin_data = data; }
@@ -3289,6 +3341,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     for (; i < order.size() && order[i]->z <= kPlayerZ - 0x20; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     if (g_red_doors)
       for (const RedDoor& d : *g_red_doors) draw_red_door(fb, d, cam_x, cam_y);
+    if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     // The weapon's own picture (priority just below the player's).

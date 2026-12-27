@@ -35,6 +35,8 @@ add_library(requiem_core STATIC
   src/red_door.cpp
   src/death_encounter.cpp
   src/maria_scene.cpp
+  src/center_chamber.cpp
+  src/clock_meeting.cpp
   src/cutscene.cpp
   src/castle_mechanisms.cpp
   src/outer_wall_lift.cpp

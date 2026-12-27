@@ -113,6 +113,7 @@ struct CastleFlags {
   bool lab_cannon = false;    // NZ0_CANNON_WALL_SHORTCUT
   bool lab_twins = false;     // the laboratory's twin boss fight has been won (twin_boss.h)
   bool met_maria = false;     // MET_MARIA_IN_NZ0: the laboratory's meeting has played (maria_scene.h)
+  bool met_maria_cen = false; // MET_MARIA_IN_CEN: Maria has given the Holy Glasses in the Center (center_chamber.cpp)
   bool np3_twins = false;     // SLO_GAI_RETREATED: the twins' first meeting in the second Castle Entrance is over (twin_boss.h)
   bool no4_open = false;      // NO4_OPEN: Marble Gallery's floor switch has opened the way to the Underground Caverns
   bool cen_open = false;      // CEN_OPEN: the clock room's stone floor has opened the way down to the Center
@@ -227,6 +228,9 @@ struct Mechanism {
     // Pictures only: the clouds rolling past behind the tower (screen
     // columns of four strips, swaying), with the faint moon.
     CtClouds,
+    // Maria's chamber in the Center (center_chamber.cpp): the platform that
+    // rises into it, the stone it stands on, Maria, and the dark over it.
+    ChamberPlatform, ChamberBase, ChamberMaria, ChamberDark,
     // The Underground Caverns' ferry (ferry.cpp): the Ferryman's boat (he
     // rows it; his picture goes with it), the gate it raises, the two boat
     // lifts and the chains and gears that turn as they climb.
@@ -402,6 +406,12 @@ class Mechanisms {
   // How far the water in the caverns' alcove has risen (0-64 px).
   int alcove_water(const CastleFlags& f) const;
   bool leaking() const;  // and whether the leak that would fill it still runs
+  // Maria's chamber (center_chamber.cpp). Asked of the game: her talk to
+  // start this frame, flags to raise for the script, the Holy Glasses to
+  // give, and the bottom of the camera's area (room px; 0 no change).
+  bool chamber_talk = false, chamber_gift = false;
+  uint32_t chamber_flags = 0;
+  int chamber_bottom = 0;
   // Things they make this frame: sounds, explosions and item drops.
   std::vector<int> sounds;
   std::vector<Enemy> spawned;
@@ -477,11 +487,14 @@ class Mechanisms {
                        const std::function<int()>& random, std::vector<Mechanism>& made);
   // The clock room's piece of a kind and number, from the same object.
   Mechanism* clock_part(int object, Mechanism::Kind kind, int n);
-  void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame);
+  void update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame, bool meeting);
   void update_lib_shelf(Mechanism& m, Player& p, CastleFlags& f, uint32_t frame);
   // The Clock Tower's machinery (clock_tower.cpp); m is list[i].
   bool spawn_clock_tower(Mechanism& m, const Room::Object& o, Room& room, const CastleFlags& f);
   void update_clock_tower(size_t i, bool hit, Room& room, Player& p, CastleFlags& f, const std::function<int()>& random);
+  // Maria's chamber in the Center (center_chamber.cpp).
+  void spawn_chamber(Mechanism& m, Room& room, const CastleFlags& f);
+  void update_chamber(Mechanism& m, Player& p, int cam_y, uint32_t frame);
   // The Underground Caverns' ferry (ferry.cpp). The boats run after every
   // other mechanism, as the original's boat comes after the lifts in its
   // slots.

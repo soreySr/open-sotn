@@ -59,13 +59,18 @@ every room's place again, so the same five state hashes change. Every frame
 hash is the same, and a copy of the cache with bo3's rooms, its stage entry
 and the caverns' boss teleport taken out gives the previous lines exactly.
 
+The first meeting with Maria (Dec 27 2026): adding mar's room ("mar" sorts
+before the no stages) moves every room's place again, so the disc
+scenarios' state hashes change. Every frame hash is the same, and a cache
+imported without "mar" in rooms.json gives the previous lines exactly.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
 no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
-packs_disc: hash 671510a251b2e852 frames:705b65cd6d74b83b n=22
-packs_disc_r5: hash e658c36bae26173d frames:efd1b3da0a3f27c3 n=22
-front: hash b9c223c096808094 frames:627bb6b0489b9a9c n=22
-layered: hash 401e5481fa2afe10 frames:ea041062ffe67e48 n=22
-default_layers: hash b9c223c096808094 frames:627bb6b0489b9a9c n=22
+packs_disc: hash 7b594442b30ef24d frames:705b65cd6d74b83b n=22
+packs_disc_r5: hash 5862f42840c24b10 frames:efd1b3da0a3f27c3 n=22
+front: hash f97eb69bcd77f3a7 frames:627bb6b0489b9a9c n=22
+layered: hash 8c696ad7011625ed frames:ea041062ffe67e48 n=22
+default_layers: hash f97eb69bcd77f3a7 frames:627bb6b0489b9a9c n=22
 ```

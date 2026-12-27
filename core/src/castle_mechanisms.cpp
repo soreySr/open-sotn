@@ -124,6 +124,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"pendulum_anchor", Kind::CtPendulum}, {"breakable_wall", Kind::CtWall},
       {"breakable_wall_partial", Kind::CtSmallWall}, {"bridge_trigger", Kind::CtBridge},
       {"background_gears", Kind::CtBgGears}, {"water_foreground", Kind::CtWater}, {"clouds", Kind::CtClouds},
+      {"platform", Kind::ChamberPlatform}, {"background_block", Kind::ChamberBase},
+      {"boss_maria", Kind::ChamberMaria}, {"room_darkness", Kind::ChamberDark},
       {"ferryman_controller", Kind::FerryBoat}, {"ferryman_gate_controller", Kind::FerryGate},
       {"boat_elevator_controller", Kind::BoatLift}, {"boat_elevator_chains", Kind::BoatLiftChains},
       {"waterbox", Kind::CvBox}, {"water_spray", Kind::CvLeak}, {"ice_platform", Kind::CvIce},
@@ -137,6 +139,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   if (!kind) return false;
   // Other stages' objects share the lift's names.
   if ((*kind == Kind::Lift || *kind == Kind::LiftPiece) && room.stage != "no0" && room.stage != "cen") return false;
+  if (*kind >= Kind::ChamberPlatform && *kind <= Kind::ChamberDark && room.stage != "cen") return false;
   for (const Mechanism& m : list)
     if (m.object == index) return true;  // already here
   Mechanism m;
@@ -155,6 +158,11 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   if (m.kind == Kind::CtWall && room.stage == "no4") m.kind = Kind::CvWall;
   if (m.kind >= Kind::CvBox) return spawn_caverns(m, room, f);
   if (m.kind >= Kind::FerryBoat) return spawn_ferry(m, room, p, f);
+  if (m.kind >= Kind::ChamberPlatform) {
+    spawn_chamber(m, room, f);
+    list.push_back(m);
+    return true;
+  }
   if (m.kind >= Kind::CtConveyor) return spawn_clock_tower(m, o, room, f);
   switch (m.kind) {
     case Kind::OwLift:
@@ -227,6 +235,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
         if (fx_floor(p.x) < 64) statue_aside[1] = true;
         else if (fx_floor(p.x) > 0xC0) statue_aside[0] = true;
       }
+      if (room.stage == "mar") statue_aside[1] = !(t.minutes & 1);  // the meeting's room goes by the clock alone
       for (int n = 0; n < 2; ++n) {
         const bool aside = statue_aside[n];
         Mechanism& st = piece(Kind::Statue, n, cx + statue_at(n, aside), cy - 58, 10 + n, 0x40);
@@ -615,6 +624,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   water_marks.clear();
   hold_enemies = false;
   call_ape = false;
+  chamber_talk = chamber_gift = false;
+  chamber_flags = 0;
+  chamber_bottom = 0;
   bool ticked = false;  // the pendulums' tick, once a frame however many swing
   // The clock's tick (LOW_CLOCK_TICK) at a volume (0-127, 0 silent) and pan.
   auto tick = [&](int volume, int pan) {
@@ -689,7 +701,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CavernGate:
         break;
       case Kind::ClockRoom:
-        update_clock(m, p, cam_y, f, frame);
+        update_clock(m, p, cam_y, f, frame, room.stage == "mar");
         break;
       case Kind::ClockHand:
         m.rotate = (dial_turn(m.hand) + (m.params ? 0x400 : 0)) & 0xFFF;
@@ -1132,6 +1144,12 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CtClouds:
         update_clock_tower(i, hit, room, p, f, random);
         break;
+      case Kind::ChamberPlatform:
+      case Kind::ChamberBase:
+      case Kind::ChamberMaria:
+      case Kind::ChamberDark:
+        update_chamber(m, p, cam_y, frame);
+        break;
       case Kind::FerryGate:
       case Kind::BoatLift:
       case Kind::BoatLiftChains:
@@ -1455,7 +1473,7 @@ Mechanism* Mechanisms::clock_part(int object, Kind kind, int n) {
 
 // The clock room's controller: its bell, the statues' rules, the hands and
 // birdcages following the play time, and the gold and silver rings' opening.
-void Mechanisms::update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame) {
+void Mechanisms::update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f, uint32_t frame, bool meeting) {
   hush = true;
   const ClockTime t = clock_time(play_frames);
   Mechanism* hands[2] = {clock_part(m.object, Kind::ClockHand, 0), clock_part(m.object, Kind::ClockHand, 1)};
@@ -1476,7 +1494,9 @@ void Mechanisms::update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f
   if (time_stopped && !m.was_stopped) statue_aside[0] = true;
   else if (!time_stopped && ay > 128) statue_aside[0] = false;
   m.was_stopped = time_stopped;
-  if (!(t.minutes & 1)) statue_aside[1] = true;
+  if (meeting) {  // the meeting's room: each minute's start, wherever he is
+    if (t.seconds == 0 && t.frames == 0) statue_aside[1] = !(t.minutes & 1);
+  } else if (!(t.minutes & 1)) statue_aside[1] = true;
   else if (ay > 128) statue_aside[1] = false;
   auto show_time = [&] {
     hands[0]->hand = t.minutes * 60;
@@ -1505,7 +1525,7 @@ void Mechanisms::update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f
     // On the hour, a stroke for each hour on the dial.
     if (t.minutes == 0 && t.seconds == 0 && t.frames == 0) m.bells = (t.hours + 11) % 12 + 1;
     show_cages();
-    if (!f.cen_open && rings && ax >= 48 && ax < 209) {
+    if (!meeting && !f.cen_open && rings && ax >= 48 && ax < 209) {
       m.step = 2;
       m.sub = 0;
     }

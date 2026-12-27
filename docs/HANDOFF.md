@@ -100,11 +100,11 @@ The owner put these on the back burner: they come later in the game. Next
 is the Outer Wall (no1). Marble Gallery's list below is done
 (last commit: the lift, 8a9bf3d). What's left when it's picked up again:
 
-1. **The Center (cen)**: its rooms and the lift work; nothing else does.
-   - `boss_maria` and `cutscene` in room 1 (Maria's chamber): the meeting
-     with Maria (decomp `st/cen`).
-   - `platform`, `room_darkness` and `background_block`: no behaviours yet.
-   - cen has no set 1 pictures (`object_sets` in sprites.json).
+1. Done 2026-12-27: **the Center (cen)**, Maria's chamber: the platform,
+   the dark, the meeting and the Holy Glasses (`core/src/center_chamber.cpp`).
+   Also done 2026-12-27: **the first meeting with Maria**, in the clock
+   room's own copy (stage `mar`, `core/src/clock_meeting.cpp`). It had been
+   skipped silently: the boss teleport named a room that wasn't imported.
 2. **The lift's leftovers**: the cage's roof (a ledge 24 px above the cage
    that stops a jump out through the top), and the Center's moving car
    (type 28) that no room places.
