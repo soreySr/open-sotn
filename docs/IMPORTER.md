@@ -296,7 +296,7 @@ the core tests guard the importer's output. A developer cache:
     0x54), the crystal floor, the cracked wall, and the wooden bridge: the
     block in room 17 (0x5D), the floor there (0x60), the ape (0x5E) and
     bridge (0x5B, 0x5C) in room 15. 0x11 is a rock before the background,
-    0x5F the item left once the Succubus is beaten (she isn't made yet).
+    0x5F the item left once the Succubus is beaten (below).
     Saved: the leak, floor, wall and bridge.
   - Scylla's rooms, bo3 (`scylla.cpp`, `render_scylla.cpp`, `scylla.*` game
     tables, overlay sets 1-3 and 11, rects `cavern`, `water_blade` and
@@ -306,6 +306,19 @@ the core tests guard the importer's output. A developer cache:
     Scylla, whose health is hit through the wolf's head, with three Wyrms
     of her own; room 3 the prize. The gates are the `sy_gate_*` tile swaps.
     Saved: both beaten.
+  - The Succubus's nightmare, dre (`succubus.cpp` the fight, `dream_scene.cpp`
+    the walks and fades of its two talks, `render_dream.cpp` the clouds and
+    houses; `suc.*` and `dream.*` game tables, overlay set 1, rects
+    `backdrop` and `stage_name`, both scripts in `cutscene.json`). The way in
+    is the coffin of no4's save room 37 (`SaveCoffin::start_nightmare`: it
+    fills HP and MP but saves nothing); beaten, he wakes in the same room,
+    the coffin is gone and the Gold Ring lies there. Her petals curse him
+    (`Status::curse`: every weapon fumbles; not saved) and freshly cursed she
+    may catch and bite him (`PlayerState::Grabbed`). Saved: the stage's name
+    shown and the last talk had (the save's own `dream` line), her defeat as
+    time-attack event 9. Room 1 of the stage is empty and isn't reached.
+    TODO(verify): how she feels with the equipment a player has by then; the
+    sword without disc tables doesn't fumble.
   - A stage's overlay set 1 is read over graphics bank 1 (`"1": [1, ..]` in
     `sprites.json`) for no4 and bo3.
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall

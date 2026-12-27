@@ -11,6 +11,7 @@
 #include <string>
 
 #include "requiem/scylla.h"
+#include "requiem/succubus.h"
 #include "requiem/water_effects.h"
 #include "requiem/disc_image.h"
 #include "requiem/importer.h"
@@ -5332,6 +5333,125 @@ static void test_giant_brothers() {
   }
 }
 
+// The Succubus's nightmare (succubus.h): into it from the save room, the
+// fight, the curse and her hold, and out again to the prize.
+static void test_succubus(bool have_tables) {
+  {  // kept in the save, on a line of its own
+    SaveData sd, back;
+    std::string err;
+    CHECK(save_to_text(sd).find("dream ") == std::string::npos, "no line until there is something to keep");
+    sd.castle.dream_name = sd.castle.succubus_talk = true;
+    CHECK(save_from_text(save_to_text(sd), back, err) && back.castle.dream_name && back.castle.succubus_talk, "both kept: %s", err.c_str());
+  }
+  {  // the first talk's walk, driven by the script's cues
+    using namespace dream::before;
+    DreamScene s;
+    DreamFight f;
+    uint32_t cues = 0;
+    DreamScene::Alucard a;
+    a.x = 16;
+    a.grounded = true;
+    s.spawn(DreamScene::kWalkIn);
+    s.spawn(DreamScene::kWhiteOut);
+    auto step = [&](int frames) {
+      for (int i = 0; i < frames; ++i) {
+        s.update(a, f, cues, false);
+        if (s.place_x >= 0) a.x = s.place_x;
+        else if (s.pad & BTN_RIGHT) a.x += 2;
+      }
+    };
+    step(127);
+    CHECK(a.x == 16 && s.holding(), "he stands a while first");
+    step(300);
+    CHECK(a.x == 288 && (cues & NEAR) && s.lead == 0x20, "to his first mark, the picture leaning to her (%d, %d)", a.x, s.lead);
+    cues |= WALK_ON;
+    step(100);
+    CHECK(a.x == 352 && s.lead == 96, "and his second (%d, %d)", a.x, s.lead);
+    cues |= WHITE_OUT;
+    step(62);
+    CHECK((cues & UNMASKED) && s.white > 200, "in the white she shows herself");
+    step(200);
+    CHECK(s.white == 0, "and it clears");
+    cues |= HE_REELS;
+    step(200);
+    CHECK(s.holding(), "he reels and stares");
+    cues |= FIGHT;
+    step(60);
+    CHECK(!s.holding() && s.lead == DreamScene::kLead, "then he is let go");
+  }
+  // The whole of it in two plain rooms, without a script: she waits for
+  // him, fights, falls, and he wakes to her prize.
+  std::string bed, field;
+  for (int y = 0; y < 14; ++y) {
+    std::string a(16, y < 12 ? '.' : '#'), b(32, y < 12 ? '.' : '#');
+    if (y == 11) { a[2] = 'P'; b[1] = 'P'; }
+    bed += a + "\n";
+    field += b + "\n";
+  }
+  Room r1 = make_room(bed.c_str()), r2 = make_room(field.c_str());
+  r1.id = dream::BEDROOM;
+  r1.stage = "no4";
+  r1.save_room = true;
+  r2.id = "dre_00";
+  r2.stage = dream::STAGE;
+  Room::Object o;
+  o.name = "succubus";
+  o.x = 446;
+  o.y = 128;
+  o.slot = 16;
+  r2.objects.push_back(o);
+  o.name = "succubus_cutscene";
+  o.x = 256;
+  o.slot = 136;
+  r2.objects.push_back(o);
+  Game g;
+  g.set_world({r1, r2}, 0);
+  run(g, 30, 0);
+  CHECK(g.save_coffin().nightmare() && g.save_coffin().step() == SaveCoffin::Idle, "the caverns' far coffin waits");
+  for (int i = 0; i < 200 && px(g.player().x) < 120; ++i) g.step(InputFrame{BTN_RIGHT});
+  run(g, 10, 0);
+  run(g, 5, BTN_UP);
+  for (int i = 0; i < 900 && g.room_index() == 0; ++i) g.step(InputFrame{0});
+  CHECK(g.room_index() == 1 && g.save_coffin().step() != SaveCoffin::Result, "into the dream, with nothing saved");
+  if (have_tables) {
+    auto boss = [&]() -> const Enemy* {
+      for (const Enemy& e : g.enemies()) if (e.kind == EnemyKind::Succubus) return &e;
+      return nullptr;
+    };
+    bool petals = false, spikes = false, clones = false, held = false, cursed = false, in_bounds = true;
+    for (int i = 0; i < 40000 && !(petals && spikes && clones && cursed && held); ++i) {
+      g.mutable_status().hp = g.status().hp_max;
+      const Enemy* b = boss();
+      // About her range; when she has split, set down on her false selves
+      // one by one (a touch undoes them; nothing else brings her out).
+      const int to = b ? px(b->x) - px(g.player().x) : 200;
+      uint16_t pad = to > 90 ? BTN_RIGHT : to < -90 ? BTN_LEFT : 0;
+      if (b && b->step == 7 && std::abs(to) < 110 && px(g.player().x) > 100 && px(g.player().x) < 412) pad = to > 0 ? BTN_LEFT : BTN_RIGHT;  // room to fly
+      if (i % 60 == 0)
+        for (const Enemy& e : g.enemies())
+          if (e.kind == EnemyKind::SuccubusClone && e.hitbox_state) { g.place_player(px(e.x), px(e.y)); break; }
+      g.step(InputFrame{pad});
+      cursed |= g.status().curse > 0;
+      held |= g.player().state == PlayerState::Grabbed;
+      for (const Enemy& e : g.enemies()) {
+        petals |= e.kind == EnemyKind::SuccubusPetal;
+        spikes |= e.kind == EnemyKind::SuccubusSpikeTip;
+        clones |= e.kind == EnemyKind::SuccubusClone;
+      }
+      if ((b = boss()) && b->step >= 5) in_bounds &= px(b->x) >= 40 && px(b->x) <= 480 && px(b->y) >= 40;
+    }
+    CHECK(petals && spikes && clones, "all three attacks (%d %d %d)", petals, spikes, clones);
+    CHECK(cursed && held, "she curses him and takes hold (%d %d)", cursed, held);
+    CHECK(in_bounds && g.music_id() == dream::BOSS_MUSIC, "inside the room, to her own music");
+  }
+  g.beat_everything();
+  for (int i = 0; i < 1500 && g.room_index() == 1; ++i) g.step(InputFrame{0});
+  CHECK(g.room_index() == 0 && g.status().recorded(dream::DEFEAT_EVENT) && g.castle_flags().succubus_talk,
+        "beaten, she lets him wake (room %d)", g.room_index());
+  run(g, 600, 0);
+  CHECK(g.save_coffin().step() == SaveCoffin::Spent && !g.save_coffin().nightmare(), "the coffin has gone (step %d)", g.save_coffin().step());
+}
+
 // Scylla's rooms (scylla.h): the tide, the gates, the Wyrm and the fight.
 static void test_scylla(bool have_tables) {
   auto room_with = [](const char* a, const char* b) {
@@ -5542,6 +5662,7 @@ int main() {
   test_cavern_scenery();
   test_cavern_works(have_tables);
   test_scylla(have_tables);
+  test_succubus(have_tables);
   test_hallway_lights();
   test_lightning();
   test_candles();

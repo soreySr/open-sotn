@@ -3841,6 +3841,204 @@
    "type": "u8",
    "count": 64
   },
+  "dream.house_points": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 5292,
+   "type": "s16",
+   "count": 76
+  },
+  "dream.house_fronts": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 5520,
+   "type": "u8",
+   "count": 10
+  },
+  "dream.house_sides": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 5532,
+   "type": "u8",
+   "count": 8
+  },
+  "dream.house_roofs": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 5540,
+   "type": "u8",
+   "count": 40
+  },
+  "dream.house_looks": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 5580,
+   "type": "s16",
+   "count": 14
+  },
+  "dream.houses": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 5608,
+   "type": "s16",
+   "count": 16
+  },
+  "suc.beckon": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1644,
+   "type": "u8",
+   "count": 6
+  },
+  "suc.reveal": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1652,
+   "type": "u8",
+   "count": 10
+  },
+  "suc.laugh": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1664,
+   "type": "u8",
+   "count": 18
+  },
+  "suc.crouch": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1684,
+   "type": "u8",
+   "count": 12
+  },
+  "suc.take_off": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1696,
+   "type": "u8",
+   "count": 36
+  },
+  "suc.hover": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1732,
+   "type": "u8",
+   "count": 16
+  },
+  "suc.turn": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1748,
+   "type": "u8",
+   "count": 20
+  },
+  "suc.fly": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1768,
+   "type": "u8",
+   "count": 16
+  },
+  "suc.pull_up": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1784,
+   "type": "u8",
+   "count": 20
+  },
+  "suc.petals": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1804,
+   "type": "u8",
+   "count": 16
+  },
+  "suc.bite": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1820,
+   "type": "u8",
+   "count": 16
+  },
+  "suc.taunt": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1836,
+   "type": "u8",
+   "count": 6
+  },
+  "suc.split": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1844,
+   "type": "u8",
+   "count": 20
+  },
+  "suc.spikes": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1864,
+   "type": "u8",
+   "count": 22
+  },
+  "suc.recover": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1888,
+   "type": "u8",
+   "count": 8
+  },
+  "suc.tumble": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1896,
+   "type": "u8",
+   "count": 6
+  },
+  "suc.fallen": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1904,
+   "type": "u8",
+   "count": 8
+  },
+  "suc.dying": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1912,
+   "type": "u8",
+   "count": 6
+  },
+  "suc.shoot": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1920,
+   "type": "u8",
+   "count": 18
+  },
+  "suc.ball": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1940,
+   "type": "u8",
+   "count": 6
+  },
+  "suc.mother_turn": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1948,
+   "type": "u8",
+   "count": 8
+  },
+  "suc.mother_plead": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 1964,
+   "type": "u8",
+   "count": 10
+  },
+  "suc.alucard_reels": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 2372,
+   "type": "u8",
+   "count": 24
+  },
+  "suc.shoot_order": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 2004,
+   "type": "u8",
+   "count": 28
+  },
+  "suc.spike_angles": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 2032,
+   "type": "s16",
+   "count": 4
+  },
+  "suc.boxes": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 2040,
+   "type": "s8",
+   "count": 56
+  },
+  "suc.box_of": {
+   "file": "ST/DRE/DRE.BIN",
+   "offset": 2096,
+   "type": "u8",
+   "count": 92
+  },
   "scylla.water_areas": {
    "file": "BOSS/BO3/BO3.BIN",
    "offset": 3176,

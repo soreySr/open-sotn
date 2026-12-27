@@ -60,6 +60,13 @@
    "rect_banks": {"chamber_pole": 1, "lift_rope": 2},
    "sets": {"1": [1, "0x48"], "2": [1, "0x0"], "11": [2, "0x48"]}
   },
+  "dre": {
+   "_about": "The Succubus's dream: overlay set 1 the Succubus and Alucard's mother (her room's bank, 1); the backdrop from page 15: the houses' wall, gable and roof, then the clouds; the stage's name from page 17.",
+   "rects": {"backdrop": [[15, 4, 3, 121, 156, "0x4"], [15, 194, 108, 61, 65, "0x4"], [15, 130, 108, 61, 57, "0x3"], [15, 132, 1, 96, 79, "0x5"]],
+             "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
+   "rect_banks": {"backdrop": 1, "stage_name": 1},
+   "sets": {"1": [1, "0x48"]}
+  },
   "mar": {
    "_about": "The clock room of the first meeting: overlay sets 1 the clock's parts and 2 Maria (her room's bank, 1).",
    "sets": {"1": [1, "0x0"], "2": [1, "0x48"]}
@@ -523,6 +530,7 @@
    "no0": [[0, 0]],
    "nz1": [[0, 0]],
    "mar": [[0, 0]],
+   "dre": [[0, 0]],
    "no4": [[0, 0]],
    "bo3": [[0, 0]],
    "no3": [

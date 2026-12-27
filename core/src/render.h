@@ -119,6 +119,14 @@ bool draw_scylla_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // (`<stage>_<name>`), see-through texels skipped; `flat` without it.
 void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],
                      const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y);
+// The Succubus's dream (succubus.h): its sky and houses at priority z, with
+// the original's screen `ox` px into the picture; and the talks' white and
+// dark over everything.
+struct DreamScene;
+void draw_dream_backdrop(Framebuffer& fb, int cam_x, int cam_y, int ox, int z);
+void draw_dream_veil(Framebuffer& fb, const DreamScene& s);
+// One frame of a stage picture (<stage>_<name>) in a palette; null without it.
+const Framebuffer* stage_picture_piece(const char* name, int palette, int piece);
 bool cavern_backdrop();  // its cave gaps show the backdrop colour
 void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 // A puff of spray 18 px wide from `foot` up to `top` (screen px).

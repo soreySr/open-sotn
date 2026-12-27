@@ -193,6 +193,7 @@ const char* player_state_name(PlayerState s) {
     case PlayerState::UnmorphWolf: return "UNWOLF";
     case PlayerState::Stuck: return "STUCK";
     case PlayerState::Robbed: return "ROBBED";
+    case PlayerState::Grabbed: return "GRABBED";
     case PlayerState::Stone: return "STONE";
   }
   return "?";
@@ -1773,7 +1774,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   switch (state) {
     case PlayerState::Stand: case PlayerState::Walk: case PlayerState::Crouch: case PlayerState::Fall:
     case PlayerState::Jump: case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stuck:
-    case PlayerState::Robbed: case PlayerState::Stone:
+    case PlayerState::Robbed: case PlayerState::Stone: case PlayerState::Grabbed:
       low_ceiling = ceiling_level(room);
       break;
     default:
@@ -1808,6 +1809,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
       case PlayerState::Stuck:    step_stuck(held, pressed, room); break;
       case PlayerState::Robbed:   step_robbed(); break;
       case PlayerState::Stone:    step_stone(pressed); break;
+      case PlayerState::Grabbed:  vx = vy = 0; break;
     }
   }
   if (state == start && state_timer == timer_before) ++state_timer;
@@ -2294,7 +2296,8 @@ void Player::start_data_swing(uint16_t held, const WeaponData::Equip& e, const W
   // Red Rust (the original's kind 13) fumbles one swing in eight: Alucard
   // stumbles with a grunt and the weapon can't hit.
   // TODO: Muramasa (kind 29) fumbles the same way while its attack is below 11.
-  const bool fumble = e.kind == 13 && (swing_roll & 7) == 0 &&
+  // Cursed, he fumbles with everything.
+  const bool fumble = (cursed || (e.kind == 13 && (swing_roll & 7) == 0)) &&
                       anim.data->has(Anim(0xB5)) && anim.data->has(Anim(0xB6)) && anim.data->has(Anim(0xB7));
   if (fumble) {
     if (state == PlayerState::Fall) state = PlayerState::Jump;
@@ -2510,6 +2513,21 @@ void Player::step_robbed() {
   if (!ended) return;
   sound = sfx::VO_ALU_WHAT;
   start_stand(0);
+}
+
+
+void Player::start_grabbed() {
+  swing.active = false;
+  guarding = false;
+  hit_pending = false;
+  set_state(PlayerState::Grabbed, 0);
+  vx = vy = 0;
+  anim.set(Anim(0x37));
+}
+
+// Let go, he drops as from a blow, still in the same pose, and lands in a crouch.
+void Player::end_grabbed() {
+  if (state == PlayerState::Grabbed) set_state(PlayerState::Hit, sub::HIT_AIR);
 }
 
 

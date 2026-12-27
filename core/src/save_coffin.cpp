@@ -120,6 +120,11 @@ void SaveCoffin::start_loaded() {
   mode_ = 1;
 }
 
+void SaveCoffin::start_nightmare() {
+  reset();
+  nightmare_ = true;
+}
+
 SaveCoffin::Frame SaveCoffin::update(const Player& p, uint16_t pressed, uint32_t timer, std::vector<int>& sounds) {
   Frame f;
   const int yaw_before = yaw_;
@@ -160,7 +165,7 @@ SaveCoffin::Frame SaveCoffin::update(const Player& p, uint16_t pressed, uint32_t
       f.hold_pad = true; f.pad = BTN_UP;
       speed_ = std::min(0x80, speed_ + 1);
       yaw_ += speed_;
-      if (speed_ == 0x80) { step_ = Burst; counter_ = 0; f.save = true; }
+      if (speed_ == 0x80) { step_ = Burst; counter_ = 0; f.save = !nightmare_; }
       break;
     case Burst:  // the gem bursts and fades; the coffin's lines grow round him
       f.hold_pad = true; f.pad = BTN_UP;
@@ -168,7 +173,7 @@ SaveCoffin::Frame SaveCoffin::update(const Player& p, uint16_t pressed, uint32_t
       counter_ = std::min(0x7F, counter_ + 2);
       light_ = counter_ >= 0x10 ? std::min(0x100, (counter_ - 0x10) * 0x10) : 0;
       light_grey_ = 0;
-      if (counter_ == 0x7F && result_ != 0 && (yaw_ & 0xFFF) >= 0x100 && (yaw_ & 0xFFF) < 0x180) {
+      if (counter_ == 0x7F && (result_ != 0 || nightmare_) && (yaw_ & 0xFFF) >= 0x100 && (yaw_ & 0xFFF) < 0x180) {
         step_ = Settle;
         mode_ = 1;
         size_ = 0x100;
@@ -188,6 +193,11 @@ SaveCoffin::Frame SaveCoffin::update(const Player& p, uint16_t pressed, uint32_t
       light_ = counter_ ? 0x100 : 0;
       if (!slowing_ && speed_ == 0x10 && (yaw_ & 0x7FF) >= 0x7F0) {
         yaw_ = 0;
+        if (nightmare_) {
+          step_ = Darken;
+          f.palette_fx = kSettledColours;
+          break;
+        }
         step_ = Result;
         box_open_ = 0;
         box_timer_ = 0;
@@ -233,6 +243,14 @@ SaveCoffin::Frame SaveCoffin::update(const Player& p, uint16_t pressed, uint32_t
       light_grey_ = counter_;
       if (counter_ == 0x22) { step_ = Spent; light_ = 0; }
       break;
+    case Darken:  // the nightmare: the picture sinks into black
+      f.hold_pad = true; f.pad = BTN_UP;
+      dark_ = std::min(255, dark_ + 2);
+      if (dark_ == 255) { step_ = Dreaming; f.dream = true; }
+      break;
+    case Dreaming:
+      f.hold_pad = true; f.pad = BTN_UP;
+      break;
     case Cancel:  // the save failed: the coffin turns back into the gem
       yaw_ += 6;
       counter_ = std::max(0, counter_ - 2);
@@ -258,7 +276,7 @@ void SaveCoffin::project(const SaveCoffinData& d, int mode, int size, int counte
   const auto& tris = (mode == 0) ? d.gem_tris : d.coffin_tris;
   const size_t count = mode == 0 ? std::min<size_t>(20, tris.size()) : tris.size();
   const float a = float(yaw_ & 0xFFF) * 6.2831853f / 4096.f, c = std::cos(a), s = std::sin(a);
-  const bool lid = result_ == 6 && (mode == 1 || mode == 2 || (mode == 3 && counter >= 0x40));
+  const bool lid = (result_ == 6 || nightmare_) && (mode == 1 || mode == 2 || (mode == 3 && counter >= 0x40));
   for (size_t t = 0; t < count; ++t) {
     // The corners, scaled, then the whole panel moved along its own
     // direction from the middle (bursting apart, closing in, flying off).
@@ -306,7 +324,8 @@ void SaveCoffin::project(const SaveCoffinData& d, int mode, int size, int counte
     for (int k = 0; k < 3; ++k) { tri.u[k] = uv[k * 2]; tri.v[k] = uv[k * 2 + 1]; }
     // The open coffin's panels use the palette the room's effects fill
     // (0x1F0); the gem and the closed coffin's ornament 0x1F1.
-    tri.palette = lid ? 0x1F0 : 0x1F1;
+    // The nightmare's have 0x1F2 for both.
+    tri.palette = nightmare_ ? 0x1F2 : lid ? 0x1F0 : 0x1F1;
     if (tri.back) {  // drawn the other way round, as the original swaps the last two
       std::swap(tri.x[1], tri.x[2]);
       std::swap(tri.y[1], tri.y[2]);

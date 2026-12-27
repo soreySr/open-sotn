@@ -17,6 +17,11 @@
 // - A loaded game starts here with the coffin open around Alucard (x 128,
 //   y 164), going straight to its spin-up and launch.
 //
+// - The nightmare (start_nightmare): the caverns' far save room, until the
+//   Succubus is beaten. The coffin looks the same but closes in the dream's
+//   colours, saves nothing and shows no message: the picture fades slowly to
+//   black, and Frame::dream says to go on into her stage (succubus.h).
+//
 // Shapes, the morph and the lid's texture coordinates are read from your
 // disc (import_extras.cpp → objects/save_coffin.txt).
 #include <array>
@@ -58,17 +63,23 @@ class SaveCoffin {
  public:
   enum Step : int {
     Idle = 0, WalkIn = 1, Rise = 2, Spin = 3, Burst = 4, Settle = 5, Result = 6, Open = 7, SpinUp = 8,
-    Launch = 9, Fade = 10, Spent = 11, Cancel = 0x20,
+    Launch = 9, Fade = 10, Spent = 11, Cancel = 0x20, Darken = 0x30, Dreaming = 0x31,
   };
   static constexpr int kCentreX = 0x80, kCentreY = 0x88;    // on the original's screen
   static constexpr int kLoadX = 128, kLoadY = 164;          // where a loaded game puts Alucard
   // Palette effects (palette_anims.h): the room's coffin colours, set on
   // entering; the panels' trim fading once it settles (group 2).
   static constexpr int kRoomColours = 0x18, kSettledColours = 0x4020;
+  static constexpr int kNightmareColours[2] = {0x19, 0x401E};
   static constexpr int kRoomY = 152;                        // its middle's height in the room (render.cpp)
 
   void reset() { *this = SaveCoffin{}; }
   void start_loaded();  // a game loaded in this room
+  void start_spent() { reset(); step_ = Spent; }  // nothing here (any more)
+  void start_nightmare();  // entering the room the dream starts in
+  bool nightmare() const { return nightmare_; }
+  // How dark the picture has gone on the way into the dream, 0-255.
+  int darkness() const { return dark_; }
   // What the coffin wants this frame.
   struct Frame {
     bool hold_pad = false;   // the player's buttons are replaced by `pad`
@@ -76,6 +87,7 @@ class SaveCoffin {
     bool fill = false;       // fill HP and MP now
     bool save = false;       // write the save now, then call saved()
     bool pause_locked = false;
+    bool dream = false;      // all is black: into the nightmare now
     int palette_fx = 0;      // a palette effect to start (palette_anims.h), 0 none
   };
   Frame update(const Player& p, uint16_t pressed, uint32_t timer, std::vector<int>& sounds);
@@ -116,6 +128,8 @@ class SaveCoffin {
   int result_ = 0;         // 0 not yet, 6 saved, 7 failed
   int box_open_ = 0, box_timer_ = 0;
   bool slowing_ = false;
+  bool nightmare_ = false;
+  int dark_ = 0;
 };
 
 }  // namespace rq

@@ -92,6 +92,12 @@ The list it was picked up for, now done:
    Alucard's opening equipment, so how hard she is with what a player really
    has by then hasn't been felt out by hand.
 
+5. Done 2026-12-27: the Succubus (`core/src/succubus.cpp`,
+   `dream_scene.cpp`, `render_dream.cpp`, stage dre): the nightmare coffin in
+   room 37, both talks, the fight, the curse, and the Gold Ring. Start
+   skips the talks. To see it: `--room no4_37 --place 128,170` and press up,
+   or `--room dre_00 --place 16,180`. Not listened to or played by hand yet.
+
 Headless runs can start anywhere in a room with `--place X,Y`.
 
 ## Back burner (2026-12-07): Marble Gallery and the Center

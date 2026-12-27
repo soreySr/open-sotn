@@ -8,6 +8,7 @@
 #include "requiem/frozen_shade.h"
 #include "requiem/game_tables.h"
 #include "requiem/standin.h"
+#include "requiem/succubus.h"
 #include "requiem/twin_boss.h"
 #include "requiem/doppelganger.h"
 
@@ -266,6 +267,7 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
   return true;
 }
 bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  if (pl.held_picture) return draw_player_picture(fb, pl, cx, cy, FrameSet::Alucard, pl.held_picture);
   return draw_player_picture(fb, pl, cx, cy, frame_set_of(pl.anim.anim), pl.anim.frame());
 }
 
@@ -1214,7 +1216,7 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
 // behind it (set 1, added over what is behind), and the chips and stones
 // (small squares; TODO(verify): their pictures). Without the pictures: a
 // box per crack, a platform.
-const Framebuffer* stage_picture(const char* name, int palette);
+const Framebuffer* stage_picture(const char* name, int palette, int frame = 1);
 
 // The Outer Wall's sky from your disc (decomp: st/no1/unk_36490.c), where the
 // wall opens onto it: the glow over the horizon, the rippling sea, and the
@@ -1856,6 +1858,8 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   if (room.lightning) sky = lit ? rgb(0x30, 0x30, 0x48) : rgb(0x10, 0x08, 0x38);
   sky = library_backdrop_colour(room, sky);
   if (cavern_backdrop()) sky = rgb(8, 8, 0x10);
+  const bool dream = room.stage == dream::STAGE;  // the Succubus's nightmare
+  if (dream) sky = rgb(40, 24, 24);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
   // Marble Gallery's view outside (marble_sky.h), by priority; what lies
   // below the background layer's priority is drawn before it.
@@ -1907,6 +1911,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   // distant tree line interleave here.
   for (int z = 0; z < kParallaxZ; ++z) {
     if (z == 0x50 && g_glare > 0) add_glare(fb, g_glare);  // the encounter's glare tile
+    if (dream) draw_dream_backdrop(fb, cam_x + g_screen_off, cam_y, g_screen_off, z);
     draw_blocks(fb, blocks, sprites, z, z + 1);
     draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
     if (z >= bg_z) draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
@@ -2261,19 +2266,20 @@ void draw_pic_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], c
 
 // A whole picture of the stage's, cut from a texture page (<stage>_<name>),
 // in a palette.
-const Framebuffer* stage_picture(const char* name, int palette) {
-  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+const Framebuffer* stage_picture(const char* name, int palette, int frame) {
+  static std::map<std::tuple<const SpriteSet*, int, int>, Framebuffer> made;
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_" + name) : nullptr;
-  if (!set || !set->has_frame(1)) return nullptr;
-  auto it = made.find({set, palette});
+  if (!set || !set->has_frame(frame)) return nullptr;
+  const std::tuple key{set, palette, frame};
+  auto it = made.find(key);
   if (it == made.end()) {
-    const SpriteSet::Part& part = set->frames[1].front();
+    const SpriteSet::Part& part = set->frames[size_t(frame)].front();
     Framebuffer p(part.w, part.h);
     p.clear(0);
     SpriteDraw d;
     d.palette = 0x8000 | palette;
-    draw_sprite(p, g_sprite_bank->palettes, *set, 1, 0, 0, d);
-    it = made.emplace(std::make_pair(set, palette), std::move(p)).first;
+    draw_sprite(p, g_sprite_bank->palettes, *set, frame, 0, 0, d);
+    it = made.emplace(key, std::move(p)).first;
   }
   return &it->second;
 }
@@ -3618,6 +3624,10 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
 
 void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot) {
   draw_water_sheet(fb, effect_picture::WATER_SHEET, {x, x + 18, top, top, foot, foot, 0, 30, lit_top, lit_foot, 0x161, true});
+}
+
+const Framebuffer* stage_picture_piece(const char* name, int palette, int piece) {
+  return stage_picture(name, palette, piece);
 }
 
 void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],

@@ -1,6 +1,7 @@
 #include "requiem/enemy.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/karasuman.h"
+#include "requiem/succubus.h"
 #include "requiem/scylla.h"
 #include "requiem/lesser_demon.h"
 
@@ -229,6 +230,14 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::WyrmHead: return "scylla_wyrm_head";
     case EnemyKind::ScyllaGate: return "scylla_gate";
     case EnemyKind::ScyllaDebris: return "scylla_debris";
+    case EnemyKind::Succubus: return "succubus";
+    case EnemyKind::SuccubusPetal: return "succubus_petal";
+    case EnemyKind::SuccubusWings: return "succubus_wings";
+    case EnemyKind::SuccubusClone: return "succubus_clone";
+    case EnemyKind::SuccubusBall: return "succubus_ball";
+    case EnemyKind::SuccubusSpike: return "succubus_spike";
+    case EnemyKind::SuccubusSpikeTip: return "succubus_spike_tip";
+    case EnemyKind::SuccubusBite: return "succubus_bite";
   }
   return "?";
 }
@@ -266,7 +275,9 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::FrozenShadeCrystal, EnemyKind::FrozenShadeIcicle,
                                               EnemyKind::Scylla, EnemyKind::ScyllaWolf, EnemyKind::ScyllaBlade,
                                               EnemyKind::ScyllaSkull, EnemyKind::ScyllaOrb, EnemyKind::ScyllaRock,
-                                              EnemyKind::Wyrm};
+                                              EnemyKind::Wyrm,
+                                              EnemyKind::Succubus, EnemyKind::SuccubusPetal, EnemyKind::SuccubusClone,
+                                              EnemyKind::SuccubusBall, EnemyKind::SuccubusSpikeTip, EnemyKind::SuccubusBite};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -348,6 +359,15 @@ EnemyDefs builtin_enemy_defs() {
   add("scylla_orb", EnemyKind::ScyllaOrb, 0, 18, 12, 12);
   add("scylla_rock", EnemyKind::ScyllaRock, 8, 12, 6, 6);
   add("scylla_wyrm", EnemyKind::Wyrm, 130, 14, 8, 8);
+  add("succubus", EnemyKind::Succubus, 600, 25, 6, 20);
+  d["succubus"].flags = eflag::COUNTS_KILL;
+  add("succubus_petal", EnemyKind::SuccubusPetal, 0, 15, 3, 3);
+  d["succubus_petal"].element = 0x100;  // the curse
+  add("succubus_clone", EnemyKind::SuccubusClone, 0, 25, 6, 20);
+  add("succubus_ball", EnemyKind::SuccubusBall, 0x7FFF, 25, 5, 5);
+  d["succubus_ball"].hitbox_state = 1;
+  add("succubus_spike_tip", EnemyKind::SuccubusSpikeTip, 0x7FFF, 28, 4, 4);
+  d["succubus_spike_tip"].hitbox_state = 1;
   add("lesser_demon", EnemyKind::LesserDemon, 400, 20, 12, 22);
   d["lesser_demon"].bite_attack = 24;
   d["lesser_demon"].shot_attack = 22;
@@ -13331,6 +13351,10 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Karasuman: case EnemyKind::KaraFeatherShot: case EnemyKind::KaraOrb: case EnemyKind::KaraRaven:
     case EnemyKind::KaraFeather: case EnemyKind::KaraRavenAbsorb: case EnemyKind::KaraDoor:
       update_karasuman_entity(*this, c); break;
+    case EnemyKind::Succubus: case EnemyKind::SuccubusPetal: case EnemyKind::SuccubusWings:
+    case EnemyKind::SuccubusClone: case EnemyKind::SuccubusBall: case EnemyKind::SuccubusSpike:
+    case EnemyKind::SuccubusSpikeTip:
+      update_succubus_entity(*this, c); break;
     case EnemyKind::Scylla: case EnemyKind::ScyllaWolf: case EnemyKind::ScyllaTentacle: case EnemyKind::ScyllaBlade:
     case EnemyKind::ScyllaJet: case EnemyKind::ScyllaSkull: case EnemyKind::ScyllaOrb: case EnemyKind::ScyllaRock:
     case EnemyKind::ScyllaDroplet: case EnemyKind::ScyllaFlame: case EnemyKind::Wyrm: case EnemyKind::WyrmJoint:

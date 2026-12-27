@@ -84,6 +84,9 @@ add_library(requiem_core STATIC
   src/render_caverns.cpp
   src/ferry.cpp
   src/karasuman.cpp
+  src/succubus.cpp
+  src/dream_scene.cpp
+  src/render_dream.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

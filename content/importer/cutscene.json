@@ -46,6 +46,17 @@
    "sweep": ["0x5F4", 72],
    "names": ["0x684", 2]
   },
+  "dre": {
+   "_about": "The Succubus: the talk with Alucard's mother before the fight, and the one after it. The second one's switches read which way she fell facing.",
+   "scripts": ["0x16C8", "0x1B65"],
+   "script_end": "0x1D05",
+   "switch_cases": 2,
+   "vars": {"succubus_facing": "0x16C4"},
+   "portrait_palettes": ["0x894", 3],
+   "text_palettes": ["0x8A0", 3],
+   "sweep": ["0x8A8", 72],
+   "names": ["0x938", 3]
+  },
   "mar": {
    "scripts": ["0x1424"],
    "portrait_palettes": ["0x5DC", 2],

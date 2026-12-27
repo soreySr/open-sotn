@@ -97,6 +97,7 @@ struct Dialogue {
   static constexpr int kLineW = 192, kLineH = 12, kLines = 5;
   static constexpr int kBoxRows = 72;
   static constexpr int SOUND_STOP_STREAM = 0x92;  // SET_UNK_92
+  static constexpr int SOUND_FADE_STREAM = 0x91;  // the same, fading faster (the dream's last talk)
   // The Alchemy Laboratory's script: SET_UNK_10 as it opens and
   // SET_XA_PLAYBACK as it ends. TODO(verify): taken here as the stage's
   // music paused for the spoken lines, then given back.

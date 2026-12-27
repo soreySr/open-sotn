@@ -20,7 +20,6 @@
 
 namespace rq {
 
-constexpr int SUCCUBUS_EVENT = 9;   // the time attack's event (TIMEATTACK_EVENT_SUCCUBUS_DEFEAT)
 constexpr int SUCCUBUS_PRIZE = 10;  // the caverns' item left in her room, by the stage's prize table
 
 Game::Game() {
@@ -881,6 +880,10 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     player_.petrify(8 - fewer, rand8() % 64, d.dead);
     return;
   }
+  if ((element & ELEMENT_CURSE) && !d.dead) {
+    status_.curse = std::max(64, 0x400 - 4 * status_.stats_total[stat::CON]);
+    play_sfx(sfx::VO_ALU_WHAT);
+  }
   player_.hit(from_right, d.kind);
   // The original: a hit while guarding knocks the shield out of his hand.
   if (shield_.up()) shield_.knock_away(player_);
@@ -1087,6 +1090,18 @@ void Game::update_entities() {
   c.twin = twin_.active ? &twin_.link : nullptr;
   c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
   c.kara_fight = kara_.active ? &kara_.flags : nullptr;
+  if (dream_.active) {
+    dream_.cues = &cutscene_flags_;
+    dream_.cursed = status_.curse > 0;
+    dream_.catchable = status_.hp > 0 && !dying_ && player_.invincible_timer == 0 && !player_.hit_pending && [&] {
+      switch (player_.state) {
+        case PlayerState::Crouch: case PlayerState::Mist: case PlayerState::UnmorphMist:
+        case PlayerState::Stone: case PlayerState::Hit: case PlayerState::Grabbed: return false;
+        default: return true;
+      }
+    }();
+    c.dream = &dream_;
+  }
   c.scylla = scylla_stage() ? &scylla_ : nullptr;
   std::vector<std::string> tile_swaps;
   c.tile_swaps = &tile_swaps;
@@ -1176,6 +1191,7 @@ bool* Game::stage_name_flag() {
   if (room_.stage == "no1") return &castle_flags_.no1_name;
   if (room_.stage == "nz1") return &castle_flags_.nz1_name;
   if (room_.stage == "no4") return &castle_flags_.no4_name;
+  if (in_dream()) return &castle_flags_.dream_name;
   return nullptr;
 }
 
@@ -1254,6 +1270,7 @@ void Game::start_room_scenery() {
   if (room_.save_room) palette_fx_.start(SaveCoffin::kRoomColours);
   else loaded_quiet_ = false;
   coffin_.reset();  // spent only until the room is entered again
+  if (room_.id == dream::BEDROOM) start_bedroom_coffin();
   message_box_ = MessageBox{};
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
@@ -1286,6 +1303,7 @@ void Game::start_room_scenery() {
   twin_ = TwinBossFight{};
   lib_demon_ = LibDemonFight{};
   kara_ = KarasumanFight{};
+  enter_dream_stage();
   librarian_ = LibrarianScene{};
   dop_ = DopFight{};
   room_.solids.clear();
@@ -1467,6 +1485,10 @@ void Game::spawn_object(int i) {
       k.tag = ++tags_;
       enemies_.push_back(k);
     }
+  }
+  else if (o.name == "succubus") place_succubus(o);
+  else if (o.name == "succubus_cutscene") {
+    if (!dream_.talked && !dream_.over) start_dream_talk(0);
   }
   else if (o.name == "lib_id_41") {
     // The Lesser Demon's fight (lesser_demon.h): the demon in the middle of
@@ -1741,7 +1763,7 @@ void Game::spawn_object(int i) {
     // By the wooden bridge, once its block has been pushed (cavern_works.cpp).
     if (castle_flags_.no4_bridge) place_ape(o.x, o.y, o.params, i);
   }
-  else if (o.name == "persistent_item_drop" || (o.name == "succubus_prize" && status_.recorded(SUCCUBUS_EVENT))) {
+  else if (o.name == "persistent_item_drop" || (o.name == "succubus_prize" && status_.recorded(dream::DEFEAT_EVENT))) {
     // An item the room places (the stage's PrizeDrops table), until taken.
     const auto sd = stage_data_.find(room_.stage);
     const int which = o.name == "succubus_prize" ? SUCCUBUS_PRIZE : o.params;
@@ -2112,6 +2134,7 @@ int Game::music_id() const {
   // castle's music on; the laboratory's script gives the stage's back).
   if (dialogue_.voice_left > 0 && dialogue_.voice) return dialogue_.voice;
   if (room_.loading_room) return music_fade_ > 0 ? fading_music_ : 0;  // the song fading out, then quiet
+  if (dream_.active && dream_.music >= 0 && !scene_quiet()) return dream_.music;  // the Succubus's theme
   if (loaded_quiet_) return 0;  // a game loaded in a save room: quiet until he leaves it
   if (mechanisms_.hush) return 0;  // the clock room stops the music
   if (room_.stage != "no3" && room_.stage != "np3") {
@@ -2295,7 +2318,7 @@ bool Game::load_castle_map(const std::string& path, std::string& error) {
 // frame of normal play): the room's place on the map plus his position in
 // 256 px screens.
 void Game::explore_map() {
-  if (!room_.has_map) return;
+  if (!room_.has_map || in_dream()) return;  // the nightmare is nowhere in the castle
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   if (px < 0 || py < 0) return;
   castle_map_.explore(room_.map_x + px / 256, room_.map_y + py / 256);
@@ -2641,9 +2664,10 @@ void Game::step(const InputFrame& input) {
         std::string err;
         coffin_.saved(write_save_here(err));
       }
+      if (coffin_frame_.dream) leave_through_black("dre_00", 16, 180);
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !clock_meeting_.guide && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
+                           !maria_.walker && !clock_meeting_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
                            !mechanisms_.no_pause;
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
@@ -2675,6 +2699,7 @@ void Game::step(const InputFrame& input) {
                         : death_.active  ? death_.pad
                         : maria_.walker  ? maria_.pad
                         : clock_meeting_.guide ? clock_meeting_.pad
+                        : dream_scene_.holding() ? dream_scene_.pad
                         : librarian_.steering() ? librarian_.pad
                         : red            ? red->pad
                         : coffin_frame_.hold_pad ? coffin_frame_.pad
@@ -2732,6 +2757,7 @@ void Game::step(const InputFrame& input) {
     player_.purse.wing_smash = subweapon_table_.spells[spell::WING_SMASH].mp;
     player_.purse.wolf_charge = subweapon_table_.spells[spell::WOLF_CHARGE].mp;
   }
+  step_curse();
   player_.update(held, pressed, room_, relics_);
   status_.mp = player_.purse.left;
   break_spikes();
@@ -3022,6 +3048,7 @@ void Game::step(const InputFrame& input) {
   update_dop_fight();
   update_lib_demon_fight();
   update_kara_fight();
+  step_dream_hold();
   update_scylla();
   update_librarian();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
@@ -3052,6 +3079,8 @@ void Game::step(const InputFrame& input) {
           else if (sp.id == 0x4C) maria_.spawn_visitor(sp.x, sp.y);
         } else if (room_.stage == "mar") {
           clock_meeting_.spawn(sp.id, sp.x, sp.y);
+        } else if (in_dream()) {
+          dream_scene_.spawn(sp.id);
         } else if (sp.id == 0x58) death_.start_manager();
         else if (sp.id == 0x5A) death_.spawn_death(cam_x_ + sp.x, cam_y_ + sp.y);
       }
@@ -3068,6 +3097,7 @@ void Game::step(const InputFrame& input) {
     }
   }
   if (maria_.active()) update_maria_scene();
+  if (dream_.active) update_dream();
   if (const auto cs = cutscenes_.find("mar"); clock_meeting_.active() && cs != cutscenes_.end()) {
     clock_meeting_.update(fx_floor(player_.x) - cam_x_, cutscene_flags_, dialogue_.skip, cs->second);
     for (const ClockMeeting::Sound& s : clock_meeting_.sounds) play_sfx(s.id, s.volume, s.pan);
@@ -3483,6 +3513,151 @@ void Game::update_kara_fight() {
   if (kara_.won) castle_flags_.nz1_karasuman = true;
 }
 
+// ---- the Succubus's nightmare (succubus.h) ----
+
+int Game::room_named(const std::string& id) const {
+  for (size_t i = 0; i < world_.size(); ++i)
+    if (world_[i].id == id) return int(i);
+  return -1;
+}
+
+// On through a picture that is black already: set down in another room, and
+// the light comes back there.
+void Game::leave_through_black(const char* room, int x, int y) {
+  const int to = room_named(room);
+  if (to < 0) return;
+  transition_ = Transition{};
+  transition_.phase = Transition::FADE_OUT;
+  transition_.fade = 0xFF;
+  transition_.target = to;
+  transition_.teleport = true;
+  transition_.tx = x;
+  transition_.ty = y;
+}
+
+// The caverns' far save room: its coffin leads into the nightmare until she
+// is beaten; he wakes in it, and after that it is gone.
+void Game::start_bedroom_coffin() {
+  if (waking_) coffin_.start_loaded();
+  else if (status_.recorded(dream::DEFEAT_EVENT)) coffin_.start_spent();
+  else if (room_named("dre_00") >= 0) {
+    coffin_.start_nightmare();
+    for (int colours : SaveCoffin::kNightmareColours) palette_fx_.start(colours);
+  }
+  waking_ = false;
+}
+
+void Game::enter_dream_stage() {
+  dream_ = DreamFight{};
+  dream_scene_ = DreamScene{};
+  dream_.active = in_dream();
+  dream_.talked = castle_flags_.succubus_talk;
+}
+
+void Game::place_succubus(const Room::Object& o) {
+  if (dream_.over || std::any_of(enemies_.begin(), enemies_.end(),
+                                 [](const Enemy& e) { return e.kind == EnemyKind::Succubus; }))
+    return;
+  const EnemyDefs builtin = builtin_enemy_defs();
+  const auto it = enemy_defs_.find("succubus");
+  Enemy s = make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("succubus"), o.x, o.y);
+  s.tag = ++tags_;
+  enemies_.push_back(s);
+}
+
+// Script 0: his mother; 1: the Succubus beaten. Without the scripts the
+// fight simply starts, and its end lets him go.
+void Game::start_dream_talk(int script) {
+  cutscene_flags_ = 0;
+  dream_.skipping = false;
+  const auto cs = cutscenes_.find(dream::STAGE);
+  if (cs == cutscenes_.end() || int(cs->second.scripts.size()) <= script) {
+    if (script == 0) {
+      dream_.talked = true;
+    } else {
+      dream_scene_.leave_quietly();
+    }
+    return;
+  }
+  dialogue_ = Dialogue{};
+  dialogue_.glyphs = &glyphs_;
+  dialogue_.start(cs->second, script, glyphs_.font == nullptr);
+  if (script == 1 && dream_.talked) dialogue_.skip = true;
+}
+
+// Each frame after her update: what she asks of the game, then the talks'
+// staging.
+void Game::update_dream() {
+  if (dream_.met_due) {
+    dream_.met_due = false;
+    status_.bosses_met |= 1u << dream::DEFEAT_EVENT;
+    dialogue_.stream_stopped = false;
+  }
+  if (dream_.won_due) {
+    dream_.won_due = false;
+    status_.record(dream::DEFEAT_EVENT);
+    start_dream_talk(1);
+  }
+  if (dialogue_.active) {
+    dream_.skipping = dialogue_.skip;
+    // The last talk's lines go by the way she lies.
+    if (const auto cs = cutscenes_.find(dream::STAGE); cs != cutscenes_.end())
+      if (const auto v = cs->second.vars.find("succubus_facing"); v != cs->second.vars.end())
+        dialogue_.vars[v->second] = dream_.fell_facing_right;
+  } else if (dream_.over && dialogue_.stream_stopped) {
+    dream_.music = 0;  // quiet from here on
+  }
+  DreamScene::Alucard a;
+  a.x = fx_floor(player_.x);
+  a.grounded = player_.contact.ground;
+  a.frame = uint32_t(frame_);
+  switch (player_.state) {
+    case PlayerState::Bat: a.form_button = BTN_BAT; break;
+    case PlayerState::Mist: a.form_button = BTN_MIST; break;
+    case PlayerState::Wolf: a.form_button = BTN_WOLF; break;
+    default: break;
+  }
+  dream_scene_.update(a, dream_, cutscene_flags_, dream_.skipping);
+  for (int id : dream_scene_.sounds) play_sfx(id);
+  if (dream_scene_.place_x >= 0) player_.x = fx_from_int(dream_scene_.place_x);
+  player_.held_picture = dream_scene_.reel_picture;
+  if (dream_scene_.leave && transition_.phase == Transition::NONE) {
+    castle_flags_.succubus_talk = true;
+    waking_ = true;
+    leave_through_black(dream::BEDROOM, dream::WAKE_X, dream::WAKE_Y);
+  }
+}
+
+// Her hold on him: caught, bitten, let go.
+void Game::step_dream_hold() {
+  using Hold = DreamFight::Hold;
+  const Hold now = dream_.hold;
+  if (!dream_.active || now == Hold::None) return;
+  dream_.hold = Hold::None;
+  if (now == Hold::Caught) {
+    player_.start_grabbed();
+    play_sfx(sfx::VO_ALU_PAIN_E);
+  } else if (player_.state != PlayerState::Grabbed) {
+    return;
+  } else if (now == Hold::Bitten) {
+    const PlayerDamage d = handle_player_damage(status_, dream_.bite_damage, 0, false);
+    if (d.immune) return;
+    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    if (d.dead) dying_ = DEATH_FRAMES;
+    play_sfx(d.dead ? VO_DEATH : VO_PAIN_A);
+  } else {
+    player_.end_grabbed();
+    play_sfx(VO_PAIN_YELL);
+  }
+}
+
+// The curse wears off; the moment it does he can't be touched.
+void Game::step_curse() {
+  if (status_.curse > 0 && --status_.curse == 0)
+    player_.invincible_timer = std::max(player_.invincible_timer, 12);
+  player_.cursed = status_.curse > 0;
+}
+
 // Scylla's rooms (scylla.h): the gates, the Wyrm (until it is beaten), and
 // Scylla with her tentacles. True if the object was one of theirs.
 bool Game::place_scylla(const Room::Object& o, int index) {
@@ -3559,7 +3734,7 @@ void Game::update_camera(bool snap) {
   const int max_x = right - ORIGINAL_SCREEN_W > left ? right - ORIGINAL_SCREEN_W : left;
   const int max_y = bottom - 252 > top + 4 ? bottom - 252 : top + 4;
 
-  const int lead = run_.active ? run_.lead : 128;  // the opening run moves the player's place on screen
+  const int lead = run_.active ? run_.lead : dream_.active ? dream_scene_.lead : 128;  // the opening run moves the player's place on screen
   if (px < left + lead) cam_x_ = left;
   else if (px - lead > max_x) cam_x_ = max_x;
   else cam_x_ = px - lead;
@@ -3838,11 +4013,17 @@ void Game::render(Framebuffer& fb) const {
       draw_sprite(fb, sprites_->palettes, *foods, f.item - hand_item::FIRST_FOOD + 1, fx_floor(f.x) - vx, fx_floor(f.y) - cam_y_, d);
     }
   }
+  if (dream_.active) draw_dream_veil(fb, dream_scene_);
   draw_health(fb);
   if (dialogue_.active || dialogue_.box) {
     const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
     if (cs != cutscenes_.end())
       draw_dialogue(fb, dialogue_, cs->second, sprites_.get(), cs->first, (fb.width() - ORIGINAL_SCREEN_W) / 2);
+  }
+  if (coffin_.darkness()) {  // falling asleep in the caverns' far save room
+    DreamScene dark;
+    dark.black = coffin_.darkness();
+    draw_dream_veil(fb, dark);
   }
   if (librarian_.menu) draw_librarian_card(fb, librarian_, sprites_.get(), (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (librarian_.here) draw_librarian_shop(fb, librarian_, sprites_.get(), items_, status_, (fb.width() - ORIGINAL_SCREEN_W) / 2);
@@ -4061,6 +4242,10 @@ uint64_t Game::state_hash() const {
     mix(uint32_t(e.item)); mix(uint32_t(e.timer)); mix(uint32_t(e.flags));
   }
   mix(uint32_t(beaten_guards_));
+  // (Each left out while it isn't there, so older hashes hold.)
+  if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
+  if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);
+  if (castle_flags_.dream_name || castle_flags_.succubus_talk) mix(uint32_t(castle_flags_.dream_name) | uint32_t(castle_flags_.succubus_talk) << 1 | 0xD0000000u);
   if (armor_lord_beaten_) mix(0xA4u);  // (left out while false, so older hashes hold)
   mix(uint32_t(zombie_spawner_.object) ^ uint32_t(zombie_spawner_.delay) << 8 ^ uint32_t(zombie_spawner_.side) << 20);
   for (const SkyFlash& f : sky_flashes_.flashes()) { mix(uint32_t(f.x) | uint32_t(f.y) << 16); mix(uint32_t(f.frame) | uint32_t(f.timer) << 8 | uint32_t(f.life) << 16 | uint32_t(f.facing_left) << 24); }
@@ -4156,6 +4341,7 @@ SaveData Game::make_save() const {
   s.name = save_name_;
   s.icon = save_icon_;
   s.status = status_;
+  s.status.curse = 0;
   s.relics = relics_;
   s.castle = castle_flags_;
   s.castle.trapdoor = s.castle.no1_rising = false;

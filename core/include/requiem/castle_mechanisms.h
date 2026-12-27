@@ -145,6 +145,8 @@ struct CastleFlags {
   bool scylla = false;          // SCYLLA_DEFEATED (scylla.h)
   bool scylla_wyrm = false;     // SCYLLA_WYRM_DEFEATED: and the Wyrm before her
   int no4_bridge = 0;           // NO4_SKELETON_APE_AND_BRIDGE: the block pushed (1), the wooden bridge gone (3)
+  bool dream_name = false;      // DRE's STAGE_FLAG: the Nightmare's name has been shown
+  bool succubus_talk = false;   // SUCCUBUS_CS: the Succubus's last talk has been had (succubus.h)
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
            uint32_t(jewel_open) << 8 | uint32_t(stairway) << 9 | uint32_t(trapdoor) << 10 | uint32_t(lab_name) << 11 |

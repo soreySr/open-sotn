@@ -321,7 +321,7 @@ struct AnimTimer {
   int hitbox() const;
 };
 
-enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone };
+enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone, Grabbed };
 const char* player_state_name(PlayerState s);
 
 // Sub-states, numbered like the original's where it has numbers.
@@ -401,6 +401,8 @@ struct Player {
   bool stone_struck = false, stone_crumbled = false, stone_thud = false;
   // The palette he is drawn with: 0 his own, or a palette number (the stone
   // greys, 0x19E and 0x19F).
+  int held_picture = 0;  // a scene shows this picture of him instead of his own (0: his own)
+  bool cursed = false;   // every swing fumbles (set by the game from Status::curse)
   int tint = 0;
   // His tilt as drawn (4096 a turn), mirrored when he faces left.
   int tilt() const { return facing_left ? -stone_tilt : stone_tilt; }
@@ -494,6 +496,10 @@ struct Player {
   // player step 48): he reels in animation 0x33, held still, and when it has
   // played out cries "What?!" and stands again.
   void start_robbed();
+  // A boss takes hold of him (the original's PlayerStepBossGrab): held still
+  // in animation 0x37 until let go, then he drops into a crouch.
+  void start_grabbed();
+  void end_grabbed();
   // Turned to stone: `wriggles` taps to break free; `roll` (0-63, the
   // original's rand() % 64) picks the picture; `doomed`: at 0 HP.
   void petrify(int wriggles, int roll, bool doomed);

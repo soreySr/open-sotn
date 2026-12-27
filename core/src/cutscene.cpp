@@ -412,7 +412,7 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         const int id = half12(d, pc);
         pc += 2;
         if (skip) continue;
-        if (id == SOUND_STOP_STREAM || id == SOUND_PAUSE_STREAM) {
+        if (id == SOUND_STOP_STREAM || id == SOUND_FADE_STREAM || id == SOUND_PAUSE_STREAM) {
           stream_stopped = true;
         } else if (id == SOUND_RESUME_STREAM) {
           stream_stopped = false;

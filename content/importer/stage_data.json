@@ -17,7 +17,7 @@
  "einit_first_set": 3,
  "einit_first_count": 3,
  "_einit_tables": "stages whose table starts otherwise (the Long Library's with its breakables' set-up, set 0): [where it starts, how many entries]",
- "einit_tables": {"lib": ["0x80180800", 42], "nz1": ["0x80180B28", 38]},
+ "einit_tables": {"lib": ["0x80180800", 42], "nz1": ["0x80180B28", 38], "dre": ["0x80180458", 16]},
  "_breakables": "where each stage's breakable data starts: animations, then a table of eight animation pointers, eight hitbox heights (bytes), eight explosion kinds (bytes), eight animation sets (u16) and eight blend modes (bytes); the table is the first word that points at the start",
  "breakable_data": {"no3": "0x80180E40", "np3": "0x80180E18", "nz0": "0x80180DE4", "no0": "0x80180F04", "lib": "0x80180B68", "nz1": "0x80180DC8", "no4": "0x80180DDC", "bo3": "0x801806E4", "mar": "0x80180568"},
  "_breakable_layouts": "stages whose table is laid out otherwise: how many types, and where each column starts, in bytes after the pointers (the Long Library: ten types, eleven hitbox heights, a palette column; the Clock Tower also a page column and a column of s16 hitbox offsets, hitbox_y)",

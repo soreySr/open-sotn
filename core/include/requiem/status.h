@@ -98,6 +98,7 @@ struct Status {
   // bosses met (bit per tactics item; the original's D_8003CB00) and the
   // tactics bought (ENEMY_TACTICS).
   std::array<uint8_t, 19> enemies_struck{}, rare_drops_seen{};
+  int curse = 0;  // frames left cursed: every weapon fumbles (never saved)
   uint32_t bosses_met = 0, tactics_bought = 0;
   int kills = 0, rooms = 0;
   uint32_t frames = 0;  // play time
@@ -191,7 +192,7 @@ int deal_damage(const Status& s, const EnemyDef& e, int attack, int element, int
 // it hit him while he is stone (an eighth of his most HP, and it counts as a
 // wriggle toward breaking out).
 struct PlayerDamage { int taken = 0, kind = 2; bool immune = false, dead = false, stone = false, struck_stone = false; };
-constexpr int ELEMENT_STONE = 0x200;
+constexpr int ELEMENT_STONE = 0x200, ELEMENT_CURSE = 0x100;
 PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone = false);
 
 }  // namespace rq

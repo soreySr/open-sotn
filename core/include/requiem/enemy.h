@@ -32,6 +32,7 @@ struct Room;
 struct TwinLink;
 struct DopFight;
 struct ScyllaFight;
+struct DreamFight;
 
 enum class EnemyKind : uint8_t {
   Dummy,   // stands still; for testing hits
@@ -238,6 +239,15 @@ enum class EnemyKind : uint8_t {
   ScyllaGate,      // a gate that shuts Alucard in
   ScyllaDebris,    // a chip off the Wyrm's wall
   BloodSpurt,  // a drop of blood thrown up as the bloody zombie crumples
+  // The Succubus's fight (succubus.h).
+  Succubus,          // the boss
+  SuccubusPetal,     // a petal that curses
+  SuccubusWings,     // her wings folding over Alucard as she holds him
+  SuccubusClone,     // one of her six false selves
+  SuccubusBall,      // the pink orb they throw
+  SuccubusSpike,     // a spike stretching from her wings
+  SuccubusSpikeTip,  // its tip, the part that hurts
+  SuccubusBite,      // never in the room: the numbers of her bite
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -347,6 +357,7 @@ struct EnemyContext {
   bool player_striking = false;     // Alucard's attack began in the last 4 frames (the original's status 0x400)
   bool attack_tapped = false;       // the attack button went down this frame (the original's PAD_SQUARE tap)
   uint32_t* lib_fight = nullptr;    // the Lesser Demon's fight's flags (lesser_demon.h), when one is on
+  DreamFight* dream = nullptr;      // the Succubus's dream (succubus.h), while he is in it
   uint32_t* kara_fight = nullptr;   // Karasuman's fight's flags (karasuman.h), when one is on
   std::vector<std::string>* tile_swaps = nullptr;  // room tile swaps an entity asks for (applied after the frame)
   // The visible screen's edges across (room px; wider than the original's

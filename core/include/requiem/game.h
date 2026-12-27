@@ -33,6 +33,7 @@
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
 #include "requiem/karasuman.h"
+#include "requiem/succubus.h"
 #include "requiem/scylla.h"
 #include "requiem/lesser_demon.h"
 #include "requiem/librarian.h"
@@ -509,6 +510,21 @@ class Game {
   void update_lib_demon_fight();
   KarasumanFight kara_;       // the Clock Tower's Karasuman fight (karasuman.h)
   void update_kara_fight();
+  // The Succubus's nightmare (succubus.h): the fight and the talks' staging,
+  // while he is in her stage; waking_: on his way back to the save room.
+  DreamFight dream_;
+  DreamScene dream_scene_;
+  bool waking_ = false;
+  bool in_dream() const { return room_.stage == dream::STAGE; }
+  int room_named(const std::string& id) const;  // its place in the world, -1: not there
+  void enter_dream_stage();
+  void start_bedroom_coffin();
+  void place_succubus(const Room::Object& o);
+  void start_dream_talk(int script);
+  void update_dream();
+  void step_dream_hold();
+  void step_curse();
+  void leave_through_black(const char* room, int x, int y);
   ScyllaFight scylla_;        // Scylla's rooms (scylla.h), while he is in them
   bool scylla_stage() const { return room_.stage == "bo3"; }
   bool place_scylla(const Room::Object& o, int index);

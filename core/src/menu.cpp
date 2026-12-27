@@ -684,7 +684,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(db.menu(7, "GOLD"), ox + 32, 200); P.num(s.gold, ox + 144, 200);
         P.str(db.menu(8, "LEVEL"), ox + 248, 40); P.num(s.level, ox + 304, 40);
         P.str(db.menu(15, "STATUS"), ox + 248, 56);
-        P.str(db.menu(37, "GOOD"), ox + 260, 68);
+        P.str(s.curse ? db.menu(40, "CURSE") : db.menu(37, "GOOD"), ox + 260, 68);
         P.str(db.menu(10, "ROOMS"), ox + 240, 150); P.num(s.rooms, ox + 240 + 88, 150);
         P.str(db.menu(11, "KILLS"), ox + 240, 164); P.num(s.kills, ox + 240 + 88, 164);
         P.str(db.menu(9, "TIME"), ox + 208, 192);
