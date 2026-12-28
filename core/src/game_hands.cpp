@@ -125,7 +125,7 @@ void Game::settle_hands(HandContext& c) {
     if (s.volume >= 0x7F) play_sfx(s.id);
     else play_sfx(s.id, s.volume, 0);
   }
-  if (c.shake) shake_ = std::max(shake_, c.shake == 1 ? 8 : 16);
+  if (c.shake) shake_.start(c.shake == 1 ? CameraShake::Small : c.shake == 2 ? CameraShake::Medium : CameraShake::Heavy);
   if (c.flash) { flash_ = c.flash; flash_colour_ = c.flash_colour; }
   if (c.hearts) status_.add_hearts(c.hearts);
   if (c.gold) status_.gold = std::min(999999, status_.gold + c.gold);

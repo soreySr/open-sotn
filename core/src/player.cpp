@@ -1007,7 +1007,7 @@ void Player::step_bat(uint16_t held, uint16_t pressed, const Relics& relics) {
       const bool hit_wall = facing_left ? contact.wall_left : contact.wall_right;
       if (hit_wall || --smash_timer == 0) {
         finish();
-        if (hit_wall) { vx = 0; land_sound = sfx::WALL_DEBRIS_B; cue_effect(maker::SPLASH, 9); }
+        if (hit_wall) { vx = 0; land_sound = sfx::WALL_DEBRIS_B; crash_shake = 2; cue_effect(maker::SPLASH, 9); }
         input_lock_timer = 32;  // the original takes the controls away briefly
         return;
       }
@@ -1381,6 +1381,7 @@ bool Player::wall_upper_contact(const Room& room) const {
 void Player::wolf_crash(bool thrown_out, const Room& room) {
   vx = 0;
   land_sound = sfx::WALL_DEBRIS_B;
+  crash_shake = 2;
   cue_effect(maker::SPLASH, 9);
   input_lock_timer = 32;
   if (thrown_out) { finish_wolf(); return; }

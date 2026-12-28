@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "requiem/bg_blocks.h"
+#include "requiem/camera_shake.h"
 #include "requiem/break_pieces.h"
 #include "requiem/castle_bridge.h"
 #include "requiem/opening_run.h"
@@ -122,6 +123,8 @@ class Game {
   Game();
 
   bool load_room(const std::string& path, std::string& error);
+  const std::array<int, 4>& camera_area() const { return cam_bounds_; }  // room px: left, top, right, bottom
+  const CameraShake& camera_shake() const { return shake_; }
   void set_room(const Room& room);  // for tests and generated content
   void reset();
 
@@ -569,6 +572,7 @@ class Game {
   uint32_t next_random();
   void resolve_combat();
   void check_room_exit();
+  bool climb_out_of_corridor();
   int find_room_at(int wx, int wy) const;  // world px; -1 if none
   void place_ape(int x, int y, int params, int object);  // a Skeleton Ape at the caverns' wooden bridge
   bool walled_off(int next, int wx, int wy) const;  // a whole cracked wall fills the way in
@@ -824,11 +828,7 @@ private:
   std::vector<std::string> more_sprite_dirs_;          // later packs' sprite_sets
   std::map<std::string, std::string> stage_look_;      // stage -> stage it draws like
   StageNameBanner stage_name_;  // the area name banner (scenery.h)
-  // The camera shake (the original's ShakeCamera, SHAKE_Y_SMALL): frames
-  // left of the picture jumping up and down. TODO(verify): its length and
-  // amplitude (16 frames, 2 px here); only the picture moves, not the game.
-  int shake_ = 0;
-  int shake_x_ = 0;  // the same sideways, dying away (SHAKE_X_MEDIUM): a crash into a wall
+  CameraShake shake_;  // only the picture moves, not the game: not hashed
   void draw_stage_name(Framebuffer& fb) const;
   PauseMenu menu_;
   Notice notice_;
@@ -1052,9 +1052,16 @@ private:
   int cam_dy_ = 0;  // the camera nudged by a mechanism this frame (px down)
   // The camera locks in the room, and the area the camera keeps to (left,
   // top, right, bottom; the room's unless a lock has set it).
-  struct CameraLock { int object, x, y, params; };
+  struct CameraLock {
+    int object, x, y, params;
+    int side;                    // the side of it he was last on while touching it; -1: not touching
+    std::array<int, 4> to;       // the area it is panning the camera's to,
+    int pan = 0, moving = 0;     // frames left of that, and which of the four still move (a bit each)
+  };
   std::vector<CameraLock> camera_locks_;
   std::array<int, 4> cam_bounds_{0, 0, 0, 0};
+  void settle_camera();       // on entering a room: the locks in reach have their say behind the black
+  bool camera_keeps_up() const;
   void apply_camera_locks();  // Enemy::tag for the next pair of partners
   std::unique_ptr<SpriteBank> glyph_bank_;  // stand-ins only: the sets, for the letters' widths
   std::unique_ptr<WeaponData> weapons_;

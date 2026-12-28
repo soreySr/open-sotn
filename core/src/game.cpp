@@ -161,12 +161,43 @@ void Game::place_ape(int x, int y, int params, int object) {
   enemies_.push_back(e);
 }
 
+// The Castle Keep's hidden stairway (e_secret_stairs.c, its trapdoor's last
+// step): once it is down, climbing through the hole in the lower corridor's
+// ceiling leaves the corridor as a room's top edge would, though the room
+// itself goes on above. The corridor's camera lock would otherwise hold the
+// view down there while he walks on over it.
+bool Game::climb_out_of_corridor() {
+  constexpr int LEFT = 0x550, RIGHT = 0x5D5, EDGE = 0x304, BESIDE = 0x300;
+  if (room_.stage != "top" || player_.state == PlayerState::Dying) return false;
+  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
+  if (px <= LEFT || px >= RIGHT || py >= EDGE) return false;
+  if (std::none_of(mechanisms_.list.begin(), mechanisms_.list.end(), [](const Mechanism& m) {
+        return m.kind == Mechanism::Kind::KpTrapdoor && !m.gone && m.step == 3;
+      }))
+    return false;
+  const int ox = room_.map_x * 256, oy = room_.map_y * 256;
+  const int above = room_.has_map ? find_room_at(ox + px, oy + BESIDE - 1) : -1;
+  if (above < 0 && cam_bounds_[1] < BESIDE - 5) return false;  // nowhere else to go, and the view is free already
+  const int next = above >= 0 ? above : room_index_;
+  transition_ = Transition{};
+  transition_.phase = Transition::FADE_OUT;
+  transition_.target = next;
+  transition_.dir_y = -1;
+  if (above >= 0) {
+    const Room& r = world_[size_t(above)];
+    transition_.dx = r.map_x * 256 - ox;
+    transition_.dy = r.map_y * 256 - oy;
+  }
+  return true;
+}
+
 // Room edges, following the original: the player leaves through the left or
 // right edge when the body centre passes it, through the top when it is
 // within 4 px of it, and through the bottom 28 px above it (on the ground, or
 // as a bat or mist) or 4 px above it (in the air otherwise). With no room on
 // the far side, the player is held just inside instead.
 void Game::check_room_exit() {
+  if (climb_out_of_corridor()) return;
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   const int w = room_.pixel_width(), h = room_.pixel_height();
   const bool floats = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist;
@@ -348,6 +379,7 @@ void Game::step_room_transition() {
       snap_camera_ = false;
       bg_blocks_.update(scenery_x(), view_extra());  // makers place what's already on screen
       spawn_objects(true);
+      settle_camera();
       settle_familiar();
       t.phase = Transition::BLACK;
       t.timer = transition::BLACK_FRAMES;
@@ -1545,7 +1577,7 @@ void Game::update_entities() {
   if (guard_met) shield_.stop(false);
   for (Enemy& n : spawned) enemies_.push_back(std::move(n));
   for (const std::string& t : tile_swaps) room_.apply_swap(t);
-  if (shake) shake_ = 16;  // Hammer's blow
+  if (shake) shake_.start(CameraShake::Small);  // Hammer's blow
   // A twin boss being carried hangs under the flyer.
   if (twin_.active && twin_.link.carrying)
     for (Enemy& e : enemies_)
@@ -2011,7 +2043,7 @@ void Game::spawn_object(int i) {
       const auto it = enemy_defs_.find("lesser_demon");
       enemies_.push_back(make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("lesser_demon"), lib_fight::DEMON_X,
                                     lib_fight::DEMON_Y));
-      camera_locks_.push_back({-1, lib_fight::LOCK_X, lib_fight::LOCK_Y, lib_fight::LOCK_PARAMS});
+      camera_locks_.push_back({-1, lib_fight::LOCK_X, lib_fight::LOCK_Y, lib_fight::LOCK_PARAMS, -1, {}});
     }
   }
   else if (o.name == "lib_id_40") {
@@ -2276,7 +2308,7 @@ void Game::spawn_object(int i) {
   }
   else if (o.name == "lock_camera") {
     if (std::none_of(camera_locks_.begin(), camera_locks_.end(), [i](const CameraLock& c) { return c.object == i; }))
-      camera_locks_.push_back({i, o.x, o.y, o.params});
+      camera_locks_.push_back({i, o.x, o.y, o.params, -1, {}});
   }
   else if (o.name == "bridge_ape") {
     // By the wooden bridge, once its block has been pushed (cavern_works.cpp).
@@ -2545,7 +2577,10 @@ void Game::despawn_object(int i) {
   if (room_.objects[size_t(i)].name == "castle_bridge") bridge_ = CastleBridge{};
   if (zombie_spawner_.object == i) zombie_spawner_ = ZombieSpawner{};
   if (merman_spawner_ == i) merman_spawner_ = -1;
-  std::erase_if(camera_locks_, [i](const CameraLock& c) { return c.object == i; });
+  std::erase_if(camera_locks_, [i, this](const CameraLock& c) {
+    if (c.object == i && c.pan) cam_bounds_ = c.to;  // gone while it still pans: straight to the end
+    return c.object == i;
+  });
   std::erase_if(enemies_, [i](const Enemy& e) { return e.object == i && e.def_name == "relic_orb"; });
   if (room_.objects[size_t(i)].name == "push_alucard") run_ = OpeningRun{};
   if (room_.objects[size_t(i)].name == "castle_door_transition") door_ = DoorPush{};
@@ -3105,6 +3140,7 @@ void Game::reset() {
   frame_ = 0;
   update_camera(true);
   spawn_objects(true);
+  settle_camera();
 }
 
 // The pause menu's buttons: presses, and repeats while held (after 16
@@ -3561,10 +3597,9 @@ void Game::step(const InputFrame& pads) {
     after_images_.update(player_, changed != 0, can, run_.active);
   }
   prev_held_ = held;
-  if (player_.crash_shake == 1) shake_ = std::max(shake_, 6);
-  if (player_.crash_shake == 2) shake_x_ = 12;
+  if (player_.crash_shake) shake_.start(player_.crash_shake == 1 ? CameraShake::Small : CameraShake::Sideways);
   if (player_.crash_hurts && !dying_) crash_hurts_him();
-  if (player_.stone_thud) shake_ = 16;  // TODO(verify): the original's small shake (SHAKE_Y_SMALL) may be shorter
+  if (player_.stone_thud) shake_.start(CameraShake::Small);
   if (player_.stone_crumbled && !dying_) { player_.stone_crumbled = false; strike_down(Player::DeathBy::Stone, false); }
   if (player_.sound) play_sfx(player_.sound);  // voices ("What?" when stuck)
   if (player_.land_sound) play_sfx(player_.land_sound);
@@ -3789,15 +3824,14 @@ void Game::step(const InputFrame& pads) {
     s.effects = fx_bits::SOLID;
     room_.solids.push_back(s);
   }
-  if (mechanisms_.shake) shake_ = 16;
-  else if (shake_ > 0) --shake_;
+  if (mechanisms_.shake) shake_.start(CameraShake::Small);
   // The twin boss fight's manager: the blocks (solids for the next frame),
   // the stomp's shake, the prize and the win.
   if (twin_.active) {
     twin_.update(fx_floor(player_.x), frame_);
     for (int id : twin_.sounds) play_sfx(id);
     twin_.write_solids(room_);
-    if (twin_.link.shake) { shake_ = 16; twin_.link.shake = false; }
+    if (twin_.link.shake) { shake_.start(CameraShake::Small); twin_.link.shake = false; }
     if (twin_.prize_due)
       enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + twin_.link.arena.prize_x, twin_.link.arena.prize_y, true, false));
     if (twin_.won) {
@@ -3918,6 +3952,9 @@ void Game::step(const InputFrame& pads) {
       player_.weapon_item2 = status_.equipment[slot::HAND_2];
     }
     for (int id : death_.sounds) play_sfx(id);
+    // While the meeting lasts the view keeps to the room's lower half.
+    constexpr int kDeathViewTop = 0xFC;
+    if (room_.pixel_height() >= kDeathViewTop + 0x100) cam_bounds_[1] = death_.active ? kDeathViewTop : 0;
     // At the height of the glare the swirl goes, the room's own background
     // comes back and the castle's music starts; once it has faded, a fresh
     // lightning entity takes over the sky (EntityDeathCutsceneManager 4-5).
@@ -4027,7 +4064,7 @@ void Game::step(const InputFrame& pads) {
   check_room_exit();
   finish_richter_scene();
   ++frame_;
-  if (shake_x_ > 0) --shake_x_;
+  shake_.step();
   if (dying_ > DEATH_FADE && player_.dead_and_gone()) dying_ = DEATH_FADE;
   if (dying_ == DEATH_FADE && settings_read_) {
     start_game_over();
@@ -4098,56 +4135,6 @@ void Game::set_view_width(int w) {
   bg_blocks_.scroll(old_scenery_x - scenery_x(), 0);
   wildlife_.scroll(old_scenery_x - scenery_x(), 0);
   marble_sky_.scroll(old_scenery_x - scenery_x(), 0);
-}
-
-// The picture centred on the original's screen, kept inside the room; a room
-// narrower than the picture sits in the middle of it.
-int Game::view_x() const {
-  const int w = room_.pixel_width();
-  if (w <= view_w_) return (w - view_w_) / 2;
-  return std::clamp(cam_x_ - view_extra() / 2, 0, w - view_w_);
-}
-
-// The camera locks (the original's EntityLockCamera, entity_lock_camera.h):
-// touching one sets the area the camera keeps to, by which side of it
-// Alucard is on, from the stage's table (left, top, right, bottom; eight
-// numbers a lock). Locks 4 and 5 only act while the area starts at the
-// room's left edge.
-const GameTable<uint16_t> kNo0LockBounds("camera_lock.no0_bounds", 48);
-const GameTable<uint8_t> kNo0LockHeights("camera_lock.no0_heights", 8);
-// The Long Library's: seven locks (6 the Lesser Demon's arena, which the
-// fight's controller places and lets go).
-const GameTable<uint16_t> kLibLockBounds("camera_lock.lib_bounds", 56);
-const GameTable<uint8_t> kLibLockHeights("camera_lock.lib_heights", 8);
-// The Clock Tower's two, in room 9: 1 lies flat under the way up, so it goes
-// by whether he is above or below it.
-const GameTable<uint16_t> kNz1LockBounds("camera_lock.nz1_bounds", 16);
-const GameTable<uint8_t> kNz1LockHeights("camera_lock.nz1_heights", 4);
-// The Castle Keep's five: 1 and 4 lie flat. Until Richter has been saved,
-// 0 and 1 are 3 and 4 once he has.
-const GameTable<uint16_t> kTopLockBounds("camera_lock.top_bounds", 40);
-const GameTable<uint8_t> kTopLockHeights("camera_lock.top_heights", 5);
-const GameTable<uint8_t> kTopLockFlat("camera_lock.top_flat", 5);
-void Game::apply_camera_locks() {
-  if (camera_locks_.empty()) return;
-  const bool no0 = room_.stage == "no0", lib = room_.stage == "lib", nz1 = room_.stage == "nz1";
-  const bool top = room_.stage == "top";
-  const GameTable<uint16_t>& bounds = top ? kTopLockBounds : lib ? kLibLockBounds : nz1 ? kNz1LockBounds : kNo0LockBounds;
-  const GameTable<uint8_t>& heights = top ? kTopLockHeights : lib ? kLibLockHeights : nz1 ? kNz1LockHeights : kNo0LockHeights;
-  if (!(no0 || lib || nz1 || top) || !bounds.loaded()) return;
-  const int last = top ? 4 : lib ? 6 : nz1 ? 1 : 5;
-  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
-  for (const CameraLock& c : camera_locks_) {
-    int p = std::clamp(c.params, 0, last);
-    if (top && p < 2 && castle_flags_.has(UpperFlag::SavedRichter)) p += 3;
-    // By where he is, not his hit box: the mist has none.
-    const bool flat = (nz1 && p == 1) || (top && kTopLockFlat.loaded() && kTopLockFlat[size_t(p)]);
-    const int reach = int(heights[size_t(p)]);
-    if (std::abs(px - c.x) > (flat ? reach : 20) || std::abs(py - c.y) > (flat ? 20 : reach)) continue;
-    if (no0 && (p == 4 || p == 5) && cam_bounds_[0] != 0) continue;
-    const size_t at = size_t(p * 8 + ((flat ? c.y > py : c.x > px) ? 4 : 0));
-    for (size_t k = 0; k < 4; ++k) cam_bounds_[k] = bounds[at + k];
-  }
 }
 
 // The Master Librarian's room (librarian.h), after the script: the talk
@@ -4978,38 +4965,6 @@ void Game::update_scylla() {
   }
 }
 
-void Game::update_camera(bool snap) {
-  const int px = fx_floor(player_.x), py = fx_floor(player_.y);
-  // The area the camera keeps to: the room, or what a camera lock set.
-  const int w = room_.pixel_width(), h = room_.pixel_height();
-  const bool own = cam_bounds_[2] > 0;  // no area set yet: the room
-  const int left = own ? cam_bounds_[0] : 0, top = own ? cam_bounds_[1] : 0;
-  const int right = own ? cam_bounds_[2] : w, bottom = own ? cam_bounds_[3] : h;
-  const int max_x = right - ORIGINAL_SCREEN_W > left ? right - ORIGINAL_SCREEN_W : left;
-  const int max_y = bottom - 252 > top + 4 ? bottom - 252 : top + 4;
-
-  const int lead = run_.active ? run_.lead : dream_.active ? dream_scene_.lead : hip_meeting_.guide ? hip_meeting_.lead : chapel_meeting_.lead;  // the opening run moves the player's place on screen
-  if (px < left + lead) cam_x_ = left;
-  else if (px - lead > max_x) cam_x_ = max_x;
-  else cam_x_ = px - lead;
-
-  const int target = py - 136;
-  if (snap) {
-    cam_y_ = py < top + 140 ? top + 4 : (target > max_y ? max_y : target);
-  } else if (py < top + 140) {
-    if (cam_y_ - target >= 4 && cam_y_ > top + 8) cam_y_ -= 4;
-    else if (cam_y_ < top && top != 0) cam_y_ += 4;  // a lock lowered the top: the camera follows down
-    else cam_y_ = top + 4;
-  } else if (target > max_y) {
-    cam_y_ = max_y;
-  } else if (cam_y_ - target >= 4) {
-    cam_y_ -= 4;
-  } else {
-    cam_y_ = target;
-  }
-  if (h < 256) cam_y_ = h > SCREEN_H ? (cam_y_ > h - SCREEN_H ? h - SCREEN_H : cam_y_) : 0;  // small test rooms
-}
-
 namespace {
 
 // Additive blend, like the original's translucent primitives.
@@ -5094,20 +5049,12 @@ void Game::draw_health(Framebuffer& fb) const {
     for (int y = 0; y < fb.height(); ++y)
       for (int x = 0; x < fb.width(); ++x) fb.put(x, y, copy.get(x, std::clamp(y + cam_dy_, 0, fb.height() - 1)));
   }
-  if (shake_ > 0) {  // the world jumps 2 px up and down every other frame
-    const int dy = (shake_ & 2) ? 2 : -2;
+  if (shake_.dx() || shake_.dy()) {
+    const int dx = shake_.dx(), dy = shake_.dy();
     const Framebuffer copy = fb;
     for (int y = 0; y < fb.height(); ++y)
-      for (int x = 0; x < fb.width(); ++x) {
-        const int sy = std::clamp(y - dy, 0, fb.height() - 1);
-        fb.put(x, y, copy.get(x, sy));
-      }
-  }
-  if (shake_x_ > 0) {  // from side to side, 3 px at first and 1 at the last
-    const int far = (shake_x_ + 3) / 4, dx = (shake_x_ & 1) ? -far : far;
-    const Framebuffer copy = fb;
-    for (int y = 0; y < fb.height(); ++y)
-      for (int x = 0; x < fb.width(); ++x) fb.put(x, y, copy.get(std::clamp(x + dx, 0, fb.width() - 1), y));
+      for (int x = 0; x < fb.width(); ++x)
+        fb.put(x, y, copy.get(std::clamp(x + dx, 0, fb.width() - 1), std::clamp(y + dy, 0, fb.height() - 1)));
   }
   draw_spyglass_view(fb);
   draw_dop_overlay(fb);
@@ -5565,7 +5512,7 @@ uint64_t Game::state_hash() const {
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); if (chapel_meeting_.active() || chapel_meeting_.due) mix(chapel_meeting_.hash()); if (arena_scene_.active()) mix(arena_scene_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);

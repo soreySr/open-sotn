@@ -123,7 +123,7 @@ void Game::update_familiar() {
     else play_sfx(s.id, s.volume, s.pan);
   }
   for (const FamiliarContext::Spot& at : c.fireballs) shoot_fireball(fx_from_int(at.x), at.y);
-  if (c.shake) shake_ = std::max(shake_, c.shake);
+  if (c.shake) shake_.start(CameraShake::Medium);  // the faerie's hammer
   if (c.drink) start_drink(c.drink);
   if (c.wake_stone && player_.state == PlayerState::Stone) {
     player_.stone_wriggles = 1;

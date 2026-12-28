@@ -189,7 +189,8 @@ void Game::step_game_over(uint16_t held) {
   relic_msg_ = RelicMessage{};
   hero_lights_ = HeroLights{};
   mist_ = MistCloud{};
-  shake_ = shake_x_ = red_tint_ = 0;
+  shake_ = CameraShake{};
+  red_tint_ = 0;
   const int slot = save_slot_;
   open_front_end(saves_.dir(), frame_ | 1u);
   front_->offer(slot);
