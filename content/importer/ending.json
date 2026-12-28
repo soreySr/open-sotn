@@ -1,5 +1,7 @@
 {
  "_about": "The endings after Richter's death (st/sel), written by import_ending.cpp into sprites/. f_end is one file of six pieces: 4-bit block (the water, the cliff) at `block`, placed at `block_at`; the 8-bit backdrop, 256 px a row, at `backdrop`; then two sets of 256 palettes: `own_palettes` are 0x200 on, `backdrop_palettes` 0 on (the backdrop uses the first 256 colours). sel_file's palette list at `palette_list` (an op word, then destination, length and address until 0xFFFFFFFF) goes over them; 0x100-0x1FF are F_GAME.BIN's. sets: [set, texture page shift] from the sprite bank table, over graphics bank 0. water: [page, u, v, w, h, palette]. The talk is \"sel\" in cutscene.json. credits: [offset, end] of the credits' script: 0 ends it; 1, 2 or 3 and a column start a line (plain, after a small gap, after a larger one); the rest is ASCII, or two-byte Shift-JIS from 0x80. Output: sel.palettes, sel_ovl<set>.isprites, sel_scene.isprites (1 backdrop, 2 water), credits.txt.",
+ "films_about": "[file on the disc, its last picture, name in the pack, music.txt entry of its sound]: import_movies.cpp writes sprites/<name>.rqmv and music/movie_<name>.rqxa. The entries lie past the game's own table (0x2FF is its last possible one), so their music IDs are 0x600 and 0x601.",
+ "films": [["END_WS.STR", 740, "end_ws", 768], ["TYK_WS.STR", 545, "tyk_ws", 769]],
  "f_end": "BIN/F_END.BIN",
  "f_end_size": "0x16000",
  "sel_file": "ST/SEL/SEL.BIN",

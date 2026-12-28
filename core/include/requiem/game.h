@@ -436,6 +436,7 @@ class Game {
   const FrontEnd* front_end() const { return front_.get(); }
   // The endings after Richter's death (ending.h). When one is over the title
   // screen opens (in a test run, with none to open, the room starts over).
+  // Freed is only its film; the throne room follows.
   void start_ending(Ending::Kind kind);
   const Ending* ending() const { return ending_.get(); }
   // Whether the picture is one of the original's wider modes, squeezed on a
@@ -491,6 +492,8 @@ class Game {
   std::unique_ptr<FrontEnd> front_;
   std::unique_ptr<Ending> ending_;  // while one plays
   CreditsText credits_;
+  std::string films_[2];  // the endings' films in the pack (movie.h): after his death, and freed; "" none
+  void enter_throne_room(bool from_black);
   MenuGraphics menu_gfx_;
   SaveStore saves_;
   FrontSettings front_settings_;

@@ -5,9 +5,9 @@ Read `CLAUDE.md` first (the project rules), then this note, then the
 
 ## Done 2026-12-28: the endings after Richter's death
 
-Importer version 43 (another branch may raise it too: keep one number above
-both). The owner asked for them, which replaces "Richter killed fades to the
-title screen". Written and tested without a disc.
+Importer version 45 (game-over and chapel-glass-bells have 43, chapel-maria
+44: when they are joined it must stay above all of them). The owner asked for them, which replaces "Richter killed
+fades to the title screen". Written and tested without a disc.
 
 What the original does (decomp: `boss/bo6/e_cutscene_actors.c`,
 `dra/game_handlers.c` HandleEnding, `st/sel/ending.c`, `cutscene.c`,
@@ -19,34 +19,54 @@ What the original does (decomp: `boss/bo6/e_cutscene_actors.c`,
 | killed, she was met there | bad | the same, with Maria on the cliff |
 | freed | none | video TYK_WS.STR, then the throne room and the inverted castle |
 
-Here now: white sinks to black, the cliff with its talk, the credits, and the
-title screen. No button cuts it short, as in the original. Nothing is saved.
+Here now: white sinks to black, the film, the cliff with its talk, the
+credits, and the title screen; freed, the film and then the throne room out of
+black. Start, Cross or Circle ends a film (the PSP version's buttons; the
+PlayStation's `PlayMovie` isn't decompiled); nothing else can be cut short, as
+in the original. Nothing is saved. Without the films all goes on as if they
+weren't there.
 
 - `ending.h` / `ending.cpp` (the course of it, Alucard's and Maria's moves, the
   credits' roll), `render_ending.cpp`, `import_ending.cpp` with `ending.json`;
   the talk is `sel` in `cutscene.json`. `Game::start_ending`, `step_ending`;
   `finish_richter_scene` picks which.
+- The films: `movie.h` / `movie.cpp` (cutting one out of the disc's sectors,
+  the picture decoder, which picture is on), `import_movies.cpp` ("films" in
+  `ending.json`), `Ending::Phase::Film`, `Ending::Kind::Freed`. The pack keeps
+  them as the disc has them: `sprites/end_ws.rqmv`, `tyk_ws.rqmv` (some 10 to
+  15 MB each), read when one starts; their sound is two songs past the game's
+  own table (`music/movie_*.rqxa`, music IDs 0x600 and 0x601). The pace comes
+  from the sectors: 150 a second. The decoder was held against ffmpeg's on
+  made-up films using every code of the tables, versions 2 and 3: colours
+  within rounding (4 of 255; where numbers overflow, ours are cut as the
+  console's are), sound identical.
 - The dialogue has a third box, "open" (`CutsceneData::style` 2). A script's
   jump tables can be measured by the importer (`"switch_cases": "auto"`).
-- `requiem_headless --ending worst|bad` plays one straight away.
+- `requiem_headless --ending worst|bad|freed` plays one straight away.
 - `apply_stage_bank` moved from `import_sprites.cpp` to `import_gfx.cpp`.
-- Tests: `test_ending` writes a made-up disc and imports it; ctest
-  `no_assets_ending_worst` and `_bad`.
+- Tests: `test_ending` and `test_films` write a made-up disc and import it;
+  ctest `no_assets_ending_worst`, `_bad` and `_freed`.
 
 To run on the Mac:
 - `requiem_disc import CUE DIR`. The offsets in `ending.json` and `sel` come
   from the decomp's file maps, not from a disc. Look for
   `sel_cutscene.bin: 1 script(s) ... 3 portraits ... 8 actor animations`
   and `the endings: N palettes, N credits lines`. A wrong place stops the
-  import with a message naming it.
+  import with a message naming it. Then `film END_WS.STR: 740 pictures and
+  their sound` and `film TYK_WS.STR: 545 pictures and their sound`: fewer (or
+  "no pictures found") means the sectors aren't laid out as expected.
 - The core tests with `REQUIEM_TABLES` (`test_richter` now goes on into the
   ending), `tools/regression.sh` (no line should change), both stand-in sweeps.
 - `requiem_headless --disc-cache DIR --ending worst --frames 12000
-  --dump-every 120 --sheet FILE` (outside the project), and `bad`; then build
-  the app (re-run CMake for Xcode: there are new files), which wasn't compiled
-  here.
+  --dump-every 120 --sheet FILE` (outside the project), `bad` and `freed`; then
+  build the app (re-run CMake for Xcode: there are new files), which wasn't
+  compiled here.
 
 To look at against the original game:
+- The films: the picture whole and in the right colours, the sound in step
+  with it (it is read in the background when the film starts, so it may come a
+  few frames late) and as loud as the songs, and whether the original lets
+  a button end them.
 - Which song plays under the credits, and that it does: the talk's script has
   to start it, as nothing in the original's credits code does.
 - He and she stop dead at the left (x 64 or 32) while the picture darkens, as
@@ -55,13 +75,6 @@ To look at against the original game:
 - The talk's pace, the letters in the box (menu font).
 
 Left:
-- **The two videos.** Each is a PlayStation movie (.STR: 740 and 545 frames,
-  with its sound in between). They need: their raw sectors copied by the
-  importer, a decoder for the console's picture format (variable-length codes,
-  inverse cosine transform, colour conversion), and the sound, which
-  `xa_audio.cpp` can already decode. END_WS belongs in `Ending` between
-  Whiteout and Cliff; TYK_WS before the throne room. Whether Start skips them
-  isn't known: `PlayMovie` isn't decompiled.
 - The credits' letters are the console's own in the original (12 x 16, not on
   the disc); here they are the menu's 8 x 8 letters in the same places.
 - The good endings (with Richter) wait for the inverted castle; their talk is

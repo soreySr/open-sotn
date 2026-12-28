@@ -576,6 +576,13 @@ bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
   {
     std::string credits_err;
     if (!load_credits(dir + "/credits.txt", credits_, credits_err)) credits_ = CreditsText{};
+    // The films stay on the disk until one is wanted.
+    const char* const names[2] = {"end_ws", "tyk_ws"};
+    for (int k = 0; k < 2; ++k) {
+      films_[k] = dir + "/" + names[k] + ".rqmv";
+      std::error_code ec;
+      if (!std::filesystem::exists(films_[k], ec)) films_[k].clear();
+    }
   }
   {
     std::string hud_err;
@@ -4318,14 +4325,31 @@ void Game::finish_richter_scene() {
   if (ric_.end == RichterFight::End::Freed) {
     status_.record(RichterScene::kEvent);
     castle_flags_.set(UpperFlag::SavedRichter);
-    const int throne = room_named("top_02");
-    if (throne < 0) { richter_scene_ = RichterScene{}; return; }
-    player_.vx = player_.vy = 0;
-    enter_teleport(throne, RichterScene::kThroneX, RichterScene::kThroneY);
-    richter_scene_.white = 255;
+    if (!films_[1].empty()) start_ending(Ending::Kind::Freed);
+    else enter_throne_room(false);
   } else {
     start_ending(castle_flags_.met_maria_cen ? Ending::Kind::Bad : Ending::Kind::Worst);
   }
+}
+
+// The white over the last room lifts there; after the film, black does.
+void Game::enter_throne_room(bool from_black) {
+  const int throne = room_named("top_02");
+  if (throne < 0) { richter_scene_ = RichterScene{}; return; }
+  player_.vx = player_.vy = 0;
+  if (!from_black) {
+    enter_teleport(throne, RichterScene::kThroneX, RichterScene::kThroneY);
+    richter_scene_.white = 255;
+    return;
+  }
+  richter_scene_.white = 0;
+  transition_ = Transition{};
+  transition_.phase = Transition::FADE_OUT;
+  transition_.fade = 0xFF;
+  transition_.target = throne;
+  transition_.teleport = true;
+  transition_.tx = RichterScene::kThroneX;
+  transition_.ty = RichterScene::kThroneY;
 }
 
 void Game::start_ending(Ending::Kind kind) {
@@ -4334,15 +4358,22 @@ void Game::start_ending(Ending::Kind kind) {
   const auto cs = cutscenes_.find("sel");
   ending_ = std::make_unique<Ending>();
   ending_->start(kind, cs != cutscenes_.end() ? &cs->second : nullptr, &credits_, &glyphs_);
+  Movie film;
+  std::string error;
+  if (const std::string& path = films_[kind == Ending::Kind::Freed ? 1 : 0]; !path.empty() && film.load(path, error))
+    ending_->show(std::move(film));
 }
 
 void Game::step_ending(uint16_t held) {
-  ending_->step();
+  constexpr uint16_t ENDS_FILM = BTN_START | BTN_JUMP | BTN_ATTACK2;
+  ending_->step((held & ~raw_prev_ & ENDS_FILM) != 0);
   for (int id : ending_->sounds) play_sfx(id);
   ++frame_;
   prev_held_ = raw_prev_ = held;
   if (!ending_->over()) return;
+  const bool freed = ending_->kind == Ending::Kind::Freed;
   ending_.reset();
+  if (freed) { enter_throne_room(true); return; }
   if (settings_read_) open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
   else dying_ = 1;  // no title screen to go to (a test run): the room starts over
 }

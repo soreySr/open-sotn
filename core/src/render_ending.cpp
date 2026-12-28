@@ -1,5 +1,5 @@
 // Drawing the endings after Richter's death (ending.h): the cliff across the
-// lake, and the credits.
+// lake, the credits, and the film before them.
 #include <algorithm>
 
 #include "render.h"
@@ -127,13 +127,24 @@ void draw_credits(Framebuffer& fb, const Ending& e, const SpriteBank* bank, int 
   darken(fb, e.dark);
 }
 
+// The film in the middle, black around it.
+void draw_film(Framebuffer& fb, const Ending& e) {
+  const Movie& film = e.film();
+  const uint32_t* p = film.picture(e.film_picture());
+  if (!p) return;
+  const int ox = (fb.width() - film.width()) / 2, oy = (fb.height() - film.height()) / 2;
+  for (int y = 0; y < film.height(); ++y)
+    for (int x = 0; x < film.width(); ++x) fb.put(ox + x, oy + y, p[y * film.width() + x]);
+}
+
 }  // namespace
 
 void draw_ending(Framebuffer& fb, const Ending& e, const SpriteBank* bank, const PlayerAnimData* his) {
   const uint8_t w = e.phase == Ending::Phase::Whiteout ? uint8_t(e.white) : uint8_t(0);
   fb.clear(rgb(w, w, w));
   const int ox = (fb.width() - e.canvas_width()) / 2;
-  if (e.phase == Ending::Phase::Cliff) draw_cliff(fb, e, bank, his, ox);
+  if (e.phase == Ending::Phase::Film) draw_film(fb, e);
+  else if (e.phase == Ending::Phase::Cliff) draw_cliff(fb, e, bank, his, ox);
   else if (e.phase == Ending::Phase::Credits || e.phase == Ending::Phase::Fade) draw_credits(fb, e, bank, ox);
 }
 

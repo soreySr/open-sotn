@@ -1,16 +1,20 @@
 #pragma once
-// What follows once Richter has been killed: the talk on the cliff across
-// the lake from the castle, the credits, and back to the title screen. Our
+// What follows once Richter has been killed: a film, the talk on the cliff
+// across the lake from the castle, the credits, and back to the title screen;
+// and the film that plays once he is free, before the throne room. Our
 // own implementation of the rules of the original's src/st/sel/ending.c,
 // cutscene.c and credits.c (sotn-decomp, US); the talk, the credits' lines,
 // the poses and the pictures come from your disc (import_ending.cpp and the
 // "sel" entry of cutscene.json).
 //
 // Which one: Worst if Alucard never met Maria in the Center (he has no Holy
-// Glasses and is alone on the cliff), Bad if he did (she is there too).
+// Glasses and is alone on the cliff), Bad if he did (she is there too). Freed
+// is only the white and its film; the game goes on after it.
 //
 // In order:
 //   Whiteout  the white that ended the fight sinks to black, 4 a frame
+//   Film      320 px wide (movie.h; END_WS, or TYK_WS for Freed), if the disc
+//             gave one. Start, Cross or Circle ends it at once.
 //   Cliff     256 px wide. The picture comes out of the dark, 2 a frame,
 //             while the foreground slides right into place from 64 px left of
 //             it (1/8 px a frame alone, 1/4 with Maria). Once it is light the
@@ -22,16 +26,16 @@
 //             is never seen, but reading a line's heading holds the roll still
 //             for that frame. At the end it stands still for 1024 frames.
 //   Fade      2 a frame to black, then it is over.
-// As in the original, no button cuts any of it short.
-//
-// Left out: the video the original plays between the white and the cliff
-// (END_WS.STR on the disc; docs/HANDOFF.md, "The endings").
+// As in the original, no button cuts anything but the film short. (Those
+// buttons are the PSP version's; the PlayStation's own player isn't
+// decompiled.)
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "requiem/cutscene.h"
 #include "requiem/fixed.h"
+#include "requiem/movie.h"
 
 namespace rq {
 
@@ -72,8 +76,9 @@ struct CreditsRoll {
 };
 
 struct Ending {
-  enum class Kind : uint8_t { Worst, Bad };
-  enum class Phase : uint8_t { Off, Whiteout, Cliff, Credits, Fade, Over };
+  enum class Kind : uint8_t { Worst, Bad, Freed };
+  enum class Phase : uint8_t { Off, Whiteout, Film, Cliff, Credits, Fade, Over };
+  static constexpr int kFilmSound = 0x600, kFreedFilmSound = 0x601;  // music IDs (ending.json, "films")
   static constexpr int kRockSet = 1, kMariaSet = 3, kMariaWalkSet = 4;
   static constexpr int kRockPalette = 0x200, kMariaPalette = 0x258;
   static constexpr int kRockX = 92, kRockY = 208;
@@ -101,16 +106,25 @@ struct Ending {
   // `data` is the "sel" cutscenes, null without a disc: then a plain
   // timetable gives the cues. `text` may be empty (a stand-in roll then).
   void start(Kind which, const CutsceneData* data, const CreditsText* text, const Dialogue::Glyphs* letters);
-  void step();
+  // The film for this ending; without one it goes straight on.
+  void show(Movie which) { film_ = std::move(which); }
+  void step(bool skip = false);  // skip: a button that ends the film was pressed
   bool active() const { return phase != Phase::Off && phase != Phase::Over; }
   bool over() const { return phase == Phase::Over; }
-  int canvas_width() const { return phase == Phase::Credits || phase == Phase::Fade ? CreditsRoll::kWidth : 256; }
+  int canvas_width() const {
+    if (phase == Phase::Film) return kFilmWidth;
+    return phase == Phase::Credits || phase == Phase::Fade ? CreditsRoll::kWidth : 256;
+  }
+  static constexpr int kFilmWidth = 320;
+  const Movie& film() const { return film_; }
+  int film_picture() const { return film_.picture_at(age_); }
   const CutsceneData* data() const { return data_; }
   int slide_px() const { return slide / 65536; }
   uint32_t hash() const;
 
  private:
   enum Beat : uint8_t { Dawn, Talking, Dusk };
+  void begin_cliff();
   void step_cliff();
   void move_alucard();
   void move_maria();
@@ -119,6 +133,7 @@ struct Ending {
   const CutsceneData* data_ = nullptr;
   const CreditsText* text_ = nullptr;
   CreditsText own_text_;
+  Movie film_;
   Beat beat_ = Dawn;
   int age_ = 0;                  // frames of this phase
   bool scripted_ = false;

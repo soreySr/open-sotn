@@ -22,7 +22,7 @@ if(REQUIEM_BUILD_HEADLESS)
             --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/tour.txt --check-determinism)
   set_tests_properties(no_assets_front_end PROPERTIES PASS_REGULAR_EXPRESSION "determinism OK")
   # The endings after Richter's death on stand-ins, from first to last.
-  foreach(ending worst bad)
+  foreach(ending worst bad freed)
     add_test(NAME no_assets_ending_${ending}
       COMMAND requiem_headless --content ${REQUIEM_CONTENT_DIR} --layers --standins --ending ${ending} --frames 3000
               --disc-cache ${CMAKE_BINARY_DIR}/no-disc-cache --mods ${CMAKE_BINARY_DIR}/no-mods --check-determinism)

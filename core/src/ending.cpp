@@ -149,7 +149,7 @@ bool Ending::play(Actor& a, int which) {
   return play_pairs(a.pose, a.pose_timer, a.frame, data_->anims[size_t(which)].data()) != 0;
 }
 
-void Ending::step() {
+void Ending::step(bool skip) {
   sounds.clear();
   const int was = age_++;
   switch (phase) {
@@ -157,22 +157,20 @@ void Ending::step() {
       white -= 4;
       if (white < 5) {
         white = 0;
-        phase = Phase::Cliff;
-        dark = 255;
-        slide = -64 * 65536;
         age_ = 0;
-        alucard = Actor{};
-        alucard.here = kind == Kind::Worst;
-        alucard.x = fx_from_int(kind == Kind::Worst ? 128 : 0);
-        alucard.y = 159;
-        alucard.frame = HIS_BACK;
-        maria = Actor{};
-        if (kind == Kind::Bad) maria = {true, true, fx_from_int(128), 160, kMariaSet, SHE_STANDS, 0, 0, 0};
-        if (scripted_) {
-          talk.start(*data_, 0, true);
-          if (const auto v = data_->vars.find("ending"); v != data_->vars.end()) talk.vars[v->second] = int(kind);
+        if (film_.pictures()) {
+          phase = Phase::Film;
+          stream = kind == Kind::Freed ? kFreedFilmSound : kFilmSound;
+        } else {
+          begin_cliff();
         }
       }
+      break;
+    case Phase::Film:
+      if (!skip && age_ < film_.length()) break;
+      stream = 0;
+      film_ = Movie{};
+      begin_cliff();
       break;
     case Phase::Cliff: step_cliff(); break;
     case Phase::Credits:
@@ -184,6 +182,25 @@ void Ending::step() {
       if (dark >= 254) { dark = 255; phase = Phase::Over; }
       break;
     default: break;
+  }
+}
+
+void Ending::begin_cliff() {
+  if (kind == Kind::Freed) { phase = Phase::Over; return; }
+  phase = Phase::Cliff;
+  dark = 255;
+  slide = -64 * 65536;
+  age_ = 0;
+  alucard = Actor{};
+  alucard.here = kind == Kind::Worst;
+  alucard.x = fx_from_int(kind == Kind::Worst ? 128 : 0);
+  alucard.y = 159;
+  alucard.frame = HIS_BACK;
+  maria = Actor{};
+  if (kind == Kind::Bad) maria = {true, true, fx_from_int(128), 160, kMariaSet, SHE_STANDS, 0, 0, 0};
+  if (scripted_) {
+    talk.start(*data_, 0, true);
+    if (const auto v = data_->vars.find("ending"); v != data_->vars.end()) talk.vars[v->second] = int(kind);
   }
 }
 

@@ -17,7 +17,7 @@ inline std::string stage_folder(const std::string& upper) {
 
 // Bumped whenever the importer's output changes; a cache made by another
 // version is imported again.
-constexpr int IMPORTER_VERSION = 43;
+constexpr int IMPORTER_VERSION = 45;
 
 // The release the importer knows how to read.
 constexpr const char* SUPPORTED_SERIAL = "SLUS-00067";
@@ -119,6 +119,10 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
 // Reads the endings' scenery, palettes and credits into `pack_dir`/sprites
 // (sel*, credits.txt), as content/importer/ending.json says.
 bool import_ending(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+// Copies the endings' two films (movie.h) into `pack_dir`/sprites, and their
+// sound into `pack_dir`/music, which import_music must have filled already.
+// A film the disc doesn't have is left out: the ending goes on without it.
+bool import_movies(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
 // Reads each stage's cutscene scripts, tables and portraits into
 // `pack_dir`/sprites (<stage>_cutscene.bin, <stage>_portraits.isprites), as

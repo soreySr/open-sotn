@@ -146,7 +146,14 @@ bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicT
       f.seekg(0);
       if (!f.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()))) return false;
       int channels = 2;
-      return decode_xa_song(bytes, t.pcm, t.rate, channels);
+      if (!decode_xa_song(bytes, t.pcm, t.rate, channels)) return false;
+      if (channels == 1) {  // the mixer takes both sides
+        std::vector<int16_t> both;
+        both.reserve(t.pcm.size() * 2);
+        for (int16_t v : t.pcm) both.insert(both.end(), 2, v);
+        t.pcm = std::move(both);
+      }
+      return true;
     }
     return read_wav(path, t.pcm, &t.rate);
   };

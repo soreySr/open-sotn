@@ -48,6 +48,7 @@ add_library(requiem_core STATIC
   src/cutscene.cpp
   src/ending.cpp
   src/render_ending.cpp
+  src/movie.cpp
   src/castle_mechanisms.cpp
   src/outer_wall_lift.cpp
   src/outer_wall_secret.cpp
@@ -71,6 +72,7 @@ add_library(requiem_core STATIC
   src/stage_file.cpp
   src/import_cutscene.cpp
   src/import_ending.cpp
+  src/import_movies.cpp
   src/import_enemies.cpp
   src/import_extras.cpp
   src/import_familiars.cpp
