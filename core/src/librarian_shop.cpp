@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "requiem/castle_mechanisms.h"
 #include "requiem/game_tables.h"
 #include "requiem/input.h"
 #include "requiem/librarian.h"
@@ -11,6 +12,12 @@
 #include "requiem/status.h"
 
 namespace rq {
+
+int stock_level(const CastleFlags& castle, bool soul_of_bat, bool finished) {
+  if (finished) return 8;
+  return int(castle.has(UpperFlag::MetMariaHip)) + int(castle.has(UpperFlag::ArenaLastWord)) + int(soul_of_bat) + int(castle.met_maria_cen) +
+         int(castle.inverted_open);
+}
 
 namespace {
 

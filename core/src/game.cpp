@@ -4150,16 +4150,13 @@ void Game::update_librarian() {
   v.transformed = player_.state == PlayerState::Bat || player_.state == PlayerState::Mist ||
                   player_.state == PlayerState::Wolf;
   v.gold = status_.gold;
-  // What the shop screens read (librarian_shop.h): the unlock level counts
-  // the milestones the castle has (TODO(verify): the ones not in the engine
-  // yet: Maria after the Hippogryph, Richter's scene, Maria in the Center,
-  // Death's scene, the Galamoth record). A finished file has it all.
+  // What the shop screens read (librarian_shop.h).
   ShopHoldings& hold = librarian_.holdings;
   hold.status = &status_;
   hold.relics = &relics_;
   hold.spells = status_.spells;
   hold.map_bought = castle_flags_.bought_map;
-  hold.unlock_level = save_mark_ ? 8 : int(relics_.has(0)) + int(castle_flags_.inverted_open) + int(castle_flags_.met_maria_cen);
+  hold.unlock_level = stock_level(castle_flags_, relics_.has(0), save_mark_ != 0);
   librarian_.finished = save_mark_ != 0;
   librarian_.lists_status = &status_;
   // The menu's buttons: presses, and repeats while held (after 16 frames, every 4).

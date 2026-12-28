@@ -19,6 +19,12 @@ the file and pause menus.
 is imported again. The steps "To run on the Mac" in each section still stand; one
 import does for all.
 
+Mended after the join: the librarian's stock counts all five milestones of the
+castle (`stock_level`: Maria after the Hippogryph and the last word in the
+Colosseum were left out), and what a blow does to Richter goes by its elements
+(`blow_of` in `richter.cpp`): fire used to fling him as lightning should, and a
+blade burnt him. Tests: `stock_grows` and `richter_struck` in `finish_tests.cpp`.
+
 Nobody has played it through from a new file yet. A test player for that is being
 made on the branch `test-player`.
 
@@ -72,12 +78,6 @@ without a disc.
 
 Not done: the opening film OPN_WS.STR, by the owner's word; the name RICHTER
 (playing as him is later work). Dracula's own time (0) comes with the prologue.
-
-Found on the way, left alone: the librarian's stock counts only three of the
-castle's milestones (`unlock_level` in `Game::update_librarian`: the bat, Maria
-in the Center, the inverted castle). The original also counts Maria after the
-Hippogryph and the words after the Colosseum's fight, and both are in the engine
-now (`MetMariaHip`, `ArenaLastWord`), so his better goods come too late.
 
 Tests: `tests/finish_tests.cpp`, and the logo in `test_films`. The app's own
 file (`platform/sdl3/main.cpp`, one line) wasn't compiled here.
@@ -163,9 +163,6 @@ To run on the Mac:
 
 Seen, not done:
 
-- **Richter's fight takes fire for lightning** (`richter.cpp`, `take_blow`):
-  flash kind 2 is fire and 4 is lightning (1 is a cut), so fire flings him as
-  lightning should. The comment there has the numbers wrong.
 - A stone blow gives no hearts with the Blood Cloak; in the original it does.
 ## Done 2026-12-28: what four of the shields do beyond guarding
 
@@ -191,10 +188,9 @@ an Iron or Herald Shield that has stopped something. `EnemyContext::meets_guard`
 is for attacks that feel for the shield themselves (the musket's shot,
 Richter's weapons).
 
-Our own choice, for the owner to try: Requiem's shields also stop blows, which
-the original's don't. The Iron Shield answers those too, so holding it up
-against an enemy keeps him safe most of the time. To answer only what the
-original's shield stops, take `shield_.stop(...)` out of `block` in `game.cpp`.
+Our own choice, kept by the owner's word (2026-12-28): Requiem's shields also stop
+blows, which the original's don't, and the Iron Shield answers those too, so
+holding it up against an enemy keeps him safe most of the time.
 
 Not done, and not settled without the disc:
 - How many bolts may stand at once: in the original a table limits it.

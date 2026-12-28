@@ -638,7 +638,64 @@ static void richters_ends() {
   }
 }
 
+// His stock grows with each of the milestones, whatever their order.
+static void stock_grows() {
+  CastleFlags c;
+  CHECK(stock_level(c, false, false) == 0, "nothing done: the first goods only");
+  c.set(UpperFlag::MetMariaHip);
+  CHECK(stock_level(c, false, false) == 1, "Maria after the Hippogryph counts");
+  c.set(UpperFlag::ArenaLastWord);
+  CHECK(stock_level(c, false, false) == 2, "his last word in the Colosseum counts");
+  CHECK(stock_level(c, true, false) == 3, "the Soul of Bat counts");
+  c.met_maria_cen = true;
+  CHECK(stock_level(c, true, false) == 4, "Maria in the Center counts");
+  c.inverted_open = true;
+  CHECK(stock_level(c, true, false) == 5, "the inverted castle counts");
+  CHECK(stock_level(CastleFlags{}, false, true) == 8, "a finished file has it all");
+}
+
+// What each kind of blow does to Richter: only lightning flings him up from a
+// light blow; fire burns him where he stands.
+static void richter_struck() {
+  const Room r = richter_room();
+  struct Case { const char* what; int element, tint; bool flung; };
+  for (const Case& k : {Case{"plain", 0x20, 0x8166, false}, Case{"a blade", ELEMENT_CUT, 0x8166, false}, Case{"fire", ELEMENT_FIRE, 0x8160, false},
+                        Case{"a burning blade", ELEMENT_FIRE | ELEMENT_CUT, 0x8160, false}, Case{"lightning", ELEMENT_THUNDER, 0x8220, true},
+                        Case{"ice", ELEMENT_ICE, 0x8169, true}, Case{"holy", ELEMENT_HOLY, 0x8168, false}, Case{"dark", ELEMENT_DARK, 0x8164, false}}) {
+    Game g;
+    g.set_world({r}, 0);
+    Enemy* him = nullptr;
+    // A moment when he is on his feet and can be hurt.
+    for (int i = 0; i < 6000; ++i) {
+      g.mutable_status().hp = g.status().hp_max;
+      g.step(InputFrame{0});
+      him = nullptr;
+      for (Enemy& e : const_cast<std::vector<Enemy>&>(g.enemies()))
+        if (e.kind == EnemyKind::Richter) him = &e;
+      if (i > 600 && him && !g.richter().safe && him->hitbox_state && (g.richter().move == ric::Move::Stand || g.richter().move == ric::Move::Walk)) break;
+    }
+    CHECK(him, "%s: he is there", k.what);
+    if (!him) continue;
+    him->hp -= 3;
+    him->hit_flags = 1;
+    him->struck_element = k.element;
+    g.step(InputFrame{0});
+    const RichterFight& f = g.richter();
+    CHECK(f.move == ric::Move::Hurt, "%s: he is struck", k.what);
+    CHECK(f.tint == k.tint, "%s: colours %x", k.what, f.tint);
+    bool up = false;
+    const int from = fx_floor(him->y);
+    for (int i = 0; i < 12; ++i) {
+      g.step(InputFrame{0});
+      for (const Enemy& e : g.enemies()) up |= e.kind == EnemyKind::Richter && fx_floor(e.y) < from - 8;
+    }
+    CHECK(up == k.flung, "%s: flung %d", k.what, up);
+  }
+}
+
 int main() {
+  stock_grows();
+  richter_struck();
   lost_times();
   marks();
   names();

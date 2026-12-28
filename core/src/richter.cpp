@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 #include "requiem/anim_pairs.h"
 #include "requiem/enemy.h"
 #include "requiem/game_tables.h"
 #include "requiem/sfx_ids.h"
+#include "requiem/status.h"
 #include "requiem/trig.h"
 
 namespace rq {
@@ -503,7 +505,17 @@ struct Body {
   }
 
   // ---- struck ----
-  void take_blow(int lost, int kind) {
+  // What a blow does to him goes by its elements, in the original's order.
+  enum class Blow { Plain, Lightning, Fire, Blade, Ice, Dark, Holy };
+  static Blow blow_of(int element) {
+    constexpr std::pair<int, Blow> kOrder[] = {{ELEMENT_THUNDER, Blow::Lightning}, {ELEMENT_FIRE, Blow::Fire}, {ELEMENT_CUT, Blow::Blade},
+                                               {ELEMENT_ICE, Blow::Ice}, {ELEMENT_HOLY, Blow::Holy}, {ELEMENT_DARK, Blow::Dark}};
+    for (const auto& [mask, blow] : kOrder)
+      if (element & mask) return blow;
+    return Blow::Plain;
+  }
+  void take_blow(int lost, int element) {
+    const Blow blow = blow_of(element);
     const Move was = f.move;
     const bool in_air = airborne_move() || was == Move::Hover;
     clear_jump();
@@ -512,9 +524,8 @@ struct Body {
     f.move = Move::Hurt;
     f.sub = FREE;
     e.vx = f.knocked * -FX(1.25);
-    // The kinds are the game's flashes: 1 fire, 2 lightning, 3 ice, 4 holy, 5 dark ...
-    const bool shocked = kind == 2, iced = kind == 3;
-    const bool heavy = lost >= 10 || iced;
+    const bool shocked = blow == Blow::Lightning;
+    const bool heavy = lost >= 10 || (element & ELEMENT_ICE);
     int cry = 0;
     if (shocked) {
       e.vy = -FX(4);
@@ -548,12 +559,15 @@ struct Body {
     sound(cry);
     f.tint = shocked ? OWN_COLOURS : RED;
     f.tint_left = 6;
-    if (kind == 1) { f.tint = BURNT; f.tint_left = 16; flames(e, c, 6); }
-    if (iced) { f.tint = FROZEN; f.tint_left = 12; }
-    if (kind == 4) { f.tint = BLESSED; f.tint_left = 8; }
-    if (kind == 5) { f.tint = DARKENED; f.tint_left = 16; }
-    if (kind == 0) { f.tint_left = 16; specks(f, c, 5, e.x, e.y); }
-    glow(f, Light::Sweep, kind, e.x, e.y, 0x30);
+    switch (blow) {
+      case Blow::Fire: f.tint = BURNT; f.tint_left = 16; flames(e, c, 6); break;
+      case Blow::Ice: f.tint = FROZEN; f.tint_left = 12; break;
+      case Blow::Holy: f.tint = BLESSED; f.tint_left = 8; break;
+      case Blow::Dark: f.tint = DARKENED; f.tint_left = 16; break;
+      case Blow::Blade: f.tint_left = 16; specks(f, c, 5, e.x, e.y); break;
+      case Blow::Plain: case Blow::Lightning: break;
+    }
+    glow(f, Light::Sweep, 0, e.x, e.y, 0x30);
   }
   void step_hurt() {
     if (f.sub == AIRBORNE) {
@@ -703,7 +717,7 @@ struct Body {
       // The orb broken first, a blow that lands after it no longer kills him.
       if (e.hp <= 0 && !f.orb_broken) die();
       else if (f.orb_broken) set_free();
-      else if (!f.safe && (e.hit_flags & 3)) take_blow(f.last_hp - e.hp, e.flash_kind);
+      else if (!f.safe && (e.hit_flags & 3)) take_blow(f.last_hp - e.hp, e.struck_element);
     }
     if (f.arms == Arms::None && (f.tapped & DASH) &&
         (f.move == Move::Stand || f.move == Move::Walk || f.move == Move::Crouch || f.move == Move::Jump || f.move == Move::Fall))
