@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@ struct SaveData {
   Relics relics;
   CastleFlags castle;    // the trapdoor flag isn't kept (the original forgets it with the stage)
   CastleMap map;
+  std::set<std::string> taken;  // placed items gone for good ("room:object"); older saves have none
   bool robbed = false;
   bool castle_turned_on = false;
   bool opening_done = false;

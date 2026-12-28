@@ -20,6 +20,7 @@
 #include "requiem/enemy.h"
 #include "requiem/framebuffer.h"
 #include "requiem/front_end.h"
+#include "requiem/game_over.h"
 #include "requiem/menu_graphics.h"
 #include "requiem/save.h"
 #include "requiem/palette_anims.h"
@@ -434,6 +435,8 @@ class Game {
   void open_front_end(const std::string& saves_dir, uint32_t seed = 1);
   bool front_end_active() const { return front_ != nullptr; }
   const FrontEnd* front_end() const { return front_.get(); }
+  // The game over screen, while it is on (game_over.h).
+  const GameOver* game_over() const { return over_.get(); }
   bool on_title_screen() const { return front_ && front_->screen() == FrontEnd::Screen::Title; }
   // Touch only, no controller: the title asks for a tap (front_end.h).
   void set_tap_to_start(bool on) { tap_to_start_ = on; if (front_) front_->set_tap_to_start(on); }
@@ -804,6 +807,9 @@ private:
   int dying_ = 0;            // frames until coming back, at most; 0: alive
   int flung_damage_ = 0;     // what the blow took that flung him (Player::crash_hurts)
   void strike_down(Player::DeathBy by, bool from_right);
+  std::unique_ptr<GameOver> over_;
+  void start_game_over();
+  void step_game_over(uint16_t held);
   void crash_hurts_him();
   std::vector<DamageNumber> damage_numbers_;
   std::vector<int> sound_events_;

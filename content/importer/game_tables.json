@@ -2047,6 +2047,7 @@
    "type": "u8",
    "count": 20
   },
+  "game.game_over_song": {"file": "DRA.BIN", "offset": 120328, "type": "s32", "count": 1},
   "map.passages": {
    "file": "DRA.BIN",
    "offset": 11200,

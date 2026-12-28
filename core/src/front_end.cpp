@@ -147,7 +147,7 @@ FrontEnd::Action FrontEnd::step_title(uint16_t pressed, std::vector<int>& sounds
       fade_ = std::max(0, fade_ - kFadeTitle);
       if (fade_ == 0) {
         fade_ = 255;
-        cursor_ = 0;
+        cursor_ = offered_ >= 0 ? 1 : 0;
         go(Screen::Menu);
       }
       break;
@@ -179,6 +179,7 @@ FrontEnd::Action FrontEnd::step_menu(uint16_t pressed, std::vector<int>& sounds)
         grid_ = 0;
         for (int i = 0; i < kSaveSlots; ++i)
           if (saves_ && saves_->has(i) == load_) { grid_ = i; break; }
+        if (load_ && offered_ >= 0) grid_ = offered_;
         go(Screen::Grid);
       }
     }

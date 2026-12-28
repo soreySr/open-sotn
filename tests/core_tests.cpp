@@ -17,6 +17,7 @@
 #include "requiem/water_effects.h"
 #include "requiem/hero_effects.h"
 #include "requiem/disc_image.h"
+#include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/game_tables.h"
 #include "requiem/hero_effects.h"
@@ -6807,6 +6808,209 @@ static void test_dash_and_slope_dust(bool have_tables) {
       if (const std::string id = t->id(); id == "hero.effect_makers" || id.starts_with("hero.smoke_")) t->set({});
 }
 
+// Death in a game begun at the title screen: the game over screen, the title,
+// and back to the save, with nothing of the lost game left over. Made-up
+// rooms and pictures; saves in a temporary folder.
+static void test_game_over() {
+  namespace fs = std::filesystem;
+  using Phase = GameOver::Phase;
+  const fs::path dir = fs::temp_directory_path() / "requiem_test_game_over";
+  fs::remove_all(dir);
+  auto press = [](Game& g, uint16_t b) { g.step(InputFrame{b}); g.step(InputFrame{0}); };
+  auto to_menu = [&](Game& g) { run(g, 20, 0); press(g, BTN_START); run(g, 40, 0); };
+  auto strike = [](Game& g) {
+    Enemy d = make_enemy(EnemyKind::Dummy, px(g.player().x) + 8, px(g.player().y) + 24);
+    d.contact_damage = 9000;
+    g.add_entity(d);
+    for (int f = 0; f < 200 && !g.dying(); ++f) g.step(InputFrame{0});
+    g.clear_enemies();
+    for (int f = 0; f <= DEATH_LIMIT && !g.game_over(); ++f) g.step(InputFrame{0});
+  };
+  auto through = [&](Game& g) {  // the whole screen, Start pressed as soon as it can be
+    for (int f = 0; f < 2000 && g.game_over(); ++f)
+      g.step(InputFrame{uint16_t(g.game_over()->phase() == Phase::Stand && f % 2 ? BTN_START : 0)});
+  };
+  std::string ga;
+  for (int y = 0; y < 16; ++y) {
+    std::string row(16, y == 0 || y >= 12 ? '#' : '.');
+    row[0] = row[15] = '#';
+    if (y == 11) row[2] = 'P';
+    ga += row + "\n";
+  }
+  Room a = make_room(ga.c_str()), b = a;
+  a.id = "t_start"; b.id = "t_save";
+  b.save_room = true;
+  const auto open = [&](Game& g) { g.set_world({a, b}, 0); g.open_front_end(dir.string(), 3); };
+
+  // A new file never saved in a save room: it starts over from nothing.
+  Game g;
+  open(g);
+  to_menu(g);
+  press(g, BTN_JUMP);
+  press(g, BTN_RIGHT);  // the second block
+  press(g, BTN_JUMP);
+  press(g, BTN_START);
+  run(g, 30, 0);
+  CHECK(!g.front_end_active() && g.save_slot() == 1, "a new file");
+  g.mutable_status().gold = 50;
+  strike(g);
+  CHECK(g.game_over() && g.game_over()->phase() == Phase::Hush && g.dying(), "the game over screen, he is gone");
+  std::map<Phase, int> frames;
+  int songs = 0;
+  for (int f = 0; f < 3000 && g.game_over(); ++f) {
+    ++frames[g.game_over()->phase()];
+    songs += g.music_id() == GameOver::MU_LAND_OF_BENEDICTION;
+    g.step(InputFrame{uint16_t(f % 7 ? BTN_JUMP : 0)});  // only Start does anything
+  }
+  CHECK(frames[Phase::Hush] == 64 && frames[Phase::Melt] == 96 && frames[Phase::Kindle] == 64 && frames[Phase::Flash] == 16 &&
+        frames[Phase::Stand] == 512 && frames[Phase::Darken] == 128, "each part's length (%d %d %d %d %d %d)", frames[Phase::Hush],
+        frames[Phase::Melt], frames[Phase::Kindle], frames[Phase::Flash], frames[Phase::Stand], frames[Phase::Darken]);
+  CHECK(songs >= 96 + 64 + 16 + 512 && songs <= 96 + 64 + 16 + 512 + 2, "its song (%d frames)", songs);
+  CHECK(g.on_title_screen() && g.save_slot() == -1, "then the title screen");
+  to_menu(g);
+  CHECK(g.front_end()->cursor() == 1, "the menu on load file");
+  press(g, BTN_JUMP);
+  CHECK(g.front_end()->loading() && g.front_end()->grid_cursor() == 1, "on the file he was playing");
+  press(g, BTN_JUMP);
+  run(g, 30, 0);
+  CHECK(!g.front_end_active() && !g.dying() && g.save_slot() == 1 && g.status().gold == 0 && g.room().id == "t_start" &&
+        g.status().hp == g.status().hp_max && g.player().state != PlayerState::Dying, "from the very start (gold %d)", g.status().gold);
+
+  // Saved, then more done, then killed: only what was saved is left, and the
+  // game goes on exactly as if just started up and loaded.
+  {
+    SaveData s = g.make_save();
+    s.room = "t_save"; s.x = SaveCoffin::kLoadX; s.y = SaveCoffin::kLoadY;
+    s.status.gold = 300;
+    s.taken = {"t_save:4", "t_start:2"};
+    SaveStore st(dir.string());
+    std::string err;
+    CHECK(st.write(1, s, err), "%s", err.c_str());
+    SaveData back;
+    CHECK(save_from_text(save_to_text(s), back, err) && back.taken == s.taken, "what was taken is kept in the save");
+    s.taken.clear();
+    CHECK(save_to_text(s).find("taken") == std::string::npos, "and left out when there is nothing");
+  }
+  auto load = [&](Game& on) {
+    to_menu(on);
+    if (on.front_end()->cursor() != 1) press(on, BTN_DOWN);
+    press(on, BTN_JUMP);
+    press(on, BTN_JUMP);
+    for (int f = 0; f < 60 && on.front_end_active(); ++f) on.step(InputFrame{0});
+  };
+  strike(g);
+  through(g);
+  load(g);
+  CHECK(g.status().gold == 300 && g.room().id == "t_save", "loaded (gold %d)", g.status().gold);
+  CHECK(g.make_save().taken.size() == 2, "with what had been taken");
+  g.mutable_status().gold = 999;
+  g.mutable_status().hp = 3;
+  for (int f = 0; f < 300; ++f) g.step(InputFrame{uint16_t(f % 40 < 20 ? BTN_RIGHT | BTN_ATTACK : BTN_LEFT | BTN_JUMP)});
+  strike(g);
+  CHECK(g.game_over() != nullptr, "killed again");
+  {
+    // Drawing: every part of it, wide and narrow, leaves the picture's size alone.
+    Framebuffer fb;
+    for (int f = 0; f < 900 && g.game_over(); ++f) {
+      if (f % 40 == 0) { g.render(fb); CHECK(fb.width() == g.view_width() && fb.height() == SCREEN_H, "the view's size"); }
+      g.step(InputFrame{0});
+    }
+  }
+  through(g);
+  load(g);
+  Game fresh;
+  open(fresh);
+  load(fresh);
+  bool same = true;
+  for (int f = 0; f < 400 && same; ++f) {
+    const InputFrame in{uint16_t(f < 200 ? 0 : f % 60 < 40 ? BTN_RIGHT : BTN_LEFT | BTN_JUMP)};
+    g.step(in);
+    fresh.step(in);
+    same = g.state_hash() == fresh.state_hash();
+  }
+  CHECK(same && g.status().gold == 300, "nothing of the lost game is left");
+  fs::remove_all(dir);
+
+  // The screen by itself.
+  GameTableBase* song = nullptr;
+  for (GameTableBase* t : game_tables())
+    if (std::string(t->id()) == "game.game_over_song") song = t;
+  CHECK(song != nullptr, "the song's length is a table");
+  if (!song) return;
+  auto length = [](GameOver& o, bool start) {
+    int n = 0;
+    while (n < 5000 && !o.step(start && o.phase() == Phase::Stand)) ++n;
+    return n + 1;
+  };
+  const int whole = 64 + 96 + 64 + 16 + 512 + 128;
+  GameOver silent(0, 0, 1), skipped(0, 0, 1);
+  const int plain = length(silent, false), short_cut = length(skipped, true);
+  CHECK(std::abs(plain - whole) <= 1, "with no song to wait for: %d", plain);
+  CHECK(std::abs(short_cut - (whole - 512 + 64)) <= 2, "Start: the song dies away first (%d)", short_cut);
+  song->set({1000});
+  GameOver sung(0, 0, 1);
+  const int heard = length(sung, false);
+  CHECK(std::abs(heard - (64 + 1000 + 128)) <= 2, "the song is heard to its end (%d)", heard);
+  song->set({});
+
+  GameOver o(0x31C, 90, 7);
+  CHECK(o.music() == 0x31C && o.volume(128) == 90, "the old music first");
+  for (int f = 0; f < 32; ++f) o.step(true);
+  CHECK(o.phase() == Phase::Hush && o.volume(128) == 45, "dying away (%d)", o.volume(128));
+  MenuGraphics art;
+  MenuImage back, words;
+  back.w = 256; back.h = 240; back.colours = {0, 0x001F}; back.index.assign(256 * 240, 1);      // red
+  words.w = 256; words.h = 128; words.colours = {0, 0xFC00, 0x03E0}; words.index.assign(256 * 128, 0);
+  for (int k = 0; k < 4; ++k) words.index[size_t((k * 32 + 5) * 256 + 10 + k)] = 1;              // blue, adds in
+  for (int k = 0; k < 4; ++k) words.index[size_t((k * 32 + 5) * 256 + 20 + k)] = 2;              // green, covers
+  art.images["gameover_bg"] = back;
+  art.images["gameover_words"] = words;
+  auto shown = [&](int w, bool cover) {
+    Framebuffer fb(w, SCREEN_H);
+    fb.clear(rgb(255, 255, 255));
+    o.draw(fb, &art, cover);
+    return fb;
+  };
+  CHECK(shown(256, false).get(5, 5) == rgb(255, 255, 255), "until then the game's last picture");
+  while (o.phase() != Phase::Melt) o.step(false);
+  for (int f = 0; f < 60; ++f) o.step(false);
+  {
+    const Framebuffer fb = shown(256, false);
+    int bare = 0, white = 0;
+    for (int x = 0; x < 256; ++x) { bare += fb.get(x, 2) == rgb(255, 0, 0); white += fb.get(x, 200) == rgb(255, 255, 255); }
+    CHECK(bare > 200 && white == 256, "running down off the background (%d, %d)", bare, white);
+  }
+  while (o.phase() != Phase::Flash) o.step(false);
+  while (o.phase() != Phase::Stand) o.step(false);
+  while (o.shows_game()) o.step(false);
+  int left = 0;
+  for (int x = 0; x < MAX_VIEW_W; ++x) left += o.drip(x).top < SCREEN_H;
+  CHECK(left == 0 && o.phase() == Phase::Stand, "all of it gone (%d columns left)", left);
+  {
+    const Framebuffer fb = shown(256, false), wide = shown(426, false), covered = shown(426, true);
+    CHECK(fb.get(13, 101) == rgb(0, 0, 255) && fb.get(23, 101) == rgb(0, 255, 0) && fb.get(10, 101) == rgb(255, 0, 0),
+          "the last of the words' pictures, solid");
+    CHECK(wide.get(0, 0) == rgb(0, 0, 0) && wide.get(85 + 13, 101) == rgb(0, 0, 255), "wide: in the middle");
+    CHECK(covered.get(0, 0) == rgb(255, 0, 0) && covered.get(425, 239) == rgb(255, 0, 0), "or the background over all of it");
+  }
+  GameOver lit(0, 0, 9);
+  while (lit.phase() != Phase::Flash) lit.step(false);
+  Framebuffer fb(256, SCREEN_H);
+  fb.clear(rgb(0, 0, 0));
+  lit.draw(fb, &art, false);
+  CHECK(lit.drip(10).top > 101 && fb.get(10, 101) == rgb(255, 0, 255), "flashing: added to the background (%x, column at %d)",
+        fb.get(10, 101), lit.drip(10).top);
+
+  // Its pictures as the disc keeps them.
+  std::vector<uint8_t> file(16, 0), index;
+  std::vector<uint16_t> colours;
+  file[2] = 0x21; file[3] = 0x43; file[8] = 0x34; file[9] = 0x12;
+  CHECK(read_flat_picture(file, {2, 2, 2, 4, 8, 4}, colours, index) && index == std::vector<uint8_t>({1, 2, 3, 4}) &&
+        colours.size() == 4 && colours[0] == 0x1234, "4-bit rows, low half first");
+  CHECK(read_flat_picture(file, {2, 2, 1, 8, 8, 1}, colours, index) && index == std::vector<uint8_t>({0x21, 0x43}), "8-bit rows");
+  CHECK(!read_flat_picture(file, {2, 2, 2, 4, 8, 5}, colours, index), "a file too short");
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -6902,6 +7106,7 @@ int main() {
   test_fg_layer_priority();
   test_front_end_and_saves();
   test_save_coffin();
+  test_game_over();
   test_fit_screen();
   test_form_hits_and_stuck();
   test_determinism();

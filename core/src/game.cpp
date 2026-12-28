@@ -2531,6 +2531,7 @@ void Game::update_maria_scene() {
 // (the pack's stage "music": the Alchemy Laboratory's is 0x32E).
 int Game::music_id() const {
   if (front_) return front_->music();
+  if (over_) return over_->music();
   if (familiar_voice_.speaking()) return familiar_voice_.line;  // a familiar has something to say
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
@@ -2819,6 +2820,7 @@ bool Game::scene_quiet() const {
 int Game::music_volume() const {
   const int level = front_settings_.music;  // the options' music volume, 0-10
   if (front_) return 128 * level / 10;
+  if (over_) return over_->volume(128 * level / 10);
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
   if (subs_.time_stop > 0) return 0;  // it plays on unheard while the stopwatch holds time
   // A save room and the map screen: the music at half its volume.
@@ -3041,6 +3043,10 @@ void Game::step(const InputFrame& input) {
   // The title screen and the file menu, before a game starts.
   if (front_) {
     step_front_end(input.held);
+    return;
+  }
+  if (over_) {
+    step_game_over(input.held);
     return;
   }
   // The palette effects run every frame, paused or not (only the colours).
@@ -3721,7 +3727,9 @@ void Game::step(const InputFrame& input) {
   ++frame_;
   if (shake_x_ > 0) --shake_x_;
   if (dying_ > DEATH_FADE && player_.dead_and_gone()) dying_ = DEATH_FADE;
-  if (dying_ && --dying_ == 0) {  // back to the room's start, healed
+  if (dying_ == DEATH_FADE && settings_read_) {
+    start_game_over();
+  } else if (dying_ && --dying_ == 0) {  // no title screen (a test run): back to the room's start, healed
     const Status kept = status_;
     const Relics kept_relics = relics_;
     const auto taken = taken_;
@@ -4744,6 +4752,11 @@ void Game::render(Framebuffer& fb) const {
     front_->draw(fb, &menu_gfx_, sprites_.get());
     return;
   }
+  if (over_ && !over_->shows_game()) {
+    if (fb.width() != view_w_ || fb.height() != SCREEN_H) fb.resize(view_w_, SCREEN_H);
+    over_->draw(fb, &menu_gfx_, front_settings_.shape == FrontSettings::Fit);
+    return;
+  }
   if (menu_.showing()) {
     // The menu is the original's 384 x 240, never squeezed: in a picture of
     // the view's shape at least that big (taller than 240 when the view is
@@ -5043,6 +5056,7 @@ void Game::render(Framebuffer& fb) const {
         fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
       }
   }
+  if (over_) over_->draw(fb, &menu_gfx_, front_settings_.shape == FrontSettings::Fit);  // over the last picture of it
 }
 
 // The bottom-corner box (BottomCornerText): money and items picked up. A
@@ -5179,6 +5193,7 @@ uint64_t Game::state_hash() const {
   if (p.state == PlayerState::Dying) mix(uint32_t(p.death_age) | uint32_t(p.death_dissolve) << 12 | uint32_t(p.death_by) << 24);
   if (hands_.any()) mix(hands_.hash());
   if (card_.active()) mix(card_.hash());
+  if (over_) mix(over_->hash());
   if (familiar_) mix(familiar_->hash());
   if (relics_.any_card())
     for (const auto& f : status_.familiars) mix(uint32_t(f.exp) | uint32_t(f.calls) << 16);
@@ -5293,6 +5308,7 @@ SaveData Game::make_save() const {
   s.castle = castle_flags_;
   s.castle.trapdoor = s.castle.no1_rising = false;
   s.map = castle_map_;
+  s.taken = taken_;
   s.robbed = robbed_;
   s.castle_turned_on = castle_music_;
   s.opening_done = opening_done_;
@@ -5310,6 +5326,7 @@ void Game::take_saved_state(const SaveData& s) {
   relics_ = s.relics;
   castle_flags_ = s.castle;
   castle_map_ = s.map;
+  taken_ = s.taken;
   status_.rooms = castle_map_.squares;
   set_robbed(s.robbed);
   castle_music_ = s.castle_turned_on;

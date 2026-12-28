@@ -93,6 +93,7 @@ add_library(requiem_core STATIC
   src/castle_map.cpp
   src/stage_map.cpp
   src/front_end.cpp
+  src/game_over.cpp
   src/menu_graphics.cpp
   src/save.cpp
   src/palette_anims.cpp

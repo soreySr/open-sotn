@@ -56,6 +56,13 @@ bool write_index_set(const std::string& path, const std::vector<IndexFrame>& fra
 // One animation frame's parts cut from video memory, flips and trims applied.
 IndexFrame read_index_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift);
 
+// A picture kept as plain rows of 4- or 8-bit pixels (4-bit: low half
+// first) at `pixels` in a file, and its `count` colours at `colours`.
+struct FlatPicture { uint32_t pixels; int w, h, bits; uint32_t colours; int count; };
+// False if the file ends before it does.
+bool read_flat_picture(const std::vector<uint8_t>& file, const FlatPicture& p, std::vector<uint16_t>& colours,
+                       std::vector<uint8_t>& index);
+
 // A console colour as ARGB: 0 stays 0 (see-through); otherwise alpha 0x7F
 // if its blend bit is set, 0xFF if not.
 uint32_t console_argb(uint16_t c);

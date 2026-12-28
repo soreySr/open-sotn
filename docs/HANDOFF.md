@@ -41,6 +41,37 @@ Left:
   24 by the Saturn's table, which `HeroEffects::make` doesn't draw. To check on
   the disc.
 
+## Done 2026-12-28: the game over screen
+
+Importer version 43 (two pictures and one number more): the disc is imported
+again on the next start. Other branches may raise the version too; when they
+meet, it must end up higher than any of them.
+
+- `game_over.h` / `.cpp`: after his death the last picture stands for 64
+  frames while the music dies away, then runs down the screen in columns; the
+  words light up and flash; "Land of Benediction" plays; after 512 frames
+  (Start cuts it short) and the song's end it goes dark in 128, and the title
+  screen follows. As in the original, a death costs all since the last save.
+- Ours: the menu then opens on "load file", on the file he was playing. A file
+  never saved in a save room starts from the beginning. With "fit to screen"
+  the background is zoomed to fill the picture, as the title's.
+- Only a game begun at the title screen does this. Without one (tests, the
+  headless runner without `--front-end`, `--skip-menu`) the picture fades and
+  the room starts over, as before.
+- Saves now keep which placed items were taken (`taken`, in save.cpp).
+  Without it they came back on loading, to be had again after every death.
+  Older saves load; what was taken before them isn't known, so it is there.
+- The pictures: BIN/F_GO.BIN, `flat_pictures` in menu.json. The song's length:
+  game table `game.game_over_song` (the music table's entry 0x3E).
+
+To run on the Mac (needs the disc; none of it could be run here):
+- `requiem_disc import`, then the core tests with `REQUIEM_TABLES` and
+  `tools/regression.sh`. State hashes should hold, except `front` and
+  `default_layers` if Alucard dies in them.
+- Look at the screen: the words readable and in place (their colours are taken
+  to be palette 0), the background whole, the zoom not cutting off anything
+  that matters, the song playing once to its end before it goes dark.
+
 ## Done 2026-12-28: no test relics, his death, being flung
 
 Engine only: the importer's version stays 42, so no new import. Written and
@@ -57,8 +88,7 @@ tested without a disc; see "To run on the Mac" below.
   he sinks slowly, tips over and changes colour by what killed him (red for a
   blow, dark for fire and lightning, blue and see-through for ice and water),
   then dissolves in 64 frames. As a statue he rocks for 80 frames and falls to
-  pieces. Only then does the picture fade (60 frames, ours) and the room start
-  over. The Life Apple holds him where he is and sets him on his feet.
+  pieces. Only then comes the game over screen (above). The Life Apple holds him where he is and sets him on his feet.
 - **Flung** (`player_flung.cpp`): a blow that takes half his most HP (kind 4),
   or one marked 5, throws him level at 8 px a frame until he meets something:
   a wall (feet against it for 48 frames, then he drops off it free to act; or,

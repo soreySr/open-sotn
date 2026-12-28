@@ -201,4 +201,18 @@ IndexFrame read_index_frame(const Memory& m, uint32_t ptr, const Vram& vram, int
   return out;
 }
 
+bool read_flat_picture(const std::vector<uint8_t>& file, const FlatPicture& p, std::vector<uint16_t>& colours,
+                       std::vector<uint8_t>& index) {
+  const size_t pixels = size_t(p.w) * size_t(p.h), per_byte = p.bits == 4 ? 2 : 1;
+  if (p.pixels + pixels / per_byte > file.size() || p.colours + 2 * size_t(p.count) > file.size()) return false;
+  index.resize(pixels);
+  for (size_t i = 0; i < pixels; ++i) {
+    const uint8_t two = file[p.pixels + i / per_byte];
+    index[i] = p.bits == 8 ? two : i % 2 ? uint8_t(two >> 4) : uint8_t(two & 15);
+  }
+  colours.clear();
+  for (size_t at = p.colours; colours.size() < size_t(p.count); at += 2) colours.push_back(uint16_t(file[at] | file[at + 1] << 8));
+  return true;
+}
+
 }  // namespace rq
