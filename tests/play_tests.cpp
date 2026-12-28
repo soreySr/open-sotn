@@ -13,6 +13,7 @@
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
+#include "requiem/richter_scene.h"
 #include "route.h"
 
 using namespace rq;
@@ -255,6 +256,64 @@ static void test_route() {
   }
 }
 
+// A switch to stand on, a shut door behind it, the Holy Glasses, a boss, and
+// Richter: from the first room to the way up, by himself but for the blows.
+static void test_whole_way() {
+  constexpr int FLOOR = 14 * 16;
+  Room a = box("np3_80", 2, 1, 0, 0);
+  door_right(a);
+  a.objects.push_back(thing("cavern_door_lever", 120, FLOOR - 40));
+  a.objects.push_back(thing("persistent_item_drop", 220, FLOOR - 20, 0));
+  a.objects.push_back(thing("cavern_door", 400, FLOOR - 24));
+  fill(a, 24, 1, 26, 11, col::BLOCK);
+  for (int y = 11; y < 14; ++y)
+    for (int x = 24; x < 26; ++x) {
+      a.swaps.push_back({"cavern_shut", x, y, col::BLOCK, 0});
+      a.swaps.push_back({"cavern_open" + std::to_string(13 - y), x, y, 0, 0});
+    }
+  Room b = box("nz1_80", 1, 1, 2, 0);  // Karasuman's
+  door_left(b);
+  door_right(b);
+  b.objects.push_back(thing("boss_door_trigger", 128, 128));
+  Room c = box("bo6_00", 1, 1, 60, 60);
+  std::fill(c.codes.begin(), c.codes.end(), 0);
+  fill(c, 0, 13, 16, 16, 1);
+  c.objects.push_back(thing("richter", 32, 179));
+  Room d;
+  {
+    std::string text = "name throne\n---\n", error;
+    for (int y = 0; y < 64; ++y) {
+      std::string row(112, '.');
+      for (int x = 0; x < 112; ++x)
+        if (y >= (x < 20 ? 55 : x < 35 ? 54 : x < 41 ? 57 : x < 44 ? 57 + (x - 40) : 61)) row[size_t(x)] = '#';
+      if (y == 54) { row[19] = 'a'; row[20] = 'b'; }
+      for (int k = 0; k < 4; ++k) if (y == 57 + k) row[size_t(40 + k)] = '\\';
+      if (y == 60) row[56] = 'P';
+      text += row + "\n";
+    }
+    CHECK(parse_room_text(text, d, error), "%s", error.c_str());
+    d.id = "top_02";
+    d.stage = "top";
+    d.has_map = true;
+    d.map_x = 30;
+    d.map_y = 5;
+    d.objects.push_back(thing("cutscene", RichterScene::kThroneX, RichterScene::kThroneY));
+  }
+  Game g;
+  Game::StageData first, second;
+  first.prize_drops = {0x80 + item::NUM_HAND + item::HOLY_GLASSES};
+  first.teleports.push_back({2, 0, 2, 0, "nz1_80", 24, FLOOR - 25});
+  second.teleports.push_back({3, 0, 3, 0, "bo6_00", 224, 180});
+  second.teleports.push_back({1, 0, 1, 0, "np3_80", 480, FLOOR - 25});
+  g.set_stage_data("np3", first);
+  g.set_stage_data("nz1", second);
+  g.set_world({a, b, c, d}, 0);
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "", keep);
+  CHECK(r.finished && r.helps == 0, "the whole way without help (%d):%s", r.helps, all_of_it().c_str());
+  CHECK(g.castle_flags().cavern && g.castle_flags().nz1_karasuman, "by the switch and over the boss");
+}
+
 static void test_report() {
   std::vector<Finding> f{{Finding::Fault, "camera", "no0_12", 100, 200, 1, "Alucard is out of the picture (wide picture)"},
                          {Finding::Fault, "camera", "no0_12", 100, 200, 1, "Alucard is out of the picture (4:3 picture)"},
@@ -278,6 +337,7 @@ int main() {
   test_doors_check();
   test_things_check();
   test_route();
+  test_whole_way();
   test_report();
   std::printf(g_failures ? "%d FAILED\n" : "play tests OK\n", g_failures);
   return g_failures ? 1 : 0;

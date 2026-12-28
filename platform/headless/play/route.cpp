@@ -91,7 +91,10 @@ struct Route {
   // What has changed: relics had, bosses beaten.
   uint32_t seen_relics = 0;
   void look() {
-    if (g.castle_flags().inverted_open && !done.finished) { done.finished = true; story("The way into the reversed castle is open."); }
+    if (g.pillar().active() && g.pillar().up && !done.finished) {
+      done.finished = true;
+      story("The light takes him up to the reversed castle, in " + where());
+    }
     if (const uint32_t now = g.relics().found & ~seen_relics) {
       seen_relics = g.relics().found;
       for (int n = 0; n < 32; ++n)
@@ -123,7 +126,7 @@ struct Route {
     int free = 0;
     for (int k = 0; k < most && free < 4; ++k) {
       step(uint16_t(g.dialogue().active && k % 40 > 36 ? BTN_START : 0));
-      if (g.ending() || g.game_over() || g.front_end_active()) return false;
+      if ((g.ending() && g.ending()->kind != Ending::Kind::Freed) || g.game_over() || g.front_end_active()) return false;
       free = held(g) ? 0 : free + 1;
     }
     return free >= 4;
@@ -139,7 +142,7 @@ struct Route {
   void fight(int frames) {
     for (int k = 0; k < frames && !held(g); ++k) {
       const Enemy* near = nullptr;
-      int how = 200;
+      int how = 1000;
       for (const Enemy& e : g.enemies()) {
         if (e.gone || e.max_hp <= 0 || e.max_hp >= 0x7FFF || e.is_drop() || !e.can_be_hit()) continue;
         const int d = std::abs(fx_floor(e.x) - px(g)) + std::abs(fx_floor(e.y) - py(g));
@@ -151,6 +154,9 @@ struct Route {
       if (std::abs(dx) > 26) b = dx < 0 ? BTN_LEFT : BTN_RIGHT;
       else if (g.player().facing_left != (dx < 0)) b = dx < 0 ? BTN_LEFT : BTN_RIGHT;
       else if (k % 14 < 3) b = BTN_ATTACK;
+      // (Not out of the room.)
+      if (px(g) < 40) b &= uint16_t(~BTN_LEFT);
+      if (px(g) > g.room().pixel_width() - 40) b &= uint16_t(~BTN_RIGHT);
       if (dy < -40 && k % 50 < 20) b |= BTN_JUMP;
       if (dy > 24 && k % 14 < 3) b |= BTN_DOWN;
       step(b);
@@ -239,7 +245,9 @@ struct Route {
       if (bosses().count(o.name)) return true;
     return false;
   }
-  void boss() {
+  // (He may be thrown out of the room by a blow: back in then.)
+  void boss(const Port& port) {
+    const auto inside = [&] { return g.room_index() == port.room || to_port(port); };
     const std::string before = signature(g);
     const auto alive = [&] {
       return std::any_of(g.enemies().begin(), g.enemies().end(), [](const Enemy& e) {
@@ -251,7 +259,7 @@ struct Route {
     const bool richter = g.room().stage == "bo6";
     story("Meets the boss of " + where());
     if (!richter)
-      for (int k = 0; k < 24 && alive() && signature(g) == before; ++k) { fight(150); step(); settle(600); }
+      for (int k = 0; k < 24 && alive() && signature(g) == before; ++k) { fight(150); step(); settle(600); if (signature(g) == before && !inside()) return; }
     if (richter) {
       // Not him: the orb over him, that only the glasses show.
       for (int k = 0; k < 6000 && g.richter().end == RichterFight::End::None; ++k) {
@@ -266,11 +274,16 @@ struct Route {
     } else if (alive() && signature(g) == before) {
       story("The boss was not beaten in a minute of plain sword work: the test player gave the killing blow");
       for (int k = 0; k < 3000 && alive(); ++k) {
+        if (signature(g) == before && !inside()) return;
         if (k % 50 == 0) { g.beat_everything(); ++done.blows; }
         step();
       }
     } else story("Beat the boss with the sword");
-    settle(6000);
+    // What comes after: a talk, a gate that opens, the throne room.
+    for (int k = 0; k < 300; ++k) step();
+    settle(12000);
+    for (int k = 0; k < 200; ++k) step();
+    settle(12000);
   }
 
   // Everything one can do to a thing: stand by it, strike it, press up and
@@ -292,6 +305,16 @@ struct Route {
     };
     for (int k = 0; k < 60 && !changed(); ++k) step();
     ride(0);
+    // On top of what it is made of, if that is something to stand on.
+    for (const Room::Solid& s : std::vector<Room::Solid>(g.room().solids)) {
+      const int sx = (s.x0 + s.x1) / 2;
+      if (changed() || std::abs(sx - o.x) > 72 || std::abs(s.y0 - o.y) > 72 || (std::abs(sx - px(g)) < 8 && std::abs(s.y0 - 25 - py(g)) < 6)) continue;
+      if (go(at(sx, s.y0 - 25, std::max(4, (s.x1 - s.x0) / 2), 6, true), 4) != Got::There) continue;
+      x0 = px(g);
+      y0 = py(g);
+      for (int k = 0; k < 150 && !changed(); ++k) step();
+      ride(0);
+    }
     for (const uint16_t b : {uint16_t(BTN_UP), uint16_t(BTN_DOWN)}) {
       for (int k = 0; k < 50 && !changed(); ++k) step(b);
       ride(b);
@@ -336,7 +359,7 @@ struct Route {
     ++ports[which].times;
     ports[which].left_over = false;
     if (!to_port(port)) { if (g.room_index() != port.room) add_port(" (taken there)"); return; }
-    if (boss_here()) { boss(); if (g.room_index() != port.room) { add_port(" (after the fight)"); return; } }
+    if (boss_here()) { boss(port); if (g.room_index() != port.room) { add_port(" (after the fight)"); return; } }
     const Room r = g.world_room(port.room);
     const std::string start = signature(g);
     for (const Room::Object& o : r.objects)

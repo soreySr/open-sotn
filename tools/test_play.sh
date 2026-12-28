@@ -1,0 +1,47 @@
+#!/bin/bash
+# The whole test play in one command: builds, imports the disc if it is named,
+# runs the tests, then the test player: a shorter first pass, and the full one.
+#
+#   bash tools/test_play.sh [DISC.cue]
+#
+# The import goes to a folder of its own, ~/Documents/Requiem-assets/
+# test-play-cache, so that the game's own stays as it is (REQUIEM_DISC_CACHE
+# says otherwise), the reports and pictures to
+# ~/Documents/Requiem-assets/screens/test-play: outside this folder, since the
+# pictures show the game's art. PLAY_QUICK=1 stops after the first pass.
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ASSETS=${REQUIEM_ASSETS:-$HOME/Documents/Requiem-assets}
+CACHE=${REQUIEM_DISC_CACHE:-$ASSETS/test-play-cache}
+OUT=$ASSETS/screens/test-play
+BUILD=${REQUIEM_BUILD:-$ROOT/build-play}
+JOBS=$( (sysctl -n hw.ncpu || nproc) 2>/dev/null | head -1)
+
+echo "== Building"
+cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DREQUIEM_BUILD_SDL=OFF > /dev/null || exit 1
+cmake --build "$BUILD" -j "${JOBS:-4}" 2>&1 | grep -E "error|\*\*\*" && exit 1
+H=$BUILD/platform/headless/requiem_headless
+
+if [ $# -ge 1 ]; then
+  echo "== Importing the disc into $CACHE"
+  "$BUILD/platform/headless/requiem_disc" import "$1" "$CACHE" || exit 1
+fi
+if [ ! -d "$CACHE/packs" ]; then
+  echo "No imported disc in $CACHE: name your disc's .cue file to import it." >&2
+  exit 1
+fi
+mkdir -p "$OUT"
+
+echo "== The tests, with the disc's numbers"
+TABLES=$(ls "$CACHE"/packs/*/tables.json 2>/dev/null | head -1)
+(cd "$BUILD" && REQUIEM_TABLES="$TABLES" ctest -j "${JOBS:-4}" 2>&1 | tail -8) | tee "$OUT/tests.txt"
+
+echo "== First pass"
+"$H" --disc-cache "$CACHE" --play-quick "$OUT/first"
+sed -n 1,40p "$OUT/first/report.txt"
+[ -n "${PLAY_QUICK:-}" ] && exit 0
+
+echo "== Full pass"
+"$H" --disc-cache "$CACHE" --play "$OUT/full"
+echo "The reports: $OUT/first/report.txt and $OUT/full/report.txt"
+echo "What the route did, step by step: $OUT/full/route.txt"
