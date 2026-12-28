@@ -138,6 +138,11 @@ bool room_json_to_text(const Json& j, std::string& out, std::string& error) {
     if (!j["gfx_bank"].is_number() || j["gfx_bank"].as_int() < 0) return fail(error, "\"gfx_bank\" must be a bank number");
     t += "gfx_bank " + std::to_string(j["gfx_bank"].as_int()) + "\n";
   }
+  if (j.has("colour_program")) {
+    if (!j["colour_program"].is_number() || j["colour_program"].as_int() < 0)
+      return fail(error, "\"colour_program\" must be a program number");
+    t += "colour_program " + std::to_string(j["colour_program"].as_int()) + "\n";
+  }
   if (j["lightning"].as_bool()) t += "lightning\n";
   if (j.has("backdrop")) {
     const std::string b = j["backdrop"].as_string();

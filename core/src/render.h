@@ -2,6 +2,7 @@
 #include <array>
 #include <map>
 #include <vector>
+#include "requiem/stage_colours.h"
 #include "requiem/bg_blocks.h"
 #include "requiem/enemy.h"
 #include "requiem/framebuffer.h"
@@ -91,6 +92,10 @@ void draw_channel_bits(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 void draw_spyglass_scene(Framebuffer& fb, const Mechanisms& ms, int ox);
 bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox);  // false without its picture
 void draw_lift_rope(Framebuffer& fb, int x, int top, int bottom);
+// What lies behind the open sky, by the weather; `sky` when there is none.
+uint32_t outer_wall_sky_colour(const Mechanisms* ms, uint32_t sky);
+// The colours that move by themselves, for the tiles of `tiles`.
+void set_stage_colours(const StageColours* colours, const Tileset* tiles);
 // The Castle Keep's lifts, lamps and switch (render_keep.cpp); false: nothing
 // of its own, draw its frame the ordinary way.
 struct Mechanism;

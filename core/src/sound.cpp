@@ -110,6 +110,19 @@ bool Mixer::key_on(int group, int bank_no, int program, int tone, int note, int 
   return any;
 }
 
+// How loud a single channel's sound is now, on top of its own volume in the
+// effect table (SetVolume22_23), and from which side (-8 to 8).
+void Mixer::level_loop(int g, int volume, int pan) {
+  const auto e = lib_->effects.find(groups_[size_t(g)].effect);
+  const int own = e == lib_->effects.end() ? 127 : e->second.volume;
+  const float level = float(own * std::clamp(volume, 0, 127) >> 7) / 127.f, side = pan / 8.f;
+  for (Voice& v : voices_)
+    if (v.group == g) {
+      v.left = v.full_left * level * std::min(1.f, 1 - side);
+      v.right = v.full_right * level * std::min(1.f, 1 + side);
+    }
+}
+
 // The script steps due this frame (func_80135D8C).
 void Mixer::step_scripts() {
   for (int i = 0; i < 3; ++i) {
@@ -135,17 +148,32 @@ bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, 
   pan_ = std::clamp(pan, -8, 8);
   // Driver commands (include/sfx.h): SET_RELEASE_RATE_HIGH_20_21 lets go of
   // channels 20-21 (the death ambience, when Death's scene ends).
-  if (effect == 0xA1) { key_off(kGroup20); groups_[kGroup20] = {}; return true; }
+  if (effect == RELEASE_RAIN) { key_off(kGroup20); groups_[kGroup20] = {}; loops_[0] = {}; return true; }
+  if (effect == HOLD_LOOPS) {
+    for (int k = 0; k < 2; ++k) {
+      const int g = k ? kGroup22 : kGroup20;
+      for (const Voice& v : voices_) loops_[size_t(k)].held |= v.group == g && v.phase < 3 && v.loop >= 0;
+      key_off(g);
+    }
+    return true;
+  }
+  if (effect == RESUME_LOOPS) {
+    for (size_t k = 0; k < 2; ++k)
+      if (const Loop l = loops_[k]; l.held && l.effect) {
+        play(lib, l.effect, l.stage, 127, 0);  // (started at full, then set: a level of 0 can still rise)
+        level_loop(k ? kGroup22 : kGroup20, l.volume, l.pan);
+        loops_[k] = l;
+        loops_[k].held = false;
+      }
+    return true;
+  }
   if (effect == FADE_OUT) { depth_.fade_out(16); return true; }
   if (effect == FADE_OUT_SLOW) { depth_.fade_out(64); return true; }
-  if (effect == RELEASE_LOOP) { key_off(kGroup22); groups_[kGroup22] = {}; return true; }
+  if (effect == RELEASE_LOOP) { key_off(kGroup22); groups_[kGroup22] = {}; loops_[1] = {}; return true; }
   if (effect == LOOP_LEVEL) {
-    const float level = std::clamp(volume, 0, 127) / 127.f, side = pan_ / 8.f;
-    for (Voice& v : voices_)
-      if (v.group == kGroup22) {
-        v.left = v.full_left * level * std::min(1.f, 1 - side);
-        v.right = v.full_right * level * std::min(1.f, 1 + side);
-      }
+    level_loop(kGroup22, volume, pan_);
+    loops_[1].volume = volume;
+    loops_[1].pan = pan_;
     return true;
   }
   const auto e = lib.effects.find(effect);
@@ -179,14 +207,17 @@ bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, 
     case 1:  // channels 22-23: one at a time
       cut(kGroup22);
       groups_[kGroup22] = {effect, fx.priority};
+      loops_[1] = {effect, volume, pan_, stage};
       return key_on(kGroup22, fx.bank, fx.program, fx.tone, fx.note, fx.volume * volume >> 7, stage);
     case 2:  // release channels 22-23
       key_off(kGroup22);
       groups_[kGroup22] = {};
+      loops_[1] = {};
       return true;
     case 3:
       cut(kGroup20);
       groups_[kGroup20] = {effect, fx.priority};
+      loops_[0] = {effect, volume, pan_, stage};
       return key_on(kGroup20, fx.bank, fx.program, fx.tone, fx.note, fx.volume * volume >> 7, stage);
     default: {
       const int g = choose(0, 4);

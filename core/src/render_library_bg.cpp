@@ -39,24 +39,8 @@ constexpr int kScreenDistance = 1024;  // SetGeomScreen
 // lands: pulled toward the middle (128) by distance / (distance + depth).
 int project(int across, int depth) { return 128 + across * kScreenDistance / (kScreenDistance + depth); }
 
-// A picture cut from the stage (sprites.json "rects"), drawn once with its
-// palette into a picture we can sample.
-const Framebuffer* cut(const char* name, int palette) {
-  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
-  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_" + name) : nullptr;
-  if (!set || !set->has_frame(1)) return nullptr;
-  auto it = made.find({set, palette});
-  if (it == made.end()) {
-    const SpriteSet::Part& part = set->frames[1].front();
-    Framebuffer p(part.w, part.h);
-    p.clear(0);
-    SpriteDraw d;
-    d.palette = 0x8000 | palette;
-    draw_sprite(p, g_sprite_bank->palettes, *set, 1, 0, 0, d);
-    it = made.emplace(std::make_pair(set, palette), std::move(p)).first;
-  }
-  return &it->second;
-}
+// A picture cut from the stage (sprites.json "rects") in its palette as it is now.
+const Framebuffer* cut(const char* name, int palette) { return stage_picture_piece(name, palette, 1); }
 
 // A picture stretched over the box x0..x1, y0..y1 of the view (mirrored
 // when `mirror`), each corner's colour scaled by its shade (0x80 as is),

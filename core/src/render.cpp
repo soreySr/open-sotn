@@ -747,6 +747,16 @@ void blit_tile(Framebuffer& fb, const uint32_t* px, int sx, int sy, int flags) {
 // Each tile group's palette state (ShadeTiles::group; -1: the ordinary pictures).
 int g_group_shades[ShadeTiles::GROUPS] = {-1, -1, -1, -1, -1, -1, -1, -1};
 
+// The scenery colours that move by themselves (stage_colours.h), for the
+// stage's ordinary pictures.
+const StageColours* g_stage_colours = nullptr;
+const Tileset* g_colour_tiles = nullptr;
+bool colours_move(const Tileset& ts) { return g_stage_colours && &ts == g_colour_tiles; }
+const uint32_t* layer_tile(const Tileset& ts, int id) {
+  const uint32_t* px = colours_move(ts) ? g_stage_colours->tile(id) : nullptr;
+  return px ? px : ts.tile(id);
+}
+
 // Draw a tile layer of w x h tiles scrolled to (scroll_x, scroll_y), the way
 // the original walks its layers: tiles before the layer's start or past its
 // end are simply not drawn, unless the layer wraps every 16 tiles.
@@ -773,7 +783,7 @@ void draw_layer(Framebuffer& fb, const Tileset& ts, const std::vector<uint16_t>&
       if (tx >= w) break;
       const int id = ids[size_t(ty) * w + tx];
       const uint32_t* px = shade ? shade->tile(id, state, g_group_shades) : nullptr;
-      if (!px) px = ts.tile(id);
+      if (!px) px = layer_tile(ts, id);
       if (px) blit_tile(fb, px, x0, y0, flags);
     }
   }
@@ -798,13 +808,21 @@ struct BgExtension {
   std::string room;
   const uint16_t* ids = nullptr;
   int w = 0, h = 0;
+  bool moves = false;      // some of its colours move by themselves:
+  uint32_t version = 0;    // made with them as they were then
   std::vector<uint32_t> left, right;  // kBgExtend x h each; left's column 0 is the farthest out
 };
 std::vector<BgExtension> g_bg_ext;
 
 const BgExtension& bg_extension(const Room& room, const Tileset& ts) {
-  for (const BgExtension& e : g_bg_ext)
-    if (e.tiles == &ts && e.room == room.id && e.ids == room.bg.data()) return e;
+  const uint32_t version = colours_move(ts) ? g_stage_colours->version() : 0;
+  for (size_t k = 0; k < g_bg_ext.size(); ++k) {
+    const BgExtension& e = g_bg_ext[k];
+    if (e.tiles != &ts || e.room != room.id || e.ids != room.bg.data()) continue;
+    if (!e.moves || e.version == version) return e;
+    g_bg_ext.erase(g_bg_ext.begin() + std::ptrdiff_t(k));
+    break;
+  }
   if (g_bg_ext.size() > 8) g_bg_ext.erase(g_bg_ext.begin());
   BgExtension e;
   e.tiles = &ts;
@@ -812,11 +830,14 @@ const BgExtension& bg_extension(const Room& room, const Tileset& ts) {
   e.ids = room.bg.data();
   e.w = room.bg_width * 16;
   e.h = room.bg_height * 16;
+  e.version = version;
   std::vector<uint32_t> img(size_t(e.w) * size_t(e.h), 0);
   for (int ty = 0; ty < room.bg_height; ++ty)
     for (int tx = 0; tx < room.bg_width; ++tx) {
-      const uint32_t* t = ts.tile(room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)]);
+      const int id = room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)];
+      const uint32_t* t = layer_tile(ts, id);
       if (!t) continue;
+      e.moves |= colours_move(ts) && g_stage_colours->moves(id);
       for (int y = 0; y < 16; ++y)
         for (int x = 0; x < 16; ++x) img[size_t(ty * 16 + y) * size_t(e.w) + size_t(tx * 16 + x)] = t[y * 16 + x];
     }
@@ -2034,6 +2055,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   const bool dream = room.stage == dream::STAGE;  // the Succubus's nightmare
   if (dream) sky = rgb(40, 24, 24);
   sky = quarters_sky(g_mechs, room, sky);
+  sky = outer_wall_sky_colour(g_mechs, sky);
   sky = chapel_hall_backdrop(room, alive, sky);
   sky = keep_sky_colour(room, alive, sky);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
@@ -2265,6 +2287,10 @@ void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset
   g_mech_set = set1;
   g_mech_tiles = tiles;
   g_mech_cam_y = cam_y;
+}
+void set_stage_colours(const StageColours* colours, const Tileset* tiles) {
+  g_stage_colours = colours;
+  g_colour_tiles = tiles;
 }
 void set_marble_sky(const MarbleSky* sky) { g_marble_sky = sky; }
 void set_screen_offset(int x) { g_screen_off = x; }
@@ -2621,21 +2647,25 @@ void draw_pic_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], c
 // A whole picture of the stage's, cut from a texture page (<stage>_<name>),
 // in a palette.
 const Framebuffer* stage_picture(const char* name, int palette, int frame) {
-  static std::map<std::tuple<const SpriteSet*, int, int>, Framebuffer> made;
+  // Made again when the palette's colours have changed since.
+  struct Made { Framebuffer picture; std::array<uint16_t, 16> colours; };
+  static std::map<std::tuple<const SpriteSet*, int, int>, Made> made;
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_" + name) : nullptr;
   if (!set || !set->has_frame(frame)) return nullptr;
   const std::tuple key{set, palette, frame};
+  const auto* own = g_sprite_bank->palettes.find(palette);
+  const std::array<uint16_t, 16> colours = own ? *own : std::array<uint16_t, 16>{};
   auto it = made.find(key);
-  if (it == made.end()) {
+  if (it == made.end() || it->second.colours != colours) {
     const SpriteSet::Part& part = set->frames[size_t(frame)].front();
     Framebuffer p(part.w, part.h);
     p.clear(0);
     SpriteDraw d;
     d.palette = 0x8000 | palette;
     draw_sprite(p, g_sprite_bank->palettes, *set, frame, 0, 0, d);
-    it = made.emplace(key, std::move(p)).first;
+    it = made.insert_or_assign(key, Made{std::move(p), colours}).first;
   }
-  return &it->second;
+  return &it->second.picture;
 }
 const Framebuffer* weed_picture(int palette) { return stage_picture("weed", palette); }
 

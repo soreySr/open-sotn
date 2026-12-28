@@ -123,6 +123,15 @@ bool parse_room_text(std::string_view text, Room& out, std::string& error) {
         room.gfx_bank = std::stoi(v);
         continue;
       }
+      if (line.substr(0, 15) == "colour_program ") {
+        const std::string v(line.substr(15));
+        if (v.empty() || v.size() > 4 || v.find_first_not_of("0123456789") != std::string::npos) {
+          error = "line " + std::to_string(line_no) + ": expected 'colour_program N'";
+          return false;
+        }
+        room.colour_program = std::stoi(v);
+        continue;
+      }
       if (line.substr(0, 8) == "layer_z ") {
         int z[2] = {-1, -1}, n = 0;
         std::string_view rest = line.substr(8);

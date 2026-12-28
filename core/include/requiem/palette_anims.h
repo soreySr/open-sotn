@@ -30,6 +30,7 @@ namespace rq {
 struct PaletteProgram {
   int kind = 0;
   int freq = 0;
+  int groups = 0;  // groups it belongs to by itself (the kind's high byte), whatever starts it
   struct Frame {
     int offset = 0;                 // the first colour: palette * 16 + colour
     std::vector<uint16_t> colours;
@@ -47,6 +48,8 @@ class PaletteEffects {
   void set_programs(const std::map<int, PaletteProgram>* programs) { programs_ = programs; }
   // Starts a program; false when it doesn't exist or every slot is busy.
   bool start(int code);
+  // The same for a stage's own program (stage_colours.h), by number and groups.
+  bool start_program(int id, int groups);
   // Stops every program in group `group` (1-8), or all of them (0).
   void stop(int group);
   // One frame; colours not yet touched are read from `base`.
@@ -56,6 +59,10 @@ class PaletteEffects {
   // Forgets the colours set so far (a new colour table was loaded).
   void forget_colours() { colours_.clear(); }
   bool running() const;
+  const std::map<int, uint16_t>& colours() const { return colours_; }
+  uint32_t writes() const { return writes_; }  // goes up whenever colours are set
+  // Keeps only the colours that differ from `base`, for a base that never changes.
+  void keep_only_changes() { only_changes_ = true; }
 
  private:
   struct Slot {
@@ -66,12 +73,14 @@ class PaletteEffects {
     int steps_left = 0;
   };
   uint16_t colour(const PaletteTable& base, int at) const;
-  void write(const PaletteProgram::Frame& f);
+  void write(const PaletteTable& base, const PaletteProgram::Frame& f);
   bool approach(const PaletteTable& base, const PaletteProgram::Frame& f);
 
   const std::map<int, PaletteProgram>* programs_ = nullptr;
   std::array<Slot, kSlots> slots_{};
   std::map<int, uint16_t> colours_;  // palette * 16 + colour -> colour
+  uint32_t writes_ = 0;
+  bool only_changes_ = false;
 };
 
 }  // namespace rq

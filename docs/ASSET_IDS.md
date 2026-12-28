@@ -70,8 +70,8 @@ sword is a solid), `familiars.palettes`, `<stage>_cutscene.bin`, `hud.txt`,
 
 ### Per-stage assets (`stages.<stage>.<key>`)
 
-`tiles`, `lit_tiles`, `hall_tiles`, `pages`, `sprites` (a set prefix),
-`data`, `music`, `teleports`. Stage ids are the original's: `no3`, `np3`,
+`tiles`, `lit_tiles`, `hall_tiles`, `colours`, `moving_tiles`, `pages`,
+`sprites` (a set prefix), `data`, `music`, `teleports`. Stage ids are the original's: `no3`, `np3`,
 `nz0`, and so on.
 
 ### Game tables

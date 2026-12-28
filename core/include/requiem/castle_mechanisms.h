@@ -566,6 +566,9 @@ class Mechanisms {
     uint32_t seed = 0x2545F491u;
     int next() { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0x7FFF; }
   } weather;
+  // The colour program and the colour behind everything for a weather (no1_weather).
+  struct SkyLook { int program = 0; uint8_t r = 0, g = 0, b = 0; };
+  static SkyLook sky_look(int no1_weather);
   void clear() {
     list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
     keep_lift_y = 0;

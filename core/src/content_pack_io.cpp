@@ -87,6 +87,8 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
         if (s.has("lit_tiles") && !pack_path(p, s["lit_tiles"], "lit_tiles", f.lit_tiles, error)) return 0;
         if (s.has("hall_tiles") && !pack_path(p, s["hall_tiles"], "hall_tiles", f.hall_tiles, error)) return 0;
         if (s.has("pages") && !pack_path(p, s["pages"], "pages", f.pages, error)) return 0;
+        if (s.has("colours") && !pack_path(p, s["colours"], "colours", f.colours, error)) return 0;
+        if (s.has("moving_tiles") && !pack_path(p, s["moving_tiles"], "moving_tiles", f.moving_tiles, error)) return 0;
         if (s.has("data") && !pack_path(p, s["data"], "data", f.data, error)) return 0;
         if (s.has("music")) f.music = s["music"].as_int();
         if (s.has("own_map")) f.own_map = s["own_map"].as_bool();
