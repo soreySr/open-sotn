@@ -368,8 +368,9 @@ void Player::start_high_jump(uint16_t held) {
 void Player::land() {
   // The landing's footfall (func_8010FDF8): a hard stomp from a fast fall
   // or a running landing, otherwise a soft one.
-  if (vy > phys::HARD_LANDING || (!swing.active && !land_into_walk && abs_fx(vx) > FX(2))) land_sound = sfx::STOMP_HARD_B;
-  else land_sound = sfx::STOMP_SOFT_B;
+  const bool heavy = vy > phys::HARD_LANDING || (!swing.active && !land_into_walk && abs_fx(vx) > FX(2));
+  land_sound = heavy ? sfx::STOMP_HARD_B : sfx::STOMP_SOFT_B;
+  if (heavy) cue_effect(maker::BURST);  // the hard one raises dust
   if (vy > phys::HARD_LANDING) {
     if (sub == sub::JUMP_DIVE_KICK || state == PlayerState::Jump)
       start_crouch(sub::CROUCH_DIVE_LAND, vx / 2);  // keeps half the speed (C-style truncation)
@@ -783,7 +784,8 @@ void Player::step_hit(uint16_t held, const Room& room) {
       if (vy > phys::MAX_FALL_SPEED) vy = phys::MAX_FALL_SPEED;
       if (contact.ceiling && vy < -phys::JUMP_CUT_SPEED) vy = -phys::JUMP_CUT_SPEED;
       // (The original's movement flag 0x20000: its crouch routine, mode 3.)
-      if (vy >= 0 && contact.ground) { start_crouch(sub::CROUCH_DIVE_LAND, vx); hit_landing = true; return; }
+      // However gently he comes down from a blow, it raises dust.
+      if (vy >= 0 && contact.ground) { cue_effect(maker::BURST); start_crouch(sub::CROUCH_DIVE_LAND, vx); hit_landing = true; return; }
       if ((anim.anim == Anim::HitAir || anim.anim == Anim::HitAirB || anim.anim == Anim::HitAirC || anim.anim == Anim::HitThrown) &&
           anim.timer < 0) {
         anim.set(Anim::HitAirEnd);
@@ -2933,6 +2935,7 @@ void Player::step_stone(uint16_t pressed) {
       vx = vy = 0;
       land_sound = sfx::WALL_DEBRIS_B;
       stone_thud = true;
+      cue_effect(maker::BURST);  // the dust of any fall after a blow, under the stone's own
       static constexpr Anim kLooks[3] = {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched};
       cue_effect(stone_look == 2 ? maker::LOW_CLOUD : maker::CLOUD, stone_look == 2 ? 7 : 3);
       anim.set(kLooks[stone_look]);

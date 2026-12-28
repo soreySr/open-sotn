@@ -7532,6 +7532,83 @@ static void test_dash_and_slope_dust(bool have_tables) {
       if (const std::string id = t->id(); id == "hero.effect_makers" || id.starts_with("hero.smoke_")) t->set({});
 }
 
+// Dust as he lands: from a fast fall, at speed, or after a blow; none from an
+// ordinary jump, none in the middle of a swing unless he falls fast.
+static void test_landing_dust(bool have_tables) {
+  if (!have_tables)  // made-up numbers, enough to see puffs made
+    for (GameTableBase* t : game_tables()) {
+      const std::string id = t->id();
+      std::vector<long long> v(t->ints(), id == "hero.smoke_size" ? 0x40 : 0);
+      if (id == "hero.effect_makers") { v[maker::BURST * 6] = 2; v[maker::BURST * 6 + 1] = 3; v[maker::BURST * 6 + 2] = 1; v[maker::BURST * 6 + 4] = 0x10; }
+      if (id == "hero.effect_makers" || id.starts_with("hero.smoke_")) t->set(v);
+    }
+  // Above the floor, in a hall of its own, let go with the speed given.
+  struct Drop { const char* what; int rows; fx vx, vy; bool swinging, into_walk; PlayerState state; int sub; bool dust; };
+  const Drop drops[] = {
+      {"a short fall", 2, 0, 0, false, false, PlayerState::Jump, sub::JUMP_FALL, false},
+      {"a long fall", 14, 0, 0, false, false, PlayerState::Fall, 0, true},
+      {"a long jump down", 14, 0, 0, false, false, PlayerState::Jump, sub::JUMP_FALL, true},
+      {"landing at speed", 1, FX(4), FX(3), false, false, PlayerState::Jump, sub::JUMP_FALL, true},
+      {"landing at speed into a walk", 1, FX(4), FX(3), false, true, PlayerState::Fall, 0, false},
+      {"landing at speed in a swing", 1, FX(4), FX(3), true, false, PlayerState::Fall, 0, false},
+      {"a dive kick", 3, FX(4.5), FX(6), false, false, PlayerState::Jump, sub::JUMP_DIVE_KICK, true},
+      {"a light blow in the air", 1, FX(1), 0, false, false, PlayerState::Hit, sub::HIT_AIR, true},
+      {"turned to stone", 1, 0, 0, false, false, PlayerState::Stone, 0, true},
+  };
+  std::string hall = std::string(40, '#') + "\n";
+  for (int y = 0; y < 18; ++y) hall += y == 17 ? "#...P" + std::string(34, '.') + "#\n" : "#" + std::string(38, '.') + "#\n";
+  hall += std::string(40, '#') + "\n";
+  for (const Drop& d : drops) {
+    Game g;
+    g.set_room(make_room(hall.c_str()));
+    run(g, 10, 0);
+    Player& p = g.mutable_player();
+    p.y -= fx_from_int(d.rows * 16);
+    g.step(InputFrame{0});
+    if (d.state == PlayerState::Stone) {
+      p.petrify(4, 1, false);
+    } else {
+      p.state = d.state;
+      p.sub = d.sub;
+      p.vx = d.vx;
+      p.vy = d.vy;
+      p.land_into_walk = d.into_walk;
+      p.swing.active = d.swinging;
+      p.anim.set(Anim::Fall);
+    }
+    HeroEffects seen;
+    int raised = 0, puffs = 0;
+    bool down = false;
+    for (int f = 0; f < 150 && !down; ++f) {
+      const bool swung = p.swing.active;
+      g.step(InputFrame{0});
+      down = p.contact.ground && p.vy >= 0 && p.land_sound != 0;
+      if (d.state == PlayerState::Hit) down = p.state == PlayerState::Crouch;
+      int now = 0;
+      for (int i = 0; i < p.effect_cues; ++i) now += p.effect_cue[size_t(i)].maker == maker::BURST && p.effect_cue[size_t(i)].kind == 0;
+      CHECK(now == int(down && d.dust), "%s: %d of dust, down %d", d.what, now, down);
+      CHECK(!d.swinging || swung, "%s: still swinging", d.what);
+      if (d.state != PlayerState::Hit && d.state != PlayerState::Stone && down)
+        CHECK((p.land_sound == sfx::STOMP_HARD_B) == d.dust, "%s: the stomp goes with the dust", d.what);
+      raised += now;
+      seen.update(p);
+    }
+    CHECK(down, "%s: he lands", d.what);
+    size_t most = seen.puffs.size();
+    for (int f = 0; f < 30; ++f) {
+      g.step(InputFrame{0});
+      p.effect_cues = 0;
+      seen.update(p);
+      most = std::max(most, seen.puffs.size());
+    }
+    puffs = int(most);
+    CHECK((raised > 0) == d.dust && (d.state == PlayerState::Stone || (puffs > 0) == d.dust), "%s: raised %d, %d puffs", d.what, raised, puffs);
+  }
+  if (!have_tables)
+    for (GameTableBase* t : game_tables())
+      if (const std::string id = t->id(); id == "hero.effect_makers" || id.starts_with("hero.smoke_")) t->set({});
+}
+
 // Death in a game begun at the title screen: the game over screen, the title,
 // and back to the save, with nothing of the lost game left over. Made-up
 // rooms and pictures; saves in a temporary folder.
@@ -7853,6 +7930,7 @@ int main() {
   test_death();
   test_flung();
   test_dash_and_slope_dust(have_tables);
+  test_landing_dust(have_tables);
   if (have_tables) test_familiars();
   if (have_tables) test_faerie_and_sword();
   test_water();

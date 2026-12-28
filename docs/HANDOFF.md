@@ -17,7 +17,7 @@ object lists:
   type 25) and the clouds (`keep_clouds`, type 26). No code handles either.
 - The statue and block that close the chapel's short cut to Olrox's Quarters
   (dai types 25 and 26, castle flag NO2_TO_DAI_SHORTCUT).
-- Dust on a hard landing, and echo on sounds (sections below).
+- Echo on sounds (sections below).
 
 ## Done 2026-12-28: the Talisman's ghosts (the "Axe Lord armor's burst")
 
@@ -276,8 +276,19 @@ Left:
   disc: the core tests with `REQUIEM_TABLES`, and a look at both.
   `awk '$1=="equip" && ($8==23||$8==27)'` on the cache's `player/weapons.txt`
   lists the records; column 10, the lock, has to be over 6 for any dust.
-- A hard landing raises no dust: the original makes maker 0 there
-  (`func_8010FDF8`, wherever `Player::land` plays the hard stomp).
+- The dust of a hard landing (done 2026-12-28, engine only): maker 0, as in
+  `func_8010FDF8`, wherever `Player::land` plays the hard stomp (a fall past
+  6.875 px a frame, or touching down at over 2 px a frame sideways unless in
+  a swing or into a walk), and on every fall after a blow, turned to stone
+  included. The Doppelganger's too, as he moves by the same code. The wolf's
+  was in already. `test_landing_dust`. With the disc: the core tests with
+  `REQUIEM_TABLES`, and `tools/regression.sh`: no state hash should change,
+  frame hashes only where he lands hard.
+  Seen beside it, not done: the hard stomp's sound is missing when he lands
+  after a blow or as stone (`step_hit`, `step_stone`); robbed of his gear he
+  should raise maker 0 too (`start_robbed`, PlayerStepUnk48); as stone, maker
+  39 as well; the castle door's push kicks up a stage effect
+  (`opening_run.h`).
 
 ## Done 2026-12-28: Maria in the Royal Chapel
 
