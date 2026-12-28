@@ -408,8 +408,7 @@ the core tests guard the importer's output. A developer cache:
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
   - The Wereskeleton's code is in NO1.BIN, but no Outer Wall room on the
-    US disc places one; it is placed in the Catacombs and will be done
-    with that stage.
+    US disc places one; it is placed in the Catacombs, where it works.
   - Its name banner shows once, as Marble Gallery's does (cut from bank 5,
     kept by a saved castle flag, the original's NO1_STAGE_FLAG).
   - The elevator (`outer_wall_lift.cpp`) runs between its three floors once

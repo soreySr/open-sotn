@@ -213,3 +213,32 @@ Left out or simplified:
 - The exact palette tables of his blinking, afterimages and power-up rings are our own approximations.
 - His answers to Alucard's spells wait for spells to exist.
 - Not yet played by a person: difficulty and feel are checked only by scripted and random play.
+
+## The Abandoned Mine and the Catacombs (2026-12-27)
+
+Done: both stages with their bosses, chi and cat with bo7 (Cerberus) and bo1 (Granfaloon).
+
+- Mine: the demon switch and its wall, the cracked wall, the falling stairs and step (`mine_works.cpp`); Gremlin, Salem
+  Witch, Venus Weed (`mine_enemies.cpp`, `render_mine.cpp`).
+- Catacombs: cracked walls, coffins, stone lifts, the spike room's switch (`catacombs_works.cpp`); lava, cavern, the
+  dark spike room and the bat's echo in it (`catacombs_scenery.cpp`); the slimes, Wereskeleton, Grave Keeper
+  (`catacombs_enemies.cpp`); Bone Ark, Lossoth, Discus Lord, Hellfire Beast (`catacombs_beasts.cpp`, `render_beasts.cpp`).
+- Both bosses share `lair_fight.h` (gates, music, prize, the recorded win) and `Game::place_lair` / `update_lair`:
+  `cerberus.cpp`, `granfaloon.cpp`, `render_granfaloon.cpp`. Cerberus's code isn't in the decomp; his behaviour was read
+  from a machine-code listing. Once beaten, the way in leads to the stage's own empty room instead.
+- Granfaloon and his gates are drawn behind the room's tiles when their depth is below them (`draw_behind_tiles` in
+  `render.cpp`); every other enemy still goes over the tiles. `SpriteDraw::swap_from` / `swap_to` run his glow.
+- `enemy_tools.h` holds small helpers these enemies share. A GameTable must be declared at file scope: one inside a
+  function registers too late and never loads.
+- Every doorway of the four stages was tried by a program (`links.cpp`), and the ways between the Caverns, the Mine and
+  the Catacombs, both beaten bosses' rooms and the lit spike room were re-entered. Probes:
+  `~/Documents/Requiem-assets/_probe/mine/` (`probe`, `links`, `col`, `tools/checks.sh`).
+
+Left for later:
+- The demon switch opens only to the demon familiar, so mine rooms 4, 5 and 6 (Venus Weed, the Ring of Ares) can't be
+  reached in play until the familiars exist.
+- The Mine's far right door (chi_13) leads to the warp room, which its own thread builds.
+- The echo's light in the spike room ignores the bat's lean.
+- The Grave Keeper at a ledge: TODO(verify) in `catacombs_enemies.cpp`.
+- Kicked up past the top of his room, Granfaloon jumps to the left limit: the original's own slip, kept on purpose.
+- Bosses' fights were watched with scripted buttons, not yet played by a person: difficulty and feel are unchecked.

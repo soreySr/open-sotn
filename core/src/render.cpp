@@ -1895,7 +1895,15 @@ void draw_behind_tiles(Framebuffer& fb, const Room& room, int cam_x, int cam_y) 
   for (const Enemy& e : *g_falls)
     if (behind_tiles(room, e)) deep.push_back(&e);
   std::stable_sort(deep.begin(), deep.end(), [](const Enemy* a, const Enemy* b) { return a->z < b->z; });
+  if (deep.empty()) return;
+  // Its lowest row is an empty one the original never showed: the ball,
+  // waiting under the floor, stays out of sight there too.
+  const int end = std::max(0, room.pixel_height() - 16 - cam_y);
+  std::vector<uint32_t> below;
+  for (int y = end; y < fb.height(); ++y)
+    for (int x = 0; x < fb.width(); ++x) below.push_back(fb.get(x, y));
   for (const Enemy* e : deep) draw_enemy(fb, *e, cam_x, cam_y);
+  for (size_t k = 0; k < below.size(); ++k) fb.put(int(k) % fb.width(), end + int(k) / fb.width(), below[k]);
 }
 
 void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool lit,
