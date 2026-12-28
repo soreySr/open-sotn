@@ -114,15 +114,24 @@ struct HeroEffects {
   std::vector<Shape> shapes;
   std::vector<Ghost> ghosts;
   std::vector<Statue> statues;  // one at most
+  // A heart that rises from him, swaying ever slower, and flickers away
+  // (the Blood Cloak's, the Alucard Shield's).
+  struct Heart { fx x = 0, y = 0; int sway = 0, pace = 0x40, left = 0x80; };
+  std::vector<Heart> hearts;
+  // Him in white as he stood when time was stopped, wearing off.
+  struct Imprint { fx x = 0, y = 0; int set = 0, frame = 0, light = 0x80; bool left = false; };
+  std::vector<Imprint> imprints;
   std::vector<int> words;  // that a maker asks for this frame (status_words.h shows them)
+  std::vector<int> sounds; // what is heard of it this frame: the crackle of lightning, ice
+  bool his_double = false; // the Doppelganger's: ice sounds otherwise on him
   uint32_t seed = 0x2F6E2B1;
   uint32_t dark_count = 0;
 
   bool any() const {
     return !makers.empty() || !puffs.empty() || !dots.empty() || !ribbons.empty() || !ices.empty() || !sparkles.empty() || !shapes.empty() ||
-           !ghosts.empty() || !statues.empty();
+           !ghosts.empty() || !statues.empty() || !hearts.empty() || !imprints.empty();
   }
-  void clear() { const uint32_t keep = seed; *this = HeroEffects{}; seed = keep; }
+  void clear() { const uint32_t keep = seed; const bool his = his_double; *this = HeroEffects{}; seed = keep; his_double = his; }
   // `dying`: he has just been struck down (what then clings to him stays).
   void cue(const Player& p, int maker, int kind = 0, int dx = 0, int dy = 0);
   // A blow of this element landed on him (its lights are hero_lights.h's).
@@ -132,6 +141,10 @@ struct HeroEffects {
   // Dust kicked up at a place, off no maker of his: the castle's own, as he is
   // carried in through its door. One of four sizes, the larger the quicker.
   void kick_up(fx x, fx y);
+  void raise_heart(const Player& p);
+  // Time stops (nothing of a bat's or a wolf's shape is left), or runs again.
+  void stop_time(const Player& p);
+  void run_time() { imprints.clear(); }
   // One frame, after his own; begins with what he asked for in it.
   void update(const Player& p, bool dying = false);
 
@@ -146,6 +159,7 @@ struct HeroEffects {
   bool step_ribbon(const Player& p, Ribbon& r);
   bool step_ice(const Player& p, Ice& i);
   bool step_statue(const Player& p, Statue& s);
+  bool step_heart(Heart& h);
   void make_ghost(const Player& p, bool red);
 };
 

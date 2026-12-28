@@ -166,6 +166,7 @@ const HeroEffects* set_hero_effects(const HeroEffects* effects);  // returns the
 void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y);
 // One of the Talisman's ghosts of him.
 void draw_hero_ghost(Framebuffer& fb, const Player& who, const HeroEffects::Ghost& g, int cam_x, int cam_y);
+void draw_hero_imprint(Framebuffer& fb, const Player& who, const HeroEffects::Imprint& im, int cam_x, int cam_y);
 // The pieces of the stone he has broken out of.
 void draw_statue_pieces(Framebuffer& fb, const HeroEffects& fx, const Player& who, int cam_x, int cam_y);
 // What flies off him (hero_effects.h): the part behind him, or in front.

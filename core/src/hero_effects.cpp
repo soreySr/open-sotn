@@ -7,6 +7,7 @@
 #include "requiem/enemy.h"
 #include "requiem/game_tables.h"
 #include "requiem/player.h"
+#include "requiem/sfx_ids.h"
 #include "requiem/sprites.h"
 #include "requiem/status.h"
 #include "requiem/trig.h"
@@ -382,6 +383,8 @@ void HeroEffects::make(const Player& p, Maker& m, int step, bool dying) {
       r.thrown = p.vy != 0 && !dying;
       r.edges.fill({m.x, m.y, m.x, m.y, false});
       ribbons.push_back(r);
+      sounds.push_back(sfx::MAGIC_SWITCH);
+      sounds.push_back(sfx::THUNDER_B);
       break;
     }
     case FROST: {
@@ -398,6 +401,7 @@ void HeroEffects::make(const Player& p, Maker& m, int step, bool dying) {
         s.half = !roll(2);
       }
       ices.push_back(i);
+      if (!his_double) sounds.push_back(sfx::MAGIC_SWITCH);
       break;
     }
     case STONE_SHELL: {
@@ -532,8 +536,10 @@ bool HeroEffects::step_ice(const Player& p, Ice& i) {
   } else {
     i.x = p.x;
     i.y = p.y;
-    if (i.stays ? i.clock > 20 : !struck_now(p) || (i.thrown && (p.contact.wall_left || p.contact.wall_right)))
+    if (i.stays ? i.clock > 20 : !struck_now(p) || (i.thrown && (p.contact.wall_left || p.contact.wall_right))) {
       i.ending = 0x40;
+      sounds.push_back(his_double ? sfx::MAGIC_SWITCH : sfx::GLASS_BREAK_B);
+    }
   }
   if (i.ending == 0) return true;
   for (Ice::Shard& s : i.shards) {
@@ -584,8 +590,32 @@ bool HeroEffects::step_statue(const Player& p, Statue& s) {
   return true;
 }
 
+void HeroEffects::raise_heart(const Player& p) {
+  Heart h;
+  h.x = p.x;
+  h.y = p.y - fx_from_int(16);
+  hearts.push_back(h);
+}
+
+bool HeroEffects::step_heart(Heart& h) {
+  h.y -= FX(0.5);
+  h.x += icos(h.sway) * 8;
+  h.sway += h.pace;
+  if (h.left % 4 == 0) --h.pace;
+  return --h.left > 0;
+}
+
+void HeroEffects::stop_time(const Player& p) {
+  imprints.clear();
+  if (frame_set_of(p.anim.anim) != FrameSet::Alucard) return;
+  imprints.push_back({p.x, p.y, int(FrameSet::Alucard), p.anim.frame(), 0x80, p.facing_left});
+}
+
 void HeroEffects::update(const Player& p, bool dying) {
   words.clear();
+  sounds.clear();
+  std::erase_if(hearts, [this](Heart& h) { return !step_heart(h); });
+  std::erase_if(imprints, [](Imprint& i) { return --i.light < 4; });
   if (!kMakers.loaded() || !kSmokeSize.loaded()) return;
   // What is out moves first, so that what is made now shows as it is made.
   std::vector<Puff> old;

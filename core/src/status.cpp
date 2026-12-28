@@ -423,7 +423,7 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
   if (s.hp <= taken) { s.hp = 0; r.dead = true; }
   else {
     s.hp -= taken;
-    if (s.worn(item::BLOOD_CLOAK)) s.add_hearts(taken);
+    if (s.worn(item::BLOOD_CLOAK) && s.hearts < s.hearts_max) { s.add_hearts(taken); r.heart = true; }
     if (s.worn(item::FURY_PLATE)) s.buffs[Status::MORE_DEF] = std::max(s.buffs[Status::MORE_DEF], 0x200);
   }
   return r;

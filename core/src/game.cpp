@@ -1075,7 +1075,27 @@ void Game::show_struck(int element, bool dead) {
       break;
     }
   hero_lights_.struck(element, dead);
-  hero_effects_.struck(player_, element, strong, dead);
+  if (dead || !player_.armored()) hero_effects_.struck(player_, element, strong, dead);  // (the armor is only knocked over)
+}
+
+// And what is heard of it under his cry: fire bursts, a blade goes in. The
+// lightning's crackle and the ice are their pictures' own (hero_effects.h).
+void Game::hear_struck(int element) {
+  if (player_.armored() || (element & (ELEMENT_CURSE | ELEMENT_POISON))) return;
+  if (element & ELEMENT_FIRE) play_sfx(sfx::FM_EXPLODE_SWISHES);
+  else if (!(element & (ELEMENT_THUNDER | ELEMENT_ICE)) && (element & ELEMENT_CUT)) play_sfx(SFX_WEAPON_STAB);
+}
+
+// A heart that he is given and doesn't pick up is seen and heard.
+void Game::heart_rises() {
+  hero_effects_.raise_heart(player_);
+  play_sfx(SFX_HEART_PICKUP);
+}
+
+void Game::give_hearts(int n) {
+  if (status_.hearts >= status_.hearts_max) return;
+  status_.add_hearts(n);
+  heart_rises();
 }
 
 // The player's hit: its damage by Alucard's defence and resistances
@@ -1084,6 +1104,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (dying_ || scene_safe_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
   const bool stone = player_.state == PlayerState::Stone;
   const PlayerDamage d = handle_player_damage(status_, amount, element, stone, status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
+  if (d.heart) heart_rises();
   if (d.healed) {
     heal_shown(d.healed);
     untouchable(12);
@@ -1162,7 +1183,10 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     case 2: base = 5; pick = 1; break;
     default: break;
   }
-  if (!d.dead) play_sfx(kGrunts[base + (pick ? rand8() & 1 : 0)]);
+  if (!d.dead) {
+    play_sfx(kGrunts[base + (pick ? rand8() & 1 : 0)]);
+    hear_struck(element);
+  }
 }
 
 // At 0 HP: his death begins, and the count to his coming back.
@@ -1178,6 +1202,7 @@ void Game::strike_down(Player::DeathBy by, bool from_right) {
 void Game::crash_hurts_him() {
   const PlayerDamage d = handle_player_damage(status_, flung_damage_ / 2, 2, false,
                                               status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
+  if (d.heart) heart_rises();
   damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
   if (d.dead) { strike_down(Player::DeathBy::Blow, player_.hit_from_right); return; }
   red_tint_ = 4;
@@ -2978,6 +3003,8 @@ void Game::reset() {
   transition_ = Transition{};
   taken_.clear();
   water_pain_ = 0;
+  magic_ring_ = -1;
+  time_held_ = false;
   pending_damage_ = -1;
   castle_music_ = false;
   castle_map_ = CastleMap{};
@@ -3132,6 +3159,7 @@ void Game::update_water() {
   if (!player_.deep_water || relics_.holy_symbol || dying_ || player_.invincible_timer > 0 ||
       player_.state == PlayerState::Hit)
     return;
+  hero_lights_.shimmer(hero_light::DROWNING);
   if (!water_pain_) play_sfx(VO_PAIN_E);
   water_pain_ = 0x20;
   if (frame_ % 10 == 0) {
@@ -3172,6 +3200,33 @@ void Game::shoot_fireball(fx x, int y) {
 void Game::step_words() {
   words_.update(player_.x - fx_from_int(scenery_x()), player_.y - fx_from_int(cam_y_), player_.contact.ground, view_extra() / 2);
   if (words_.clink) play_sfx(sfx::GUARD_TINK);
+}
+
+void Game::step_lights() {
+  HeroLights::Causes why;
+  why.poison = status_.poison;
+  why.curse = status_.curse;
+  why.in_water = player_.deep_water && !relics_.holy_symbol;
+  why.agunea = std::any_of(hands_.shots.begin(), hands_.shots.end(), [](const HandShot& s) { return s.alive && s.kind == ShotKind::Agunea; });
+  hero_lights_.update(player_, why);
+}
+
+// His MP full again: a ring of light and a chime, but only once he is himself
+// and on his feet (func_80109990 and the states whose status has 0x100000).
+void Game::watch_magic() {
+  const bool full = status_.mp >= status_.mp_max;
+  if (magic_ring_ < 0) magic_ring_ = !full;
+  if (!full) { magic_ring_ = 1; return; }
+  if (!magic_ring_) return;
+  switch (player_.state) {
+    case PlayerState::Walk: case PlayerState::Crouch: case PlayerState::Fall: case PlayerState::Jump:
+    case PlayerState::HighJump: case PlayerState::Spell: break;
+    case PlayerState::Stand: if (player_.sub != sub::CHAIR_SIT) break; return;
+    default: return;
+  }
+  magic_ring_ = 0;
+  hero_lights_.outline(hero_outline::MAGIC_FULL);
+  play_sfx(sfx::UI_MP_FULL);
 }
 
 void Game::step(const InputFrame& input) {
@@ -3220,7 +3275,10 @@ void Game::step(const InputFrame& input) {
   hud_.update(status_, status_.subweapon != 0);
   hud_.enough_hearts = status_.subweapon && status_.hearts >= heart_cost(status_.subweapon);
   if (const int code = hud_.hp_colours(status_); code != hud_.colours && palette_fx_.start(code)) hud_.colours = code;
-  for (Announcement& a : announcements_) a.update();
+  for (Announcement& a : announcements_) {
+    a.update();
+    if (a.opens) hero_lights_.outline(hero_outline::LEVEL_UP);
+  }
   announcements_.erase(std::remove_if(announcements_.begin(), announcements_.end(),
                                       [](const Announcement& a) { return a.done; }),
                        announcements_.end());
@@ -3231,9 +3289,10 @@ void Game::step(const InputFrame& input) {
   // frame after it has gone. Presses made meanwhile are lost.
   // TODO(verify): the original sets unk28 partway into its first step
   // (when D_80138090 reaches 2), so its freeze may start a few frames later.
-  // The words by him go on meanwhile, as in the original.
+  // The words by him and the light on him go on meanwhile, as in the original.
   if (!announcements_.empty()) {
     step_words();
+    step_lights();
     prev_held_ = raw_prev_ = input.held;
     ++status_.frames;
     return;
@@ -3329,6 +3388,7 @@ void Game::step(const InputFrame& input) {
   const uint32_t swings_before = player_.swing_count;
   // A hit queued last frame by the player's own collision on spikes.
   const bool spike_hit = player_.hit_pending && player_.contact.spikes;
+  watch_magic();
   update_water();
   cavern_.update();
   crypt_.update(room_, {cam_x_, view_w_, fx_floor(player_.x), fx_floor(player_.y), 0}, castle_flags_.has(UpperFlag::SpikesLit));
@@ -3416,8 +3476,14 @@ void Game::step(const InputFrame& input) {
     if (transform_fx_.rippling()) transform_fx_.hold(int(set_before), frame_before);
   }
   transform_fx_.update(player_);
-  hero_lights_.update(player_, status_.poison, status_.curse);
+  step_lights();
+  if (const bool held = subs_.time_stop > 0; held != time_held_) {
+    if (held) hero_effects_.stop_time(player_);
+    else hero_effects_.run_time();
+    time_held_ = held;
+  }
   hero_effects_.update(player_, dying_ > 0);
+  for (int id : hero_effects_.sounds) play_sfx(id);
   step_words();
   for (int which : hero_effects_.words) words_.say(which);
   {
@@ -3463,6 +3529,7 @@ void Game::step(const InputFrame& input) {
   // they touched).
   if (!was_hit && player_.state == PlayerState::Hit && spike_hit && !dying_) {
     const PlayerDamage d = handle_player_damage(status_, damage::SPIKES, 0);
+    if (d.heart) heart_rises();
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
     if (d.dead) strike_down(Player::DeathBy::Blow, player_.hit_from_right);
   }
@@ -3478,6 +3545,7 @@ void Game::step(const InputFrame& input) {
     shoot_fireball(player_.x, py);
   }
   if (player_.sent_sonar) {
+    play_sfx(sfx::BAT_ECHO_B);
     Effect e{Effect::Sonar, px, py, 0};
     e.peak = relics_.force_of_echo ? 0x100 : 0xA0;
     effects_.push_back(e);
@@ -3835,6 +3903,7 @@ void Game::step(const InputFrame& input) {
     }
     if (kind >= 0) {
       play_sfx(SFX_LEVEL_UP);
+      hero_lights_.shimmer(hero_light::LEVEL_UP);
       if (hud_layout_.loaded) {
         announcements_.emplace_back();
         announcements_.back().start(kind, fx_floor(player_.x), fx_floor(player_.y), hud_layout_);
@@ -4749,6 +4818,7 @@ void Game::step_dream_hold() {
     return;
   } else if (now == Hold::Bitten) {
     const PlayerDamage d = handle_player_damage(status_, dream_.bite_damage, 0, false);
+    if (d.heart) heart_rises();
     if (d.immune) return;
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
     if (d.dead) strike_down(Player::DeathBy::Blow, !player_.facing_left);

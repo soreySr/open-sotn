@@ -233,6 +233,7 @@ bool Game::cast_spell(uint16_t pressed) {
         c.sound(sfx::UI_MP_FULL);
         c.flash = 0x12;
         c.flash_colour = {0x7F, 0, 0};
+        c.outlines.push_back(hero_outline::METAMORPHOSIS);
         hands_.cast(k.spell, c);
         break;
       case spell::SOUL_STEAL:  // goes off later in the pose (launch_attack)
@@ -246,6 +247,7 @@ bool Game::cast_spell(uint16_t pressed) {
           FamiliarContext f = familiar_context();
           familiar_->great_spell(f);
         }
+        c.outlines.push_back(hero_outline::SWORD_BROTHERS);
         break;
       default:
         c.sound(sfx::VO_ALU_ATTACK_D);
@@ -379,7 +381,7 @@ void Game::launch_attack(uint16_t held, uint16_t pressed) {
         shout(8);
       }
     } else if (launch_.kind == Launch::Fumble) {
-      hero_lights_.outline(1);  // nothing comes of it, and nothing is used up
+      hero_lights_.outline(hero_outline::FUMBLE);  // nothing comes of it, and nothing is used up
     } else if (const WeaponData::Equip* e = weapons_->equip(what); e && player_.obeyed) {
       const int kind = e->kind;
       if (e->mp > 0 && status_.mp >= e->mp) status_.mp -= e->mp;
@@ -407,6 +409,7 @@ void Game::launch_attack(uint16_t held, uint16_t pressed) {
   if (player_.state == PlayerState::Spell && player_.spell_let_go) {
     if (player_.spell == spell::SOUL_STEAL) {
       c.sound(sfx::UI_MP_FULL);
+      c.outlines.push_back(hero_outline::SOUL_STEAL);
       hands_.cast(spell::SOUL_STEAL, c);
     } else if (player_.spell == spell::HELLFIRE) {
       cast_timer_ = 4;
@@ -503,7 +506,7 @@ void Game::shield_struck() {
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 8, 0, false, true});
     status_.hp = std::min(status_.hp_max, status_.hp + 8);
   }
-  status_.add_hearts(1);
+  give_hearts(1);
 }
 
 // It lasts while the shield is held up, and drinks his magic: the cards fly

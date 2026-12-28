@@ -252,6 +252,7 @@ struct PlayerDamage {
   int taken = 0, kind = 2;
   bool immune = false, dead = false, stone = false, struck_stone = false, dodged = false, shrugged = false;
   int healed = 0;
+  bool heart = false;  // the Blood Cloak made some of it hearts
 };
 constexpr int ELEMENT_POISON = 0x80, ELEMENT_CURSE = 0x100, ELEMENT_STONE = 0x200;
 constexpr int ELEMENT_CUT = 0x40, ELEMENT_DARK = 0x800, ELEMENT_HOLY = 0x1000, ELEMENT_ICE = 0x2000, ELEMENT_THUNDER = 0x4000,
