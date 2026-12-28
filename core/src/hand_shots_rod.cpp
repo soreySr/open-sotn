@@ -1290,6 +1290,7 @@ void step_blessing(HandShot& s, HandShots& all, HandContext& c) {
   if (s.t == kEnd || s.n >= 6) {
     const int does = kCues[row + kCueDoes];  // (health coming back has a sound of its own)
     if (does < drink::ANTIVENOM || does <= drink::UNCURSE || does == drink::MANNA) c.sound(sfx::MAGIC_WEAPON_APPEAR_A);
+    if (does < drink::ANTIVENOM) c.given.push_back(does);
     s.alive = false;
   }
 }

@@ -127,6 +127,7 @@ struct HandContext {
   int blessing = -1;         // a Shield Rod blessing taking effect (blessing::)
   bool blink = false;        // he flashes white
   std::vector<int> shimmers, outlines;  // the light on him that starts (hero_lights.h)
+  std::vector<int> given;    // the buffs (Status::Buff) whose show has just ended
   int stretch_metamorphosis = 0;  // at least this many frames of it left
   void sound(int id, int volume = 0x7F) { sounds.push_back({id, volume}); }
 };

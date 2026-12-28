@@ -255,6 +255,7 @@ const StageTeleport* Game::teleport_at(int wx, int wy, bool boss) const {
 // teleport): Alucard keeps his state, speed and facing and is placed where
 // the teleport says; the camera starts over around him.
 void Game::enter_teleport(int next, int x, int y) {
+  words_.clear();  // (nothing of his is carried into another stage)
   room_ = world_[size_t(next)];
   room_index_ = next;
   ++room_changes_;
@@ -1073,6 +1074,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     hero_lights_.shimmer(hero_light::GUARD_A);
     hero_lights_.shimmer(hero_light::GUARD_B);
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 0, 0, true});
+    hero_effects_.cue(player_, maker::WORD, status_word::GUARD);
     untouchable(12);
     return;
   }
@@ -1098,6 +1100,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     const int con = status_.stats_total[stat::CON];
     const int fewer = std::clamp((con + rand8() % 12 - 9) / 10, 0, 4);
     player_.petrify(8 - fewer, rand8() % 64, d.dead);
+    hero_effects_.cue(player_, maker::WORD, status_word::STONE);
     return;
   }
   if (d.shrugged && !d.dead && !knocked) {
@@ -1113,6 +1116,8 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     if (element & ELEMENT_CURSE) status_.curse = std::max(64, 0x400 - 4 * con);
     else status_.poison = std::max(256, 0xFFF - 16 * con);
     play_sfx(sfx::VO_ALU_WHAT);
+    // (In the armor the original doesn't get this far: he is only knocked over.)
+    if (!knocked) hero_effects_.cue(player_, maker::WORD, element & ELEMENT_CURSE ? status_word::CURSE : status_word::POISON);
   }
   if (d.dead) {
     strike_down(element & ELEMENT_FIRE      ? Player::DeathBy::Fire
@@ -2523,6 +2528,7 @@ void Game::update_lightning() {
 // Into another room at its spawn point, as a linked exit does: the player
 // starts there afresh, and the camera jumps to it.
 void Game::link_to_room(int index) {
+  words_.clear();  // (nothing of his is carried into another stage)
   room_ = world_[size_t(index)];
   room_index_ = index;
   ++room_changes_;
@@ -2892,6 +2898,7 @@ int Game::music_volume() const {
 }
 
 void Game::reset() {
+  words_.clear();
   scylla_ = ScyllaFight{};
   // A restart: the room as converted (undoing tile swaps), the opening not
   // yet played and full health, so a reset always reproduces the same run.
@@ -3100,6 +3107,11 @@ void Game::shoot_fireball(fx x, int y) {
   effects_.push_back(f);
 }
 
+void Game::step_words() {
+  words_.update(player_.x - fx_from_int(scenery_x()), player_.y - fx_from_int(cam_y_), player_.contact.ground, view_extra() / 2);
+  if (words_.clink) play_sfx(sfx::GUARD_TINK);
+}
+
 void Game::step(const InputFrame& input) {
   // The title screen and the file menu, before a game starts.
   if (front_) {
@@ -3157,7 +3169,9 @@ void Game::step(const InputFrame& input) {
   // frame after it has gone. Presses made meanwhile are lost.
   // TODO(verify): the original sets unk28 partway into its first step
   // (when D_80138090 reaches 2), so its freeze may start a few frames later.
+  // The words by him go on meanwhile, as in the original.
   if (!announcements_.empty()) {
+    step_words();
     prev_held_ = raw_prev_ = input.held;
     ++status_.frames;
     return;
@@ -3343,6 +3357,8 @@ void Game::step(const InputFrame& input) {
   transform_fx_.update(player_);
   hero_lights_.update(player_, status_.poison, status_.curse);
   hero_effects_.update(player_, dying_ > 0);
+  step_words();
+  for (int which : hero_effects_.words) words_.say(which);
   {
     const uint16_t changed = (held ^ prev_held_) & ~(BTN_START | BTN_SELECT);
     const bool can = leaves_after_images(player_) && !status_.poison && !status_.curse && !player_.water_depth &&
@@ -4807,6 +4823,7 @@ bool Game::blink_hidden() const {
 // Damage numbers, the HUD and the death fade. Plain shapes and the engine's
 // own font: the original's HUD graphics aren't read yet.
 void Game::draw_health(Framebuffer& fb) const {
+  draw_status_words(fb, words_, sprites_.get(), scenery_offset());
   for (const DamageNumber& d : damage_numbers_) {
     const std::string n = std::to_string(d.amount);
     const int x = d.x - view_x() - text_width(n) / 2, y = d.y - cam_y_ - d.age / 2;

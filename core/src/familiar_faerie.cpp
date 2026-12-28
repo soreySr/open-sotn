@@ -299,6 +299,7 @@ class FaerieFamiliar final : public Familiar {
         c.sound(sfx::FAERIE_HAMMER_A + c.random() % 4);
         c.status->buffs[size_t(std::clamp(r.buff, 0, Status::BUFFS - 1))] = Status::BUFF_FRAMES;
         c.status->make_all(*c.items);
+        c.drink = item();  // with the potion's own show, unless he is drinking already
         scatter(c, r.dust);
         break;
       }

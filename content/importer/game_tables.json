@@ -7328,6 +7328,18 @@
    "type": "u8",
    "count": 720
   },
+  "hero.words": {
+   "file": "DRA.BIN",
+   "offset": 53228,
+   "type": "u8",
+   "count": 168
+  },
+  "hero.buff_words": {
+   "file": "DRA.BIN",
+   "offset": 57632,
+   "type": "u8",
+   "count": 16
+  },
   "hero.stone_cracks": {
    "file": "DRA.BIN",
    "offset": 57664,

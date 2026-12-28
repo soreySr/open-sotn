@@ -24,7 +24,7 @@ struct Player;
 
 // The makers the engine asks for, by their rows in the table.
 namespace maker {
-constexpr int BURST = 0, STEPS = 1, SPLASH = 4, SLIDE = 12, RUBBLE = 13, SPARKS = 10, CLOUD = 16, BURNT = 17, FLAMES = 18,
+constexpr int BURST = 0, STEPS = 1, SPLASH = 4, SLIDE = 12, RUBBLE = 13, SPARKS = 10, WORD = 47, CLOUD = 16, BURNT = 17, FLAMES = 18,
               FLARE = 19, CUT = 20, CUT_DEEP = 21, LOW_CLOUD = 29, LOW_DUST = 30, WALL_DUST = 31, SHELL = 39,
               LIGHTNING = 45, ICE = 46, BLOOD = 49, PYRE = 51, SMASH_SHAPE = 65, PUFF = 69, DARK = 113, TURNED_AWAY = 115, HOLY = 119;
 }
@@ -114,6 +114,7 @@ struct HeroEffects {
   std::vector<Shape> shapes;
   std::vector<Ghost> ghosts;
   std::vector<Statue> statues;  // one at most
+  std::vector<int> words;  // that a maker asks for this frame (status_words.h shows them)
   uint32_t seed = 0x2F6E2B1;
   uint32_t dark_count = 0;
 
