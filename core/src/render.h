@@ -132,7 +132,7 @@ bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* chan
 // 256 dots have gone. And a statue in pieces, `frames` after it broke.
 struct StruckDown { int turn = 0, r = 128, g = 128, b = 128, dots_gone = 0; bool glows = false; };
 void draw_struck_down(Framebuffer& fb, const Framebuffer& own, int sx, int sy, const StruckDown& how);
-void draw_crumbling(Framebuffer& fb, const Framebuffer& own, int sx, int sy, int frames);
+void draw_crumbling(Framebuffer& fb, const Framebuffer& own, int sx, int sy, int beats);
 // Thrown sub-weapons (subweapons.h), over the world.
 class Subweapons;
 void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);
@@ -160,12 +160,14 @@ void set_hero_lights(const HeroLights* lights);
 // The copies he leaves behind him (after_images.h), and drawing a set of
 // them: `who` has the pictures, `palette` the colours of one with none of its own.
 void set_after_images(const AfterImages* images);
-void set_hero_effects(const HeroEffects* effects);
+const HeroEffects* set_hero_effects(const HeroEffects* effects);  // returns the last
 // The bat's picture as it is now at a shape he left behind in a wing smash,
 // lit and shrunk, added in.
 void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y);
 // One of the Talisman's ghosts of him.
 void draw_hero_ghost(Framebuffer& fb, const Player& who, const HeroEffects::Ghost& g, int cam_x, int cam_y);
+// The pieces of the stone he has broken out of.
+void draw_statue_pieces(Framebuffer& fb, const HeroEffects& fx, const Player& who, int cam_x, int cam_y);
 // What flies off him (hero_effects.h): the part behind him, or in front.
 void draw_hero_effects(Framebuffer& fb, const HeroEffects& fx, const Player& who, bool front, int cam_x, int cam_y);
 void draw_after_images(Framebuffer& fb, const AfterImages& images, const Player& who, int palette, int cam_x, int cam_y);

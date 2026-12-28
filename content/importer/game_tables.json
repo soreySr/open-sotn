@@ -7328,6 +7328,12 @@
    "type": "u8",
    "count": 720
   },
+  "hero.stone_cracks": {
+   "file": "DRA.BIN",
+   "offset": 57664,
+   "type": "u8",
+   "count": 64
+  },
   "hero.smoke_aside": {
    "file": "DRA.BIN",
    "offset": 54604,

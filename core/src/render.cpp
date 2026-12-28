@@ -5,6 +5,9 @@
 // from texture pages and palettes instead, but the rule stays the same: the
 // core draws into a Framebuffer, and platforms only display it.
 #include "render.h"
+
+#include <utility>
+
 #include "requiem/fx_draw.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/game_tables.h"
@@ -234,6 +237,12 @@ bool g_shape_only = false;
 int g_hero_palette = 0x100;
 // The current frame's picture from your disc, placed in the frame's box and
 // mirrored when facing left.
+extern const HeroEffects* g_hero_effects;  // what flies off him (set_hero_effects)
+const HeroEffects::Statue* cracks_on(const Player& pl) {
+  const bool statue = pl.anim.anim == Anim::StoneA || pl.anim.anim == Anim::StoneB || pl.anim.anim == Anim::StoneCrouched;
+  return statue && g_hero_effects && !g_hero_effects->statues.empty() ? &g_hero_effects->statues[0] : nullptr;
+}
+
 bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, FrameSet set, int f) {
   const PlayerAnimData* d = pl.anim.data;
   const auto* pics = d ? frame_pictures(*d, set) : nullptr;
@@ -252,10 +261,12 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
   if (g_shape_only) now.fill(0);
   else if (colours)
     for (size_t k = 1; k < 16; ++k) now[k] = (*colours)[k] ? psx_rgb((*colours)[k]) | 0xFF000000u : 0;
+  const HeroEffects::Statue* const cracks = cracks_on(pl);
   const auto pixel = [&](int sx, int sy) -> uint32_t {
     const size_t at = size_t(sy) * size_t(pic.w) + size_t(sx);
     if (!(pic.pixels[at] >> 24)) return 0;
     if (g_shape_only) return 0xFF000000u | (indexed ? pic.index[at] : 1);
+    if (cracks && colours && now[pic.index[at]] && cracks->cracked(sx, sy)) return now[1];  // (the stone's darkest colour)
     return colours ? now[pic.index[at]] : pic.pixels[at];
   };
   // A wriggle's tilt in stone is about a point 20 px below his centre (24
@@ -525,7 +536,7 @@ void draw_player_dying(Framebuffer& fb, const Player& pl, int cx, int cy) {
   if (statue && pl.sub == sub::DYING_STONE) { draw_player_plain(fb, body, cx, cy); return; }
   own.clear(0);
   draw_player_plain(own, body, kSize / 2, kSize / 2);
-  if (statue) { draw_crumbling(fb, own, cx, cy, pl.death_dissolve); return; }
+  if (statue) { draw_crumbling(fb, own, cx, cy, pl.death_dissolve / 2); return; }
   StruckDown how;
   how.turn = pl.facing_left ? -pl.death_turn : pl.death_turn;
   how.dots_gone = pl.death_dissolve * 4;
@@ -2258,7 +2269,7 @@ void set_player_shadow(const Player::Shadow* shadow) { g_player_shadow = shadow;
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
 void set_hero_lights(const HeroLights* lights) { g_hero_lights = lights; }
 void set_after_images(const AfterImages* images) { g_after_images = images; }
-void set_hero_effects(const HeroEffects* effects) { g_hero_effects = effects; }
+const HeroEffects* set_hero_effects(const HeroEffects* effects) { return std::exchange(g_hero_effects, effects); }
 
 // Darkened and turned blue as they age; the darkest are mixed half and half
 // with what lies behind (those of their colours that can be).
@@ -2287,6 +2298,28 @@ void draw_after_images(Framebuffer& fb, const AfterImages& images, const Player&
         fb.put(px, py, im.sheer && (own & 0x8000) ? blend(fb.get(px, py), shade, 0x00) : shade);
       }
   }
+}
+
+// The stone he broke out of, cracks and all, falling to pieces where he stood.
+void draw_statue_pieces(Framebuffer& fb, const HeroEffects& fx, const Player& who, int cam_x, int cam_y) {
+  constexpr int kSize = 128;
+  static constexpr Anim kLooks[3] = {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched};
+  static Framebuffer own(kSize, kSize);
+  const HeroEffects* const others = set_hero_effects(&fx);  // (his double's, it may be)
+  for (const HeroEffects::Statue& s : fx.statues) {
+    if (!s.broken) continue;
+    Player shell = who;
+    shell.state = PlayerState::Grabbed;  // nothing but its pose and place
+    shell.anim.set(kLooks[s.look]);
+    shell.tint = s.tint;
+    shell.facing_left = s.left;
+    shell.held_picture = shell.stone_tilt = 0;
+    shell.stretch = 0x100;
+    own.clear(0);
+    draw_player_plain(own, shell, kSize / 2, kSize / 2);
+    draw_crumbling(fb, own, fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, s.beats);
+  }
+  set_hero_effects(others);
 }
 
 // Always his picture 0x9F, whatever he is doing, in eight strips that sway.

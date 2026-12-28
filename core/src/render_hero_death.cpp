@@ -44,16 +44,17 @@ void draw_struck_down(Framebuffer& fb, const Framebuffer& own, int sx, int sy, c
     }
 }
 
-// The upper pieces come loose first. Each hangs a moment, even rises, then
+// The upper pieces come loose first, a beat at a time (every other frame as he
+// dies, two in three as he breaks out). Each hangs a moment, even rises, then
 // drops faster and faster, thinning out all the while.
-void draw_crumbling(Framebuffer& fb, const Framebuffer& own, int sx, int sy, int frames) {
+void draw_crumbling(Framebuffer& fb, const Framebuffer& own, int sx, int sy, int beats) {
   const int size = own.width(), mid = size / 2;
   int x0 = size, x1 = -1, y0 = size, y1 = -1;
   for (int y = 0; y < size; ++y)
     for (int x = 0; x < size; ++x)
       if (own.get(x, y) >> 24) { x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
   if (x1 < 0) return;
-  const int beats = frames / 2, w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const int w = x1 - x0 + 1, h = y1 - y0 + 1;
   for (int row = 0; row < kAcross; ++row)
     for (int col = 0; col < kAcross; ++col) {
       const int luck = (row * 7 + col * 11 + row * col * 5) & 3;

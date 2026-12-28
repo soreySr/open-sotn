@@ -481,6 +481,7 @@ struct Player {
   // he lands before he crumbles (then `stone_crumbled`).
   int stone_wriggles = 0, stone_shake = -1, stone_tilt = 0, stone_look = 0, stone_doom = 0;
   bool stone_struck = false, stone_crumbled = false, stone_thud = false;
+  bool stone_tapped = false;  // this frame, whether or not it counted: the stone cracks (hero_effects.h)
   // The palette he is drawn with: 0 his own, or a palette number (the stone
   // greys, 0x19E and 0x19F).
   int held_picture = 0;  // a scene shows this picture of him instead of his own (0: his own)

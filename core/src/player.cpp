@@ -2924,6 +2924,7 @@ void Player::petrify(int wriggles, int roll, bool doomed) {
 void Player::step_stone(uint16_t pressed) {
   const bool struck = stone_struck;
   stone_struck = stone_thud = false;
+  stone_tapped = struck || (pressed & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT));
   const auto keep_safe = [this](int frames) { if (invincible_timer < frames) invincible_timer = frames; };
   switch (sub) {
     case STONE_FLY: {
@@ -2937,6 +2938,7 @@ void Player::step_stone(uint16_t pressed) {
       stone_thud = true;
       cue_effect(maker::BURST);  // the dust of any fall after a blow, under the stone's own
       static constexpr Anim kLooks[3] = {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched};
+      cue_effect(maker::SHELL);
       cue_effect(stone_look == 2 ? maker::LOW_CLOUD : maker::CLOUD, stone_look == 2 ? 7 : 3);
       anim.set(kLooks[stone_look]);
       tint = 0x19E + (stone_look == 1 ? 1 : 0);
@@ -2962,13 +2964,17 @@ void Player::step_stone(uint16_t pressed) {
         keep_safe(4);
         break;
       }
-      if ((pressed & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)) || struck) {
+      if (stone_tapped) {
         --stone_wriggles;
         stone_shake = 0x10;
         sound = sfx::STONE_MOVE_B;
         if (stone_wriggles <= 0) {
-          cue_effect(stone_look == 2 ? maker::LOW_BURST : maker::CLOUD, stone_look == 2 ? 0 : 3);
+          // The same dust from all three statues: the original asks which one
+          // he was only once his pose has changed, so the crouched one's own
+          // burst (maker 32) is never seen.
+          cue_effect(maker::CLOUD, 3);
           anim.set(Anim::StoneBreak);
+          land_sound = sound;  // the stone moves as he cries out
           sound = sfx::VO_ALU_PAIN_A;
           tint = 0;
           stone_tilt = 0;

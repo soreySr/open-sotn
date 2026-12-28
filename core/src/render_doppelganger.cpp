@@ -143,7 +143,10 @@ void draw_him(Framebuffer& fb, const DopFight& f, const Enemy& e, int cam_x, int
   draw_hero_effects(fb, f.effects, f.body, false, cam_x, cam_y);
   draw_after_images(fb, f.images, f.body, OWN_COLOURS, cam_x, cam_y);
   draw_blade(fb, f.body, sx, sy);
-  if (!draw_hero_double(fb, f.body, &f.change, f.tint ? f.tint : OWN_COLOURS, sx, sy, &f.lights)) draw_box(fb, f, e, cam_x, cam_y);
+  const HeroEffects* const his = set_hero_effects(&f.effects);  // the cracks in him, turned to stone
+  const bool drawn = draw_hero_double(fb, f.body, &f.change, f.tint ? f.tint : OWN_COLOURS, sx, sy, &f.lights);
+  set_hero_effects(his);
+  if (!drawn) draw_box(fb, f, e, cam_x, cam_y);
   draw_hero_effects(fb, f.effects, f.body, true, cam_x, cam_y);
 }
 

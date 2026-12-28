@@ -122,6 +122,7 @@ void draw_hero_effects(Framebuffer& fb, const HeroEffects& fx, const Player& who
     if (dot_look(d.kind).front == front) draw_dots(fb, d, cam_x, cam_y);
   for (const HeroEffects::Ribbon& r : fx.ribbons) draw_ribbon(fb, r, front, cam_x, cam_y);
   if (!front) return;
+  draw_statue_pieces(fb, fx, who, cam_x, cam_y);
   for (const HeroEffects::Ice& i : fx.ices) draw_ice(fb, i, cam_x, cam_y);
   for (const HeroEffects::Sparkle& s : fx.sparkles) draw_sparkle(fb, s, cam_x, cam_y);
 }

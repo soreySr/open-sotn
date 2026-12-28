@@ -17,7 +17,7 @@ namespace {
 // at once (its low six bits), frames between, where from, frames before.
 struct MakerRow { int what, amount, at_once, pause, from; int delay; };
 const GameTable<uint8_t> kMakers("hero.effect_makers", 120 * 6);
-enum What { SMOKE = 2, DOTS = 5, FIRE = 16, DARKNESS = 54, THUNDER = 30, FROST = 33, SMASH = 35, GHOST = 46, HOLINESS = 47 };
+enum What { SMOKE = 2, DOTS = 5, FIRE = 16, DARKNESS = 54, THUNDER = 30, STONE_SHELL = 32, FROST = 33, SMASH = 35, GHOST = 46, HOLINESS = 47 };
 enum From { HERE = 1, WITH_HIM = 2, WHILE_WALKING = 4, WHILE_STRUCK = 7 };
 
 MakerRow row_of(int row) {
@@ -46,6 +46,13 @@ const GameTable<uint16_t> kFlarePoses("hero.flare_poses", 26);
 
 const GameTable<int16_t> kIcePoints("hero.ice_points", 36);
 const GameTable<uint32_t> kIceShards("hero.ice_shards", 72);
+
+// The lines of the cracks: eight dots each, by their place in a 16 px square.
+const GameTable<uint8_t> kCracks("hero.stone_cracks", HeroEffects::Statue::kLines * HeroEffects::Statue::kDots);
+
+bool is_statue(const Player& p) {
+  return p.anim.anim == Anim::StoneA || p.anim.anim == Anim::StoneB || p.anim.anim == Anim::StoneCrouched;
+}
 
 constexpr int BEHIND_WATER = 25;  // from his centre to where water_depth is measured
 constexpr fx QUARTER_PX = FX(0.25);
@@ -373,6 +380,18 @@ void HeroEffects::make(const Player& p, Maker& m, int step, bool dying) {
       ices.push_back(i);
       break;
     }
+    case STONE_SHELL: {
+      if (!is_statue(p)) break;
+      Statue s;
+      s.line = roll(Statue::kLines);
+      s.look = p.stone_look;
+      s.tint = p.tint;
+      s.left = p.facing_left;
+      s.x = p.x;
+      s.y = p.y;
+      statues.assign(1, s);
+      break;
+    }
     case GHOST: make_ghost(p, m.kind + step == 0); break;
     case SMASH: shapes.push_back({p.x, p.y, 0x80, 0x100, p.facing_left}); break;
     case HOLINESS: {
@@ -508,6 +527,42 @@ bool HeroEffects::step_ice(const Player& p, Ice& i) {
   return true;
 }
 
+// The texture is his picture's sheet, where it starts 4 px in and 1 down, and
+// a dot's number has its row above, its column (pairs, right one first) below.
+bool HeroEffects::Statue::cracked(int px, int py) const {
+  const int u = px + 4, v = py + 1;
+  const int square = (v >> 4) * kAcross + (u >> 4);
+  if (px < 0 || py < 0 || (u >> 4) >= kAcross || (v >> 4) >= kDown) return false;
+  const size_t dot = size_t((v & 15) << 4 | ((u & 15) ^ 1));
+  return cracks[dot] >> square & 1;
+}
+
+bool HeroEffects::step_statue(const Player& p, Statue& s) {
+  if (s.broken) {
+    if (++s.clock % 3) ++s.beats;
+    return s.beats < Statue::kBeats;
+  }
+  if (p.state == PlayerState::Dying) s.doomed = true;  // it falls to pieces with him in it (player_death.cpp)
+  if (s.doomed) return p.state == PlayerState::Dying;
+  if (!is_statue(p)) {
+    s.broken = true;
+    return true;
+  }
+  s.x = p.x;
+  s.y = p.y;
+  if (s.dot < Statue::kDots) {
+    if (kCracks.loaded()) {
+      uint64_t& squares = s.cracks[kCracks[size_t(s.line * Statue::kDots + s.dot)]];
+      for (int k = 0; k < Statue::kAcross * Statue::kDown; ++k)
+        if (roll(4)) squares |= uint64_t(1) << k;
+    }
+    if (++s.dot == Statue::kDots) s.line = (s.line + 1) % Statue::kLines;
+  } else if (p.stone_tapped) {
+    s.dot = 0;
+  }
+  return true;
+}
+
 void HeroEffects::update(const Player& p, bool dying) {
   if (!kMakers.loaded() || !kSmokeSize.loaded()) return;
   // What is out moves first, so that what is made now shows as it is made.
@@ -534,6 +589,8 @@ void HeroEffects::update(const Player& p, bool dying) {
     s.light -= 5;
     return s.light < 0 || !smashing;
   });
+
+  std::erase_if(statues, [&](Statue& s) { return !step_statue(p, s); });
 
   if (!leaves_ghosts(p)) ghosts.clear();
   std::erase_if(ghosts, [](Ghost& g) { return !step_ghost(g); });

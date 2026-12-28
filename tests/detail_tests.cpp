@@ -1,6 +1,6 @@
 // Checks of the normal castle's last small details, with made-up rooms,
 // scripts and numbers: the view and the balloons in the talk after the
-// Hippogryph.
+// Hippogryph, the bridge in the Clock Tower, the stone he breaks out of.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +13,9 @@
 #include "requiem/game_tables.h"
 #include "requiem/hip_meeting.h"
 #include "requiem/hippogryph.h"
+#include "requiem/hero_effects.h"
+#include "requiem/scenery.h"
+#include "requiem/sfx_ids.h"
 
 using namespace rq;
 
@@ -174,7 +177,189 @@ static void test_hip_scene() {
   places->set({});
 }
 
+// ---- the Clock Tower's bridge ----
+
+// A section that falls to the bottom of the pit shows only down to the line
+// across it, however deep it lies.
+static void test_bridge_cut() {
+  constexpr int kX = 200, kY = 0x490, kLine = 0x4CF;
+  GameTableBase *const places = table("nz1.bridge_places"), *const fallen = table("nz1.bridge_fallen");
+  std::vector<long long> at(places->ints(), -4000), down(fallen->ints(), 0);
+  at[0] = kX;
+  at[1] = kY;
+  down[0] = kX;
+  down[1] = 0x4C0;
+  places->set(at);
+  fallen->set(down);
+  Room r = hall(32, 84, 4);
+  r.id = "nz1_10";
+  r.stage = "nz1";
+  r.spawn_tx = kX / 16;
+  r.spawn_ty = kY / 16 - 2;
+  for (int x = 0; x < r.width; ++x) r.codes[size_t(kY / 16) * size_t(r.width) + size_t(x)] = col::BLOCK;
+  Tileset plain;
+  plain.pixels.assign(256, rgb(10, 10, 10) | 0xFF000000u);
+  r.tiles = &plain;
+  r.fg.assign(r.codes.size(), 0);
+  r.objects.push_back({"bridge_trigger", kX, kY, 0});
+  const uint32_t colour = rgb(0, 255, 0);
+  auto sprites = std::make_unique<StageSprites>();
+  StageSprites::Set s;
+  s.sprites.frames.resize(2);
+  ObjectSprites::Part part;
+  part.x = -32; part.y = -32; part.w = 64; part.h = 64;
+  part.pixels.assign(64 * 64, colour);
+  s.sprites.frames[1].push_back(part);
+  sprites->sets.push_back(std::move(s));
+  Game g;
+  g.set_view_width(ORIGINAL_SCREEN_W);
+  g.set_world({r}, 0);
+  g.set_stage_sprites(std::move(sprites));
+  g.set_debug_overlay(false);
+  run(g, 200);
+  const auto section = [&]() -> const Mechanism* {
+    for (const Mechanism& m : g.mechanisms().list)
+      if (m.kind == Mechanism::Kind::CtBridge) return &m;
+    return nullptr;
+  };
+  CHECK(section() && fx_floor(section()->y) == 0x4C0, "stood on, it fell (%d)", section() ? fx_floor(section()->y) : -1);
+  Framebuffer fb(ORIGINAL_SCREEN_W, SCREEN_H);
+  g.render(fb);
+  int above = 0, below = 0;
+  for (int y = 0; y < SCREEN_H; ++y)
+    for (int x = 0; x < ORIGINAL_SCREEN_W; ++x) {
+      const uint32_t c = fb.get(x, y);
+      if (green(c) > 40 && !red(c) && !blue(c)) ++(y + g.camera_y() < kLine ? above : below);
+    }
+  CHECK(above > 1000 && below == 0, "%d of its pixels above the line, %d below", above, below);
+  places->set({});
+  fallen->set({});
+}
+
+// ---- breaking out of stone ----
+
+constexpr int kShellRow = maker::SHELL * 6;
+
+static void fill_effect_tables(bool on) {
+  for (GameTableBase* t : game_tables()) {
+    const std::string id = t->id();
+    std::vector<long long> v(t->ints(), id == "hero.smoke_size" ? 0x40 : 0);
+    if (id == "hero.effect_makers") { v[kShellRow] = 32; v[kShellRow + 1] = v[kShellRow + 2] = 1; }
+    if (id == "hero.stone_cracks")
+      for (size_t k = 0; k < v.size(); ++k) v[k] = (long long)(k * 3);
+    if (id == "hero.effect_makers" || id == "hero.stone_cracks" || id.starts_with("hero.smoke_")) t->set(on ? v : std::vector<long long>{});
+  }
+}
+static int dots(const HeroEffects::Statue& s) {
+  return int(std::count_if(s.cracks.begin(), s.cracks.end(), [](uint64_t squares) { return squares != 0; }));
+}
+static Game stone_game(int look) {
+  Game g;
+  g.set_room(hall(30, 14, 8));
+  run(g, 10);
+  g.mutable_player().petrify(4, look, false);
+  for (int k = 0; k < 200 && g.player().anim.anim == Anim::HitAir; ++k) run(g, 1);
+  return g;
+}
+
+static void test_statue() {
+  {  // a dot's number: its row in the square, then its column, in pairs right first
+    HeroEffects::Statue s;
+    CHECK(!s.cracked(20, 30), "whole");
+    for (const int dot : {0x00, 0x21, 0x7E, 0xFF}) {
+      s.cracks = {};
+      s.cracks[size_t(dot)] = uint64_t(1) << (1 * 8 + 2);  // third square across, second down
+      const int u = 32 + ((dot >> 1) & 7) * 2 + (dot & 1 ? 0 : 1), v = 16 + (dot >> 4);
+      int hits = 0;
+      for (int y = 0; y < 90; ++y)
+        for (int x = 0; x < 140; ++x) hits += s.cracked(x, y);
+      CHECK(hits == 1 && s.cracked(u - 4, v - 1), "dot %02x is one pixel, at %d, %d of the sheet", dot, u, v);
+    }
+  }
+  for (const int roll : {1, 2, 0}) {  // the three statues
+    fill_effect_tables(true);
+    Game g = stone_game(roll);
+    std::vector<uint64_t> hashes;
+    const Player& p = g.player();
+    CHECK(p.land_sound == sfx::WALL_DEBRIS_B, "down with a thud");
+    const auto& all = g.hero_effects().statues;
+    CHECK(all.size() == 1 && !all[0].broken && dots(all[0]) == 0 && all[0].look == p.stone_look, "a statue, whole");
+    int taps = 0;
+    size_t squares = 0;
+    std::vector<int> sounds;
+    for (; taps < 4; ++taps) {
+      g.take_sound_events();
+      run(g, 1, BTN_LEFT);
+      hashes.push_back(g.state_hash());
+      if (p.state != PlayerState::Stone) break;
+      CHECK(int(dots(all[0])) <= taps * 8, "the first dot comes the frame after");
+      for (int k = 0; k < 20; ++k) { run(g, 1, k == 3 ? BTN_RIGHT : 0); hashes.push_back(g.state_hash()); }
+      CHECK(dots(all[0]) == 8 * (taps + 1), "%d dots after %d taps", dots(all[0]), taps + 1);
+    }
+    CHECK(p.state == PlayerState::Hit && taps == 3, "the fourth breaks him out (%d)", taps);
+    for (const uint64_t s : all[0].cracks) squares += size_t(__builtin_popcountll(s));
+    CHECK(squares > 24 * 40 / 2 && squares < 24 * 40, "in most squares, not in all (%d of 960)", int(squares));
+    for (int id : g.take_sound_events()) sounds.push_back(id);
+    CHECK(std::count(sounds.begin(), sounds.end(), sfx::STONE_MOVE_B) == 1 && std::count(sounds.begin(), sounds.end(), sfx::VO_ALU_PAIN_A) == 1,
+          "the stone moves as he cries out");
+    bool cloud = false, other = false;
+    for (int k = 0; k < p.effect_cues; ++k) {
+      cloud |= p.effect_cue[size_t(k)].maker == maker::CLOUD && p.effect_cue[size_t(k)].kind == 3;
+      other |= p.effect_cue[size_t(k)].maker == 32;
+    }
+    CHECK(cloud && !other, "the same dust from every statue");
+    CHECK(all.size() == 1 && all[0].broken, "in pieces");
+    const fx x = all[0].x, y = all[0].y;
+    Framebuffer with(10, 10), without(10, 10);
+    run(g, 10);
+    const uint64_t before = g.state_hash();
+    g.render(with);
+    CHECK(g.state_hash() == before, "drawing changes nothing");
+    int frames = 11;
+    for (; frames < 300 && !all.empty(); ++frames) {
+      CHECK(all[0].x == x && all[0].y == y, "they fall where he stood");
+      g.mutable_player().x += FX(1);  // (still reeling: moved along by hand)
+      run(g, 1);
+    }
+    CHECK(frames >= 71 && frames <= 74 && p.x > x, "gone in %d frames, and he has gone on (%d)", frames, fx_floor(p.x - x));
+    // The same without any of it: nothing else in the game knows.
+    fill_effect_tables(false);
+    Game bare = stone_game(roll);
+    size_t at = 0;
+    for (int tap = 0; tap < 4 && at < hashes.size(); ++tap) {
+      run(bare, 1, BTN_LEFT);
+      CHECK(bare.state_hash() == hashes[at], "the same game without the cracks (frame %d)", int(at));
+      ++at;
+      for (int k = 0; k < 20 && at < hashes.size(); ++k, ++at) {
+        run(bare, 1, k == 3 ? BTN_RIGHT : 0);
+        CHECK(bare.state_hash() == hashes[at], "the same game without the cracks (frame %d)", int(at));
+      }
+    }
+  }
+  {  // Dead inside it: it crumbles with him, and nothing is left behind.
+    fill_effect_tables(true);
+    Game g;
+    g.set_room(hall(30, 14, 8));
+    run(g, 10);
+    g.mutable_status().hp = 0;
+    g.mutable_player().petrify(8, 1, true);
+    bool stood = false, broke = false, back = false;
+    for (int f = 0; f < 900 && !back; ++f) {
+      run(g, 1);
+      const auto& all = g.hero_effects().statues;
+      stood |= !all.empty();
+      broke |= !all.empty() && all[0].broken;
+      back = stood && g.player().state != PlayerState::Stone && g.player().state != PlayerState::Dying;
+    }
+    run(g, 1);
+    CHECK(stood && back && !broke && g.hero_effects().statues.empty(), "%d %d %d", stood, back, broke);
+    fill_effect_tables(false);
+  }
+}
+
 int main() {
+  test_bridge_cut();
+  test_statue();
   test_hip_view();
   test_balloons();
   test_hip_scene();

@@ -3,7 +3,8 @@
 // at his feet as he sets off or strikes a wall, chips and blood as he is
 // struck, the flames, lightning, ice, dark smoke and sparkles of what struck
 // him, bubbles under water, the bat's fading shapes behind a wing smash, and
-// the two ghosts of himself that the Talisman throws to a blow in his place.
+// the two ghosts of himself that the Talisman throws to a blow in his place,
+// and the cracks in the stone he was turned to and the pieces it breaks into.
 // Drawing only: it has its own random numbers and nothing reads it back.
 //
 // Behaviour as the original's effect maker and the effects it makes
@@ -24,7 +25,7 @@ struct Player;
 // The makers the engine asks for, by their rows in the table.
 namespace maker {
 constexpr int BURST = 0, STEPS = 1, SPLASH = 4, SLIDE = 12, RUBBLE = 13, SPARKS = 10, CLOUD = 16, BURNT = 17, FLAMES = 18,
-              FLARE = 19, CUT = 20, CUT_DEEP = 21, LOW_CLOUD = 29, LOW_DUST = 30, WALL_DUST = 31, LOW_BURST = 32,
+              FLARE = 19, CUT = 20, CUT_DEEP = 21, LOW_CLOUD = 29, LOW_DUST = 30, WALL_DUST = 31, SHELL = 39,
               LIGHTNING = 45, ICE = 46, BLOOD = 49, PYRE = 51, SMASH_SHAPE = 65, PUFF = 69, DARK = 113, TURNED_AWAY = 115, HOLY = 119;
 }
 
@@ -86,6 +87,24 @@ struct HeroEffects {
     int edge_shift(int k) const;
   };
 
+  // The stone round him. Each wriggle, a line of eight dots runs on through
+  // it, a dot a frame, the same in every 16 px square but for one in four left
+  // out by chance: eight lines, over and over. Once he breaks out it stays
+  // where he stood, in 36 pieces that come loose, drop and thin out in 48
+  // beats, two in three frames.
+  struct Statue {
+    static constexpr int kLines = 8, kDots = 8, kBeats = 48, kAcross = 8, kDown = 5;
+    std::array<uint64_t, 256> cracks{};  // by dot of a square: which squares have it
+    int line = 0, dot = kDots;           // the line it is at; kDots: none running
+    int look = 0;                        // which statue: 0, 1, 2 crouched (Player::stone_look)
+    int tint = 0;
+    fx x = 0, y = 0;
+    bool left = false, broken = false, doomed = false;
+    int clock = 0, beats = 0;            // since it broke
+    // Whether a pixel of his picture is in a crack.
+    bool cracked(int px, int py) const;
+  };
+
   std::vector<Maker> makers;
   std::vector<Puff> puffs;
   std::vector<Dots> dots;
@@ -94,12 +113,13 @@ struct HeroEffects {
   std::vector<Sparkle> sparkles;
   std::vector<Shape> shapes;
   std::vector<Ghost> ghosts;
+  std::vector<Statue> statues;  // one at most
   uint32_t seed = 0x2F6E2B1;
   uint32_t dark_count = 0;
 
   bool any() const {
     return !makers.empty() || !puffs.empty() || !dots.empty() || !ribbons.empty() || !ices.empty() || !sparkles.empty() || !shapes.empty() ||
-           !ghosts.empty();
+           !ghosts.empty() || !statues.empty();
   }
   void clear() { const uint32_t keep = seed; *this = HeroEffects{}; seed = keep; }
   // `dying`: he has just been struck down (what then clings to him stays).
@@ -121,6 +141,7 @@ struct HeroEffects {
   bool step_dots(const Player& p, Dots& d);
   bool step_ribbon(const Player& p, Ribbon& r);
   bool step_ice(const Player& p, Ice& i);
+  bool step_statue(const Player& p, Statue& s);
   void make_ghost(const Player& p, bool red);
 };
 
