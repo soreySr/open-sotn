@@ -54,6 +54,35 @@ std::vector<Frame> read_set(const Memory& m, uint32_t list, const Vram& vram, in
   return frames;
 }
 
+// A set kept the way the player's pictures are: a list of frames, each 8
+// bytes (sprite number, its top bit set; the pivot's x and y; 0) naming one sprite of
+// a sheet (a list of addresses; at each the width, height and place, then
+// 4-bit colours, the left pixel in the low half). Every frame is one piece,
+// drawn with palette `palette`.
+std::vector<Frame> read_sheet_set(const Memory& m, uint32_t list, uint32_t sheet, int palette) {
+  std::vector<Frame> frames;
+  for (int i = 0; i < kMaxFrames && m.has(list + 4 * uint32_t(i), 4); ++i) {
+    const uint32_t f = m.u32(list + 4 * uint32_t(i));
+    if (!f) { frames.push_back({}); continue; }
+    if (!m.has(f, 8)) break;
+    const int sprite = m.u16(f);
+    if (!(sprite & 0x8000) || m.u16(f + 6) != 0) break;
+    const uint32_t at = sheet + 4 * uint32_t(sprite & 0x7FFF);
+    const uint32_t p = m.has(at, 4) ? m.u32(at) : 0;
+    if (!m.has(p, 4)) break;
+    const int w = m.u8(p), h = m.u8(p + 1);
+    if (!m.has(p + 4, size_t(w * h + 1) / 2)) break;
+    Part part{s16(m, f + 2) + int8_t(m.u8(p + 2)), s16(m, f + 4) + int8_t(m.u8(p + 3)), w, h, palette, {}};
+    for (int k = 0; k < w * h; ++k) {
+      const uint8_t b = m.u8(p + 4 + uint32_t(k / 2));
+      part.index.push_back(uint8_t((k & 1) ? b >> 4 : b & 15));
+    }
+    frames.push_back({std::move(part)});
+  }
+  while (!frames.empty() && frames.back().empty()) frames.pop_back();
+  return frames;
+}
+
 bool write_set(const fs::path& path, const std::vector<Frame>& frames) { return write_index_set(path.string(), frames); }
 bool same_frames(const std::vector<Frame>& a, const std::vector<Frame>& b) {
   if (a.size() != b.size()) return false;
@@ -353,6 +382,16 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
           error = "cannot write " + name;
           return false;
         }
+      }
+    }
+    // Sets kept like the player's pictures (Richter): [sheet, palette].
+    for (const auto& [key, sheet] : scfg["sheet_sets"].o) {
+      const uint32_t at = sets + 4 * uint32_t(std::stoul(key));
+      if (!ovl.has(at, 4) || !ovl.has(ovl.u32(at), 8)) continue;
+      const std::vector<Frame> frames = read_sheet_set(ovl, ovl.u32(at), num(sheet.a[0]), int(num(sheet.a[1])));
+      if (!write_set(out / (stage + "_ovl" + key + ".isprites"), frames)) {
+        error = "cannot write " + stage + "_ovl" + key + ".isprites";
+        return false;
       }
     }
     // Pictures cut straight from the texture pages: frame 0 empty, then one

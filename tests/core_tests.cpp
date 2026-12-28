@@ -5452,6 +5452,106 @@ static void test_succubus(bool have_tables) {
   CHECK(g.save_coffin().step() == SaveCoffin::Spent && !g.save_coffin().nightmare(), "the coffin has gone (step %d)", g.save_coffin().step());
 }
 
+// Richter's fight and what follows it (richter.h, richter_scene.h), in plain
+// rooms without a script: both endings, and the way to the throne closed.
+static void test_richter(bool have_tables) {
+  {  // the walk in, driven by the script's cues
+    RichterScene s;
+    RichterScene::View v;
+    v.x = 230;
+    v.grounded = true;
+    uint32_t cues = 0;
+    s.spawn(RichterScene::kWalkIn, 0, 0);
+    for (int i = 0; i < 100; ++i) {
+      s.update(v, cues, nullptr);
+      if (s.pad & BTN_LEFT) v.x -= 2;
+    }
+    CHECK(v.x == 192 && s.hold && (cues & 1), "he is walked to his mark (%d)", v.x);
+    cues |= 2;
+    s.update(v, cues, nullptr);
+    CHECK(!s.hold && !s.guide, "and let go when the talk is over");
+    s.spawn(RichterScene::kFallen, 0, 0);
+    for (int i = 0; i < 400; ++i) s.update(v, cues, nullptr);
+    CHECK(!s.ended && s.white == 0, "the bad ending waits for its talk");
+    cues |= 0x100;
+    for (int i = 0; i < 300; ++i) s.update(v, cues, nullptr);
+    CHECK(s.ended && s.white == 255, "then the picture goes white");
+  }
+  {  // thrown at an edge with nothing beyond, he still lands and gets up
+    std::string open;
+    for (int y = 0; y < 14; ++y) {
+      std::string a(16, y < 12 ? '.' : '#');
+      if (y == 11) a[1] = 'P';
+      open += a + "\n";
+    }
+    Game g;
+    g.set_world({make_room(open.c_str())}, 0);
+    run(g, 30, 0);
+    g.mutable_player().state = PlayerState::Hit;
+    g.mutable_player().sub = 1;
+    g.mutable_player().vx = FX(-8);
+    g.mutable_player().vy = FX(-4);
+    run(g, 200, 0);
+    CHECK(g.player().state != PlayerState::Hit && g.player().contact.ground, "on his feet again (x %d)", px(g.player().x));
+  }
+  if (!have_tables) return;
+  std::string arena, hall;
+  for (int y = 0; y < 16; ++y) {
+    std::string a(16, y < 13 ? '.' : '#');
+    if (y == 12) a[14] = 'P';
+    arena += a + "\n";
+  }
+  for (int y = 0; y < 64; ++y) {
+    std::string a(112, y < 61 ? '.' : '#');
+    if (y == 60) a[80] = 'P';
+    hall += a + "\n";
+  }
+  Room r1 = make_room(arena.c_str()), r2 = make_room(hall.c_str());
+  r1.id = "bo6_00";
+  r1.stage = "bo6";
+  r2.id = "top_02";
+  r2.stage = "top";
+  Room::Object o;
+  o.name = "richter";
+  o.x = 32;
+  o.y = 179;
+  r1.objects.push_back(o);
+  for (const bool freed : {false, true}) {
+    Game g;
+    g.set_world({r1, r2}, 0);
+    g.mutable_status().equipment[slot::HEAD] = freed ? item::HOLY_GLASSES : 0;
+    bool over = false, in_bounds = true, whip = false, crash = false, orb = false;
+    for (int i = 0; i < 20000 && g.room_index() == 0 && !over; ++i) {
+      g.mutable_status().hp = g.status().hp_max;
+      if (i == 4000) {
+        for (Enemy& e : const_cast<std::vector<Enemy>&>(g.enemies()))
+          if (freed ? e.kind == EnemyKind::ShaftOrb && e.params == 0 : e.kind == EnemyKind::Richter) e.hp = 0;
+      }
+      g.step(InputFrame{0});
+      for (const Enemy& e : g.enemies()) {
+        if (e.kind == EnemyKind::Richter) in_bounds &= px(e.x) >= 0 && px(e.x) <= 256 && px(e.y) <= 185;
+        whip |= e.def_name == "richter_whip" || e.def_name == "richter_flame_whip";
+        crash |= e.def_name == "richter_great_cross";
+        orb |= e.kind == EnemyKind::ShaftOrb;
+      }
+      over = g.richter().end == RichterFight::End::Fallen;
+    }
+    CHECK(in_bounds && whip && crash && orb, "he keeps to his room and uses his arms (%d %d %d %d)", in_bounds, whip, crash, orb);
+    if (!freed) {
+      CHECK(over && g.room_index() == 0 && !g.castle_flags().has(UpperFlag::SavedRichter), "beaten: the bad ending");
+      continue;
+    }
+    CHECK(g.room_index() == 1 && g.castle_flags().has(UpperFlag::SavedRichter) && g.status().recorded(RichterScene::kEvent),
+          "the orb broken, he is free (room %d)", g.room_index());
+    const int stood = px(g.player().x);
+    CHECK(stood == RichterScene::kThroneX, "before the throne (%d)", stood);
+    SaveData sd, back;
+    std::string err;
+    sd.castle = g.castle_flags();
+    CHECK(save_from_text(save_to_text(sd), back, err) && back.castle.has(UpperFlag::SavedRichter), "kept in the save: %s", err.c_str());
+  }
+}
+
 // Scylla's rooms (scylla.h): the tide, the gates, the Wyrm and the fight.
 static void test_scylla(bool have_tables) {
   auto room_with = [](const char* a, const char* b) {
@@ -5663,6 +5763,7 @@ int main() {
   test_cavern_works(have_tables);
   test_scylla(have_tables);
   test_succubus(have_tables);
+  test_richter(have_tables);
   test_hallway_lights();
   test_lightning();
   test_candles();

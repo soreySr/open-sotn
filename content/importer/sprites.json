@@ -23,18 +23,28 @@
    "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x20"], "4": [null, "0x48"], "5": [null, "0x49"], "7": [null, "0x48"], "8": [null, "0x4B"], "9": [null, "0x4A"], "10": [null, "0x4F"], "11": [null, "0x48"], "12": [null, "0x54"], "13": [null, "0x51"], "14": [null, "0x5B"], "15": [null, "0x48"]}
   },
   "top": {
-   "_about": "Castle Keep: overlay sets 1 the stage's own objects, 2, 4 and 5 the actors of the scene after Richter, 3 Flea Rider, 6 the breakables, 7 Axe Knight (blue); the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit), the breakable table and the scene's actors; banks left to the first that fills every block.",
+   "_about": "Castle Keep: overlay sets 1 the stage's own objects, 2 (kept the way Alucard's pictures are), 4 and 5 the actors of the scene after Richter, 3 Flea Rider, 6 the breakables, 7 Axe Knight (blue); the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit), the breakable table and the scene's actors; banks left to the first that fills every block.",
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
    "rect_banks": {"stage_name": 1},
-   "sets": {"1": [null, "0x0"], "2": [null, "0xF"], "3": [null, "0x4B"], "4": [null, "0x46"], "5": [null, "0x48"], "6": [null, "0x5B"], "7": [null, "0x50"]}
+   "sheet_sets": {"2": ["0x80182E44", "0x230"]},
+   "sets": {"1": [null, "0x0"], "3": [null, "0x4B"], "4": [null, "0x46"], "5": [null, "0x48"], "6": [null, "0x5B"], "7": [null, "0x50"]}
   },
   "bo5": {
    "_about": "The Hippogryph's room: overlay sets 1 the stage's own objects, 3 the Hippogryph and its eggs, 4 the scene's actor.",
    "sets": {"1": [1, "0x0"], "3": [null, "0x48"], "4": [null, "0x50"]}
   },
   "bo6": {
-   "_about": "Richter's room: overlay set 1 Richter (shift 8).",
-   "sets": {"1": [null, "0x8"]}
+   "_about": "Richter's room: overlay set 1 Richter, kept the way Alucard's pictures are (sheet_sets: [the sheet's address, his palette]); 3 his whip, arm and flasks, 4 his cross, 5 the orb that rules him and Shaft's shade. Cut from the texture pages: his axe in its two shimmering palettes, the book and its pages, the round lights, the lightning's pieces, the great cross of his cross crash and the orb. Every bank fills the same blocks.",
+   "sheet_sets": {"1": ["0x8018303C", "0x220"]},
+   "rects": {"ric_axe": [[28, 0, 0, 24, 40, "0x1AB"], [28, 0, 0, 24, 40, "0x1AC"]],
+             "ric_book": [[30, 152, 216, 16, 24, "0x17F"], [30, 152, 216, 16, 24, "0x19F"], [28, 32, 0, 16, 16, "0x1AE"], [28, 32, 0, 16, 16, "0x19D"]],
+             "ric_light": [[26, 0, 192, 64, 64, "0x19F"], [26, 64, 192, 64, 64, "0x19F"], [26, 0, 192, 64, 64, "0x15F"]],
+             "ric_bolt": [[26, 144, 192, 80, 48, "0x194"], [26, 144, 192, 80, 48, "0x15F"]],
+             "ric_great_cross": [[28, 0, 0, 128, 128, "0x1AD"], [28, 0, 0, 128, 128, "0x1AE"], [28, 0, 0, 128, 128, "0x1AF"]],
+             "ric_sparkle": [[26, 0, 0, 256, 256, "0x1B0"]],
+             "ric_orb": [[18, 0, 0, 128, 128, "0x252"]]},
+   "rect_banks": {"ric_axe": 0, "ric_book": 0, "ric_light": 0, "ric_bolt": 0, "ric_great_cross": 0, "ric_sparkle": 0, "ric_orb": 0},
+   "sets": {"3": [0, "0x24"], "4": [0, "0x44"], "5": [0, "0x48"]}
   },
   "bo3": {
    "_about": "Scylla's rooms: overlay sets 1 the stage's own objects (the gates), 2 Scylla and the Wyrms, 3 the flames she burns in, 11 the breakables. The blade of water she throws (page 0x12) and a Wyrm's body, its head end first (page 0x13), are drawn as quads. cavern: the caverns' water, as no4's.",

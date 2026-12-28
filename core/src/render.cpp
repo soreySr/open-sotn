@@ -3048,6 +3048,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
   if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
   if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
+  if (draw_richter_special(fb, e, cam_x, cam_y)) return;
   if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
       (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {
@@ -3362,6 +3363,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_red_doors)
       for (const RedDoor& d : *g_red_doors) draw_red_door(fb, d, cam_x, cam_y);
     if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
+    draw_richter_actors(fb, cam_x, cam_y);
     if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);

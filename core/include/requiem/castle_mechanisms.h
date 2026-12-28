@@ -104,13 +104,14 @@ enum class UpperFlag : uint8_t {
   ChapelName,  // DAI's STAGE_FLAG: the Royal Chapel's name has been shown
   KeepName,    // TOP's STAGE_FLAG: the Castle Keep's name has been shown
   Hippogryph,  // HIPPOGRYPH_DEFEATED (hippogryph.h)
-  SavedRichter,     // TIMEATTACK_EVENT_SAVE_RICHTER: Richter has been set free (not reachable yet)
+  SavedRichter,     // TIMEATTACK_EVENT_SAVE_RICHTER: Richter has been set free (richter_scene.h)
   KeepLiftLit,      // TOP_LION_LIGHTS bit 0: the Keep's lift has been woken and the lamps lit
   KeepLamps,        // and bits 2-9 (the lamps lit one by one) follow from here
   KeepStairs = KeepLamps + 8,  // TOP_SECRET_STAIRS: the hidden stairway is down
   KeepWall1,        // TOP_SECRET_WALL_1_BROKEN
   KeepWall2,        // TOP_SECRET_WALL_2_BROKEN
   MetMariaHip,      // MET_MARIA_AFTER_HIPPOGRYPH (hip_meeting.h)
+  InvertedOpen,     // INVERTED_CASTLE_UNLOCKED, as saves keep it: the talk in the throne room is over
 };
 
 struct CastleFlags {
@@ -142,7 +143,7 @@ struct CastleFlags {
   bool lib_demon = false;     // the Long Library's Lesser Demon has been beaten (lesser_demon.h)
   bool met_librarian = false; // MET_LIBRARIAN: the Master Librarian's first talk has been had (librarian.h)
   uint8_t librarian_drops = 0;  // LIBRARIAN_DROPS: the prizes his chair has given (librarian.h)
-  bool inverted_open = false;   // INVERTED_CASTLE_UNLOCKED (not reachable yet)
+  bool inverted_open = false;   // INVERTED_CASTLE_UNLOCKED: the talk in the throne room is over (richter_scene.h)
   bool bought_map = false;      // BOUGHT_CASTLE_MAP: the librarian's castle map (librarian_shop.h)
   bool nz1_lower_wall = false;  // NZ1_LOWER_WALL_OPEN: the Clock Tower's cracked wall in room 3 (clock_tower.cpp)
   bool nz1_upper_wall = false;  // NZ1_UPPER_WALL_OPEN: and the one in room 6

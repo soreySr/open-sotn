@@ -207,6 +207,10 @@ void Game::check_room_exit() {
     for (size_t k = 0; k < world_.size(); ++k)
       if (world_[k].id == room_.exit_right) { start(int(k), 0, 0, true); return; }
   }
+  // Nothing beyond: he stops there. Thrown at it by a blow he must lose his
+  // speed too, or each frame carries him out again, off the floor he should
+  // land on, and he never gets up.
+  if (player_.state == PlayerState::Hit && dir_x && (player_.vx < 0) == (dir_x < 0)) player_.vx = 0;
   if (dir_x < 0) player_.x = fx_from_int(edge);
   if (dir_x > 0) player_.x = fx_from_int(w - 1);
   if (dir_y < 0) player_.y = fx_from_int(4);
@@ -924,7 +928,7 @@ void Game::break_prop(Prop& p) {
 // The player's hit: its damage by Alucard's defence and resistances
 // (HandleDamage), how hard it hits, his voice; at 0 HP, death.
 void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
-  if (dying_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
+  if (dying_ || scene_safe_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
   const bool stone = player_.state == PlayerState::Stone;
   const PlayerDamage d = handle_player_damage(status_, amount, element, stone);
   if (d.immune) return;
@@ -1152,6 +1156,11 @@ void Game::update_entities() {
   c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
   c.kara_fight = kara_.active ? &kara_.flags : nullptr;
   c.hip_fight = hip_.active ? &hip_.flags : nullptr;
+  if (ric_.active) {
+    ric_.cues = &cutscene_flags_;
+    ric_.glasses = status_.equipment[slot::HEAD] == item::HOLY_GLASSES;
+    c.ric = &ric_;
+  }
   if (dream_.active) {
     dream_.cues = &cutscene_flags_;
     dream_.cursed = status_.curse > 0;
@@ -1196,7 +1205,7 @@ void Game::update_entities() {
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
     // The stopwatch, or the Ferryman's talk (the original's pauseEnemies).
-    if ((subs_.time_stop || mechanisms_.hold_enemies) && !e.is_drop() && !e.is_effect()) continue;
+    if ((subs_.time_stop || mechanisms_.hold_enemies || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
       const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
@@ -1401,6 +1410,10 @@ void Game::start_room_scenery() {
   kara_ = KarasumanFight{};
   hip_ = HippogryphFight{};
   hip_prize_out_ = false;
+  ric_ = RichterFight{};
+  richter_scene_ = RichterScene{};
+  richter_talks_ = 0;
+  scene_safe_ = false;
   enter_dream_stage();
   librarian_ = LibrarianScene{};
   dop_ = DopFight{};
@@ -1545,9 +1558,13 @@ void Game::spawn_object(int i) {
     enemies_.push_back(e);
   }
   else if (o.name == "cutscene" && room_.stage == "cen") {}  // Maria's talk: her chamber's platform starts it
-  // TODO: the Castle Keep's is Maria's talk once Richter is set free (st/top
-  // cutscene.c, post_richter_cutscene.c), with his fight.
-  else if (o.name == "cutscene" && room_.stage == "top") {}
+  else if (o.name == "cutscene" && room_.stage == "top") {
+    // The throne room once Richter is free (richter_scene.h), once.
+    if (castle_flags_.has(UpperFlag::SavedRichter) && !castle_flags_.inverted_open && !dialogue_.active) start_scene_talk(0);
+  }
+  else if (o.name == "richter_fight_trigger") {}  // check_throne_trigger
+  else if (o.name == "bo6_cutscene_dialogue") {}  // his talks start with the fight
+  else if (o.name == "richter" && room_.stage == "bo6") start_richter_fight(o, i);
   else if (o.name == "cutscene") {
     // The room's cutscene (Death's, in the Castle Entrance): its script
     // brings the actors in; without the converted script, they come at once.
@@ -2280,6 +2297,7 @@ int Game::music_id() const {
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
   if (hip_.active && hip_.music >= 0) return hip_.music;    // the Hippogryph's theme, then quiet
+  if (ric_.active && ric_.music >= 0 && !(dialogue_.voice_left > 0 && dialogue_.voice)) return ric_.music;  // Richter's theme, quiet round the talks
   if (scylla_stage() && !room_.loading_room) return scylla_.music;
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
@@ -2821,7 +2839,7 @@ void Game::step(const InputFrame& input) {
       if (coffin_frame_.dream) leave_through_black("dre_00", 16, 180);
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
+                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
                            !mechanisms_.no_pause;
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
@@ -2854,6 +2872,7 @@ void Game::step(const InputFrame& input) {
                         : maria_.walker  ? maria_.pad
                         : clock_meeting_.guide ? clock_meeting_.pad
                         : hip_meeting_.hold ? hip_meeting_.pad
+                        : richter_scene_.hold ? richter_scene_.pad
                         : dream_scene_.holding() ? dream_scene_.pad
                         : librarian_.steering() ? librarian_.pad
                         : red            ? red->pad
@@ -3211,6 +3230,7 @@ void Game::step(const InputFrame& input) {
   update_lib_demon_fight();
   update_kara_fight();
   update_hip_fight();
+  update_richter();
   step_dream_hold();
   update_scylla();
   update_librarian();
@@ -3244,6 +3264,8 @@ void Game::step(const InputFrame& input) {
           clock_meeting_.spawn(sp.id, sp.x, sp.y);
         } else if (room_.stage == "bo5") {
           hip_meeting_.spawn(sp.id, cam_x_ + sp.x, cam_y_ + sp.y);
+        } else if (room_.stage == "bo6" || room_.stage == "top") {
+          richter_scene_.spawn(sp.id, sp.x, sp.y);  // the script's places are the room's
         } else if (in_dream()) {
           dream_scene_.spawn(sp.id);
         } else if (sp.id == 0x58) death_.start_manager();
@@ -3259,6 +3281,10 @@ void Game::step(const InputFrame& input) {
     if (!dialogue_.active && room_.stage == "bo5") {  // the Hippogryph's gallery (its EntityCutscene step 7)
       castle_flags_.set(UpperFlag::MetMariaHip);
       castle_flags_.met_maria = true;
+    }
+    if (!dialogue_.active && room_.stage == "top") {  // the way to the inverted castle would open here
+      castle_flags_.inverted_open = true;
+      castle_flags_.set(UpperFlag::InvertedOpen);
     }
     if (!dialogue_.active && ferry_talk_ >= 0) {
       (ferry_talk_ ? castle_flags_.met_ferryman_1 : castle_flags_.met_ferryman_2) = true;
@@ -3395,7 +3421,9 @@ void Game::step(const InputFrame& input) {
   });
   const uint32_t room_before = room_changes_;
   const int old_scenery_x = scenery_x(), old_cam_y = cam_y_;
+  check_throne_trigger();
   check_room_exit();
+  finish_richter_scene();
   ++frame_;
   if (dying_ && --dying_ == 0) {  // back to the room's start, healed
     const Status kept = status_;
@@ -3732,6 +3760,120 @@ void Game::update_hip_fight() {
       hip_.music = -1;
     }
   }
+}
+
+// ---- Richter (richter.h, richter_scene.h) ----
+
+void Game::start_richter_fight(const Room::Object& o, int i) {
+  if (ric_.active) return;
+  ric_.start();
+  ric_.music = 0;
+  const EnemyDefs builtin = builtin_enemy_defs();
+  const auto it = enemy_defs_.find("richter");
+  Enemy r = make_enemy(it != enemy_defs_.end() ? it->second : builtin.at("richter"), o.x, o.y);
+  r.tag = ++tags_;
+  r.object = i;
+  enemies_.push_back(r);
+  status_.bosses_met |= 1u << RichterScene::kEvent;
+  if (!start_scene_talk(0)) cutscene_flags_ = 2;  // no talk to wait for
+}
+
+// One of the stage's talks, from its start; false without the script.
+bool Game::start_scene_talk(int script) {
+  cutscene_flags_ = 0;
+  const auto cs = cutscenes_.find(room_.stage);
+  if (cs == cutscenes_.end() || int(cs->second.scripts.size()) <= script) return false;
+  dialogue_ = Dialogue{};
+  dialogue_.glyphs = &glyphs_;
+  dialogue_.start(cs->second, script, glyphs_.font == nullptr);
+  const auto tell = [&](const char* name, int value) {
+    if (const auto v = cs->second.vars.find(name); v != cs->second.vars.end()) dialogue_.vars[v->second] = value;
+  };
+  tell("met_maria", castle_flags_.met_maria_cen);
+  // Before the fight it asks after the Holy Glasses, at the end how it went.
+  tell("outcome", script == 2 ? ric_.end == RichterFight::End::Freed : status_.equipment[slot::HEAD] == item::HOLY_GLASSES);
+  return true;
+}
+
+// After the entities: the talks he asks for, his music, and the scenes.
+void Game::update_richter() {
+  using End = RichterFight::End;
+  scene_safe_ = richter_scene_.guide || (ric_.active && (ric_.spare || ric_.end != End::None));
+  if (ric_.active && ric_.script >= 0 && !dying_) {
+    const int asked = ric_.script;  // 1 half his strength, 2 fallen, 3 the orb broken
+    ric_.script = -1;
+    if (!(richter_talks_ & 1 << asked)) {
+      richter_talks_ |= 1 << asked;
+      if (!start_scene_talk(asked == 1 ? 1 : 2)) {
+        cutscene_flags_ = 0x1FF;
+        if (asked > 1) richter_scene_.spawn(asked == 2 ? RichterScene::kFallen : RichterScene::kFreed, 0, 0);
+      }
+    }
+  }
+  if (ric_.active) ric_.music = dialogue_.active || ric_.end != End::None ? 0 : ric::BOSS_MUSIC;
+  if (!richter_scene_.active() && !richter_scene_.white) return;
+  RichterScene::View v;
+  v.x = fx_floor(player_.x);
+  v.grounded = player_.contact.ground;
+  v.faces_left = player_.facing_left;
+  v.frame = uint32_t(frame_);
+  v.cam_x = cam_x_;
+  for (const Enemy& e : enemies_)
+    if (e.kind == EnemyKind::Richter) v.richter_x = fx_floor(e.x);
+  switch (player_.state) {
+    case PlayerState::Bat: v.form_button = BTN_BAT; break;
+    case PlayerState::Mist: v.form_button = BTN_MIST; break;
+    case PlayerState::Wolf: v.form_button = BTN_WOLF; break;
+    default: break;
+  }
+  const auto cs = cutscenes_.find(room_.stage);
+  richter_scene_.update(v, cutscene_flags_, cs != cutscenes_.end() ? &cs->second : nullptr);
+  for (int id : richter_scene_.sounds) play_sfx(id);
+  if (richter_scene_.place_x >= 0) {
+    player_.x = fx_from_int(richter_scene_.place_x);
+    player_.vx = 0;
+  }
+}
+
+// The picture is white: Richter fell, and it is over; or he is free, and
+// they stand in the throne room.
+void Game::finish_richter_scene() {
+  if (!richter_scene_.ended) return;
+  richter_scene_.ended = false;
+  if (ric_.end == RichterFight::End::Freed) {
+    status_.record(RichterScene::kEvent);
+    castle_flags_.set(UpperFlag::SavedRichter);
+    const int throne = room_named("top_02");
+    if (throne < 0) { richter_scene_ = RichterScene{}; return; }
+    player_.vx = player_.vy = 0;
+    enter_teleport(throne, RichterScene::kThroneX, RichterScene::kThroneY);
+    richter_scene_.white = 255;
+  } else if (settings_read_) {
+    open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
+  } else {
+    dying_ = 1;  // no title screen to go to (a test run): the room starts over
+  }
+}
+
+// The throne: past the edge of the picture Alucard walks on by himself, into
+// the room where Richter sits, until Richter has been set free.
+void Game::check_throne_trigger() {
+  constexpr int THRONE_EDGE = 1024, NEAR = 8, FLOOR_TOP = 768;
+  if (room_.stage != "top" || transition_.phase != Transition::NONE || castle_flags_.has(UpperFlag::SavedRichter)) return;
+  const auto trigger = std::find_if(room_.objects.begin(), room_.objects.end(),
+                                    [](const Room::Object& o) { return o.name == "richter_fight_trigger"; });
+  if (trigger == room_.objects.end()) return;
+  const int x = fx_floor(player_.x), y = fx_floor(player_.y);
+  if (x >= THRONE_EDGE + NEAR || x < THRONE_EDGE - 64 || y < FLOOR_TOP) return;
+  const StageTeleport* tp = teleport_at(room_.map_x * 256 + THRONE_EDGE - 1, room_.map_y * 256 + y, true);
+  const int to = tp ? room_named(tp->room) : -1;
+  if (to < 0) return;
+  transition_ = Transition{};
+  transition_.phase = Transition::FADE_OUT;
+  transition_.target = to;
+  transition_.teleport = true;
+  transition_.tx = tp->x;
+  transition_.ty = tp->y;
 }
 
 // ---- the Succubus's nightmare (succubus.h) ----
@@ -4151,6 +4293,7 @@ void Game::render(Framebuffer& fb) const {
   set_red_doors(&red_doors_);
   set_clock_meeting(clock_meeting_.here ? &clock_meeting_ : nullptr, cam_x_ - vx);
   set_hip_meeting(hip_meeting_.here ? &hip_meeting_ : nullptr);
+  set_richter_fight(ric_.active ? &ric_ : nullptr, &richter_scene_, uint32_t(frame_));
   if (room_.save_room) {
     static const SaveCoffinData kBuiltin = builtin_save_coffin();
     const SaveCoffinData& cd = coffin_data_ ? *coffin_data_ : kBuiltin;
@@ -4237,6 +4380,8 @@ void Game::render(Framebuffer& fb) const {
     }
   }
   if (dream_.active) draw_dream_veil(fb, dream_scene_);
+  draw_richter_lights(fb, vx, cam_y_);
+  draw_richter_veil(fb);
   draw_health(fb);
   if (dialogue_.active || dialogue_.box) {
     const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
@@ -4466,6 +4611,8 @@ uint64_t Game::state_hash() const {
   }
   mix(uint32_t(beaten_guards_));
   // (Each left out while it isn't there, so older hashes hold.)
+  if (ric_.active) mix(ric_.hash());
+  if (richter_scene_.active()) mix(richter_scene_.hash());
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);
   if (castle_flags_.dream_name || castle_flags_.succubus_talk) mix(uint32_t(castle_flags_.dream_name) | uint32_t(castle_flags_.succubus_talk) << 1 | 0xD0000000u);

@@ -195,6 +195,16 @@ void set_red_doors(const std::vector<RedDoor>* doors);
 struct ClockMeeting;
 void set_clock_meeting(const ClockMeeting* m, int ox);
 void draw_clock_meeting(Framebuffer& fb, const ClockMeeting& m, const SpriteBank* bank, int ox);
+// Richter's fight and the scenes round it (render_richter.cpp): null when
+// there is none; true if an entity was drawn in full; the lights over the
+// room, the throne room's actors, the scenes' white over the picture.
+struct RichterFight;
+struct RichterScene;
+void set_richter_fight(const RichterFight* f, const RichterScene* s, uint32_t frame);
+bool draw_richter_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+void draw_richter_lights(Framebuffer& fb, int cam_x, int cam_y);
+void draw_richter_actors(Framebuffer& fb, int cam_x, int cam_y);
+void draw_richter_veil(Framebuffer& fb);
 struct HipMeeting;
 void set_hip_meeting(const HipMeeting* m);
 void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);

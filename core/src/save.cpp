@@ -218,6 +218,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   s.castle.dream_name = dream_name != 0;
   s.castle.succubus_talk = dream_talk != 0;
   s.castle.upper = upper;
+  s.castle.inverted_open = s.castle.has(UpperFlag::InvertedOpen);
   if (!header) { error = "not a Requiem save"; return false; }
   out = std::move(s);
   return true;

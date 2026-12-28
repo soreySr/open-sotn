@@ -1,6 +1,7 @@
 #include "requiem/enemy.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/hippogryph.h"
+#include "requiem/richter.h"
 #include "requiem/karasuman.h"
 #include "requiem/succubus.h"
 #include "requiem/scylla.h"
@@ -270,6 +271,10 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::HipGate: return "hippogryph_gate";
     case EnemyKind::FleaRider: return "flea_rider";
     case EnemyKind::FleaRiderPiece: return "flea_rider_piece";
+    case EnemyKind::Richter: return "richter";
+    case EnemyKind::RicArm: return "richter_arm";
+    case EnemyKind::RicFx: return "richter_fx";
+    case EnemyKind::ShaftOrb: return "shaft_orb";
   }
   return "?";
 }
@@ -318,7 +323,8 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::HuntingGirl, EnemyKind::SpectralSword,
                                               EnemyKind::SpectralWeapon, EnemyKind::ConfessionalBlade,
                                               EnemyKind::Hippogryph, EnemyKind::HipEgg, EnemyKind::HipFire,
-                                              EnemyKind::FleaRider};
+                                              EnemyKind::FleaRider,
+                                              EnemyKind::Richter, EnemyKind::RicArm, EnemyKind::ShaftOrb};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -408,6 +414,14 @@ EnemyDefs builtin_enemy_defs() {
   add("hippogryph_egg", EnemyKind::HipEgg, 10, 15, 6, 6);
   add("hippogryph_fire", EnemyKind::HipFire, 0, 20, 12, 12);
   add("flea_rider", EnemyKind::FleaRider, 17, 18, 6, 10);
+  add("richter", EnemyKind::Richter, 400, 25, 8, 20);
+  d["richter"].flags = eflag::COUNTS_KILL;
+  for (const char* n : {"richter_whip", "richter_flame_whip", "richter_blade_dash", "richter_high_jump", "richter_slide",
+                        "richter_slide_kick", "richter_cross", "richter_holy_water", "richter_holy_flame", "richter_axe",
+                        "richter_hydro_storm", "richter_crash_axe", "richter_cross_crash", "richter_great_cross",
+                        "richter_bible_beam", "richter_agunea"})
+    add(n, EnemyKind::RicArm, 0, 35, 8, 8);
+  add("shaft_orb", EnemyKind::ShaftOrb, 10, 0, 6, 6);
   add("frozen_shade_crystal", EnemyKind::FrozenShadeCrystal, 0, 10, 0, 0);
   add("frozen_shade_icicle", EnemyKind::FrozenShadeIcicle, 1, 10, 4, 4);
   add("scylla", EnemyKind::Scylla, 200, 16, 4, 28);
@@ -13444,6 +13458,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Hippogryph: case EnemyKind::HipPart: case EnemyKind::HipFire: case EnemyKind::HipSpark:
     case EnemyKind::HipEgg: case EnemyKind::HipFeather: case EnemyKind::HipGate:
       update_hippogryph_entity(*this, c); break;
+    case EnemyKind::Richter: case EnemyKind::RicArm: case EnemyKind::RicFx: case EnemyKind::ShaftOrb:
+      update_richter_entity(*this, c); break;
     case EnemyKind::FleaRider: case EnemyKind::FleaRiderPiece:
       update_keep_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:

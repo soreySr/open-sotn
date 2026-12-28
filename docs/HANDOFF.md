@@ -182,12 +182,34 @@ switch, cracked walls (keep_works.cpp, rooms.json per_stage.top tile_sets). The 
 past the mist door and spikes, so it stays out of reach until Form of Mist and the Spike Breaker exist.
 
 Left for later:
-- Richter (bo6): his boss is the whole playable-Richter moveset (src/ric, ~13k lines) driven by RichterThinking.
-  Owner asked whether it gets its own thread. Also: richter_fight_trigger (walks Alucard left into the boss teleport),
-  the Keep's "cutscene" object (Maria once Richter is freed; now ignored in top), post_richter_cutscene.c.
-- Without the trigger, Alucard can walk into top_02's empty throne area (x < 1024).
 - Keep pictures: lamp glow palette cycling (g_ClutIds remap, no engine support), unlit lamp silhouettes, the
   triangle lifts' ropes and glow, the switch's palette change, the lift's palette cycle.
 - The trapdoor's camera rebase (func_us_801A9CB8 step 3), the lifts' bump-from-below dip, the stair map reveal
   (secret passages belong to the Castle Center thread).
 - Hippogryph scene: camera pan and the Belmont speech icons. Chapel: confessional bell music (SEQ 0x204).
+
+## The Richter fight (2026-12-28)
+
+Done: the walk to the throne (`Game::check_throne_trigger`), the fight, both endings and the talk in the throne room.
+
+- `richter.cpp`: his body (stand, walk, jump, slide, slide kick, blade dash, backflip, hurt, fall) and the mind that
+  picks his plans and answers what Alucard does. At half strength he laughs, calls the flame whip and plays rougher.
+- `richter_weapons.cpp`: the whip's links, cross, axe, holy water and its flames, the crashes (cross, storm, book,
+  agunea) and Shaft's orb. `render_richter.cpp` draws what isn't a plain sprite.
+- `richter_scene.cpp`: who holds Alucard's buttons in the talks, the white outs, Richter and Maria at the throne.
+- Endings (owner's decision): Richter killed fades to the title screen; the orb broken (seen and struck only with the
+  Holy Glasses on) frees him, records event 14 and UpperFlag::SavedRichter, plays the throne talk and lets Alucard go
+  in the normal castle. The end of that talk sets `inverted_open`.
+- Alucard dying in the room starts the room over, talk included, as in the other bosses' rooms.
+- A blow that throws Alucard at a room edge with nothing beyond it now stops him there (`Game::check_room_exit`); before,
+  he hung at the edge for good.
+- Tests: `test_richter`. Probes: `~/Documents/Requiem-assets/_probe/richter/` (`ricprobe` runs the fight, either ending
+  or the throne and makes a sheet; `soak2.cpp` plays many fights with random buttons).
+
+Left out or simplified:
+- The original walks Alucard from the throne to the way up to the inverted castle. That castle isn't built, so he is
+  let go where he stands.
+- His high jump, dagger and button-triggered flame whip crash: his mind never uses them.
+- The exact palette tables of his blinking, afterimages and power-up rings are our own approximations.
+- His answers to Alucard's spells wait for spells to exist.
+- Not yet played by a person: difficulty and feel are checked only by scripted and random play.

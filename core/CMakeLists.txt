@@ -93,6 +93,10 @@ add_library(requiem_core STATIC
   src/keep_works.cpp
   src/hip_meeting.cpp
   src/hippogryph.cpp
+  src/richter.cpp
+  src/richter_weapons.cpp
+  src/richter_scene.cpp
+  src/render_richter.cpp
   src/keep_enemies.cpp
   src/scylla.cpp
   src/render_scylla.cpp

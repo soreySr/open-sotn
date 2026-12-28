@@ -34,6 +34,8 @@
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
 #include "requiem/hippogryph.h"
+#include "requiem/richter.h"
+#include "requiem/richter_scene.h"
 #include "requiem/karasuman.h"
 #include "requiem/succubus.h"
 #include "requiem/scylla.h"
@@ -150,6 +152,8 @@ class Game {
   // Alucard's status (level, experience, HP, stats, equipment, inventory),
   // as the original's g_Status; the menu shows and changes it.
   const Status& status() const { return status_; }
+  const RichterFight& richter() const { return ric_; }
+  const RichterScene& richter_scene() const { return richter_scene_; }
   Status& mutable_status() { return status_; }
   // Item data from your disc (import_items.cpp: names, stats, icons,
   // the menu's text, the experience table); built-in basics without it.
@@ -519,6 +523,17 @@ class Game {
   HippogryphFight hip_;       // the Hippogryph's fight in the chapel's gallery (hippogryph.h)
   bool hip_prize_out_ = false;  // its Life Max Up is lying there
   void update_hip_fight();
+  // Richter's fight (richter.h), and the talks round it and in the throne
+  // room (richter_scene.h).
+  RichterFight ric_;
+  RichterScene richter_scene_;
+  int richter_talks_ = 0;     // the talks started this visit, a bit each
+  bool scene_safe_ = false;   // a scene keeps everything from hurting him
+  void start_richter_fight(const Room::Object& o, int i);
+  bool start_scene_talk(int script);
+  void update_richter();
+  void finish_richter_scene();
+  void check_throne_trigger();
   // The Succubus's nightmare (succubus.h): the fight and the talks' staging,
   // while he is in her stage; waking_: on his way back to the save room.
   DreamFight dream_;

@@ -5502,6 +5502,174 @@
    "offset": 11288,
    "type": "u8",
    "count": 29
+  },
+  "ric.cross_corners": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 10792,
+   "type": "s16",
+   "count": 192
+  },
+  "ric.cross_faces": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 11176,
+   "type": "s32",
+   "count": 184
+  },
+  "ric.cross_skin": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 11912,
+   "type": "u8",
+   "count": 230
+  },
+  "ric.anims": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 7964,
+   "type": "u16",
+   "count": 708
+  },
+  "ric.boxes": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9380,
+   "type": "s8",
+   "count": 72
+  },
+  "ric.hand_swing": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9452,
+   "type": "s16",
+   "count": 14
+  },
+  "ric.hand_swing_low": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9480,
+   "type": "s16",
+   "count": 14
+  },
+  "ric.hand_hold": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9508,
+   "type": "s16",
+   "count": 18
+  },
+  "ric.hand_hold_right": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9544,
+   "type": "s16",
+   "count": 9
+  },
+  "ric.hand_low": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9564,
+   "type": "s16",
+   "count": 18
+  },
+  "ric.hand_low_right": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9600,
+   "type": "s16",
+   "count": 9
+  },
+  "ric.hand_air": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9620,
+   "type": "s16",
+   "count": 18
+  },
+  "ric.hand_air_right": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9656,
+   "type": "s16",
+   "count": 9
+  },
+  "ric.link_throw": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9708,
+   "type": "s32",
+   "count": 14
+  },
+  "ric.link_steer": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9764,
+   "type": "s32",
+   "count": 18
+  },
+  "ric.aim": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 9836,
+   "type": "s32",
+   "count": 81
+  },
+  "ric.whip_glow": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 10160,
+   "type": "u16",
+   "count": 3
+  },
+  "ric.whip_lit": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 10168,
+   "type": "s16",
+   "count": 16
+  },
+  "ric.link_phase": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 10200,
+   "type": "u16",
+   "count": 16
+  },
+  "ric.arm": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 10232,
+   "type": "u16",
+   "count": 60
+  },
+  "ric.shock_palettes": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 4688,
+   "type": "u16",
+   "count": 16
+  },
+  "ric.puff_x": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 6264,
+   "type": "s16",
+   "count": 6
+  },
+  "ric.puff_rise": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 6276,
+   "type": "s32",
+   "count": 6
+  },
+  "ric.puff_scale": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 6300,
+   "type": "s16",
+   "count": 6
+  },
+  "ric.burn": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 6608,
+   "type": "u16",
+   "count": 30
+  },
+  "ric.burn_out": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 6668,
+   "type": "u16",
+   "count": 26
+  },
+  "ric.orb": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 7800,
+   "type": "u16",
+   "count": 18
+  },
+  "ric.orb_shards": {
+   "file": "BOSS/BO6/BO6.BIN",
+   "offset": 7836,
+   "type": "u8",
+   "count": 32
   }
  }
 }

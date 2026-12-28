@@ -60,7 +60,10 @@ the core tests guard the importer's output. A developer cache:
   place (`object_types.json`). The chapel's tower exits work (rooms that
   overlap on the map end where an exit stands, `Game::inner_right`). Next:
   the chapel's sky and scenery, its enemies, mechanisms and Maria's scene,
-  the Hippogryph, the Keep, Richter.
+  the Hippogryph, the Keep. Richter's fight is done (`richter.cpp`): its
+  pictures are bo6's sets in `sprites.json`, its numbers the `ric.*` game
+  tables. `sheet_sets` there names sets kept as a list of pointers to
+  records that cut their frames from a sheet (bo6 and top's Richter).
 
 - **np3's enemies.** np3's 147 placed objects are imported and every enemy
   among them has its behaviour: Slogra and Gaibon's first meeting

@@ -33,6 +33,7 @@ struct TwinLink;
 struct DopFight;
 struct ScyllaFight;
 struct DreamFight;
+struct RichterFight;
 
 enum class EnemyKind : uint8_t {
   Dummy,   // stands still; for testing hits
@@ -282,6 +283,11 @@ enum class EnemyKind : uint8_t {
   // The Castle Keep's (keep_enemies.cpp).
   FleaRider,          // a bird ridden by a flea man, wheeling round Alucard
   FleaRiderPiece,     // a piece of a beaten one
+  // Richter's fight (richter.h).
+  Richter,            // the boss
+  RicArm,             // anything of his that hurts (params: ric::Arm)
+  RicFx,              // his dust and fire, the orb's shards (params: ric::Fx)
+  ShaftOrb,           // the orb that rules him, seen through the Holy Glasses (params 1: Shaft's shade)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -394,6 +400,7 @@ struct EnemyContext {
   DreamFight* dream = nullptr;      // the Succubus's dream (succubus.h), while he is in it
   uint32_t* kara_fight = nullptr;   // Karasuman's fight's flags (karasuman.h), when one is on
   uint32_t* hip_fight = nullptr;    // the Hippogryph's fight's flags (hippogryph.h), in its room
+  RichterFight* ric = nullptr;      // Richter's fight (richter.h), in his room
   std::vector<std::string>* tile_swaps = nullptr;  // room tile swaps an entity asks for (applied after the frame)
   // The visible screen's edges across (room px; wider than the original's
   // 256 in a wide view), and the shield's box while he holds one up.
