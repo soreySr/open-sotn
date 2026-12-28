@@ -21,6 +21,11 @@ beside them and the route step by step in `route.txt`. Later runs need no .cue;
 `PLAY_QUICK=1` stops after the first pass. Text may be passed on; pictures show
 the game's art and stay on that computer.
 
+- **Building on a Mac**: a name in `familiar_faerie.cpp` was a macro of
+  Apple's math.h (now `SING_POSE`). Everything was compiled here with clang and
+  libc++ and Apple's macro names defined; no other clash. That showed one more
+  fault: pictures made from a set were kept by its address, so a set read again
+  could show the old ones (`SpriteSet::id` now).
 - **The test player** (`platform/headless/play`, `requiem_headless --play DIR`,
   `--play-quick`, `--play-only ROOM_OR_STAGE`, `--play-route`, `--workers N`)
   works on whatever is loaded. A process for each processor, so a crash costs

@@ -9,6 +9,9 @@
 # says otherwise), the reports and pictures to
 # ~/Documents/Requiem-assets/screens/test-play: outside this folder, since the
 # pictures show the game's art. PLAY_QUICK=1 stops after the first pass.
+# It can take an hour: set the computer not to sleep meanwhile.
+# It ends with 0 when no faults were found, 1 when some were (they are in the
+# report), and more when it couldn't run.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ASSETS=${REQUIEM_ASSETS:-$HOME/Documents/Requiem-assets}
@@ -18,17 +21,18 @@ BUILD=${REQUIEM_BUILD:-$ROOT/build-play}
 JOBS=$( (sysctl -n hw.ncpu || nproc) 2>/dev/null | head -1)
 
 echo "== Building"
-cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DREQUIEM_BUILD_SDL=OFF > /dev/null || exit 1
-cmake --build "$BUILD" -j "${JOBS:-4}" 2>&1 | grep -E "error|\*\*\*" && exit 1
+cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DREQUIEM_BUILD_SDL=OFF > /dev/null || exit 2
+cmake --build "$BUILD" -j "${JOBS:-4}" 2>&1 | grep -E "error|\*\*\*"
+[ "${PIPESTATUS[0]}" -ne 0 ] && { echo "The build failed." >&2; exit 2; }
 H=$BUILD/platform/headless/requiem_headless
 
 if [ $# -ge 1 ]; then
   echo "== Importing the disc into $CACHE"
-  "$BUILD/platform/headless/requiem_disc" import "$1" "$CACHE" || exit 1
+  "$BUILD/platform/headless/requiem_disc" import "$1" "$CACHE" || exit 2
 fi
 if [ ! -d "$CACHE/packs" ]; then
   echo "No imported disc in $CACHE: name your disc's .cue file to import it." >&2
-  exit 1
+  exit 2
 fi
 mkdir -p "$OUT"
 
@@ -38,10 +42,14 @@ TABLES=$(ls "$CACHE"/packs/*/tables.json 2>/dev/null | head -1)
 
 echo "== First pass"
 "$H" --disc-cache "$CACHE" --play-quick "$OUT/first"
+RESULT=$?
+[ "$RESULT" -gt 1 ] && exit "$RESULT"
 sed -n 1,40p "$OUT/first/report.txt"
-[ -n "${PLAY_QUICK:-}" ] && exit 0
+[ -n "${PLAY_QUICK:-}" ] && exit "$RESULT"
 
 echo "== Full pass"
 "$H" --disc-cache "$CACHE" --play "$OUT/full"
+RESULT=$?
 echo "The reports: $OUT/first/report.txt and $OUT/full/report.txt"
 echo "What the route did, step by step: $OUT/full/route.txt"
+exit $RESULT

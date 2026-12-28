@@ -57,6 +57,10 @@ struct SpriteSet {
     std::vector<uint8_t> index;    // w * h colour indices, row by row
   };
   std::vector<std::vector<Part>> frames;
+  // Its own number, new each time one is read: what is made from its pictures
+  // is kept by this, since another set can come to stand at the same address.
+  uint32_t id = next_id();
+  static uint32_t next_id();
   bool has_frame(int f) const { return f > 0 && f < int(frames.size()) && !frames[size_t(f)].empty(); }
 };
 

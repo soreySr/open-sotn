@@ -268,9 +268,18 @@ static void test_clouds() {
     CHECK(one != two && m.at(125, 61) == one && red(one) + red(two) == 255 && green(one) + green(two) == 255, "turn about (%08x %08x)", one, two);
     set_clouds(1, 0);
   }
+  // (The second set may stand where the first did: its clouds are its own.)
   // Lit past full, the light stops at full before it is averaged.
   CHECK(red(seen[0]) == 0 && green(seen[0]) == 255 && blue(seen[0]) == 0, "a solid cloud (%08x)", seen[0]);
   CHECK(red(seen[1]) == 12 && green(seen[1]) == 127 && blue(seen[1]) == 20, "a clear one (%08x)", seen[1]);
+  // Read again in place, as when a pack changes, a set shows its new pictures.
+  View again(r, ORIGINAL_SCREEN_W, dir.string());
+  const uint32_t first = again.at(20, 30);
+  write_set(dir / "top_keep_clouds.isprites", 8, 62, 30, 0);
+  std::string err;
+  CHECK(again.g.load_sprite_sets(dir.string(), err), "%s", err.c_str());
+  again.g.render(again.fb);
+  CHECK(first == seen[1] && again.at(20, 30) == kSky, "the new clouds are see-through (%08x %08x)", first, again.at(20, 30));
   std::filesystem::remove_all(dir);
   clear_game_tables();
 }

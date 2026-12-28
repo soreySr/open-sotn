@@ -238,7 +238,7 @@ int main(int argc, char** argv) {
   };
   if (!o.play.out.empty()) {
     const int faults = play::play(setup, o.play, err);
-    if (faults < 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return 1; }
+    if (faults < 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return 2; }
     std::printf("%d faults; the report is %s\n", faults, (fs::path(o.play.out) / "report.txt").string().c_str());
     return faults ? 1 : 0;
   }

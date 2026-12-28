@@ -1620,16 +1620,16 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
 // One of the ferry's pictures cut from its texture page (<stage>_ferry,
 // frame piece + 1) in its own palette, or null.
 const Framebuffer* ferry_piece(int piece) {
-  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+  static std::map<std::pair<uint32_t, int>, Framebuffer> made;
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ferry") : nullptr;
   if (!set || !set->has_frame(piece + 1)) return nullptr;
-  auto it = made.find({set, piece});
+  auto it = made.find({set->id, piece});
   if (it == made.end()) {
     const SpriteSet::Part& part = set->frames[size_t(piece + 1)].front();
     Framebuffer p(part.w, part.h);
     p.clear(0);
     draw_sprite(p, g_sprite_bank->palettes, *set, piece + 1, -part.x, -part.y, SpriteDraw{});
-    it = made.emplace(std::make_pair(set, piece), std::move(p)).first;
+    it = made.emplace(std::make_pair(set->id, piece), std::move(p)).first;
   }
   return &it->second;
 }
@@ -2649,10 +2649,10 @@ void draw_pic_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], c
 const Framebuffer* stage_picture(const char* name, int palette, int frame) {
   // Made again when the palette's colours have changed since.
   struct Made { Framebuffer picture; std::array<uint16_t, 16> colours; };
-  static std::map<std::tuple<const SpriteSet*, int, int>, Made> made;
+  static std::map<std::tuple<uint32_t, int, int>, Made> made;
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_" + name) : nullptr;
   if (!set || !set->has_frame(frame)) return nullptr;
-  const std::tuple key{set, palette, frame};
+  const std::tuple key{set->id, palette, frame};
   const auto* own = g_sprite_bank->palettes.find(palette);
   const std::array<uint16_t, 16> colours = own ? *own : std::array<uint16_t, 16>{};
   auto it = made.find(key);
@@ -3983,10 +3983,10 @@ bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* chan
 }
 
 const Framebuffer* effect_picture_piece(int piece) {
-  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+  static std::map<std::pair<uint32_t, int>, Framebuffer> made;
   const SpriteSet* set = effect_pictures(piece);
   if (!set) return nullptr;
-  auto [it, fresh] = made.try_emplace({set, piece}, Framebuffer(1, 1));
+  auto [it, fresh] = made.try_emplace({set->id, piece}, Framebuffer(1, 1));
   if (fresh) {
     const SpriteSet::Part& part = set->frames[size_t(piece)].front();
     it->second.resize(part.w, part.h);

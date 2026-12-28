@@ -28,16 +28,16 @@ const GameTable<uint8_t> kBeamColours("demon.beam_colours", 21);
 
 // A rect picture of the stage (<stage>_<name>, frame n), in its own palette.
 const Framebuffer* rect_picture(const char* name, int frame) {
-  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+  static std::map<std::pair<uint32_t, int>, Framebuffer> made;
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_" + name) : nullptr;
   if (!set || !set->has_frame(frame)) return nullptr;
-  auto it = made.find({set, frame});
+  auto it = made.find({set->id, frame});
   if (it == made.end()) {
     const SpriteSet::Part& part = set->frames[size_t(frame)].front();
     Framebuffer p(part.w, part.h);
     p.clear(0);
     draw_sprite(p, g_sprite_bank->palettes, *set, frame, 0, 0, SpriteDraw{});
-    it = made.emplace(std::make_pair(set, frame), std::move(p)).first;
+    it = made.emplace(std::make_pair(set->id, frame), std::move(p)).first;
   }
   return &it->second;
 }

@@ -117,12 +117,12 @@ struct Cloud {
 };
 
 const Cloud* cloud_picture(int kind, int palette) {
-  static std::map<std::tuple<const SpriteSet*, int, int>, Cloud> made;
+  static std::map<std::tuple<uint32_t, int, int>, Cloud> made;
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_keep_clouds") : nullptr;
   if (!set || !set->has_frame(kind)) return nullptr;
   const auto* colours = g_sprite_bank->palettes.find(palette);
   if (!colours) return nullptr;
-  const auto [it, fresh] = made.try_emplace({set, kind, palette});
+  const auto [it, fresh] = made.try_emplace({set->id, kind, palette});
   Cloud& c = it->second;
   if (!fresh) return &c;
   const SpriteSet::Part& part = set->frames[size_t(kind)].front();

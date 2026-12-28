@@ -44,7 +44,7 @@ const GameTable<std::array<uint8_t, 28>> kDust("fam.faerie.motes", 11);
 
 enum {  // her animations
   FALL = 11, RISE = 12, HOVER_POSE = 14, SPEED_UP = 15, SHRUG_BRIEF = 16, GIVE = 18, RAISE = 19, SHRUG = 20, HAMMER_BLOW = 23,
-  SIT = 24, DOZE = 25, SING = 26, TUMBLE = 27, DESPAIR = 32, GREET_FIRST = 34, POINT = 36, POINT_FAR = 37, GREET = 38, SLOW_DOWN = 41
+  SIT = 24, DOZE = 25, SING_POSE = 26, TUMBLE = 27, DESPAIR = 32, GREET_FIRST = 34, POINT = 36, POINT_FAR = 37, GREET = 38, SLOW_DOWN = 41
 };
 constexpr int kAntivenom = 0x90, kUncurse = 0x91, kLifeApple = 0x92, kHammer = 0x93;
 constexpr int kElements[] = {0x8000, 0x4000, 0x2000, 0x1000, 0x800, 0x200};  // as kResists'
@@ -421,7 +421,7 @@ class FaerieFamiliar final : public Familiar {
         break;
       case PRELUDE:
         if (--seat_timer_ > 0) break;
-        anim.play(SING);
+        anim.play(SING_POSE);
         singing_ = SINGING;
         seat_timer_ = 0x15E1;
         break;

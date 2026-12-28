@@ -30,6 +30,11 @@ bool load_palette_table(const std::string& path, PaletteTable& out, std::string&
   return true;
 }
 
+uint32_t SpriteSet::next_id() {
+  static uint32_t n = 0;
+  return ++n;
+}
+
 bool load_sprite_set(const std::string& path, SpriteSet& out, std::string& error) {
   std::ifstream f(path, std::ios::binary);
   if (!f) { error = "cannot open " + path; return false; }
