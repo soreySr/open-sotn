@@ -2,7 +2,7 @@
 // the disc pack's audio/<BANK>/vag_NN.wav (16-bit mono) and bank.txt, the
 // effect table (audio/sfx.txt) and the bank-9 effects' note scripts
 // (audio/scripts.txt); and the tunes kept as notes (audio/seq_NNN.seq,
-// sequences.txt). Where things are comes from content/importer/sounds.json.
+// sequences.txt); and the console's echo setting (audio/echo.txt). Where things are comes from content/importer/sounds.json.
 //
 // A bank is a .VH header ("pBAV": programs, the tones in each, every
 // sample's size) and a .VB body of samples in the console's 4-bit ADPCM:
@@ -18,6 +18,7 @@
 #include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/json.h"
+#include "requiem/reverb.h"
 #include "requiem/sequence.h"
 
 namespace rq {
@@ -84,10 +85,13 @@ bool write_wav(const fs::path& path, const std::vector<int16_t>& pcm, int rate) 
   return bool(f);
 }
 
+// A tone's play mode: heard through the echo too.
+constexpr int kEchoes = 4;
+
 // One bank: its samples as WAV files and bank.txt (the bank's volume and
 // pan, each sample's loop start, the tones and the programs).
 bool write_bank(const std::string& name, const std::vector<uint8_t>& vh, const std::vector<uint8_t>& vb,
-                const fs::path& audio, int rate, bool bends, std::string& message) {
+                const fs::path& audio, int rate, bool bends, int& echoing, std::string& message) {
   if (vh.size() < 32 + 16 * 128 || std::string(vh.begin(), vh.begin() + 4) != "pBAV") {
     message = name + ": skipped (not a sound bank header)";
     return true;
@@ -117,13 +121,14 @@ bool write_bank(const std::string& name, const std::vector<uint8_t>& vh, const s
     t << "sample " << i << ' ' << (s.loops && s.loop_start >= 0 ? s.loop_start : -1) << '\n';
   }
   std::map<int, int> seen;  // each program's tones are numbered in order
-  std::ostringstream bend;
+  std::ostringstream bend, echo;
   for (int k = 0; k < programs_n * 16; ++k) {
     const size_t o = tones_at + 32 * size_t(k);
     const int sample = s16_at(vh, o + 22);
     if (sample <= 0) continue;
     const int program = s16_at(vh, o + 20);
     bend << "bend " << program << ' ' << seen[program] << ' ' << int(vh[o + 12]) << ' ' << int(vh[o + 13]) << '\n';
+    if (vh[o + 1] & kEchoes) { echo << "echo " << program << ' ' << seen[program] << '\n'; ++echoing; }
     t << "tone " << program << ' ' << seen[program]++ << ' ' << sample << ' ' << int(vh[o + 4]) << ' ' << int(vh[o + 5])
       << ' ' << int(vh[o + 6]) << ' ' << int(vh[o + 7]) << ' ' << int(vh[o + 2]) << ' ' << int(vh[o + 3]) << ' '
       << u16_at(vh, o + 16) << ' ' << u16_at(vh, o + 18) << '\n';
@@ -133,6 +138,7 @@ bool write_bank(const std::string& name, const std::vector<uint8_t>& vh, const s
     if (p < programs_n || vh[o]) t << "program " << p << ' ' << int(vh[o + 1]) << ' ' << int(vh[o + 4]) << '\n';
   }
   if (bends) t << "# bend program index down up (semitones)\n" << bend.str();
+  if (!echo.str().empty()) t << "# echo program index (heard through the echo too)\n" << echo.str();
   std::ofstream f(dest / "bank.txt", std::ios::binary | std::ios::trunc);
   f << t.str();
   if (!f) { message = "cannot write bank.txt for " + name; return false; }
@@ -173,6 +179,37 @@ bool write_sequences(DiscImage& disc, const Memory& dra, const Json& cfg, const 
   std::ofstream f(audio / "sequences.txt", std::ios::binary | std::ios::trunc);
   f << list.str();
   if (!f) { error = "cannot write sequences.txt"; return false; }
+  return true;
+}
+
+// The setting of the echo unit the game picks as it starts: 32 registers in
+// a table of the console's own sound library. Left out, and said so, if what
+// is there isn't one: the game then plays without an echo.
+bool write_echo(DiscImage& disc, const Json& cfg, const fs::path& audio, std::string& error) {
+  const std::string path = cfg["file"].as_string();
+  const size_t at = num(cfg["offset"]) + size_t(cfg["entry_bytes"].as_int()) * size_t(cfg["entry"].as_int()) + 4;
+  std::vector<uint8_t> bytes;
+  ReverbRegisters r{};
+  std::string why;
+  std::error_code ec;
+  fs::remove(audio / "echo.txt", ec);
+  if (disc.read_file(path, bytes, why)) {
+    if (at + 2 * r.size() <= bytes.size())
+      for (size_t k = 0; k < r.size(); ++k) r[k] = uint16_t(u16_at(bytes, at + 2 * k));
+    // Its longest delay all but fills the memory the setting is known to take.
+    const int units = int(num(cfg["memory"])) / 8, longest = Reverb::usable(r) ? *std::max_element(r.begin() + 10, r.begin() + 30) : 0;
+    if (longest > units || longest < units - 8) why = "no echo setting where expected";
+  }
+  if (!why.empty()) {
+    std::printf("audio: echo left out: %s: %s\n", path.c_str(), why.c_str());
+    return true;
+  }
+  std::ofstream f(audio / "echo.txt", std::ios::binary | std::ios::trunc);
+  f << "# the echo's setting: the sound chip's 32 registers from 0x1F801DC0 on\n";
+  for (size_t k = 0; k < r.size(); ++k) f << (k ? " " : "") << r[k];
+  f << '\n';
+  if (!f) { error = "cannot write echo.txt"; return false; }
+  std::printf("audio: echo setting %d\n", cfg["entry"].as_int());
   return true;
 }
 
@@ -251,14 +288,14 @@ bool import_sounds(DiscImage& disc, const std::string& content_dir, const std::s
     banks[path.substr(slash == std::string::npos ? 0 : slash + 1, path.size() - 3 - (slash == std::string::npos ? 0 : slash + 1))] =
         path.substr(0, path.size() - 3);
   }
-  int done = 0;
+  int done = 0, echoing = 0;  // echoing: the instruments heard through the echo
   std::string message;
   std::set<std::string> tuned;  // the banks a tune plays on
   for (const auto& [id, tune] : cfg["sequences"].o) tuned.insert(tune["bank"].as_string());
   for (const auto& [name, base] : banks) {
     std::vector<uint8_t> vh, vb;
     if (!disc.read_file(base + ".VH", vh, error) || !disc.read_file(base + ".VB", vb, error)) return false;
-    if (!write_bank(name, vh, vb, audio, rate, tuned.count(name) > 0, message)) { error = message; return false; }
+    if (!write_bank(name, vh, vb, audio, rate, tuned.count(name) > 0, echoing, message)) { error = message; return false; }
     ++done;
   }
   for (const auto& [name, spec] : cfg["dra_banks"].o) {
@@ -273,11 +310,11 @@ bool import_sounds(DiscImage& disc, const std::string& content_dir, const std::s
     if (found == disc.files().end()) { error = name + ": " + body + " is not on the disc"; return false; }
     std::vector<uint8_t> vb;
     if (!disc.read_file(found->first, vb, error)) return false;
-    if (!write_bank(name, vh, vb, audio, rate, tuned.count(name) > 0, message)) { error = message; return false; }
+    if (!write_bank(name, vh, vb, audio, rate, tuned.count(name) > 0, echoing, message)) { error = message; return false; }
     ++done;
   }
-  if (!write_sequences(disc, dra, cfg, audio, error)) return false;
-  std::printf("audio: %u effects, %d scripts, %d sound banks\n", count, scripts_n, done);
+  if (!write_sequences(disc, dra, cfg, audio, error) || !write_echo(disc, cfg["echo"], audio, error)) return false;
+  std::printf("audio: %u effects, %d scripts, %d sound banks, %d instruments with echo\n", count, scripts_n, done, echoing);
   return true;
 }
 

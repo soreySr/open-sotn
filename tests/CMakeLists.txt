@@ -10,6 +10,9 @@ add_test(NAME keep_sky_tests COMMAND requiem_keep_sky_tests)
 add_executable(requiem_shortcut_tests shortcut_tests.cpp)
 target_link_libraries(requiem_shortcut_tests PRIVATE requiem_core)
 add_test(NAME shortcut_tests COMMAND requiem_shortcut_tests)
+add_executable(requiem_echo_tests echo_tests.cpp)
+target_link_libraries(requiem_echo_tests PRIVATE requiem_core)
+add_test(NAME echo_tests COMMAND requiem_echo_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
   add_test(NAME determinism_tour

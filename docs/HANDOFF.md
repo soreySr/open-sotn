@@ -3,19 +3,20 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
-## Joined 2026-12-28: one version of the day's seven branches
+## Joined 2026-12-28: one version of the day's eleven branches
 
 Branch `main-castle`: no test relics, his death and being flung, the dust, the
 Talisman's ghosts, the game over screen, Maria in the chapel, the chapel's
-glass and bells, the endings with their films. **Importer version 45**, above
-the 43 and 44 the sections below name, so the disc is imported again. The
-steps "To run on the Mac" in each section still stand; one import does for all.
+glass and bells, the endings with their films, dust on hard landings, what
+stands behind the Castle Keep, the statue and block of the short cut to Olrox's
+Quarters, and the echo. **Importer version 47**, above the 43 to 46 the
+sections below name, so the disc is imported again. The steps "To run on the
+Mac" in each section still stand; one import does for all.
 
 Still missing from the normal castle, found by going through the original's
-object lists:
-- The statue and block that close the chapel's short cut to Olrox's Quarters
-  (dai types 25 and 26, castle flag NO2_TO_DAI_SHORTCUT).
-- Echo on sounds (sections below).
+object lists: nothing big. The librarian's tune (the echo's section, "Left"),
+and four small things in the landing dust's section. Nobody has played it
+through from a new file yet: that is the check that every relic can be reached.
 
 ## Done 2026-12-28: what stands behind the Castle Keep
 
@@ -56,9 +57,65 @@ To run on the Mac:
    highest screen, and a wide window. Wrong pictures: page 15's bank (step 1).
    Wrong colours: palettes 0x46 to 0x4B (moon, clouds) or those in
    `top.tower_*_cuts`.
-- The Castle Keep's backdrop: the turning clock tower (`clock_tower_3d`, top
-  type 25) and the clouds (`keep_clouds`, type 26). No code handles either.
-- Dust on a hard landing, and echo on sounds (sections below).
+
+## Done 2026-12-28: the echo on sounds
+
+**Importer version 46: the disc has to be imported again.** Written and tested
+without a disc, so nobody has heard it yet.
+
+- **The unit** (`reverb.h`, `reverb.cpp`): the sound chip's reverb, written from
+  its published formula and tested against it. One for all voices, at half the
+  output's rate, asleep when nothing echoes. The game uses one setting all
+  through ("Studio B" in the console's library, "Studio Medium" in psx-spx).
+  At depth 64 its energy is 8 dB under the sound that made it; the first of it
+  comes after 41 ms, and it is 30 dB down half a second later.
+- **What echoes**: a voice whose instrument is marked for it on the disc (the 4
+  in its play mode), effect or tune. The recorded music, the spoken lines and
+  the films never do.
+- **How deep** (`EchoDepth`, 0-127; decomp: dra/sound.c): it does not go by
+  stage or room but by what has happened:
+  - 10 as the console starts, so the title and the file menu have a little;
+  - 0 after each fade of all sound: a game starting, a corridor to another
+    stage, his death (`Mixer::FADE_OUT`, sent by the game as sounds are);
+  - a tune kept as notes brings its own (the bells 64), which stays after it;
+  - when a song goes back to where it loops: 127 while the disc is sought, then
+    the last tune's depth, or 0 if there has been none since the game was
+    switched on.
+  So in a new game the effects have **no** echo to speak of until a tune has
+  played. That is the original's doing, not a fault here.
+- The mark, the setting and the depth of each tune come from the disc. Nothing
+  of it is in the game's state: the hashes are unchanged.
+
+To run on the Mac:
+1. `requiem_disc import CUE CACHE`. It should print `audio: echo setting 3`, and
+   the line of totals ends in `N instruments with echo`. "echo left out" means
+   the table isn't at 0x23DB8 in SLUS_000.67 (`sounds.json`, "echo"). With N at
+   0 nothing will echo; `grep -c "^echo" CACHE/packs/disc/audio/*/bank.txt`
+   shows where they are, and SD_ZKDAI must have some if the bells are to.
+2. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no line
+   should change).
+3. Listen to the confessional's bells, which should ring on in the hall, then
+   fight in the chapel (marked effects at 64), take a corridor to another area (none),
+   and stay there until its song has gone round once (64 again).
+
+**The effects' tails, in a commit of its own** ("Effects die away as the
+console has them"), so that it can be left out: decays and releases took their
+shift four times over, because the documents give the same rate both as a shift
+and as four times it. The tunes had it right already. Measured on a looping
+sound let go, at shifts 8, 10, 12 and 14: gone after 60, 160, 510 and 2020 ms
+now, never before. Effects that don't loop lose level sooner after their first
+moment. To judge by ear, with and without: the waterfall as he leaves it, the
+sword, the candles, the menu. If it sounds wrong, `git revert` that commit.
+
+Left:
+- **The librarian's tune** (0x202, not played yet: see the bells' section)
+  brings depth 48. In the original it plays on every visit to him, and from
+  then on effects echo wherever a song has gone round. Until it is built only
+  the bells do that here.
+- How long the disc is sought at a loop is an estimate, a third of a second
+  (`EchoDepth::kSeek`); the original's music is silent for it, ours is not.
+- The faerie's and the demon's song (`func_800F27F4`) also fades all sound out;
+  not built, so nor is that.
 
 ## Done 2026-12-28: the statue and block of the chapel's short cut
 
@@ -218,11 +275,6 @@ To run on the Mac:
 5. Listen in the confessional, leave by both sides, open the pause menu there.
 
 Left:
-- **No echo.** The console plays the bells with a lot of it (depth 64 of 127).
-  The mixer has none for any sound, so they sound drier here.
-- The effects' decays and releases (`envelope` in `sound.cpp`) take their
-  shift four times over, against the console's documentation, so tails ring
-  too long. The bells don't. Changing it would alter many effects: listen first.
 - The librarian's tune (0x202, `ST/LIB/SEQ_LIB.SEQ`) could now play too: a line
   in `sounds.json` and the shop asking for it. Not done.
 - `block` (dai type 25) isn't part of the windows: it bars the short cut to

@@ -196,6 +196,8 @@ bool Mixer::play_sequence(const SoundLibrary& lib, int id) {
   const auto b = lib.banks.find(s->second.bank);
   if (b == lib.banks.end() || !tune_.open(s->second.bytes, s->second.once)) return false;
   lib_ = &lib;
+  echo_.set(lib.echo);
+  depth_.tune(s->second.reverb);
   tune_bank_ = &b->second;
   tune_volume_ = s->second.volume;
   tune_programs_ = b->second.program_volume;
@@ -242,6 +244,7 @@ void Mixer::strike(int channel, int program, int note, int velocity) {
     v.program = program;
     v.note = note;
     v.tone = &t;
+    v.echo = t.echo;
     v.struck = float(velocity) / 127.f * float(t.volume) / 127.f * float(tune_bank_->volume) / 127.f * float(tune_volume_) / 127.f;
     level_tune_voice(v);
     voices_.push_back(v);

@@ -170,6 +170,7 @@ void Game::start_game_over() {
   const int music = music_id(), volume = music_volume();
   over_ = std::make_unique<GameOver>(music, volume, frame_ | 1u);
   play_sfx(Mixer::RELEASE_LOOP);
+  play_sfx(Mixer::FADE_OUT_SLOW);
   roar_ = 0;
 }
 

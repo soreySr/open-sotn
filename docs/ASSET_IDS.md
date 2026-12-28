@@ -52,6 +52,7 @@ it. IDs are lowercase letters, digits, `_` and `-`.
 | `castle_map` | The map screen | RQMAP |
 | `save_coffin` | The save rooms' coffin | text |
 | `sounds/<bank>` and `sounds/sfx.txt` | Sound effects, by sound number | WAV and text |
+| `sounds/echo.txt` | The echo's setting: the sound chip's 32 registers, from 0x1F801DC0 on | text |
 | `sounds/sequences.txt` | Tunes kept as notes, by music number (0x204 the confessional's bells) | SEQ and text |
 | `music/<id>` | Songs and voice lines, by music number (`music.txt`) | WAV and text |
 | `menu` | Title screen and file-menu pictures | RQMN |
