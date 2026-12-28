@@ -400,19 +400,27 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
 
   // Hand equipment: 0x34 bytes an item, from the names' and descriptions'
   // addresses on; the table ends where they stop being addresses in DRA.BIN.
+  // Past the named items come the special moves' records (config
+  // "move_records": the first and last), which have no names: "(move N)".
   struct Item { int id, attack, defense, element, category, weapon, palette, kind, anim, record, lock, invincible, mp, stun;
-                std::string name; };
+                std::string name; int extra[10]; };
   std::vector<Item> items;
   const uint32_t table = num(cfg["equipment"]), size = num(cfg["equipment_size"]);
-  for (int i = 0;; ++i) {
+  const int first_move = cfg["move_records"].a[0].as_int(), last_move = cfg["move_records"].a[1].as_int();
+  bool named = true;
+  for (int i = 0; i <= last_move; ++i) {
     const uint32_t e = table + uint32_t(i) * size;
     if (!dra.has(e, size)) break;
     const uint32_t name_at = dra.u32(e), desc_at = dra.u32(e + 4);
-    if (!dra.has(name_at) || !dra.has(desc_at)) break;
+    if (i < first_move && !named) continue;
+    if (!dra.has(name_at) || !dra.has(desc_at)) { named = false; continue; }
     Item it{i, s16(dra, e + 8), s16(dra, e + 10), dra.u16(e + 12), dra.u8(e + 14), dra.u8(e + 15), dra.u8(e + 16),
             dra.u8(e + 17), dra.u8(e + 18), dra.u8(e + 20) & 0x7F, dra.u8(e + 21), dra.u8(e + 26), dra.u16(e + 36),
-            dra.u16(e + 38), item_name(dra, name_at)};
-    if (it.name.empty()) break;
+            dra.u16(e + 38), item_name(dra, name_at),
+            {dra.u8(e + 19), dra.u8(e + 20), dra.u8(e + 22), dra.u8(e + 23), dra.u8(e + 24), dra.u8(e + 25),
+             dra.u16(e + 40), dra.u16(e + 42), int(dra.u32(e + 28)), int(dra.u32(e + 32))}};
+    if (i >= first_move) it.name = "(move " + std::to_string(i) + ")";
+    else if (it.name.empty()) { named = false; continue; }
     if (it.weapon == 0xFF) it.weapon = -1;
     items.push_back(it);
   }
@@ -439,6 +447,8 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
     << "# weapon N FIRST_ANIM SOUND SOUND_POSE (hex)   wposes N VARIANT HITBOX...   wbox N X Y W H\n"
     << "# wframes N VARIANT FRAME... (the weapon's picture per pose)   wpal N PALETTE (added to the\n"
     << "#   weapon's palettes)   epal ID CLUT (which set of weapon palettes an item loads)\n"
+    << "# euse ID EFFECT PARAM LIMIT BACK_FORWARD QUARTER_CIRCLE USED_UP HITBOX_STATE HIT_EFFECT PAIR_SUB PAIR_MAIN\n"
+    << "#   (how it is used: what it throws, how many at once, its special moves' records, the pairs it belongs to)\n"
     << "# wanim N INDEX HOLD (DURATION FRAME HITBOX)... (shields' own animations; HOLD 1 stops on\n"
     << "#   the last step, 0 loops)\n";
   for (const Item& it : items) {
@@ -451,6 +461,9 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
       << " " << it.kind << " " << it.anim << " " << it.lock << " " << it.invincible << " " << it.stun << " " << it.mp << " "
       << it.name << "\n";
     if (wid >= 0) w << "epal " << it.id << " " << it.palette << "\n";
+    w << "euse " << it.id;
+    for (int x : it.extra) w << " " << x;
+    w << "\n";
   }
   for (const auto& [n, recs] : files)
     for (size_t r = 0; r < recs.size(); ++r) {

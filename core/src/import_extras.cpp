@@ -178,6 +178,24 @@ bool import_extras(DiscImage& disc, const std::string& content_dir, const std::s
     }
   }
 
+  // --- The effect texture pages whole, a frame each (256 x 256), for the
+  // effects drawn as stretched and turned quads (fx_draw.h).
+  {
+    std::vector<IndexFrame> frames(1);
+    for (const Json& c : cfg["effect_pages"]["pages"].a) {
+      const int page = int(num(c));
+      IndexPart p{0, 0, 256, 256, 0, {}};
+      p.index.reserve(256 * 256);
+      for (int v = 0; v < 256; ++v)
+        for (int u = 0; u < 256; ++u) p.index.push_back(uint8_t(vram.texel4(page, u, v)));
+      frames.push_back({std::move(p)});
+    }
+    if (!write_index_set((sprites / "fxpages.isprites").string(), frames)) {
+      error = "cannot write fxpages.isprites";
+      return false;
+    }
+  }
+
   // --- Sub-weapons and spells: stats, then pictures.
   {
     const Json& c = cfg["subweapons"];

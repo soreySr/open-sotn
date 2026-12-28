@@ -125,6 +125,19 @@ bool parse_weapon_text(std::string_view text, WeaponData& out, std::string& erro
       data.equips[size_t(id)].clut = clut;
       continue;
     }
+    if (w[0] == "euse") {
+      int v[11];
+      if (w.size() != 12) return bad("expected 'euse' with 11 numbers");
+      for (int k = 0; k < 11; ++k)
+        if (!number(w[size_t(k) + 1], 10, v[k])) return bad("bad number in 'euse'");
+      if (v[0] < 0 || v[0] > 1023) return bad("item id out of range");
+      if (int(data.equips.size()) <= v[0]) data.equips.resize(size_t(v[0]) + 1);
+      WeaponData::Equip& e = data.equips[size_t(v[0])];
+      e.effect = v[1]; e.param = v[2]; e.limit = v[3]; e.back_forward = v[4]; e.quarter_circle = v[5];
+      e.used_up = v[6] != 0; e.hitbox_state = v[7]; e.hit_effect = v[8];
+      e.pair_sub = uint32_t(v[9]); e.pair_main = uint32_t(v[10]);
+      continue;
+    }
     if (w[0] == "wanim") {
       int n, index, hold;
       if (w.size() < 7 || (w.size() - 4) % 3 != 0 || !number(w[1], 10, n) || !number(w[2], 10, index) ||

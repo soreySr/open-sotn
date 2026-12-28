@@ -17,6 +17,7 @@
  "wolf_palette": "0x104",
  "equipment": "0x800A4B04",
  "equipment_size": "0x34",
+ "move_records": [170, 216],
  "weapon_block": "0x7000",
  "weapon_base": "0x80176000",
  "shield_anims": 14,

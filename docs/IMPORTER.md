@@ -22,7 +22,8 @@ the core tests guard the importer's output. A developer cache:
 | Sprites and palettes: object pictures in colour (`objects/`: shared sets 3, 6, 12; stage set 1 and its variants) | done |
 | Alucard: animations, frames, pictures, bat and wolf (`player/alucard.anim`, `alucard.sprites`) | done |
 | Hand equipment and weapon attack data (`player/weapons.txt`) | done |
-| Weapon pictures and palettes (`sprites/weapon*.isprites`, `weapons.palettes`, `weapon_sprites.txt`) | done |
+| Weapon pictures and palettes (`sprites/weapon*.isprites`, `weapons.palettes`, `weapon_sprites.txt`): the held pictures, `_b` a file's second list (explosions, flames), `_page` its whole sheet for pieces drawn as quads | done |
+| How weapons are used: the special-move records (items 170-216) and each item's recipe, limits, moves and pairs (`euse` lines of `player/weapons.txt`); the thrown pieces' tables (`weapon.*` in `game_tables.json`); effect texture pages whole (`fxpages.isprites`) | done |
 | Items, relics, menu text, level tables, item icons, menu font and portrait (`import_items.cpp`, `content/importer/items.json`) | done |
 | HUD pictures, layout, sub-weapon icons, MP gauge, announcement text, mist cloud (`import_hud.cpp`, `content/importer/hud.json`) | done |
 | Title screen and file menus (`import_menus.cpp`, `content/importer/menu.json`); castle map (`map.json`) | done |

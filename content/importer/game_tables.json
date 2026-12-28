@@ -6696,6 +6696,504 @@
    "offset": 2212,
    "type": "u16",
    "count": 18
+  },
+  "weapon.mace_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 191444,
+   "type": "s16",
+   "count": 14
+  },
+  "weapon.mace_rise": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 191472,
+   "type": "s32",
+   "count": 5
+  },
+  "weapon.smoke_uv": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 191492,
+   "type": "u8",
+   "count": 48
+  },
+  "weapon.star_flail_ball": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 219972,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.star_flail_at": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 220232,
+   "type": "s16",
+   "count": 14
+  },
+  "weapon.iron_shield_thunder": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 306080,
+   "type": "u16",
+   "count": 14
+  },
+  "weapon.knight_walk": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 334796,
+   "type": "u16",
+   "count": 14
+  },
+  "weapon.knight_burst": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 334824,
+   "type": "u16",
+   "count": 6
+  },
+  "weapon.heaven_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 390624,
+   "type": "s16",
+   "count": 14
+  },
+  "weapon.star_frames": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 448184,
+   "type": "s16",
+   "count": 4
+  },
+  "weapon.star_flame": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 448192,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.tnt_dir_x": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 448252,
+   "type": "s16",
+   "count": 16
+  },
+  "weapon.tnt_dir_y": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 448284,
+   "type": "s16",
+   "count": 16
+  },
+  "weapon.tnt_blast": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 448368,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.tnt_sizes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 448396,
+   "type": "s16",
+   "count": 16
+  },
+  "weapon.boomerang_flame": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 476592,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.pentagram_triangles": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 504416,
+   "type": "u8",
+   "count": 144
+  },
+  "weapon.bat_pentagram_in": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 534184,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.bat_pentagram": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 534244,
+   "type": "u16",
+   "count": 28
+  },
+  "weapon.bat_pentagram_burst": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 534308,
+   "type": "u16",
+   "count": 6
+  },
+  "weapon.buffalo_star": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 562476,
+   "type": "u16",
+   "count": 14
+  },
+  "weapon.coin_spin": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 591952,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.coin_fall": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 591972,
+   "type": "u16",
+   "count": 50
+  },
+  "weapon.coin_heads": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592072,
+   "type": "u16",
+   "count": 8
+  },
+  "weapon.coin_tails": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592088,
+   "type": "u16",
+   "count": 8
+  },
+  "weapon.coin_flash": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592104,
+   "type": "u16",
+   "count": 26
+  },
+  "weapon.coin_feather": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592212,
+   "type": "u16",
+   "count": 66
+  },
+  "weapon.coin_feather2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592344,
+   "type": "u16",
+   "count": 4
+  },
+  "weapon.coin_boxes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592352,
+   "type": "s8",
+   "count": 48
+  },
+  "weapon.angel_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592400,
+   "type": "u16",
+   "count": 6
+  },
+  "weapon.angel_uv": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592412,
+   "type": "u8",
+   "count": 192
+  },
+  "weapon.angel_waves": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 592604,
+   "type": "s32",
+   "count": 24
+  },
+  "weapon.missile_hit": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 649056,
+   "type": "u16",
+   "count": 14
+  },
+  "weapon.missile_circle": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 649084,
+   "type": "u16",
+   "count": 66
+  },
+  "weapon.missile": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 649216,
+   "type": "u16",
+   "count": 4
+  },
+  "weapon.herald_star": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 678744,
+   "type": "u16",
+   "count": 12
+  },
+  "weapon.herald_uv": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 678832,
+   "type": "u8",
+   "count": 32
+  },
+  "weapon.shaman_uv": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 764636,
+   "type": "u8",
+   "count": 8
+  },
+  "weapon.medusa_open": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 793740,
+   "type": "u16",
+   "count": 20
+  },
+  "weapon.medusa_stare": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 793780,
+   "type": "u16",
+   "count": 6
+  },
+  "weapon.vial_ghoul_attack": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1165128,
+   "type": "u16",
+   "count": 56
+  },
+  "weapon.vial_ghoul_fly": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1165092,
+   "type": "u16",
+   "count": 18
+  },
+  "weapon.vial_ghoul_shot": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1165240,
+   "type": "u16",
+   "count": 18
+  },
+  "weapon.vial_ghoul_puff": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1165276,
+   "type": "u16",
+   "count": 20
+  },
+  "weapon.vial_ghoul_end": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1165324,
+   "type": "u16",
+   "count": 28
+  },
+  "weapon.vial_ghoul_boxes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1165380,
+   "type": "s8",
+   "count": 24
+  },
+  "weapon.vial_bat": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1193124,
+   "type": "u16",
+   "count": 28
+  },
+  "weapon.vial_bat_puff": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1193180,
+   "type": "u16",
+   "count": 20
+  },
+  "weapon.vial_bat_boxes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1193228,
+   "type": "s8",
+   "count": 48
+  },
+  "weapon.vial_bat_vx": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1193276,
+   "type": "s32",
+   "count": 4
+  },
+  "weapon.vial_bat_vy": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1193292,
+   "type": "s32",
+   "count": 3
+  },
+  "weapon.vial_skel_vx": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222388,
+   "type": "s32",
+   "count": 4
+  },
+  "weapon.sword_echo": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1253184,
+   "type": "u16",
+   "count": 42
+  },
+  "weapon.dynamite_dir_x": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1365096,
+   "type": "s16",
+   "count": 32
+  },
+  "weapon.dynamite_blast": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1365288,
+   "type": "u16",
+   "count": 16
+  },
+  "weapon.blade_colours": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1396704,
+   "type": "u16",
+   "count": 16
+  },
+  "weapon.blade_at": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1396736,
+   "type": "s16",
+   "count": 28
+  },
+  "weapon.firebrand_ring": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1425524,
+   "type": "u16",
+   "count": 18
+  },
+  "weapon.firebrand_flame": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1425620,
+   "type": "u16",
+   "count": 28
+  },
+  "weapon.firebrand_burst": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1425676,
+   "type": "u16",
+   "count": 28
+  },
+  "weapon.wave_shape": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1482356,
+   "type": "s16",
+   "count": 24
+  },
+  "weapon.wave_colours": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1482404,
+   "type": "u16",
+   "count": 16
+  },
+  "weapon.wave_glow": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1482100,
+   "type": "s32",
+   "count": 64
+  },
+  "weapon.terminus_flash": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1597812,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.katana_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1539996,
+   "type": "s16",
+   "count": 10
+  },
+  "weapon.katana_palettes2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1540016,
+   "type": "s16",
+   "count": 10
+  },
+  "weapon.katana_slashes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1540036,
+   "type": "s16",
+   "count": 350
+  },
+  "weapon.muramasa_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1626020,
+   "type": "s16",
+   "count": 10
+  },
+  "weapon.muramasa_palettes2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1626040,
+   "type": "s16",
+   "count": 10
+  },
+  "weapon.muramasa_slashes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1626060,
+   "type": "s16",
+   "count": 350
+  },
+  "weapon.muramasa_drip_x": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1626004,
+   "type": "s16",
+   "count": 4
+  },
+  "weapon.muramasa_drip_y": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1626012,
+   "type": "s16",
+   "count": 4
+  },
+  "weapon.sword_at": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1079060,
+   "type": "s16",
+   "count": 28
+  },
+  "weapon.gold_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1079116,
+   "type": "s16",
+   "count": 6
+  },
+  "weapon.gold_coin": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1079192,
+   "type": "u16",
+   "count": 16
+  },
+  "weapon.alucard_uv": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1510340,
+   "type": "u8",
+   "count": 44
+  },
+  "weapon.alucard_colours": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1510384,
+   "type": "u8",
+   "count": 44
+  },
+  "weapon.axe_shades": {
+   "file": "DRA.BIN",
+   "offset": 67112,
+   "type": "u8",
+   "count": 40
+  },
+  "weapon.cross_colours": {
+   "file": "DRA.BIN",
+   "offset": 67272,
+   "type": "u16",
+   "count": 48
+  },
+  "weapon.hellfire_colours": {
+   "file": "DRA.BIN",
+   "offset": 67368,
+   "type": "u16",
+   "count": 48
+  },
+  "weapon.fireball": {
+   "file": "DRA.BIN",
+   "offset": 67480,
+   "type": "u16",
+   "count": 18
+  },
+  "weapon.big_fireball": {
+   "file": "DRA.BIN",
+   "offset": 67528,
+   "type": "u16",
+   "count": 52
+  },
+  "weapon.spirit_uv": {
+   "file": "DRA.BIN",
+   "offset": 67656,
+   "type": "u8",
+   "count": 16
   }
  }
 }

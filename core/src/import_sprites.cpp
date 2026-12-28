@@ -500,6 +500,25 @@ bool weapon_frame_ok(const Memory& prg, uint32_t p) {
   return true;
 }
 
+// A file's next list of frames after `from`: found the same way (one or two
+// 0 entries, then at least three plausible frames).
+std::optional<std::pair<uint32_t, int>> next_weapon_set(const Memory& prg, uint32_t from) {
+  for (uint32_t a = from; prg.has(a, 4); a += 4) {
+    if (prg.u32(a) != 0) continue;
+    int n = 1, real = 0;
+    while (n < 256 && prg.has(a + 4 * uint32_t(n), 4)) {
+      const uint32_t p = prg.u32(a + 4 * uint32_t(n));
+      if (p != 0 && !weapon_frame_ok(prg, p)) break;
+      if (p == 0 && real == 0 && n > 1) break;
+      if (p == 0 && real > 0) break;
+      real += p != 0;
+      ++n;
+    }
+    if (real >= 3) return std::pair{a, n};
+  }
+  return std::nullopt;
+}
+
 // The weapon's animation set, found by its shape: a 0 (frame 0 is empty),
 // then frame addresses (or 0s) of plausible frames. The first list long
 // enough that has every frame the weapon's poses use; else the first long
@@ -647,6 +666,37 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
         !write_set(out / (std::string(name) + "_front.isprites"), front)) {
       error = std::string("cannot write ") + name;
       return false;
+    }
+    // Its second list of frames, when it has one: explosions and flames
+    // that aren't held in the hand. It starts with one or two empty entries.
+    if (const auto second = next_weapon_set(prg, at + 4 * uint32_t(count))) {
+      std::vector<Frame> loose(1);
+      for (int f = 1; f < second->second; ++f) {
+        const uint32_t p = prg.u32(second->first + 4 * uint32_t(f));
+        loose.push_back(p ? read_frame(prg, p, vram, 0) : Frame{});
+      }
+      if (!write_set(out / (std::string(name) + "_b.isprites"), loose)) {
+        error = std::string("cannot write ") + name + "_b";
+        return false;
+      }
+    }
+    // The whole picture sheet, for the pieces drawn as stretched and turned
+    // quads (slashes, rings, a shield's creature): frame 1, 256 x 128.
+    {
+      Frame sheet(1);
+      auto& part = sheet[0];
+      part.x = part.y = 0;
+      part.w = 256;
+      part.h = 128;
+      part.palette = 0;
+      for (int v = 0; v < 128; ++v)
+        for (int u = 0; u < 256; ++u) part.index.push_back(uint8_t(vram.texel4(0x19, u, v)));
+      std::vector<Frame> frames(1);
+      frames.push_back(std::move(sheet));
+      if (!write_set(out / (std::string(name) + "_page.isprites"), frames)) {
+        error = std::string("cannot write ") + name + "_page";
+        return false;
+      }
     }
     // Each palette set the items load: 24 palettes from the table entry.
     const auto table = weapon_palette_table(prg, num(wc["palette_function_slot"]));

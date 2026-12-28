@@ -37,6 +37,16 @@ struct WeaponData {
     int stun = 0;
     int mp = 0;
     int clut = 0;             // which set of the weapon file's palettes it loads (LoadWeaponPalette)
+    // How it is used (the "euse" line). Item records from 170 on are special
+    // moves, reached from a weapon's `back_forward` or `quarter_circle`.
+    int effect = 0;           // the recipe that makes what it throws (0: nothing beyond the swing)
+    int param = 0;            // which of its weapon file's variants
+    int limit = 128;          // how many of its pieces may be out at once (128: one swing at a time)
+    int back_forward = 0;     // the move for back, forward + attack (0: none)
+    int quarter_circle = 0;   // the move for down, down-forward, forward + attack
+    bool used_up = false;     // one is spent each time
+    int hitbox_state = 2, hit_effect = 0;
+    uint32_t pair_sub = 0, pair_main = 0;  // two hands whose bits meet make a joint attack
   };
   // A hitbox: centre and half-size, relative to the player's position,
   // facing right. w or h 0: no hit.
@@ -82,6 +92,7 @@ constexpr int ALUCARD_SWORD = 123;
 //   wbox N X Y W H
 //   wframes N VARIANT FRAME...                (the weapon's picture per pose)
 //   wpal N PALETTE                            epal ID CLUT
+//   euse ID EFFECT PARAM LIMIT BACK_FORWARD QUARTER_CIRCLE USED_UP HITBOX_STATE HIT_EFFECT PAIR_SUB PAIR_MAIN
 //   wanim N INDEX HOLD (DURATION FRAME HITBOX)...   (a shield's own animations)
 bool parse_weapon_text(std::string_view text, WeaponData& out, std::string& error);
 bool load_weapon_file(const std::string& path, WeaponData& out, std::string& error);
