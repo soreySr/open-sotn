@@ -1714,6 +1714,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
         draw_sprite(fb, g_sprite_bank->palettes, *chain, 1, sx - 8, top - 32 + (g_mech_cam_y - cam_y), d);
       }
     }
+    if (m.kind >= Mechanism::Kind::ShBlock && m.kind <= Mechanism::Kind::ShStatue) {
+      if (z >= z0 && z < z1) draw_chapel_shortcut(fb, m, sx, sy);
+      continue;
+    }
     if (m.kind >= Mechanism::Kind::OxWall) continue;  // draw_quarters
     if (m.kind == Mechanism::Kind::Lift && 0x6A >= z0 && 0x6A < z1) draw_lift_rope(fb, m, sx, sy, cam_x, cam_y);
     if (m.kind >= Mechanism::Kind::FerryBoat && m.kind < Mechanism::Kind::CvBox) {

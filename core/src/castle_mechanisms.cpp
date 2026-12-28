@@ -93,6 +93,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   // Olrox's Quarters and the Colosseum have names in common with the rest.
   if ((room.stage == "no2" || room.stage == "bo0") && spawn_olrox(o, index, room, f)) return true;
   if ((room.stage == "are" || room.stage == "bo2") && spawn_colosseum(o, index, room, f)) return true;
+  if (room.stage == "dai" && spawn_shortcut(o, index, f)) return true;
   static const struct { const char* name; Kind kind; } kNames[] = {
       {"cavern_door_lever", Kind::Lever}, {"cavern_door", Kind::CavernDoor},
       {"heart_room_switch", Kind::HeartSwitch}, {"heart_room_door", Kind::HeartDoor},
@@ -1220,6 +1221,11 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::ChWall2:
       case Kind::ChStairShade:
         update_chapel(m, p, cam_y);
+        break;
+      case Kind::ShBlock:
+      case Kind::ShLedge:
+      case Kind::ShStatue:
+        update_shortcut(m, room, p, f, frame);
         break;
       case Kind::KpLift:
       case Kind::KpTriLift:
