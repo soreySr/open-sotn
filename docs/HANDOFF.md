@@ -3,6 +3,50 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: what four of the shields do beyond guarding
+
+Branch `shield-effects`, on top of `main-castle`. No importer change: the three
+tables it reads were in the cache already. Written and tested without a disc;
+nothing here has been seen or heard with the real art.
+
+- **Iron Shield:** what it stops brings thunder (0x664), a bolt over him (12
+  frames), the white light (0x15 of `hero.lights`), and 110 frames in which
+  nothing hurts him: 96, then the few the original adds as they end.
+- **Herald Shield:** a heart for a shot it breaks, at most one every 32 frames.
+  Only for shots: a blow that is merely turned away gives none, as in the
+  original (`hitFlags == 3`), so the list this came from said a little too much.
+- **Fire Shield:** its five palettes in turn, two frames each, and a copy left
+  in the room every fifth frame, 20 frames long, sinking to dark red.
+- **Alucard Shield with its power on:** the same white light. Its safety now
+  lasts as long as the Iron Shield's (110 frames, it was 96), since the original
+  uses one function for both, and he no longer flickers meanwhile.
+
+Where: `game_shields.cpp` (what they give, part of the state), `shield_fx.cpp`
+(what shows, not in the hash), `ShieldState::stop`. The hash changes only with
+an Iron or Herald Shield that has stopped something. `EnemyContext::meets_guard`
+is for attacks that feel for the shield themselves (the musket's shot,
+Richter's weapons).
+
+Our own choice, for the owner to try: Requiem's shields also stop blows, which
+the original's don't. The Iron Shield answers those too, so holding it up
+against an enemy keeps him safe most of the time. To answer only what the
+original's shield stops, take `shield_.stop(...)` out of `block` in `game.cpp`.
+
+Not done, and not settled without the disc:
+- How many bolts may stand at once: in the original a table limits it.
+- Whether any shot is marked as breaking on a shield but not as something that
+  can be hit. Ours would then turn it away (and give the heart), not destroy it.
+
+Tests: `tests/shield_tests.cpp`.
+
+To look at on the Mac (no new import needed for this branch):
+1. Iron Shield, let a skeleton's bone hit it: thunder, the bolt on him and in
+   front, facing his way, a white shimmer, no flicker.
+2. Herald Shield, block bones or fireballs: hearts go up by one, not two at once.
+3. Fire Shield, hold it, walk and jump: glowing colours, copies behind. They are
+   drawn in front of him, as the original orders them.
+4. Shield Rod with the Alucard Shield, then touch an enemy with it: white light.
+
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
 Branch `main-castle`: no test relics, his death and being flung, the dust, the

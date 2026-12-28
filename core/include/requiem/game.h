@@ -56,6 +56,7 @@
 #include "requiem/familiar.h"
 #include "requiem/hand_shots.h"
 #include "requiem/shield.h"
+#include "requiem/shield_fx.h"
 #include "requiem/castle_map.h"
 #include "requiem/stage_map.h"
 #include "requiem/cutscene.h"
@@ -299,6 +300,7 @@ class Game {
   const HandItems& hand_items() const { return hand_items_; }
   // The shield held up, or knocked away (shield.h).
   const ShieldState& shield() const { return shield_; }
+  const ShieldFx& shield_fx() const { return shield_fx_; }
   uint32_t blocks() const { return blocks_; }  // blows stopped by the shield so far
   const SubweaponTable& subweapon_table() const { return subweapon_table_; }
   void set_subweapon_table(const SubweaponTable& t) { subweapon_table_ = t; }
@@ -682,6 +684,10 @@ private:
   bool shield_strikes() const;
   void shield_struck();
   void step_shield_power();
+  // What the other shields answer a stopped blow with (game_shields.cpp).
+  void shield_keeps_him_safe();
+  void step_shield_gifts();
+  void draw_shield_fx(FxList& out) const;
   // The familiar that is out (game_familiar.cpp).
   std::unique_ptr<Familiar> familiar_;
   int familiar_kind_ = Familiar::NONE;   // whose it is, and in which room it was placed
@@ -728,6 +734,7 @@ private:
   HitStats gas_;                 // what his mist does, with the Gas Cloud
   bool gas_ready_ = false;
   ShieldState shield_;
+  ShieldFx shield_fx_;           // its lightning and fire (drawing only)
   // A cutscene that stops the music: from then until the scene gives the
   // castle's music back, only its spoken lines and effects are heard. The
   // song playing as it stopped fades out over kSceneFadeFrames.

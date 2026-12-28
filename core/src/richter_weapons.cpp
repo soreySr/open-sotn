@@ -123,8 +123,7 @@ void next(Enemy& e) {
   e.timer = 0;
 }
 bool shielded(const Enemy& e, const EnemyContext& c) {
-  const Rect a = e.body(), b = c.guard;
-  return !a.empty() && !b.empty() && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return c.meets_guard(e.body());
 }
 bool struck(const Enemy& e) { return e.hit_flags & 0x80; }
 // A weapon turned aside: half its way back, tumbling off.

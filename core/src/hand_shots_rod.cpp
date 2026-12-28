@@ -10,13 +10,14 @@
 #include <cmath>
 
 #include "hand_shots_internal.h"
+#include "requiem/shield_fx.h"
 
 namespace rq::shots {
 namespace {
 
 const GameTable<uint16_t> kCharge("weapon.knight_walk", 14), kChargeEnd("weapon.knight_burst", 6),
     kSpark("weapon.herald_star", 12), kEyesShut("weapon.medusa_open", 20), kStare("weapon.medusa_stare", 6),
-    kDragonShield("weapon.dragon_shield", 5), kDragonBody("weapon.dragon_body", 10), kDragonOpen("weapon.dragon_open", 18);
+    kDragonBody("weapon.dragon_body", 10), kDragonOpen("weapon.dragon_open", 18);
 const GameTable<uint8_t> kHaloArt("weapon.herald_uv", 32), kStarArt("weapon.shaman_uv", 8), kCardArt("weapon.alucard_uv", 44),
     kCardColours("weapon.alucard_colours", 44);
 
@@ -949,7 +950,7 @@ void step_fire(HandShot& s, HandShots& all, HandContext& c) {
   }
   draw_glow(s, all, c, -1);
   if (s.step < GROW) {
-    draw_shield(s, all, c, 0x3E, 0x110 + (kDragonShield.loaded() ? kDragonShield[c.clock / 2 % 5] : 0));
+    draw_shield(s, all, c, 0x3E, 0x110 + fire_shield_colour(c.clock));
   } else {
     play(s, kDragonOpen);
     draw_shield(s, all, c, s.frame ? s.frame : 0x3F, 0x110, 2);

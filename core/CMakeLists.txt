@@ -98,6 +98,8 @@ add_library(requiem_core STATIC
   src/import_screen.cpp
   src/import_player.cpp
   src/shield.cpp
+  src/shield_fx.cpp
+  src/game_shields.cpp
   src/castle_map.cpp
   src/stage_map.cpp
   src/map_check.cpp

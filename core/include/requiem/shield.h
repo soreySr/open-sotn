@@ -11,6 +11,9 @@
 // - A hit while guarding knocks the shield away: it flies up off his
 //   current speed, spinning, falls and blinks out.
 //
+// - Four of them do more: game_shields.cpp (what they give) and shield_fx.h
+//   (what shows).
+//
 // Requiem's addition (not in the original): blocking blows too. An enemy
 // whose box overlaps the shield's more than Alucard's body is stopped there:
 // no damage, a recoil, the enemy kept from touching again for a moment. One
@@ -63,6 +66,13 @@ struct ShieldState {
   bool launching = false;  // takes the player's speed on its next update
   fx x = 0, y = 0, vx = 0, vy = 0;
   int angle = 0, life = 0;
+  // What it stopped last, for the shields that answer it (game_shields.cpp):
+  // a blow it turned away, or a shot it broke. And the Herald Shield's wait
+  // before the next heart.
+  enum class Stopped : uint8_t { Nothing, Turned, Broken };
+  Stopped stopped = Stopped::Nothing;
+  int heart_wait = 0;
+  void stop(bool broken);
 
   // After the player's update.
   void update(const Player& p, const WeaponData& data);

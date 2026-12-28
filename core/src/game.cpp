@@ -761,6 +761,7 @@ bool Game::shield_picture(WeaponPicture& out) const {
   out.draw.flip = shield_.facing_left;
   out.draw.blend = d != weapon_draw_.end() ? d->second[0] : 0;
   out.draw.palette = 0x2000 + file * 0x100 + e->clut * 0x20;
+  if (shield_.item == item::FIRE_SHIELD) out.draw.palette += fire_shield_colour(uint32_t(frame_));
   if (shield_.flying()) {
     out.x = fx_floor(shield_.x);
     out.y = fx_floor(shield_.y);
@@ -1256,6 +1257,8 @@ void Game::resolve_combat() {
   const Rect guard = weapons_ && !dying_ ? shield_.hitbox(player_, *weapons_) : Rect{};
   const WeaponData::Equip* guard_equip = weapons_ && shield_.up() ? weapons_->equip(shield_.item) : nullptr;
   bool blocked_any = false;
+  // Of an enemy's box: a shield stops it, and breaks it as it does.
+  constexpr int MEETS_SHIELD = 4, BREAKS_ON_SHIELD = 8;
   auto block = [&](Enemy& e) {
     // Stopped at the shield: Alucard slides back a little on the ground, and
     // the enemy's touch doesn't count again for a moment.
@@ -1265,6 +1268,7 @@ void Game::resolve_combat() {
     if (!blocked_any) play_sfx(SFX_METAL_CLANG);
     blocked_any = true;
     ++blocks_;
+    shield_.stop(e.hitbox_state & BREAKS_ON_SHIELD);
   };
   // A blow by box: stopped at the shield, or a hit (knocking the shield away).
   auto blow = [&](Enemy& e, const Rect& box, int damage, int element) {
@@ -1287,11 +1291,13 @@ void Game::resolve_combat() {
     bool touched = false;
     if (!guard.empty() && e.can_be_hit() && !e.immune_for[4] && overlaps(guard, body)) {
       const bool projectile = e.kind == EnemyKind::Fireball || e.kind == EnemyKind::WaterBlast;
+      const int kind_of_box = e.hitbox_state;
       const bool strikes = shield_strikes();
       const HitStats power = strikes ? item_stats(kAlucardSpell, player_.guard_hand) : HitStats{};
       const int struck = hit_enemy(e, 4, strikes ? power.attack : 1, strikes ? power.element : 0, 0, guard_equip ? guard_equip->stun : 0,
                                    guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6, 0, px > fx_floor(e.x));
       if (strikes && struck) shield_struck();
+      if (projectile || (kind_of_box & MEETS_SHIELD)) shield_.stop(projectile || (kind_of_box & BREAKS_ON_SHIELD));
       if (projectile) {  // destroyed by the hit: blocked
         if (!blocked_any) play_sfx(SFX_METAL_CLANG);
         blocked_any = true;
@@ -1375,6 +1381,8 @@ void Game::update_entities() {
   c.view_left = view_x();
   c.view_right = view_x() + view_w_;
   if (weapons_ && !dying_ && shield_.up()) c.guard = shield_.hitbox(player_, *weapons_);
+  bool guard_met = false;
+  c.guard_met = &guard_met;
   c.bound_left = cam_bounds_[2] > 0 ? cam_bounds_[0] : 0;
   c.bound_right = cam_bounds_[2] > 0 ? cam_bounds_[2] : room_.pixel_width();
   c.cam_x = cam_x_;
@@ -1481,6 +1489,7 @@ void Game::update_entities() {
     if (e.def_name != "relic_orb") e.update(c);  // the orb floats by update_relic_orbs
     e.hit_flags = 0;
   }
+  if (guard_met) shield_.stop(false);
   for (Enemy& n : spawned) enemies_.push_back(std::move(n));
   for (const std::string& t : tile_swaps) room_.apply_swap(t);
   if (shake) shake_ = 16;  // Hammer's blow
@@ -1678,6 +1687,7 @@ void Game::start_room_scenery() {
   room_.solids.clear();
   subs_.clear();
   hands_.clear();
+  shield_fx_.clear();
   flash_ = 0;
   hand_items_.food.clear();
   // The trapdoor's flag lives in the stage's own code: forgotten once the stage is left.
@@ -3363,6 +3373,7 @@ void Game::step(const InputFrame& input) {
   explore_map();
   if (weapons_) shield_.update(player_, *weapons_);
   step_shield_power();
+  step_shield_gifts();
   if (player_.threw && using_hand_ >= 0) {  // (without the disc's weapons)
     // One used: another from the inventory takes its place, or the hand empties.
     const int s_slot = using_hand_ == 0 ? slot::HAND_1 : slot::HAND_2;
@@ -5044,6 +5055,7 @@ void Game::render(Framebuffer& fb) const {
   FxList about = familiar_ ? familiar_->look : FxList{};
   if (hands_.any()) about.prims.insert(about.prims.end(), hands_.fx.prims.begin(), hands_.fx.prims.end());
   if (armor_drawn && !card_.hides_him()) draw_armor(about);
+  if (!card_.hides_him()) draw_shield_fx(about);
   about.prims.insert(about.prims.end(), card_.fx.prims.begin(), card_.fx.prims.end());
   set_hand_fx(about.prims.empty() ? nullptr : &about, scenery_offset());
   // The glow is put in his sword's colours for this picture only.
