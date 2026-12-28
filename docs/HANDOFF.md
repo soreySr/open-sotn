@@ -3,6 +3,30 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the Doppelganger
+
+Importer version 41. `doppelganger.cpp` (his mind, blades, death, the room's
+steps) and `render_doppelganger.cpp` (all of his drawing and his room's).
+
+- He looks like Alucard in his own palette (0x200), changes form with the
+  same ripple and has his own mist cloud (`DopFight::change`, `cloud`).
+- He never punches: he swings two blades of light (`dop_blades`, a private
+  WeaponData). With Up held, either attack button throws a knife instead.
+- His falling pose lasts as long as animation 0xC0 (120 frames); he reddens,
+  tips over, is drawn to the middle and dissolves in 64 more.
+- The original has attack shouts for him that nothing plays; nor do we.
+
+Left:
+- The after-images behind him, the wing smash's trail, and the sparks and
+  smoke of a hit or a glancing knife (Alucard has no after-images here either).
+- The door's pieces stop being drawn once 64 px out, behind the wall; one of
+  each of the original's pairs goes on flying out of sight.
+- Only the owner can check the swirl and the light against the original game.
+
+Probes: `~/Documents/Requiem-assets/_probe/dop/` (`dop CACHE CONTENT OUT
+fight|keep|mist [ZOOM]` saves sheets of every move; `same` plays the fight
+with and without pictures; `checks.sh CACHE` runs every check).
+
 ## Done 2026-12-28: items, relics and special equipment
 
 Importer version 40. Where it is:

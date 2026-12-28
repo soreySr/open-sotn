@@ -157,6 +157,7 @@ add_library(requiem_core STATIC
   src/render_librarian.cpp
   src/warp_room.cpp
   src/render_warp.cpp
+  src/render_doppelganger.cpp
   src/menu.cpp
   src/game.cpp
 )

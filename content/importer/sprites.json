@@ -96,6 +96,12 @@
    "_about": "The Hippogryph's room: overlay sets 1 the stage's own objects, 3 the Hippogryph and its eggs, 4 the scene's actor.",
    "sets": {"1": [1, "0x0"], "3": [null, "0x48"], "4": [null, "0x50"]}
   },
+  "bo4": {
+   "_about": "The Doppelganger's room (Outer Wall): overlay sets 3 his sword's slash and 4 his short sword's (each in the palette its page shift comes with), 15 the room's stone (falling blocks 114-116, the door's halves 98-101); dop_disc, the round glow behind the door, all white: the room's code colours it. His own body and bat are Alucard's pictures, colour for colour (palette 0x200).",
+   "rects": {"dop_disc": [[26, 0, 192, 64, 64, "0x15F"]], "dop_knife": [[28, 24, 0, 8, 24, "0x1AB"]]},
+   "rect_banks": {"dop_disc": 0, "dop_knife": 0},
+   "sets": {"3": [0, "0x44"], "4": [0, "0x45"], "15": [0, "0x0"]}
+  },
   "bo6": {
    "_about": "Richter's room: overlay set 1 Richter, kept the way Alucard's pictures are (sheet_sets: [the sheet's address, his palette]); 3 his whip, arm and flasks, 4 his cross, 5 the orb that rules him and Shaft's shade. Cut from the texture pages: his axe in its two shimmering palettes, the book and its pages, the round lights, the lightning's pieces, the great cross of his cross crash and the orb. Every bank fills the same blocks.",
    "sheet_sets": {"1": ["0x8018303C", "0x220"]},

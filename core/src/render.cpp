@@ -228,6 +228,8 @@ bool draw_player_standin(Framebuffer& fb, const Player& pl, int cx, int cy) {
 // Set while his picture is wanted for its shape and palette entries only (the
 // light on him, draw_hero_lights): each pixel is then 0xFF0000 + its entry.
 bool g_shape_only = false;
+// The palette his pictures are drawn in (his double has one of its own).
+int g_hero_palette = 0x100;
 // The current frame's picture from your disc, placed in the frame's box and
 // mirrored when facing left.
 bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, FrameSet set, int f) {
@@ -244,7 +246,7 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
   // stone palette instead. (Without your disc's colours: the picture's own.)
   std::array<uint32_t, 16> now{};
   const bool indexed = pic.index.size() == pic.pixels.size();
-  const auto* colours = indexed && g_sprite_bank ? g_sprite_bank->palettes.find(pl.tint ? pl.tint : 0x100) : nullptr;
+  const auto* colours = indexed && g_sprite_bank ? g_sprite_bank->palettes.find(pl.tint ? pl.tint : g_hero_palette) : nullptr;
   if (g_shape_only) now.fill(0);
   else if (colours)
     for (size_t k = 1; k < 16; ++k) now[k] = (*colours)[k] ? psx_rgb((*colours)[k]) | 0xFF000000u : 0;
@@ -1708,7 +1710,6 @@ void draw_mine_wall(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
 
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
-void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
   draw_twin_blocks(fb, cam_x, cam_y, z0, z1);
   draw_dop_room(fb, cam_x, cam_y, z0, z1);
@@ -2712,118 +2713,6 @@ void draw_twin_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
 }
 
-// The Doppelganger's room (doppelganger.h): stand-in shapes only.
-const DopFight* g_dop = nullptr;
-int g_dop_cam_x = 0, g_dop_cam_y = 0;
-void set_dop_fight(const DopFight* f, int cam_x, int cam_y) {
-  g_dop = f;
-  g_dop_cam_x = cam_x;
-  g_dop_cam_y = cam_y;
-}
-
-namespace {
-// A colour mixed toward another by k of 128.
-uint32_t mix128(uint32_t a, uint32_t b, int k) {
-  k = std::clamp(k, 0, 128);
-  auto m = [&](uint8_t x, uint8_t y) { return uint8_t((x * (128 - k) + y * k) / 128); };
-  return rgb(m(red(a), red(b)), m(green(a), green(b)), m(blue(a), blue(b)));
-}
-
-void blend_rect(Framebuffer& fb, int x, int y, int w, int h, uint32_t c, int k) {
-  for (int py = y; py < y + h; ++py)
-    for (int px = x; px < x + w; ++px)
-      if (px >= 0 && py >= 0 && px < fb.width() && py < fb.height()) fb.put(px, py, mix128(fb.get(px, py), c, k));
-}
-
-// Him: a dark crimson box over his body (Alucard's own box for the pose),
-// a pale notch on the side he faces; a smaller box as a bat, a dotted
-// outline as mist. Beaten, he reddens, then falls away pixel by pixel.
-void draw_dop_standin(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
-  if (e.kind == EnemyKind::DopKnife) {
-    const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
-    if (e.step == 2) fb.fill_rect(x - 3, y - 3, 6, 6, rgb(150, 150, 160));
-    else fb.fill_rect(x - 8, y - 1, 16, 3, rgb(220, 220, 235));
-    return;
-  }
-  if (!g_dop || e.frame == dop::P_NONE) return;
-  const Player& b = g_dop->body;
-  Rect box = b.hurtbox();
-  const bool mist = b.state == PlayerState::Mist || b.state == PlayerState::UnmorphMist;
-  if (box.empty() || e.frame != dop::P_BODY) {
-    const int cx = fx_floor(e.x), cy = fx_floor(e.y);
-    box = Rect{cx - 7, cy - 20, 14, 40};
-  }
-  box.x -= cam_x;
-  box.y -= cam_y;
-  if (mist && e.frame == dop::P_BODY) {
-    for (int i = 0; i < box.w; i += 2) { fb.put(box.x + i, box.y, rgb(170, 120, 150)); fb.put(box.x + i, box.bottom() - 1, rgb(170, 120, 150)); }
-    for (int i = 0; i < box.h; i += 2) { fb.put(box.x, box.y + i, rgb(170, 120, 150)); fb.put(box.right() - 1, box.y + i, rgb(170, 120, 150)); }
-    return;
-  }
-  uint32_t fill = rgb(110, 40, 60), edge = rgb(40, 10, 20);
-  if (e.flash & 1) fill = rgb(255, 255, 255);
-  if (e.frame != dop::P_BODY) fill = mix128(fill, rgb(250, 40, 20), std::min(128, g_dop->dying * 2));
-  for (int y = 0; y < box.h; ++y)
-    for (int x = 0; x < box.w; ++x) {
-      if (e.frame == dop::P_DISSOLVING && int((uint32_t(x * 37 + y * 101) * 2654435761u) >> 26) < e.alpha) continue;
-      const bool border = x == 0 || y == 0 || x == box.w - 1 || y == box.h - 1;
-      fb.put(box.x + x, box.y + y, border ? edge : fill);
-    }
-  if (e.frame == dop::P_BODY) {
-    const int nx = b.facing_left ? box.x + 1 : box.right() - 3;
-    fb.fill_rect(nx, box.y + box.h / 3, 2, 3, rgb(240, 200, 210));
-  }
-}
-
-// The doorway blocks (priority 0x88) and the door in the far wall
-// (priority 0x30): plain stone shapes.
-void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
-  if (!g_dop || !g_dop->active) return;
-  const DopFight& f = *g_dop;
-  if (0x30 >= z0 && 0x30 < z1) {
-    const int dx = f.x - cam_x, dy = f.y - cam_y;
-    for (const DopDoorPiece& p : f.door) {
-      if (p.step == 5) continue;
-      const int half = 40 - p.pair * 4;  // the layers get smaller inward
-      const bool across = p.pair & 1;
-      Rect r = across ? Rect{p.reverse ? dx : dx - half, dy - half, half, half * 2}
-                      : Rect{dx - half, p.reverse ? dy : dy - half, half * 2, half};
-      // The layer's own movement: the halves of an across pair part left and
-      // right, the others up and down (DopDoorPiece::dx/dy).
-      r.x += p.dx();
-      r.y += p.dy();
-      const uint32_t c = p.step == 2 ? rgb(150, 160, 230) : rgb(96, 90, 104);
-      blend_rect(fb, r.x, r.y, r.w, r.h, c, p.opacity);
-    }
-    if (f.close >= 0) {  // the door closing again: two halves meeting in the middle
-      const int left = dx - 64 + f.close / 2;
-      fb.fill_rect(left - 32, dy - 40, 32, 80, rgb(96, 90, 104));
-      fb.fill_rect(dx + 64 - f.close / 2, dy - 40, 32, 80, rgb(96, 90, 104));
-    }
-  }
-  if (0x88 >= z0 && 0x88 < z1) {
-    for (const DopBlock& b : f.blocks) {
-      if (b.step == 0 || b.step == 5) continue;
-      const int x = b.x + b.slide / 0x10000 - 16 - cam_x, y = fx_floor(b.y) - cam_y;
-      fb.fill_rect(x, y, 32, 16, rgb(118, 112, 104));
-      fb.fill_rect(x, y, 32, 1, rgb(168, 160, 150));
-      fb.fill_rect(x, y + 15, 32, 1, rgb(62, 58, 54));
-    }
-  }
-}
-}  // namespace
-
-// The light in the doorway as it swells, and the white flash as he appears.
-void draw_dop_overlay(Framebuffer& fb) {
-  if (!g_dop || !g_dop->active) return;
-  const DopFight& f = *g_dop;
-  if (f.light_step >= 1 && f.light_step <= 3) {
-    const int k = f.light * 128 / 255;
-    blend_rect(fb, f.x - g_dop_cam_x - 24, f.y - g_dop_cam_y - 64, 48, 48, rgb(255, 255, 255), k);
-  }
-  if (f.flash > 0) blend_rect(fb, 0, 0, fb.width(), fb.height(), rgb(255, 255, 255), f.flash * 128 / 255);
-}
-
 namespace {
 // A triangle of grey added onto the picture, its shade blended between the
 // corners' (the original's Gouraud-shaded translucent primitives).
@@ -3236,7 +3125,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (draw_arena_special(fb, e, cam_x, cam_y)) return;
   if (draw_quarters_special(fb, e, cam_x, cam_y)) return;
   if (draw_richter_special(fb, e, cam_x, cam_y)) return;
-  if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
+  if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
       (e.kind >= EnemyKind::TwinWeapon && e.kind <= EnemyKind::TwinTrail)) {
     // The stage's own pictures once the entity has taken its set (twin
@@ -3861,6 +3750,21 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
 
 void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot) {
   draw_water_sheet(fb, effect_picture::WATER_SHEET, {x, x + 18, top, top, foot, foot, 0, 30, lit_top, lit_foot, 0x161, true});
+}
+
+bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy) {
+  if (!pl.anim.data || pl.anim.data->pictures.empty()) return false;
+  const TransformFx* const own = g_transform_fx;
+  g_transform_fx = change;
+  g_hero_palette = palette;
+  static Framebuffer scratch(1, 1);
+  if (change && change->active())
+    draw_with_transform_fx(fb, scratch, *change, [&](Framebuffer& canvas) { draw_player_plain(canvas, pl, cx, cy); });
+  else
+    draw_player_plain(fb, pl, cx, cy);
+  g_transform_fx = own;
+  g_hero_palette = 0x100;
+  return true;
 }
 
 const Framebuffer* stage_picture_piece(const char* name, int palette, int piece) {

@@ -259,7 +259,7 @@ rows 22–25, which are rows 6–9 of the square below the room's top square. So
 - `doppelganger` (the definition `doppelganger10`, made by the room's
   `dop_arena` object; see `core/include/requiem/doppelganger.h`): he moves
   as Alucard does, so `hitbox` is unused (his box is Alucard's for the
-  pose). **`part`** is his first punch, **`big_shot`** his second,
+  pose). **`part`** is his first blade, **`big_shot`** his second,
   **`shot`** his thrown knife and **`bite_attack`** his wing smash.
 - **`defense`**, **`weak`**, **`strong`**, **`immune`** and **`absorb`**
   (element bits) shape the damage it takes (the original's DealDamage).

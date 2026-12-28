@@ -451,9 +451,15 @@ the core tests guard the importer's output. A developer cache:
     (time-attack event 2, kept in the save's `time_attack` line).
   - The Doppelganger's fight (`dop_entrance`, `dop_arena`; see
     `core/include/requiem/doppelganger.h`): his stats from the enemy
-    table (`doppelganger10` in enemies.json, with his punches, knife and
-    wing smash), and how fast each layer of the door parts from
-    `bo4.door_accel`. He is drawn as a stand-in shape for now.
+    table (`doppelganger10` in enemies.json, with his two blades, knife and
+    wing smash). His body is drawn with Alucard's own pictures in palette
+    0x200; his blades' poses and hitboxes are the `bo4.slash1_*` and
+    `bo4.slash2_*` tables, their pictures sets 3 and 4. The door
+    (`bo4.door_accel`, `door_spin`, `door_scale`) and the stone blocks are
+    set 15; the blocks' tiles are the swaps `dop_shut<n>` and `dop_open<n>`
+    in rooms.json. The knife and the disc left in the doorway are cut from
+    the shared pages (`dop_knife`, `dop_disc`); the swirl's numbers are the
+    `bo4.swirl_*` tables.
   - Room 11's copy of the door (`dop_door_shut`) is only ever shown shut,
     and its copy of the blocks (`dop_blocks_idle`) never falls: their code
     in NO1.BIN waits on a flag nothing sets.

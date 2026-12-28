@@ -95,6 +95,12 @@ void set_twin_fight(const TwinBossFight* t);
 struct DopFight;
 void set_dop_fight(const DopFight* f, int cam_x, int cam_y);
 void draw_dop_overlay(Framebuffer& fb);
+void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);  // its parts with priority in [z0, z1)
+void draw_dop(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);       // him, or his knife
+// Alucard's double: `pl` in Alucard's pictures and a palette of its own, seen
+// through its own change of form. False (nothing drawn) without the pictures.
+struct TransformFx;
+bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy);
 // Thrown sub-weapons (subweapons.h), over the world.
 class Subweapons;
 void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);

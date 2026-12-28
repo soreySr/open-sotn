@@ -2286,8 +2286,8 @@ void Game::start_dop_fight(int object) {
 }
 
 // The room's step for the frame: its sounds, the blocks as solids, the
-// Doppelganger appearing (his body given Alucard's animations and the
-// bare hands), the time attack, the prize.
+// Doppelganger appearing (his body given Alucard's animations and his own
+// two blades), the time attack, the prize.
 void Game::update_dop_fight() {
   if (!dop_.active) return;
   uint16_t form = 0;
@@ -2299,15 +2299,23 @@ void Game::update_dop_fight() {
   }
   dop_.update(fx_floor(player_.x), form, frame_);
   for (int id : dop_.sounds) play_sfx(id);
+  for (const std::string& name : dop_.swaps) room_.apply_swap(name);
   dop_.write_solids(room_);
+  if (hud_layout_.mist_loaded && !dop_.dying) {  // his cloud as mist, as Alucard's
+    MistCloud& m = dop_.cloud;
+    const Player& b = dop_.body;
+    const bool turning_back = b.state == PlayerState::UnmorphMist;
+    if (b.state != PlayerState::Mist && !turning_back) m.step = MistCloud::OFF;
+    else if (!turning_back && !m.active()) m.start(b, hud_layout_);
+    else if (turning_back && b.mist_grown && (m.step == MistCloud::GATHER || m.step == MistCloud::STEADY)) m.disperse(b, hud_layout_);
+    m.update(b, frame_, hud_layout_);
+  }
   if (dop_.spawn_due) {
     const EnemyDefs builtin = builtin_enemy_defs();
     const auto it = enemy_defs_.find("doppelganger10");
     const EnemyDef& d = it != enemy_defs_.end() ? it->second : builtin.at("doppelganger10");
     Player& b = dop_.body;
     b.anim.data = player_.anim.data;
-    b.weapons = player_.weapons;
-    b.weapon_item = b.weapon_item2 = items::EMPTY_HAND;
     b.x = fx_from_int(dop_.x);
     b.y = fx_from_int(dop_.y);
     b.facing_left = dop_.x >= fx_floor(player_.x);
@@ -2315,15 +2323,18 @@ void Game::update_dop_fight() {
     Relics& r = dop_.relics;
     r = Relics{};
     r.gravity_boots = r.fire_of_bat = r.echo_of_bat = r.soul_of_wolf = r.skill_of_wolf = false;
-    dop_.weapons = player_.weapons;
     dop_.throw_anim = subweapon_table_.loaded ? subweapon_table_.defs[size_t(subweapon::DAGGER)].anim : 1;
-    dop_.punch_attack = d.part_attack;
-    dop_.punch_element = d.part_element;
-    dop_.punch2_attack = d.big_shot_attack;
-    dop_.punch2_element = d.big_shot_element;
+    dop_.blade_attack = d.part_attack;
+    dop_.blade_element = d.part_element;
+    dop_.blade2_attack = d.big_shot_attack;
+    dop_.blade2_element = d.big_shot_element;
     dop_.knife_attack = d.shot_attack;
     dop_.knife_element = d.shot_element;
     dop_.smash_attack = d.bite_attack;
+    dop_.smash_element = d.bite_element;
+    b.weapons = dop_.weapons = dop_blades(dop_);
+    b.weapon_item = 1;
+    b.weapon_item2 = 2;
     Enemy e = make_enemy(d, dop_.x, dop_.y);
     e.flags = eflag::KEEP_ALIVE | 0x400000;  // FLAG_SUPPRESS_STUN; no drop
     e.z = 0x94;

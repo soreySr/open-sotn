@@ -295,6 +295,60 @@
    "type": "s16",
    "count": 6
   },
+  "bo4.door_scale": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 1472,
+   "type": "s16",
+   "count": 6
+  },
+  "bo4.door_spin": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 1460,
+   "type": "s16",
+   "count": 6
+  },
+  "bo4.slash1_boxes": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 16692,
+   "type": "s8",
+   "count": 100
+  },
+  "bo4.slash1_poses": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 16536,
+   "type": "u16",
+   "count": 78
+  },
+  "bo4.slash2_boxes": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 16900,
+   "type": "s8",
+   "count": 60
+  },
+  "bo4.slash2_poses": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 16792,
+   "type": "u16",
+   "count": 54
+  },
+  "bo4.swirl_angles": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 1580,
+   "type": "s16",
+   "count": 8
+  },
+  "bo4.swirl_sizes": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 1620,
+   "type": "s16",
+   "count": 8
+  },
+  "bo4.swirl_speeds": {
+   "file": "BOSS/BO4/BO4.BIN",
+   "offset": 1600,
+   "type": "s16",
+   "count": 8
+  },
   "bone_archer.walk": {
    "file": "ST/NO1/NO1.BIN",
    "offset": 11256,

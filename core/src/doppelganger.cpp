@@ -12,6 +12,7 @@
 #include "requiem/room.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/trig.h"
+#include "requiem/weapons.h"
 
 namespace rq {
 
@@ -20,6 +21,9 @@ namespace {
 // How fast each layer of the door parts (16.16 px a frame, gained each
 // frame), by pair (index 0 unused).
 const GameTable<int16_t> kDoorAccel("bo4.door_accel", 6);
+// How far each spins a frame once it flies off (4096 a turn), and its size.
+const GameTable<int16_t> kDoorSpin("bo4.door_spin", 6);
+const GameTable<int16_t> kDoorScale("bo4.door_scale", 6);
 // STAND-IN: without your disc the layers part at this rate.
 constexpr int kStandInAccel = 0x200;
 
@@ -62,8 +66,9 @@ int frac_px(fx v) { return v / 0x10000; }  // toward zero, as the original's div
 
 }  // namespace
 
-int DopDoorPiece::dx() const { return (pair & 1) ? -frac_px(dist) : 0; }
-int DopDoorPiece::dy() const { return (pair & 1) ? 0 : -frac_px(dist); }
+// It moves the way its top points, so a spinning one flies in a curve.
+int DopDoorPiece::dx() const { return (isin(turn) * frac_px(dist)) >> 12; }
+int DopDoorPiece::dy() const { return (-icos(turn) * frac_px(dist)) >> 12; }
 
 void DopFight::start(int room_x, int room_y, int width) {
   const auto keep_entrance = enter_step;
@@ -89,6 +94,8 @@ void DopFight::start(int room_x, int room_y, int width) {
     p.pair = i / 2 + 1;
     p.reverse = (i & 1) == 0;
     p.opacity = p.pair > 1 ? 0x20 : 0x80;
+    p.turn = (p.pair & 1) ? -0x400 : 0;
+    if (kDoorScale.loaded()) p.size = kDoorScale[size_t(p.pair)];
   }
 }
 
@@ -115,6 +122,7 @@ void DopFight::start_entrance(int player_x) {
 void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
   if (!active) return;
   sounds.clear();
+  swaps.clear();
   record_due = prize_due = spawn_due = false;
 
   // --- The blocks (EntityUnkId1B) ---------------------------------------
@@ -145,12 +153,13 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
           b.y = fx_from_int(b.target);
           b.vy = 0;
           b.step = 3;
+          swaps.push_back("dop_shut" + std::to_string(i));
           if (i + 1 < blocks.size()) blocks[i + 1].armed = true;
           if (b.dir < 0) sounds.push_back(sfx::DOOR_CLOSE_B);
         }
         break;
       case 3:
-        if (dissolved) b.step = 4;
+        if (dissolved) { b.step = 4; swaps.push_back("dop_open" + std::to_string(i)); }
         break;
       case 4: {
         b.slide += b.dir * FX(0.5);
@@ -219,7 +228,10 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
     default:
       break;
   }
-  if (close >= 0 && close < 128) ++close;  // the two halves meet in 128 frames (half a px a frame)
+  if (close >= 0 && close < 128) {  // the two halves meet in 128 frames (half a px a frame)
+    if ((frame & 0xF) == 0) sounds.push_back(sfx::STONE_MOVE_B);
+    ++close;
+  }
 
   // --- The door (EntityUnkId17), in the original's order ----------------
   bool light_go = false, swirl_go = false;
@@ -240,6 +252,7 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
         break;
       case 1:
         if ((frame & 0xF) == 0 && !p.reverse) sounds.push_back(sfx::STONE_MOVE_B);
+        ++p.flicker;
         if (--p.timer == 0) p.step = 2;
         break;
       case 2:
@@ -253,6 +266,7 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
       case 3:
       case 4: {
         const int a = door_accel(p.pair);
+        ++p.flicker;
         p.speed += p.reverse ? -a : a;
         p.dist += p.speed;
         if (p.step == 3) {
@@ -265,7 +279,7 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
           }
         } else {
           if (i + 2 < door.size()) door[i + 2].opacity = std::min(0x80, door[i + 2].opacity + 2);
-          p.spin += 16;
+          p.turn += kDoorSpin[size_t(p.pair)];
           if (std::abs(frac_px(p.dist)) > kGoneAt) p.step = 5;
         }
         break;
@@ -296,6 +310,7 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
       present = true;
       spawn_due = true;
       flash = 248;
+      lit = true;
       swirl_go = true;
       sounds.push_back(sfx::DOPPLEGANGER_APPEAR);
       light_step = 4;
@@ -303,6 +318,10 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
     case 4:
       if (flash > 8) flash -= 8;
       else { flash = 0; light_step = 5; }
+      break;
+    case 5:
+      phase += 16;
+      turning += 32;
       break;
     default:
       break;
@@ -314,8 +333,11 @@ void DopFight::update(int player_x, uint16_t form, uint32_t frame) {
   } else if (swirl > 0) {
     ++swirl;
     if (swirl_fade || (swirl_go && swirl > 1)) swirl_fade += 4;
-    if (hold == 0 && music < 0) music = dop::BOSS_MUSIC;  // the hold over: his theme
     if (swirl_fade > 512) swirl = -1;
+    if (hold == 0 && music < 0) {  // the hold over: his theme, and the swirl is gone
+      music = dop::BOSS_MUSIC;
+      swirl = -1;
+    }
   }
   hold_player = hold > 0;
 }
@@ -346,6 +368,65 @@ uint32_t DopFight::hash() const {
 }
 
 // ---------------------------------------------------------------------------
+// His blades
+// ---------------------------------------------------------------------------
+
+namespace {
+// Each blade's picture and hitbox for every pose of the swing: runs that end
+// with kRunEnd, a picture in the low 9 bits and a box in the rest. And the
+// boxes (middle and half size).
+const GameTable<uint16_t> kSlash1Poses("bo4.slash1_poses", 78), kSlash2Poses("bo4.slash2_poses", 54);
+const GameTable<std::array<int8_t, 4>> kSlash1Boxes("bo4.slash1_boxes", 25), kSlash2Boxes("bo4.slash2_boxes", 15);
+constexpr uint16_t kRunEnd = 0xFFFF;
+
+struct Blade { int anim, committed, kind; };          // Alucard's swing, the poses he can't break off in, its kind
+constexpr Blade kBlades[2] = {{0x41, 13, 1}, {0xA7, 8, 2}};
+constexpr int kBladeSoundPose = 4;
+
+void add_blade(WeaponData& out, int which, const GameTable<uint16_t>& poses,
+               const GameTable<std::array<int8_t, 4>>& boxes, int attack, int element) {
+  const Blade& own = kBlades[which];
+  WeaponData::Equip item;
+  item.name = "blade";
+  item.attack = attack;
+  item.element = element;
+  item.weapon = which;
+  item.kind = own.kind;
+  item.player_anim = own.anim;
+  item.lock = own.committed;
+  out.equips.push_back(item);
+  WeaponData::Weapon blade;
+  blade.present = true;
+  blade.first_anim = own.anim;
+  blade.sound = sfx::WEAPON_SWISH_B;
+  blade.sound_pose = kBladeSoundPose;
+  for (const auto& b : boxes) blade.boxes.push_back({b[0], b[1], b[2], b[3]});
+  // The first run serves standing, at a ledge or not; the rest the crouching
+  // and the air swings in turn.
+  size_t at = 0;
+  for (int variant = 1; variant < 7; ++variant)
+    for (; at < poses.size(); ++at) {
+      if (poses[at] == kRunEnd) { ++at; break; }
+      blade.frames[variant].push_back(poses[at] & 0x1FF);
+      blade.poses[variant].push_back(uint8_t(std::min(size_t(poses[at] >> 9), blade.boxes.size() - 1)));
+    }
+  blade.frames[0] = blade.frames[1];
+  blade.poses[0] = blade.poses[1];
+  out.weapons.push_back(std::move(blade));
+}
+}  // namespace
+
+const WeaponData* dop_blades(const DopFight& f) {
+  if (!kSlash1Poses.loaded() || !kSlash2Poses.loaded() || !kSlash1Boxes.loaded() || !kSlash2Boxes.loaded()) return nullptr;
+  static WeaponData blades;
+  blades = WeaponData{};
+  blades.equips.emplace_back();  // the empty hand: nameless, so nothing
+  add_blade(blades, 0, kSlash1Poses, kSlash1Boxes, f.blade_attack, f.blade_element);
+  add_blade(blades, 1, kSlash2Poses, kSlash2Boxes, f.blade2_attack, f.blade2_element);
+  return &blades;
+}
+
+// ---------------------------------------------------------------------------
 // The Doppelganger's mind (DopplegangerThinking)
 // ---------------------------------------------------------------------------
 
@@ -354,13 +435,13 @@ namespace {
 // His plans, by the original's numbers.
 enum Plan : int {
   CLOSE_IN = 0,     // walk at Alucard until near, then spar
-  SPAR = 1,         // face him; punch up close, throw a knife from further off; dodge his swings
+  SPAR = 1,         // face him; cut up close, throw a knife from further off; dodge his swings
   BACK_OFF = 2,     // after a backdash: wait, then a knife
   BAT_OFF = 3,      // cornered: a bat, then
   BAT_CHARGE = 4,   // the wing smash across the room, drifting up, and back again
-  DUCK = 5,         // crouch, punching low when near
+  DUCK = 5,         // crouch, cutting low when near
   HOP = 6,          // jump straight up, knives from the air
-  LEAP = 7,         // jump at him, diving and punching as he comes down
+  LEAP = 7,         // jump at him, diving and cutting as he comes down
   AS_MIST = 14,     // mist until Alucard's spell has passed
   AS_STONE = 15,    // turned to stone: struggle free
   GLOAT = 16,       // Alucard has fallen
@@ -370,12 +451,12 @@ enum Plan : int {
 
 namespace mind {
 constexpr int FAR = 80;           // further than this: close in
-constexpr int CLOSE = 56;         // nearer than this: punch
+constexpr int CLOSE = 56;         // nearer than this: cut
 constexpr int ABOVE = 32;         // Alucard this far above or below: leap at him
-constexpr int LEVEL = 16;         // diving, this level with him: punch
+constexpr int LEVEL = 16;         // diving, this level with him: cut
 constexpr int OVER = 16;          // a leap steers while further off than this
 constexpr int CORNER_LEFT = 96, CORNER_RIGHT = 416;  // a wall behind him (room px)
-constexpr int SPAR_TIME = 16, KNIFE_TIME = 112, PUNCH_GAP = 32;
+constexpr int SPAR_TIME = 16, KNIFE_TIME = 112, SWING_GAP = 32;
 constexpr int DODGE_TIME = 72, BACK_TIME = 32, BAT_TIME = 64, CHARGE_TIME = 24, MIST_TIME = 64, PAUSE_TIME = 64;
 constexpr fx DIVE_SPEED = FX(2.0);
 }  // namespace mind
@@ -455,12 +536,12 @@ uint16_t think(DopFight& f, const Sight& s, const std::function<int()>& rnd) {
       } else if (s.threw) {
         pad = dodge_throw(f, rnd(), left);
       } else if (gap < mind::CLOSE) {
-        if (f.punch_wait) --f.punch_wait;
-        else { pad |= BTN_ATTACK; f.punch_wait = mind::PUNCH_GAP; }
+        if (f.swing_wait) --f.swing_wait;
+        else { pad |= BTN_ATTACK; f.swing_wait = mind::SWING_GAP; }
       } else if (--f.plan_timer == 0) {
         pad |= BTN_UP | BTN_ATTACK;
         f.plan_timer = mind::KNIFE_TIME;
-        f.punch_wait = mind::PUNCH_GAP;
+        f.swing_wait = mind::SWING_GAP;
       }
       break;
     }
@@ -492,13 +573,13 @@ uint16_t think(DopFight& f, const Sight& s, const std::function<int()>& rnd) {
     case DUCK:
       if (--f.plan_timer == 0 || b.state != PlayerState::Crouch) {
         f.plan = CLOSE_IN;
-        f.punch_wait = mind::PUNCH_GAP;
+        f.swing_wait = mind::SWING_GAP;
       }
       if (b.facing_left != left) pad = toward(left);
       pad |= BTN_DOWN;
       if (gap < mind::CLOSE) {
-        if (f.punch_wait) --f.punch_wait;
-        else { pad |= BTN_DOWN | BTN_ATTACK; f.punch_wait = mind::PUNCH_GAP; }
+        if (f.swing_wait) --f.swing_wait;
+        else { pad |= BTN_DOWN | BTN_ATTACK; f.swing_wait = mind::SWING_GAP; }
       }
       break;
 
@@ -543,12 +624,12 @@ uint16_t think(DopFight& f, const Sight& s, const std::function<int()>& rnd) {
       if (b.state == PlayerState::Stand) {
         pad |= BTN_BACKDASH;
         f.plan = PAUSE;
-        f.punch_wait = mind::PAUSE_TIME;
+        f.swing_wait = mind::PAUSE_TIME;
       }
       break;
 
     case PAUSE:
-      if (--f.punch_wait == 0) f.plan = CLOSE_IN;
+      if (--f.swing_wait == 0) f.plan = CLOSE_IN;
       break;
 
     default:
@@ -561,7 +642,9 @@ uint16_t think(DopFight& f, const Sight& s, const std::function<int()>& rnd) {
 // His entity
 // ---------------------------------------------------------------------------
 
-constexpr int kDeathPose = 64;   // TODO(verify): his falling pose (animation 0xC0 in BO4's tables)
+constexpr Anim kFalling = Anim(0xC0);  // his falling pose
+constexpr int kFallFrames = 120;       // and how long it takes, without your disc's animations
+constexpr int kTipFrom = 15, kTipJolt = 22;  // the poses he starts tipping over at, and is jolted at
 constexpr int kDissolve = 64;    // frames he takes to dissolve
 constexpr fx kKnifeSpeed = FX(8.0);
 constexpr int kKnifeRise = 9;    // thrown standing, from this far up
@@ -581,7 +664,7 @@ void body_to_entity(const Player& b, Enemy& e) {
   e.off_y = hb.y + e.half_h - fx_floor(b.y);
 }
 
-void throw_knife(DopFight& f, EnemyContext& c) {
+void throw_knife(DopFight& f, EnemyContext& c, int e_z) {
   Enemy k;
   k.kind = EnemyKind::DopKnife;
   k.def_name.clear();
@@ -599,11 +682,14 @@ void throw_knife(DopFight& f, EnemyContext& c) {
   k.flags = eflag::DESTROY_OFF;
   k.step = 1;
   k.frame = 1;
+  k.z = e_z + 2;
+  c.sfx(sfx::WEAPON_SWISH_C);
   if (c.spawned) c.spawned->push_back(k);
 }
 
 void update_knife(Enemy& e, EnemyContext& c) {
   if (e.step == 1) {
+    ++e.timer2;  // frames in flight: how long its trail is
     // Eight 1-px steps a frame, glancing off the first wall in its way.
     const int ahead = e.vx > 0 ? 8 : -8;
     bool glance = e.defeated;
@@ -637,26 +723,96 @@ void update_knife(Enemy& e, EnemyContext& c) {
   }
 }
 
-void update_dying(DopFight& f, Enemy& e) {
-  ++f.dying;
-  if (f.dying > 1) {
-    f.die_vy += FX(11.0 / 128);
-    if (f.die_vy > FX(0.25)) f.die_vy = FX(1.0 / 16);
-    f.die_x += f.die_vx;
-    f.die_y += f.die_vy;
+// Whether something solid is `ahead` px to his side, or above him.
+bool blocked(const EnemyContext& c, int x, int y) {
+  return classify(*c.room, x, y).effects & fx_bits::BLOCK;
+}
+
+void start_dying(DopFight& f, Enemy& e, EnemyContext& c) {
+  Player& b = f.body;
+  f.beaten = true;
+  f.dying = 1;
+  f.die_x = b.x;
+  f.die_y = b.y;
+  f.die_vy = FX(-3.25);
+  f.die_vx = b.facing_left ? FX(1.25) : FX(-1.25);  // thrown back
+  c.sfx(sfx::VO_DOP_DEATH);
+  // Himself again, whatever he was.
+  b.state = PlayerState::Hit;
+  b.swing.active = false;
+  b.tint = 0;
+  b.anim.set(kFalling);
+  f.change.stop();
+  f.cloud.step = MistCloud::OFF;
+  f.tint = f.tint_left = 0;
+  e.spin = 0;
+}
+
+void update_dying(DopFight& f, Enemy& e, const EnemyContext& c) {
+  AnimTimer& pose = f.body.anim;
+  const bool posed = pose.data && pose.data->has(kFalling);
+  if (f.dying++ > 1) {
+    if (f.dissolving) {
+      if (f.dissolve < kDissolve) ++f.dissolve;
+      else f.dissolved = true;
+    } else {
+      f.die_vy += FX(11.0 / 128);
+      if (f.die_vy > FX(0.25)) f.die_vy = FX(1.0 / 16);
+      f.dissolving = posed ? pose.timer < 0 : f.dying > kFallFrames + 1;
+    }
     if (f.die_vx > 0) f.die_vx = std::max<fx>(0, f.die_vx - FX(1.0 / 64));
     else f.die_vx = std::min<fx>(0, f.die_vx + FX(1.0 / 64));
+    // He tips over backwards as he falls.
+    if (pose.pose >= kTipFrom) {
+      f.die_turn -= pose.pose == kTipJolt && pose.timer == 1 ? 0x106 : 6;
+      f.die_turn = std::max(f.die_turn, -0x280);
+    }
   }
-  if (f.dying > kDeathPose) {
-    if (f.dissolve < kDissolve) ++f.dissolve;
-    else f.dissolved = true;
+  if (posed) pose.tick();
+  if (!f.dissolved) {
+    const int px = fx_floor(f.die_x), py = fx_floor(f.die_y);
+    if (f.die_vx && blocked(c, px + (f.die_vx > 0 ? 8 : -8), py)) f.die_vx = 0;
+    if (f.die_vy < 0 && blocked(c, px, py - 24)) f.die_vy = 0;
+    if (f.die_vy > 0 && blocked(c, px, py + 24)) f.die_vy = 0;
+    f.die_x += f.die_vx;
+    f.die_y += f.die_vy;
   }
   e.x = f.die_x;
   e.y = f.die_y;
   e.hitbox_state = 0;
   e.reach = Rect{};
-  e.frame = f.dissolved ? dop::P_NONE : f.dying > kDeathPose ? dop::P_DISSOLVING : dop::P_DYING;
+  e.frame = f.dissolved ? dop::P_NONE : f.dissolving ? dop::P_DISSOLVING : dop::P_DYING;
   e.alpha = f.dissolve;
+}
+
+// The colours a blow leaves on him for a moment, by its flash (1 fire,
+// 2 lightning, 3 ice, 4 holy, 5 dark ...).
+void colour_hit(DopFight& f, int kind) {
+  struct Look { int palette, frames; };
+  Look look{0x166, 6};
+  if (kind == 1) look = {0x160, 16};
+  else if (kind == 2) look = {0x202, 24};
+  else if (kind == 3) look = {0x169, 12};
+  else if (kind == 4) look = {0x164, 8};
+  else if (kind == 5) look = {0x164, 16};
+  f.tint = look.palette;
+  f.tint_left = look.frames;
+}
+
+// What he does out loud, and the ripple as he changes form.
+void show_changes(DopFight& f, EnemyContext& c, PlayerState was, FrameSet set_was, int frame_was) {
+  const Player& b = f.body;
+  if (b.land_sound) c.sfx(b.land_sound);
+  if (b.swing_sound) c.sfx(b.swing_sound);
+  if (b.state != was) {
+    if (b.state == PlayerState::Bat || b.state == PlayerState::Mist) c.sfx(sfx::TRANSFORM_LOW);
+    if (b.state == PlayerState::Bat || b.state == PlayerState::UnmorphBat) {
+      f.change.start(b.state == PlayerState::Bat ? TransformFx::BatIn : TransformFx::BatOut);
+      f.change.hold(int(set_was), frame_was);
+    }
+  }
+  f.change.update(b);
+  if (f.tint_left > 0 && --f.tint_left == 0) f.tint = 0;
 }
 
 }  // namespace
@@ -673,21 +829,19 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
     f.plan = OPENING;
   }
   if (f.dying || e.defeated) {
-    if (!f.dying) {
-      f.beaten = true;
-      f.die_x = b.x;
-      f.die_y = b.y;
-      f.die_vy = FX(-3.25);
-      f.die_vx = b.facing_left ? FX(1.25) : FX(-1.25);  // thrown back
-      c.sfx(sfx::VO_DOP_DEATH);
-    }
-    update_dying(f, e);
+    if (!f.dying) start_dying(f, e, c);
+    update_dying(f, e, c);
     return;
   }
 
   // Struck: knocked back, harder when the blow took 10 or more.
-  if (e.hit_flags >= 1 && e.hit_flags <= 3)
-    b.hit(c.player_x > fx_floor(b.x), f.hp_seen - e.hp >= 10 ? 3 : 2);
+  if (e.hit_flags >= 1 && e.hit_flags <= 3) {
+    const bool hard = f.hp_seen - e.hp >= 10;
+    b.hit(c.player_x > fx_floor(b.x), hard ? 3 : 2);
+    const bool other = c.random() & 1;
+    c.sfx(hard ? (other ? sfx::VO_DOP_PAIN_C : sfx::VO_DOP_PAIN_D) : (other ? sfx::VO_DOP_PAIN_A : sfx::VO_DOP_PAIN_B));
+    colour_hit(f, e.flash_kind);
+  }
   f.hp_seen = e.hp;
 
   Sight s;
@@ -700,8 +854,8 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
   s.dead = c.player_dead;
   s.frame = c.timer;
   uint16_t pad = think(f, s, c.random);
-  // Without your disc's weapon data his fists are the stand-in sword, on the
-  // one attack button.
+  // Without your disc's weapon data he has the stand-in sword, on the one
+  // attack button.
   if (!f.weapons && (pad & BTN_ATTACK2)) pad = uint16_t((pad & ~BTN_ATTACK2) | BTN_ATTACK);
   const uint16_t pressed = pad & ~f.prev_pad;
   f.prev_pad = pad;
@@ -713,20 +867,26 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
     b.throw_button = (pressed & BTN_ATTACK) ? BTN_ATTACK : BTN_ATTACK2;
   }
   b.swing_roll = 1;
+  const PlayerState was = b.state;
+  const FrameSet set_was = frame_set_of(b.anim.anim);
+  const int frame_was = b.anim.frame();
   b.update(pad, pressed, *c.room, f.relics);
-  if (b.threw) throw_knife(f, c);
+  show_changes(f, c, was, set_was, frame_was);
+  if (b.threw) throw_knife(f, c, e.z);
 
   body_to_entity(b, e);
   e.hitbox_state = b.invincible_timer > 0 ? 0 : 3;
   e.frame = dop::P_BODY;
-  // His fists while a punch is out; the bat's charge with the wing smash.
+  // His blade while a swing is out; the bat's charge with the wing smash.
   e.reach = Rect{};
   if (b.state == PlayerState::Bat && b.sub == sub::BAT_SMASH) {
     e.reach = b.hurtbox();
     e.bite_damage = f.smash_attack;
+    e.bite_element = f.smash_element;
   } else if (b.swing.active && b.swing.item >= 0) {
     e.reach = b.attack_box();
-    e.bite_damage = b.swing.hand ? f.punch2_attack : f.punch_attack;
+    e.bite_damage = b.swing.hand ? f.blade2_attack : f.blade_attack;
+    e.bite_element = b.swing.hand ? f.blade2_element : f.blade_element;
   }
 }
 

@@ -108,6 +108,9 @@ In the very first frame, before that program has run, the outline is
 see-through. The other pictures are the same pixel for pixel (checked against
 a build of the commit before, for packs_disc).
 
+The Doppelganger's look, blades, death and room (Dec 28 2026, importer 41):
+every line is unchanged (none of the scenarios goes into his room).
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22

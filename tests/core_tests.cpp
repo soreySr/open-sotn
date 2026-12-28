@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 
+#include "requiem/doppelganger.h"
 #include "requiem/scylla.h"
 #include "requiem/succubus.h"
 #include "requiem/water_effects.h"
@@ -1007,6 +1008,40 @@ static void test_clock_meeting() {
   s.spawn(ClockMeeting::kMariaId, 88, 163);
   s.update(0, f2, true, data);
   CHECK(s.step == ClockMeeting::Turning, "skipping sends her straight off");
+}
+
+// The Doppelganger (doppelganger.h): his blades and his room's door and blocks.
+static void test_doppelganger(bool have_tables) {
+  DopFight f;
+  f.blade_attack = 25;
+  f.blade2_attack = 20;
+  const WeaponData* arms = dop_blades(f);
+  CHECK((arms != nullptr) == have_tables, "his blades need the disc's numbers");
+  if (arms) {
+    CHECK(!arms->equip(0), "nothing in the empty hand");
+    for (int k = 0; k < 2; ++k) {
+      const WeaponData::Equip* e = arms->equip(k + 1);
+      const WeaponData::Weapon* w = e ? arms->weapon(e->weapon) : nullptr;
+      CHECK(e && w && e->attack == (k ? 20 : 25) && w->first_anim == e->player_anim, "blade %d", k);
+      if (!w) continue;
+      for (int v = 0; v < 7; ++v) CHECK(!w->poses[v].empty() && w->poses[v].size() == w->frames[v].size(), "blade %d swing %d", k, v);
+    }
+  }
+  // The door's outer pair parts sideways, the next up and down.
+  f.start(256, 128, 512);
+  f.door[0].dist = f.door[2].dist = fx_from_int(-5);
+  f.door[1].dist = f.door[3].dist = fx_from_int(5);
+  CHECK(f.door[0].dx() == 5 && f.door[0].dy() == 0 && f.door[1].dx() == -5, "outer pair");
+  CHECK(f.door[2].dy() == 5 && f.door[2].dx() == 0 && f.door[3].dy() == -5, "second pair");
+  // Coming in seals both doorways, a block at a time, each changing its tiles.
+  f.start_entrance(20);
+  std::vector<std::string> changed;
+  for (int i = 0; i < 400 && f.enter_step != 3; ++i) {
+    if (f.hold > 0) --f.hold;
+    f.update(40, 0, uint32_t(i));
+    changed.insert(changed.end(), f.swaps.begin(), f.swaps.end());
+  }
+  CHECK(f.enter_step == 3 && changed.size() == 8 && changed.front() == "dop_shut0" && changed.back() == "dop_shut7", "sealed: %d", int(changed.size()));
 }
 
 // The warp rooms (warp_room.h): what coming in opens, the way out and back in.
@@ -6201,6 +6236,7 @@ int main() {
   test_wide_view_enemy_stays();
   test_red_door();
   test_warp_room();
+  test_doppelganger(have_tables);
   test_maria_scene();
   test_clock_meeting();
   test_center_chamber();
