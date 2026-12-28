@@ -24,6 +24,7 @@
 #include "requiem/save.h"
 #include "requiem/palette_anims.h"
 #include "requiem/water_effects.h"
+#include "requiem/catacombs_scenery.h"
 #include "requiem/cavern_scenery.h"
 #include "requiem/enemy_book.h"
 #include "requiem/save_coffin.h"
@@ -34,6 +35,7 @@
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
 #include "requiem/hippogryph.h"
+#include "requiem/lair_fight.h"
 #include "requiem/richter.h"
 #include "requiem/richter_scene.h"
 #include "requiem/karasuman.h"
@@ -523,6 +525,9 @@ class Game {
   HippogryphFight hip_;       // the Hippogryph's fight in the chapel's gallery (hippogryph.h)
   bool hip_prize_out_ = false;  // its Life Max Up is lying there
   void update_hip_fight();
+  LairFight lair_;            // Cerberus's or Granfaloon's fight (lair_fight.h)
+  bool place_lair(const Room::Object& o, int i);  // one of its room's objects; false: not one
+  void update_lair();
   // Richter's fight (richter.h), and the talks round it and in the throne
   // room (richter_scene.h).
   RichterFight ric_;
@@ -554,6 +559,7 @@ class Game {
   bool place_scylla(const Room::Object& o, int index);
   void update_scylla();
   void break_spikes();
+  void uncover(const Mechanisms::Find& found);
   LibrarianScene librarian_;  // the Master Librarian and his shop (librarian.h)
   void update_librarian();
   void take_shop_deal(const ShopDeal& d);
@@ -681,6 +687,7 @@ private:
   int water_index_ = -1;      // the room's first water area (alu_water_effect), -1 none
   int water_count_ = 0;       // and how many it has
   WaterEffects water_fx_;     // what he throws up in it
+  CatacombsScenery crypt_;    // the Catacombs' lava, cavern and dark spike room
   CavernScenery cavern_;      // the Underground Caverns' falls and pools
   int roar_ = 0;              // the great fall's sound as last set (volume << 8 | pan + 8), 0 off
   void update_roar();

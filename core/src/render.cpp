@@ -1584,6 +1584,19 @@ void draw_chamber(Framebuffer& fb, const Mechanism& m, int sx, int sy, int cam_y
   }
 }
 
+// The mine's cracked wall: two pictures side by side (<stage>_wall, frames 1
+// and 2), the right one gone after one layer, half the left after two (3).
+void draw_mine_wall(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_wall") : nullptr;
+  if (!set || !set->has_frame(3)) {
+    draw_standin(fb, sx - 23, sy - 31, 48 - 16 * std::min(m.count, 2), 64, Standin::Platform);
+    return;
+  }
+  SpriteDraw d;
+  draw_sprite(fb, g_sprite_bank->palettes, *set, m.count >= 2 ? 3 : 1, sx - 23, sy - 31, d);
+  if (m.count == 0) draw_sprite(fb, g_sprite_bank->palettes, *set, 2, sx + 9, sy - 31, d);
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
@@ -1714,6 +1727,11 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       draw_sprite(fb, g_sprite_bank->palettes, *own, m.frame, sx, sy, d);
       continue;
     }
+    if (m.kind >= Mechanism::Kind::CbWall && draw_catacombs_part(fb, m, sx, sy)) continue;
+    if (m.kind == Mechanism::Kind::MnWall) {
+      draw_mine_wall(fb, m, sx, sy);
+      continue;
+    }
     if (m.kind == Mechanism::Kind::CavernGate) {
       draw_cavern_gate(fb, m, sx, sy);
       continue;
@@ -1751,7 +1769,13 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
   }
   // The doors' specks: one blue pixel each.
   for (const DoorSpeck& s : g_mechs->specks)
-    if (s.alive && s.z >= z0 && s.z < z1) fb.put(fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, rgb(64, 96, 128));
+    if (s.alive && s.z >= z0 && s.z < z1) {
+      const uint32_t c = s.kind == DoorSpeck::Dust     ? rgb(0x60, 0x60, 0x20)
+                         : s.kind == DoorSpeck::Pebble ? rgb(0x60, 0x80, 0x30)
+                         : s.kind == DoorSpeck::Chip   ? rgb(0x40, 0x90, 0x70)
+                                                       : rgb(64, 96, 128);
+      fb.fill_rect(fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, s.size, s.kind == DoorSpeck::Chip ? 2 : s.size, c);
+    }
 }
 
 // The Clock Tower's sky (Mechanism::Kind::CtClouds): columns 128 px apart
@@ -1881,6 +1905,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   };
   marble_sky(0, bg_z);
   draw_cavern_scenery(fb, cam_x, cam_y, 0, bg_z);
+  draw_catacombs(fb, cam_x, cam_y, 0, bg_z);
   draw_chapel_sky(fb, cam_x + g_screen_off);
   // The Clock Tower's clouds: priority 0x16, under the background layer.
   if (g_mechs)
@@ -1900,7 +1925,8 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
       draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
     draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
   }
-  // Waterfalls behind the room's tiles.
+  // Waterfalls behind the room's tiles; the fire behind Cerberus's.
+  if (g_falls) draw_cerberus_blaze(fb, *g_falls);
   if (g_falls)
     for (const Enemy& e : *g_falls)
       if (e.kind == EnemyKind::Waterfall && !e.gone && e.z < 0x40) draw_waterfall(fb, e, cam_x, cam_y);
@@ -1925,6 +1951,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     draw_blocks(fb, blocks, sprites, z, z + 1);
     draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
     if (z >= bg_z) draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
+    if (z >= bg_z) draw_catacombs(fb, cam_x, cam_y, z, z + 1);
     draw_library_backdrop(fb, room, cam_x, cam_y, alive, z, z + 1);
     if (z >= bg_z) marble_sky(z, z + 1);
     draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);
@@ -1943,12 +1970,14 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   draw_library_backdrop(fb, room, cam_x, cam_y, alive, kParallaxZ, fg_z + 1);  // TODO(verify): the shadows tie the layer (0x60)
   marble_sky(std::max(kParallaxZ, bg_z), fg_z);
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
+  draw_catacombs(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   if (fg_layer_z(room) <= kPlayerZ)
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
   draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
   draw_mechanisms(fb, cam_x, cam_y, fg_z, kPlayerZ);
   marble_sky(std::max(fg_z, bg_z), kPlayerZ);
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
+  draw_catacombs(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
   draw_room_foregrounds(fb, cam_x, cam_y, false);  // the pieces behind the player
 }
 
@@ -2061,6 +2090,7 @@ void draw_save_coffin(Framebuffer& fb, bool front, int cam_x, int cam_y) {
 const WeaponPicture* g_shield = nullptr;
 bool g_shield_flying = false;
 void set_shield_picture(const WeaponPicture* w, bool flying) { g_shield = w; g_shield_flying = flying; }
+void draw_hero(Framebuffer& fb, const Player& p, int x, int y) { draw_player(fb, p, x, y); }
 void set_hall_shade(int state) { g_hall_shade = state; }
 void set_background_effects(int sky_angle, int glare) { g_sky_angle = sky_angle; g_glare = glare; }
 const TwinBossFight* g_twin = nullptr;
@@ -3030,6 +3060,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::PrizeDrop && e.step == 7 && e.alpha) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::LairGate) draw_lair_gate_top(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::ConfessionalGhost || e.kind == EnemyKind::Hippogryph) draw_chapel_after(fb, e, cam_x, cam_y);
 }
 
@@ -3048,6 +3079,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
   if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
   if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
+  if (draw_mine_special(fb, e, cam_x, cam_y) || draw_catacombs_special(fb, e, cam_x, cam_y)) return;
   if (draw_richter_special(fb, e, cam_x, cam_y)) return;
   if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
@@ -3405,6 +3437,9 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
       draw_blocks(fb, blocks, stage_sprites, z, z + 1);
       draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
       draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
+      draw_catacombs(fb, cam_x, cam_y, z, z + 1);
+      if (z == 0xD8 && !hide_player && hero_over_the_dark())
+        draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
       if (bridge && room.pages) draw_castle_bridge(fb, *room.pages, *bridge, cam_x, z);
       if (critters && stage_sprites) draw_critters(fb, *critters, *stage_sprites, z, g_screen_off);
     }

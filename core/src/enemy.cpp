@@ -1,6 +1,7 @@
 #include "requiem/enemy.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/hippogryph.h"
+#include "requiem/lair_fight.h"
 #include "requiem/richter.h"
 #include "requiem/karasuman.h"
 #include "requiem/succubus.h"
@@ -271,6 +272,34 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::HipGate: return "hippogryph_gate";
     case EnemyKind::FleaRider: return "flea_rider";
     case EnemyKind::FleaRiderPiece: return "flea_rider_piece";
+    case EnemyKind::Gremlin: return "gremlin";
+    case EnemyKind::GremlinGlow: return "gremlin_glow";
+    case EnemyKind::GremlinFire: return "gremlin_fire";
+    case EnemyKind::SalemWitch: return "salem_witch";
+    case EnemyKind::SalemWitchFx: return "salem_witch_fx";
+    case EnemyKind::SalemWitchCurse: return "salem_witch_curse";
+    case EnemyKind::SalemWitchBolt: return "salem_witch_bolt";
+    case EnemyKind::VenusWeed: return "venus_weed";
+    case EnemyKind::VenusFlower: return "venus_weed_flower";
+    case EnemyKind::VenusTendril: return "venus_weed_tendril";
+    case EnemyKind::VenusDart: return "venus_weed_dart";
+    case EnemyKind::VenusFlash: return "venus_weed_flash";
+    case EnemyKind::FireBurst: return "fire_burst";
+    case EnemyKind::Slime: return "slime";
+    case EnemyKind::LargeSlime: return "large_slime";
+    case EnemyKind::SlimeEnd: return "slime_end";
+    case EnemyKind::Wereskeleton: return "wereskeleton";
+    case EnemyKind::WereskeletonBone: return "wereskeleton_bone";
+    case EnemyKind::WereskeletonWhip: return "wereskeleton_whip";
+    case EnemyKind::WereskeletonPiece: return "wereskeleton_piece";
+    case EnemyKind::GraveKeeper: return "grave_keeper";
+    case EnemyKind::GraveKeeperBlow: return "grave_keeper_blow";
+    case EnemyKind::Cerberus: return "cerberus";
+    case EnemyKind::CerberusFire: return "cerberus_fire";
+    case EnemyKind::CerberusBeam: return "cerberus_beam";
+    case EnemyKind::CerberusBlaze: return "cerberus_blaze";
+    case EnemyKind::CerberusPuff: return "cerberus_puff";
+    case EnemyKind::LairGate: return "lair_gate";
     case EnemyKind::Richter: return "richter";
     case EnemyKind::RicArm: return "richter_arm";
     case EnemyKind::RicFx: return "richter_fx";
@@ -324,7 +353,13 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::SpectralWeapon, EnemyKind::ConfessionalBlade,
                                               EnemyKind::Hippogryph, EnemyKind::HipEgg, EnemyKind::HipFire,
                                               EnemyKind::FleaRider,
-                                              EnemyKind::Richter, EnemyKind::RicArm, EnemyKind::ShaftOrb};
+                                              EnemyKind::Richter, EnemyKind::RicArm, EnemyKind::ShaftOrb,
+                                              EnemyKind::Gremlin, EnemyKind::GremlinFire, EnemyKind::SalemWitch,
+                                              EnemyKind::SalemWitchCurse, EnemyKind::SalemWitchBolt, EnemyKind::VenusWeed,
+                                              EnemyKind::VenusFlower, EnemyKind::VenusTendril, EnemyKind::VenusDart,
+                                              EnemyKind::Slime, EnemyKind::LargeSlime, EnemyKind::Wereskeleton,
+                                              EnemyKind::WereskeletonBone, EnemyKind::GraveKeeper, EnemyKind::GraveKeeperBlow,
+                                              EnemyKind::Cerberus, EnemyKind::CerberusFire, EnemyKind::CerberusBeam};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -414,6 +449,25 @@ EnemyDefs builtin_enemy_defs() {
   add("hippogryph_egg", EnemyKind::HipEgg, 10, 15, 6, 6);
   add("hippogryph_fire", EnemyKind::HipFire, 0, 20, 12, 12);
   add("flea_rider", EnemyKind::FleaRider, 17, 18, 6, 10);
+  add("gremlin", EnemyKind::Gremlin, 20, 15, 8, 8);
+  add("gremlin_fire", EnemyKind::GremlinFire, 1, 10, 6, 6);
+  add("salem_witch", EnemyKind::SalemWitch, 30, 18, 8, 16);
+  add("salem_witch_curse", EnemyKind::SalemWitchCurse, 1, 18, 8, 8);
+  add("salem_witch_bolt", EnemyKind::SalemWitchBolt, 1, 18, 4, 4);
+  add("venus_weed", EnemyKind::VenusWeed, 10, 8, 6, 8);
+  add("venus_weed_flower", EnemyKind::VenusFlower, 60, 20, 14, 14);
+  add("venus_weed_tendril", EnemyKind::VenusTendril, 0, 18, 12, 7);
+  add("venus_weed_dart", EnemyKind::VenusDart, 1, 16, 4, 4);
+  add("slime", EnemyKind::Slime, 25, 16, 8, 8);
+  add("large_slime", EnemyKind::LargeSlime, 60, 20, 20, 14);
+  add("wereskeleton", EnemyKind::Wereskeleton, 30, 20, 12, 22);
+  add("wereskeleton_bone", EnemyKind::WereskeletonBone, 1, 15, 4, 4);
+  add("grave_keeper", EnemyKind::GraveKeeper, 50, 22, 8, 20);
+  add("grave_keeper_blow", EnemyKind::GraveKeeperBlow, 0, 22, 8, 4);
+  add("cerberus", EnemyKind::Cerberus, 800, 20, 28, 20);
+  d["cerberus"].flags = eflag::COUNTS_KILL;
+  add("cerberus_fire", EnemyKind::CerberusFire, 1, 20, 8, 8);
+  add("cerberus_beam", EnemyKind::CerberusBeam, 0, 20, 8, 8);
   add("richter", EnemyKind::Richter, 400, 25, 8, 20);
   d["richter"].flags = eflag::COUNTS_KILL;
   for (const char* n : {"richter_whip", "richter_flame_whip", "richter_blade_dash", "richter_high_jump", "richter_slide",
@@ -1640,6 +1694,7 @@ void update_blood_skeleton(Enemy& e, EnemyContext& c) {
       e.flip = c.rnd() & 1;
       // The laboratory's stay when off screen.
       e.flags &= ~(eflag::DESTROY_BARELY_OFF | eflag::DESTROY_OFF);
+      if (e.sub) e.hitbox_state = 3;
       e.step = IDLE;
       break;
     }
@@ -1649,6 +1704,12 @@ void update_blood_skeleton(Enemy& e, EnemyContext& c) {
     case WALK:
       if (!e.pose_timer) e.x += fx_from_int(e.flip ? kBloodStride[e.pose % 10] : -kBloodStride[e.pose % 10]);
       if (!animate(e, kBloodWalk) && dist_y(e, c) < 48 && (c.rnd() & 3) == 0) face_player(e, c);
+      // The Catacombs' come out of coffins and wander, turning as they please.
+      if (e.sub && --e.timer2 < 0) {
+        static constexpr int kWander[4] = {64, 40, 96, 56};
+        e.timer2 = kWander[c.rnd() & 3];
+        e.flip = c.rnd() & 1;
+      }
       // Floor ahead and no wall ahead: walk on; otherwise turn.
       if (solid_points(e, c, {{10, 28}, {10, 20}}) != 2) e.flip = !e.flip;
       break;
@@ -12150,7 +12211,7 @@ void throw_off(Enemy& e, EnemyContext& c) {
   const int side = (e.params >> 8) & 0xFF, way = e.params & 0xFF;
   e.anim_set = OVL | 1;
   e.palette = 0;
-  e.frame = 14;
+  e.frame = e.art ? e.art : 14;  // the Catacombs' set has it elsewhere
   e.z = 0xA0;
   e.flags |= eflag::DESTROY_OFF;
   e.vx = e.vy = 0;
@@ -12205,7 +12266,7 @@ void update_spike_dust(Enemy& e, EnemyContext& c) {
   e.timer = kLife;
   e.frame = 1;
   e.anim_set = 8;
-  e.palette = 0x8000 | 0x161;
+  e.palette = 0x8000 | (e.art_pal ? e.art_pal : 0x161);
   e.z = 0xA0;
   const int toward = heading_to(c.player_x - px(e), c.player_y - py(e));
   fly_heading(e, toward, 40);
@@ -13460,6 +13521,17 @@ void Enemy::update(EnemyContext& c) {
       update_hippogryph_entity(*this, c); break;
     case EnemyKind::Richter: case EnemyKind::RicArm: case EnemyKind::RicFx: case EnemyKind::ShaftOrb:
       update_richter_entity(*this, c); break;
+    case EnemyKind::Gremlin: case EnemyKind::GremlinGlow: case EnemyKind::GremlinFire: case EnemyKind::SalemWitch:
+    case EnemyKind::SalemWitchFx: case EnemyKind::SalemWitchCurse: case EnemyKind::SalemWitchBolt: case EnemyKind::VenusWeed:
+    case EnemyKind::VenusFlower: case EnemyKind::VenusTendril: case EnemyKind::VenusDart: case EnemyKind::VenusFlash:
+      update_mine_entity(*this, c); break;
+    case EnemyKind::FireBurst: case EnemyKind::Slime: case EnemyKind::LargeSlime: case EnemyKind::SlimeEnd:
+    case EnemyKind::Wereskeleton: case EnemyKind::WereskeletonBone: case EnemyKind::WereskeletonWhip:
+    case EnemyKind::WereskeletonPiece: case EnemyKind::GraveKeeper: case EnemyKind::GraveKeeperBlow:
+      update_catacombs_entity(*this, c); break;
+    case EnemyKind::Cerberus: case EnemyKind::CerberusFire: case EnemyKind::CerberusBeam: case EnemyKind::CerberusBlaze:
+    case EnemyKind::CerberusPuff: case EnemyKind::LairGate:
+      update_cerberus_entity(*this, c); break;
     case EnemyKind::FleaRider: case EnemyKind::FleaRiderPiece:
       update_keep_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:
@@ -13552,6 +13624,7 @@ void Enemy::update(const Room& room, int player_x, int player_y, uint32_t random
 }
 
 int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision3(e, c, sensors); }
+int enemy_crawl(fx& x, fx& y, fx& vx, fx& vy, const EnemyContext& c, int state) { return crawl(x, y, vx, vy, c, state); }
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision2(e, c, sensors); }
 void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap) {
   spawn_explosion_variants(c, from, count, params, dx, dy, index, gap);

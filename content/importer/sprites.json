@@ -16,6 +16,30 @@
  "dra_sets_with": "no3",
  "dra_sets_bank": 6,
  "stages": {
+  "chi": {
+   "_about": "Abandoned Mine: overlay sets 1 the stage's own objects (braziers and their pieces, the walls' and stairs' parts), 2 Gremlin, 3 Salem Witch, 4 her tribolt, 5 the curse's light, 6 the tribolt's burst, 7 Thornweed and Corpseweed, 8 Venus Weed; the stage-name banner from page 17 (its room's bank, 1); wall, room 5's cracked wall: its left, its right, its left with a layer gone (en_breakable_wall.c). Page shifts from the stage's set-up table (EInit).",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
+             "wall": [[15, 148, 132, 32, 64, "0x7"], [15, 188, 132, 16, 64, "0x8"], [15, 148, 132, 16, 64, "0x7"]],
+             "venus_plant": [[20, 0, 0, 128, 82, "0x21A"]]},
+   "rect_banks": {"stage_name": 1, "wall": 1, "venus_plant": "set 8"},
+   "sets": {"1": [1, "0x0"], "2": [null, "0x48"], "3": [null, "0x48"], "4": [null, "0x5C"], "5": [null, "0x4A"], "6": [null, "0x4B"], "7": [null, "0x4C"], "8": [null, "0x50"]}
+  },
+  "cat": {
+   "_about": "Catacombs: overlay sets 1 the stage's own objects (the coffins), 2 the wall lamps, the light switch and the lift, 3 Lossoth, 4 Discus Lord and Hellfire Beast, 5 Bone Ark, 6 Wereskeleton, 9 Grave Keeper and his tombstones, 10 Gremlin, 11 Thornweed and Corpseweed, 12 the breakables, 13 Blood Skeleton; the stage-name banner from page 17 (its room's bank, 4). Page shifts from the stage's set-up table (EInit) and its breakable table.",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "lava": [[21, 8, 24, 32, 48, "0x20A"]], "slime": [[19, 0, 0, 64, 32, "0x204"], [19, 64, 0, 64, 32, "0x168"]], "cavern": [[15, 133, 129, 63, 126, "0x214"]], "spike_room": [[15, 1, 129, 62, 94, "0x8F"]], "bricks": [[11, 0, 96, 16, 16, "0x5C"], [11, 32, 96, 16, 16, "0x5C"], [11, 64, 96, 16, 16, "0x5C"], [11, 0, 16, 16, 16, "0x5C"]]},
+   "rect_banks": {"stage_name": 4, "slime": 6, "lava": 1, "cavern": 1, "spike_room": 1, "bricks": 1},
+   "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x50"], "4": [null, "0x49"], "5": [null, "0x48"], "6": [null, "0x49"], "9": [null, "0x4D"], "10": [null, "0x4F"], "11": [null, "0x50"], "12": [null, "0x5B"], "13": [null, "0x4C"]}
+  },
+  "bo7": {
+   "_about": "Cerberus's room: overlay sets 1 the stage's own objects (the mine's), 2 Cerberus, 3 and 4 the flames; gate_top, the stone the gates hang from.",
+   "rects": {"gate_top": [[15, 212, 156, 16, 64, "0x1B"]]},
+   "rect_banks": {"gate_top": 1},
+   "sets": {"1": [1, "0x0"], "2": [null, "0x48"], "3": [null, "0x53"], "4": [null, "0x50"]}
+  },
+  "bo1": {
+   "_about": "Granfaloon's room: overlay sets 1 the stage's own objects (the gates), 2 the wall lamps, 3 Granfaloon.",
+   "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x48"]}
+  },
   "dai": {
    "_about": "Royal Chapel: overlay sets 1 the stage's own objects, 2 the confessional's ghosts and blades, 3 the chairs (shift 0x20), 4 Corner Guard, 5 Bone Pillar, 7 Bone Halberd, 8 Winged Guard, 9 Bat, 10 the crows, 11 Skelerang, 12 Hunting Girl, 13 Spectral Sword, 14 the breakables, 15 Maria in the chapel's scene; the stage-name banner from page 17 (its room's bank, 5). Page shifts from the stage's set-up table (EInit), the chair, the breakable table and the scene's actors; banks left to the first that fills every block.",
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "sky_land": [[15, 65, 169, 62, 29, "0xC5"]], "sky_clouds": [[15, 129, 129, 62, 29, "0xC0"], [15, 193, 129, 62, 29, "0xC0"], [15, 129, 161, 62, 29, "0xC0"], [15, 193, 161, 62, 29, "0xC0"], [15, 129, 193, 62, 29, "0xC0"], [15, 129, 225, 62, 29, "0xC0"]], "spike_ring": [[18, 208, 48, 32, 32, "0x218"]], "curtain": [[18, 0, 0, 40, 65, "0xCC"]], "bell_cap": [[15, 96, 0, 32, 24, "0x76"]], "bell_rope": [[15, 120, 65, 8, 30, "0x76"]], "bell_knob": [[15, 96, 36, 32, 26, "0x76"]], "bell": [[15, 177, 1, 47, 96, "0x75"]], "castle_wall_1": [[15, 34, 67, 82, 96, "0x74"]], "castle_wall_2": [[15, 193, 193, 61, 61, "0xC8"]], "girl_spirit": [[21, 48, 0, 31, 79, "0x231"], [21, 80, 0, 31, 79, "0x231"], [21, 0, 0, 47, 55, "0x231"], [21, 0, 56, 47, 71, "0x231"], [21, 48, 80, 55, 47, "0x231"]]},
@@ -562,7 +586,7 @@
    "mar": [[0, 0]],
    "dre": [[0, 0]],
    "no4": [[0, 0]],
-   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]],
+   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]], "chi": [[0, 0]], "cat": [[0, 0]], "bo7": [[0, 0]], "bo1": [[0, 0]],
    "no3": [
     [
      0,

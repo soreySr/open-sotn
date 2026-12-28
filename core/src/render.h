@@ -119,6 +119,11 @@ void set_cavern_scenery(const CavernScenery* c, int player_x, int room_width, co
 bool draw_scylla_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The Royal Chapel's (render_chapel.cpp): true if it was all of e.
 bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// The Abandoned Mine's (render_mine.cpp): true if it was all of e.
+bool draw_mine_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+void draw_lair_gate_top(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// The fire behind Cerberus's room, among its entities (none: nothing).
+void draw_cerberus_blaze(Framebuffer& fb, const std::vector<Enemy>& all);
 // The pictures an entity draws from (null: none), and a quad textured from
 // any picture (corners 0 1 / 2 3, room px; see-through texels skipped).
 struct SpriteSet;
@@ -143,6 +148,18 @@ void draw_dream_backdrop(Framebuffer& fb, int cam_x, int cam_y, int ox, int z);
 void draw_dream_veil(Framebuffer& fb, const DreamScene& s);
 // One frame of a stage picture (<stage>_<name>) in a palette; null without it.
 const Framebuffer* stage_picture_piece(const char* name, int palette, int piece);
+// The Catacombs' scenery (catacombs_scenery.h, render_catacombs.cpp), by
+// priority in [z0, z1); whether he is drawn over its dark; and what of its
+// mechanisms isn't simply a picture of set 1 (true if it was all of m).
+struct CatacombsScenery;
+void set_catacombs(const CatacombsScenery* c, const Room* room, const Mechanisms* mechs, const Player* hero);
+void draw_catacombs(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
+bool hero_over_the_dark();
+bool draw_catacombs_part(Framebuffer& fb, const Mechanism& m, int sx, int sy);
+// Its creatures: true if it was all of e.
+bool draw_catacombs_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// Alucard alone, his middle at (x, y).
+void draw_hero(Framebuffer& fb, const Player& p, int x, int y);
 bool cavern_backdrop();  // its cave gaps show the backdrop colour
 void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_chapel_sky(Framebuffer& fb, int cam_x);  // render_chapel.cpp

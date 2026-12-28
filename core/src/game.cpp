@@ -98,20 +98,25 @@ int Game::inner_right(int px, int py) const {
   return edge;
 }
 
-// Whether a cracked wall of the Clock Tower's or the caverns', still whole, fills the
+// Whether a cracked wall of the Clock Tower's, the caverns' or the mine's (or
+// the wall its demon's switch opens), still whole, fills the
 // place (world px) he would come out at in the room beside. It only breaks
 // from its own side; without this he'd arrive inside it and be squeezed out
 // of the level. TODO(verify): what the original does with him there.
 bool Game::walled_off(int next, int wx, int wy) const {
   const Room& r = world_[size_t(next)];
-  if (r.stage != "nz1" && r.stage != "no4") return false;
+  if (r.stage != "nz1" && r.stage != "no4" && r.stage != "chi" && r.stage != "cat") return false;
   const auto open = [&](const Room::Object& o) {
+    if (r.stage == "cat")
+      return castle_flags_.has(o.name == "secret_wall_left" ? UpperFlag::CryptWall0 : o.params ? UpperFlag::CryptWall2 : UpperFlag::CryptWall1);
+    if (r.stage == "chi") return castle_flags_.has(o.name == "breakable_wall" ? UpperFlag::MineWall : UpperFlag::MineSwitch);
     if (r.stage == "no4") return castle_flags_.no4_wall;
     return o.params ? castle_flags_.nz1_upper_wall : castle_flags_.nz1_lower_wall;
   };
   const int x = wx - r.map_x * 256, y = wy - r.map_y * 256;
   for (const Room::Object& o : r.objects)
-    if (o.name == "breakable_wall" && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 && !open(o))
+    if ((o.name == "breakable_wall" || o.name == "demon_switch_wall" || o.name == "secret_wall_left" ||
+         o.name == "secret_wall") && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 && !open(o))
       return true;
   return false;
 }
@@ -1156,6 +1161,11 @@ void Game::update_entities() {
   c.lib_fight = lib_demon_.active ? &lib_demon_.flags : nullptr;
   c.kara_fight = kara_.active ? &kara_.flags : nullptr;
   c.hip_fight = hip_.active ? &hip_.flags : nullptr;
+  c.lair = lair_.active ? &lair_ : nullptr;
+  c.player_grounded = player_.contact.ground;
+  c.player_attacking = player_.swing.active;
+  c.player_jumping = player_.state == PlayerState::Jump;
+  c.player_vx = player_.vx;
   if (ric_.active) {
     ric_.cues = &cutscene_flags_;
     ric_.glasses = status_.equipment[slot::HEAD] == item::HOLY_GLASSES;
@@ -1275,6 +1285,8 @@ bool* Game::stage_name_flag() {
 static bool upper_name_flag(const std::string& stage, UpperFlag& f) {
   if (stage == "dai") f = UpperFlag::ChapelName;
   else if (stage == "top") f = UpperFlag::KeepName;
+  else if (stage == "chi") f = UpperFlag::MineName;
+  else if (stage == "cat") f = UpperFlag::CatacombsName;
   else return false;
   return true;
 }
@@ -1378,6 +1390,7 @@ void Game::start_room_scenery() {
   water_count_ = 0;
   water_fx_.clear();
   cavern_.enter(room_);
+  crypt_.enter(room_, castle_flags_.has(UpperFlag::SpikesLit));
   sky_flashes_.clear();
   wildlife_.clear();
   marble_sky_.clear();
@@ -1409,6 +1422,7 @@ void Game::start_room_scenery() {
   lib_demon_ = LibDemonFight{};
   kara_ = KarasumanFight{};
   hip_ = HippogryphFight{};
+  lair_ = LairFight{};
   hip_prize_out_ = false;
   ric_ = RichterFight{};
   richter_scene_ = RichterScene{};
@@ -1624,6 +1638,7 @@ void Game::spawn_object(int i) {
       enemies_.push_back(k);
     }
   }
+  else if ((room_.stage == "bo7" || room_.stage == "bo1") && place_lair(o, i)) {}
   else if (room_.stage == "bo5" && (o.name == "hippogryph" || o.name == "rbo3door")) {
     // The Hippogryph's fight (hippogryph.h): the boss, until it has been
     // beaten, and the gargoyle gates at the gallery's ends, each a tongue
@@ -1850,7 +1865,8 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::Frog || def->second.behavior == EnemyKind::KillerFish ||
             def->second.behavior == EnemyKind::FishheadPost || def->second.behavior == EnemyKind::FrozenShade ||
             is_giant(def->second.behavior) || is_chapel_enemy(def->second.behavior) ||
-            is_keep_enemy(def->second.behavior))) {
+            is_keep_enemy(def->second.behavior) || is_mine_enemy(def->second.behavior) ||
+            is_catacombs_enemy(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
     if ((def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) &&
@@ -1873,7 +1889,7 @@ void Game::spawn_object(int i) {
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
       if (e.kind == EnemyKind::Toad || e.kind == EnemyKind::FishheadPost || e.kind == EnemyKind::FrozenShade ||
-          is_chapel_enemy(e.kind))
+          is_chapel_enemy(e.kind) || is_mine_enemy(e.kind) || is_catacombs_enemy(e.kind))
         e.tag = ++tags_;  // its tongue, or its heads, find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
@@ -2296,6 +2312,7 @@ int Game::music_id() const {
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
+  if (lair_.active && lair_.music >= 0) return lair_.music;  // Cerberus's or Granfaloon's theme, then quiet
   if (hip_.active && hip_.music >= 0) return hip_.music;    // the Hippogryph's theme, then quiet
   if (ric_.active && ric_.music >= 0 && !(dialogue_.voice_left > 0 && dialogue_.voice)) return ric_.music;  // Richter's theme, quiet round the talks
   if (scylla_stage() && !room_.loading_room) return scylla_.music;
@@ -2887,6 +2904,7 @@ void Game::step(const InputFrame& input) {
   const bool spike_hit = player_.hit_pending && player_.contact.spikes;
   update_water();
   cavern_.update();
+  crypt_.update(room_, {cam_x_, view_w_, fx_floor(player_.x), fx_floor(player_.y), 0}, castle_flags_.has(UpperFlag::SpikesLit));
   update_roar();
   player_.swing_roll = rand8();
   const PlayerState state_before = player_.state;
@@ -3060,6 +3078,7 @@ void Game::step(const InputFrame& input) {
     Effect e{Effect::Sonar, px, py, 0};
     e.peak = relics_.force_of_echo ? 0x100 : 0xA0;
     effects_.push_back(e);
+    crypt_.cry(player_.facing_left);
   }
   if (player_.nodded) {
     // Up and away from him at 1/4 px a frame across and 3/8 up, starting
@@ -3230,12 +3249,14 @@ void Game::step(const InputFrame& input) {
   update_lib_demon_fight();
   update_kara_fight();
   update_hip_fight();
+  update_lair();
   update_richter();
   step_dream_hold();
   update_scylla();
   update_librarian();
   for (Enemy& e : mechanisms_.spawned) enemies_.push_back(std::move(e));
   mechanisms_.spawned.clear();
+  for (const Mechanisms::Find& found : mechanisms_.finds) uncover(found);
   if (door_.finished) opening_done_ = true;
   for (RedDoor& d : red_doors_) {
     d.unlocked = !d.sealed || relics_.jewel_of_open;
@@ -3680,6 +3701,7 @@ void Game::break_spikes() {
       piece.x = fx_from_int(cx);
       piece.y = fx_from_int(cy);
       piece.params = way | side << 8;
+      if (room_.stage == "cat") piece.art = 18;
       piece.hitbox_state = 0;
       piece.half_w = piece.half_h = 0;
       piece.flags = 0;
@@ -3688,6 +3710,7 @@ void Game::break_spikes() {
     enemies_.push_back(make_intense_explosion(cx, cy, 0x10));
     Enemy dust;
     dust.kind = EnemyKind::SpikeDust;
+    if (room_.stage == "cat") dust.art_pal = 0x9B;
     dust.x = fx_from_int(cx);
     dust.y = fx_from_int(cy);
     dust.hitbox_state = 0;
@@ -3696,6 +3719,29 @@ void Game::break_spikes() {
     enemies_.push_back(dust);
     play_sfx(sfx::EXPLODE_FAST_A);
   }
+}
+
+// What a wall or a coffin of the Catacombs held: a Blood Skeleton, or an item
+// that is his for good once taken.
+void Game::uncover(const Mechanisms::Find& found) {
+  if (found.prize < 0) {
+    const auto it = enemy_defs_.find("blood_skeleton");
+    Enemy e = make_enemy(it != enemy_defs_.end() ? it->second : builtin_enemy_defs().at("blood_skeleton"), found.x, found.y);
+    e.x = fx_from_int(found.x);
+    e.y = fx_from_int(found.y);
+    e.sub = 1;
+    e.hitbox_state = 0;  // nothing to strike until it is out
+    enemies_.push_back(e);
+    return;
+  }
+  const auto sd = stage_data_.find(room_.stage);
+  if (sd == stage_data_.end() || size_t(found.prize) >= sd->second.prize_drops.size() ||
+      taken_.count(room_.id + ":" + std::to_string(found.object)))
+    return;
+  Enemy d = make_drop(sd->second.prize_drops[size_t(found.prize)], found.x, found.y, true, false);
+  d.object = found.object;
+  d.immune_for[2] = 0;
+  enemies_.push_back(d);
 }
 
 void Game::update_kara_fight() {
@@ -3760,6 +3806,45 @@ void Game::update_hip_fight() {
       hip_.music = -1;
     }
   }
+}
+
+// ---- Cerberus and Granfaloon (lair_fight.h) ----
+
+bool Game::place_lair(const Room::Object& o, int i) {
+  const bool dog = room_.stage == "bo7";
+  const int event = dog ? LairFight::CERBERUS_EVENT : LairFight::GRANFALOON_EVENT;
+  if (o.name != "cerberus" && o.name != "cerberus_fight" && o.name != "cerberus_gate") return false;
+  if (status_.recorded(event) && !lair_.active) return true;  // beaten: the room stands empty
+  if (!lair_.active) lair_.start(event, 0x100, 0x80);
+  Enemy e;
+  if (o.name == "cerberus") {
+    const auto it = enemy_defs_.find(o.name);
+    e = make_enemy(it != enemy_defs_.end() ? it->second : builtin_enemy_defs().at(o.name), o.x, o.y);
+    e.x = fx_from_int(o.x);
+    e.y = fx_from_int(o.y);
+    e.tag = ++tags_;
+  } else {
+    e.kind = o.name == "cerberus_gate" ? EnemyKind::LairGate : EnemyKind::CerberusBlaze;
+    e.x = fx_from_int(o.x);
+    e.y = fx_from_int(o.y);
+    e.params = o.params;
+    e.hitbox_state = e.half_w = e.half_h = 0;
+    e.flags = 0;
+  }
+  e.object = i;
+  enemies_.push_back(e);
+  return true;
+}
+
+void Game::update_lair() {
+  if (!lair_.active) return;
+  if (lair_.has(LairFight::AWAKE)) status_.bosses_met |= 1u << lair_.event;
+  if (lair_.has(LairFight::DOWN) && !lair_.has(LairFight::PRIZE)) {
+    lair_.flags |= LairFight::PRIZE;
+    status_.record(lair_.event);
+    enemies_.push_back(make_drop(prize::LIFE_VESSEL, lair_.prize_x, lair_.prize_y, true, false));
+  }
+  lair_.music = lair_.has(LairFight::PRIZE) ? -1 : lair_.has(LairFight::DYING) ? 0 : lair_.has(LairFight::AWAKE) ? LairFight::BOSS_MUSIC : -1;
 }
 
 // ---- Richter (richter.h, richter_scene.h) ----
@@ -4268,6 +4353,7 @@ void Game::render(Framebuffer& fb) const {
   if (sprites_) {
     sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
     palette_fx_.apply(sprites_->palettes);              // with the effects' over them
+    crypt_.colour(sprites_->palettes);
   }
   // A stage drawn with another's sets (stage_look_) has no bank copies of its own.
   set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_,
@@ -4276,13 +4362,14 @@ void Game::render(Framebuffer& fb) const {
   set_weapon_picture(weapon_picture(weapon) ? &weapon : nullptr);
   WeaponPicture shield;
   set_shield_picture(shield_picture(shield) ? &shield : nullptr, shield_.flying());
-  set_hall_shade(hall_shade_);
+  set_hall_shade(crypt_.here() ? crypt_.tile_state() : hall_shade_);
   // While the cloud stands in for him (mist, and turning back until it has
   // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
   set_player_hidden(mist_.active() && mist_.step != MistCloud::DONE);
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
+  set_catacombs(&crypt_, &room_, &mechanisms_, &player_);
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
@@ -4612,6 +4699,7 @@ uint64_t Game::state_hash() const {
   mix(uint32_t(beaten_guards_));
   // (Each left out while it isn't there, so older hashes hold.)
   if (ric_.active) mix(ric_.hash());
+  if (lair_.active) mix(lair_.hash());
   if (richter_scene_.active()) mix(richter_scene_.hash());
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);

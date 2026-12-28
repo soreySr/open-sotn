@@ -76,13 +76,19 @@ again, so the disc scenarios' state hashes change. Every frame hash is the
 same, and the previous cache (without those stages) gives the previous lines
 exactly with this build.
 
+The Abandoned Mine, the Catacombs and their bosses' rooms (Dec 27 2026):
+adding chi's and cat's rooms and bo7's and bo1's moves every room's place
+again, so the disc scenarios' state hashes change. Every frame hash is the
+same, and the previous cache (without those stages) gives the previous lines
+exactly with this build.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
 no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
-packs_disc: hash fda6d64341c306cb frames:705b65cd6d74b83b n=22
-packs_disc_r5: hash 1efcf65c73e3daca frames:efd1b3da0a3f27c3 n=22
-front: hash aafbe2d277ba9151 frames:627bb6b0489b9a9c n=22
-layered: hash 875cb5f516b6a668 frames:ea041062ffe67e48 n=22
-default_layers: hash aafbe2d277ba9151 frames:627bb6b0489b9a9c n=22
+packs_disc: hash 4e95b2243eb8d778 frames:705b65cd6d74b83b n=22
+packs_disc_r5: hash aa951dd6174b8017 frames:efd1b3da0a3f27c3 n=22
+front: hash 78dbb6d3aceaed6e frames:627bb6b0489b9a9c n=22
+layered: hash 13864bbaecc5c6c0 frames:ea041062ffe67e48 n=22
+default_layers: hash 78dbb6d3aceaed6e frames:627bb6b0489b9a9c n=22
 ```

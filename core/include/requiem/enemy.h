@@ -34,8 +34,9 @@ struct DopFight;
 struct ScyllaFight;
 struct DreamFight;
 struct RichterFight;
+struct LairFight;
 
-enum class EnemyKind : uint8_t {
+enum class EnemyKind : uint16_t {
   Dummy,   // stands still; for testing hits
   Walker,  // paces back and forth, turning at walls and ledges
   Zombie,  // the floor zombie: drops in, rises, shuffles, sinks at a wall or ledge
@@ -288,6 +289,37 @@ enum class EnemyKind : uint8_t {
   RicArm,             // anything of his that hurts (params: ric::Arm)
   RicFx,              // his dust and fire, the orb's shards (params: ric::Fx)
   ShaftOrb,           // the orb that rules him, seen through the Holy Glasses (params 1: Shaft's shade)
+  // The Abandoned Mine's (mine_enemies.cpp).
+  Gremlin,            // bounces about dropping flames (params: which way it starts)
+  GremlinGlow,        // its glow (params 0) and its spoon's fire (1)
+  GremlinFire,        // a flame it dropped
+  SalemWitch,         // a witch on a broom
+  SalemWitchFx,       // her lights and shadows (params: witch::Fx)
+  SalemWitchCurse,    // the character she throws
+  SalemWitchBolt,     // one of her three bolts (params 0-2)
+  VenusWeed,          // the root, dressed as a Thornweed
+  VenusFlower,        // the woman in the flower
+  VenusTendril,       // one of ten (params 0-9)
+  VenusDart,          // a thorn (params 0-4)
+  VenusFlash,         // the light over the plant as she attacks
+  // The Catacombs' (catacombs_enemies.cpp).
+  FireBurst,          // one of the six flames a coffin or one of its beasts goes up in
+  Slime,              // a slime: two ends that crawl by turns, a skin stretched between
+  LargeSlime,         // the large one, that also leaps
+  SlimeEnd,           // the large one's other end, a body of its own
+  Wereskeleton,       // stalks, whips, rains bones, charges on all fours
+  WereskeletonBone,   // a bone it throws
+  WereskeletonWhip,   // the tip of its whip
+  WereskeletonPiece,  // a piece of a beaten one, flaming
+  GraveKeeper,        // crouches till he is near, then fights with fists and feet
+  GraveKeeperBlow,    // his fist or foot
+  // Cerberus's fight (cerberus.cpp, lair_fight.h).
+  Cerberus,
+  CerberusFire,       // a fireball (params: which head's)
+  CerberusBeam,       // a burst of its beams (params: which head's)
+  CerberusBlaze,      // the fire behind the room, and the fight's course
+  CerberusPuff,       // a puff of flame (params 0: the backdrop's)
+  LairGate,           // a gate at an end of the room (params 1: the right)
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -399,6 +431,8 @@ struct EnemyContext {
   uint32_t* lib_fight = nullptr;    // the Lesser Demon's fight's flags (lesser_demon.h), when one is on
   DreamFight* dream = nullptr;      // the Succubus's dream (succubus.h), while he is in it
   uint32_t* kara_fight = nullptr;   // Karasuman's fight's flags (karasuman.h), when one is on
+  LairFight* lair = nullptr;        // Cerberus's or Granfaloon's fight (lair_fight.h), in its room
+  bool player_grounded = false;     // Alucard stands on something
   uint32_t* hip_fight = nullptr;    // the Hippogryph's fight's flags (hippogryph.h), in its room
   RichterFight* ric = nullptr;      // Richter's fight (richter.h), in his room
   std::vector<std::string>* tile_swaps = nullptr;  // room tile swaps an entity asks for (applied after the frame)
@@ -428,6 +462,9 @@ struct EnemyContext {
   TwinLink* twin = nullptr;                  // a twin boss fight's shared state (twin_boss.h), when one is on
   DopFight* dop = nullptr;                   // the Doppelganger's fight (doppelganger.h), when one is on
   ScyllaFight* scylla = nullptr;             // Scylla's rooms' state (scylla.h), in her stage
+  bool player_attacking = false;             // his attack is under way (the original's step_s & 0x40)
+  bool player_jumping = false;               // he is in the air (Player_Jump)
+  fx player_vx = 0;                          // his speed across
   bool player_crouching = false;             // Alucard is ducking (the original's PLAYER_STATUS_CROUCH)
   bool player_bat = false, player_wolf = false;  // Alucard is a bat, a wolf (PLAYER_STATUS_BAT_FORM, _WOLF_FORM)
   bool player_sitting = false;               // he sits in a chair
@@ -572,6 +609,10 @@ int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 // wall and the floor ahead (1 fine, 0 no floor, 0xFF a wall, 0x80 no floor
 // ahead, 0x61 a slope).
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors);
+// A point crawling round the room's surfaces (the original's
+// UnkCollisionFunc4): state & 3 is the surface it holds to (0 floor,
+// 1 ceiling, 2 a wall to its left, 3 to its right). Returns the new state.
+int enemy_crawl(fx& x, fx& y, fx& vx, fx& vy, const EnemyContext& c, int state);
 // Small rising puffs of dust (the original's EntityExplosionVariantsSpawner):
 // `count` of them from (dx, dy) off `from`, `gap` px apart, sizes from `index`.
 void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap);
@@ -583,6 +624,14 @@ bool is_chapel_enemy(EnemyKind k);  // placed by rooms as objects
 // The Castle Keep's (keep_enemies.cpp).
 void update_keep_entity(Enemy& e, EnemyContext& c);
 bool is_keep_enemy(EnemyKind k);    // placed by rooms as objects
+// The Abandoned Mine's (mine_enemies.cpp).
+void update_mine_entity(Enemy& e, EnemyContext& c);
+bool is_mine_enemy(EnemyKind k);    // placed by rooms as objects
+// The Catacombs' (catacombs_enemies.cpp).
+void update_catacombs_entity(Enemy& e, EnemyContext& c);
+bool is_catacombs_enemy(EnemyKind k);  // placed by rooms as objects
+// Six flames that burst from a spot and slow as they burn out.
+std::vector<Enemy> make_fire_burst(int x, int y, const std::function<int()>& random);
 
 // A new enemy whose feet (or, for the original's enemies, whose position)
 // rest on the given point (room pixels).

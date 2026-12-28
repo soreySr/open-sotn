@@ -138,11 +138,21 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"lion_lamp_light", Kind::KpLampLight}, {"stair_switch", Kind::KpSwitch},
       {"secret_stairs_drop", Kind::KpTrapdoor}, {"secret_stairs", Kind::KpStairs},
       {"keep_breakable_wall", Kind::KpWall},
+      {"demon_switch", Kind::MnSwitch}, {"demon_switch_wall", Kind::MnSwitchWall},
+      {"falling_stairs", Kind::MnStairs}, {"falling_step", Kind::MnStep},
+      {"secret_wall_left", Kind::CbWall}, {"secret_wall", Kind::CbWall}, {"coffin", Kind::CbCoffin},
+      {"spike_room_light_switch", Kind::CbLight},
   };
   const Kind* kind = nullptr;
   for (const auto& n : kNames)
     if (o.name == n.name) kind = &n.kind;
   if (!kind) return false;
+  const bool crypt = room.stage == "cat";
+  if (crypt && *kind == Kind::Lift) {
+    static constexpr Kind kCryptLift = Kind::CbLift;
+    kind = &kCryptLift;
+  }
+  if (*kind >= Kind::CbWall && !crypt) return false;
   // Other stages' objects share the lift's names.
   if ((*kind == Kind::Lift || *kind == Kind::LiftPiece) && room.stage != "no0" && room.stage != "cen") return false;
   if (*kind >= Kind::ChamberPlatform && *kind <= Kind::ChamberDark && room.stage != "cen") return false;
@@ -163,6 +173,10 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   };
   m.slot = o.slot;
   if (m.kind == Kind::CtWall && room.stage == "no4") m.kind = Kind::CvWall;
+  if (m.kind == Kind::CtWall && room.stage == "chi") m.kind = Kind::MnWall;
+  if (m.kind == Kind::CbWall) m.params = o.name == "secret_wall_left" ? 0 : o.params ? 2 : 1;
+  if (m.kind >= Kind::CbWall) return spawn_catacombs(m, room, f);
+  if (m.kind >= Kind::MnSwitch) return spawn_mine(m, room, f);
   if (m.kind >= Kind::KpLift) return spawn_keep(m, room, f);
   if (m.kind >= Kind::ChBell) return spawn_chapel(m, o, room);
   if (m.kind >= Kind::CvBox) return spawn_caverns(m, room, f);
@@ -626,6 +640,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   sounds.clear();
   spawned.clear();
   hazards.clear();
+  finds.clear();
   shake = 0;
   cam_dy = 0;
   pad_active = hush = false;
@@ -1200,6 +1215,23 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::KpWall:
         update_keep(m, hit, room, p, cam_y, f, made);
         break;
+      case Kind::MnSwitch:
+      case Kind::MnSwitchWall:
+      case Kind::MnWall:
+      case Kind::MnStone:
+      case Kind::MnStairs:
+      case Kind::MnStep:
+        update_mine(m, hit, room, p, cam_y, f, random, made);
+        break;
+      case Kind::CbWall:
+      case Kind::CbHalf:
+      case Kind::CbBrick:
+      case Kind::CbLift:
+      case Kind::CbCoffin:
+      case Kind::CbCoffinPiece:
+      case Kind::CbLight:
+        update_catacombs(m, hit, room, p, cam_y, f, random, made);
+        break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10
         // frames and is walked a pixel a frame onto its spot, sitting
@@ -1484,10 +1516,24 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
   // The specks fly on (DoorCascadePhysics), until they fall faster than 6.
   for (DoorSpeck& s : specks) {
     if (!s.alive) continue;
+    if (s.kind == DoorSpeck::Dust && !s.life) {
+      s.life = 1;
+      s.vx = -((random() & 0x7F) << 9);
+    }
     s.x += s.vx;
     s.y += s.vy;
-    s.vy += FX(0.25);
-    if (s.vy > FX(6)) s.alive = false;
+    if (s.kind == DoorSpeck::Dust) {
+      s.vy += FX(5.0 / 32);
+      if (fx_floor(s.y) - cam_y > 0x140) s.alive = false;
+    } else if (s.kind == DoorSpeck::Pebble) {
+      if (--s.life == 0 || fx_floor(s.y) > 160) s.alive = false;
+    } else if (s.kind == DoorSpeck::Chip) {
+      s.vy += FX(0.125);
+      if (fx_floor(s.y) - cam_y > 0x140) s.alive = false;
+    } else {
+      s.vy += FX(0.25);
+      if (s.vy > FX(6)) s.alive = false;
+    }
   }
   write_solids(room);
 }

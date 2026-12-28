@@ -54,6 +54,11 @@ the core tests guard the importer's output. A developer cache:
 
 ## Open items (must not be dropped)
 
+- **The Abandoned Mine (chi), the Catacombs (cat), Cerberus's room (bo7) and
+  Granfaloon's (bo1).** Imported Dec 27 2026. New in `rooms.json`:
+  `tile_states`, a stage's tiles recoloured by its palette programs, written
+  as `<stage>.hall.tiles` (cat: 0-3 the lava's flicker, 4 the spike room
+  dark, 5 lit). What is built and what is left is in `docs/HANDOFF.md`.
 - **The Royal Chapel (dai), the Castle Keep (top), the Hippogryph's room
   (bo5) and Richter's (bo6).** Imported Dec 27 2026: rooms, sprite sets,
   prizes, breakables, red door tiles, and names for every object type they

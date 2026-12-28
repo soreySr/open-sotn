@@ -3277,6 +3277,282 @@
    "type": "s16",
    "count": 12
   },
+  "cat.fire_burst": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8360,
+   "type": "u8",
+   "count": 26
+  },
+  "cat.spikes_dark": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 588,
+   "type": "u16",
+   "count": 16
+  },
+  "cat.spikes_lit": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 716,
+   "type": "u16",
+   "count": 16
+  },
+  "cat.slime_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10204,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.slime_pushes": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10220,
+   "type": "u16",
+   "count": 6
+  },
+  "cat.were_step": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10260,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.were_step_quick": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10276,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.were_back": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10292,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.were_back_quick": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10308,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.were_run": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10340,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.were_drop": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10356,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.were_rise": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10368,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.were_whip": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10380,
+   "type": "u8",
+   "count": 44
+  },
+  "cat.were_throw": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10424,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.were_bone": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10460,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.were_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10480,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.were_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10488,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.were_strides": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10536,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.were_strides_back": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10552,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.were_pieces": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10568,
+   "type": "s32",
+   "count": 10
+  },
+  "cat.were_whip_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10608,
+   "type": "s16",
+   "count": 16
+  },
+  "cat.keeper_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9916,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.keeper_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9932,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.keeper_walk": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9948,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_jump": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9960,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_punch": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9972,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_dash": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9984,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_stand": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9996,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_duck": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10008,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_land": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10020,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.keeper_kick": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10032,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.keeper_death": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10048,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.keeper_blows": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 10064,
+   "type": "s16",
+   "count": 16
+  },
+  "cat.wall_throws": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5408,
+   "type": "s32",
+   "count": 8
+  },
+  "cat.wall_specks": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5440,
+   "type": "s32",
+   "count": 16
+  },
+  "cat.coffin_break": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5764,
+   "type": "u8",
+   "count": 10
+  },
+  "cat.coffin_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5776,
+   "type": "s16",
+   "count": 12
+  },
+  "cat.coffin_throws": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5800,
+   "type": "s32",
+   "count": 12
+  },
+  "cat.coffin_feet": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5848,
+   "type": "s16",
+   "count": 6
+  },
+  "cat.coffin_falls": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5860,
+   "type": "s16",
+   "count": 6
+  },
+  "cat.coffin_spins": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5872,
+   "type": "s16",
+   "count": 6
+  },
+  "cat.echo_sway": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5884,
+   "type": "s16",
+   "count": 17
+  },
+  "cat.echo_light": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 5920,
+   "type": "s16",
+   "count": 17
+  },
+  "cat.lava_ways": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8612,
+   "type": "u8",
+   "count": 13
+  },
+  "cat.lava_sways": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8628,
+   "type": "s16",
+   "count": 12
+  },
+  "chi.wall_stones": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 2300,
+   "type": "s16",
+   "count": 60
+  },
   "dai.halberd_idle": {
    "file": "ST/DAI/DAI.BIN",
    "offset": 7488,
@@ -5670,6 +5946,324 @@
    "offset": 7836,
    "type": "u8",
    "count": 32
+  },
+  "chi.gremlin_run": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5868,
+   "type": "u8",
+   "count": 24
+  },
+  "chi.gremlin_spoon": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5892,
+   "type": "u8",
+   "count": 24
+  },
+  "chi.gremlin_glow": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5916,
+   "type": "u8",
+   "count": 8
+  },
+  "chi.gremlin_flame": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5924,
+   "type": "u8",
+   "count": 24
+  },
+  "chi.witch_turn": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5432,
+   "type": "u8",
+   "count": 32
+  },
+  "chi.witch_gesture": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5464,
+   "type": "u8",
+   "count": 68
+  },
+  "chi.witch_kanji": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5532,
+   "type": "u8",
+   "count": 52
+  },
+  "chi.witch_thrown": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5584,
+   "type": "u8",
+   "count": 20
+  },
+  "chi.witch_hands_up": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5604,
+   "type": "u8",
+   "count": 28
+  },
+  "chi.witch_hands_down": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5632,
+   "type": "u8",
+   "count": 44
+  },
+  "chi.witch_twinkle": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5676,
+   "type": "u8",
+   "count": 12
+  },
+  "chi.witch_curse": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5688,
+   "type": "u8",
+   "count": 36
+  },
+  "chi.witch_charge": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5756,
+   "type": "u8",
+   "count": 52
+  },
+  "chi.witch_burst": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5808,
+   "type": "u8",
+   "count": 16
+  },
+  "chi.witch_bolt": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5824,
+   "type": "u8",
+   "count": 16
+  },
+  "chi.witch_bolt_trail": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 5840,
+   "type": "u8",
+   "count": 28
+  },
+  "chi.venus_reveal": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6156,
+   "type": "u8",
+   "count": 24
+  },
+  "chi.venus_spikes_charge": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6180,
+   "type": "u8",
+   "count": 12
+  },
+  "chi.venus_spikes_launch": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6192,
+   "type": "u8",
+   "count": 8
+  },
+  "chi.venus_spikes_rest": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6200,
+   "type": "u8",
+   "count": 28
+  },
+  "chi.venus_pulse": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6228,
+   "type": "u8",
+   "count": 12
+  },
+  "chi.venus_darts_charge": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6240,
+   "type": "u8",
+   "count": 16
+  },
+  "chi.venus_darts_launch": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6256,
+   "type": "u8",
+   "count": 24
+  },
+  "chi.venus_stab": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6280,
+   "type": "u8",
+   "count": 66
+  },
+  "chi.venus_stab_back": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6348,
+   "type": "u8",
+   "count": 32
+  },
+  "chi.venus_squirm": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6380,
+   "type": "u8",
+   "count": 12
+  },
+  "chi.venus_sway": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6392,
+   "type": "u8",
+   "count": 12
+  },
+  "chi.venus_shiver": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6404,
+   "type": "u8",
+   "count": 12
+  },
+  "chi.venus_box_of": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6448,
+   "type": "u8",
+   "count": 22
+  },
+  "chi.venus_feet": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6132,
+   "type": "s16",
+   "count": 8
+  },
+  "chi.venus_creep": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6148,
+   "type": "s16",
+   "count": 4
+  },
+  "chi.venus_boxes": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6432,
+   "type": "s8",
+   "count": 16
+  },
+  "chi.venus_stab_wait": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 6472,
+   "type": "s16",
+   "count": 8
+  },
+  "cerberus.wait": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1788,
+   "type": "u8",
+   "count": 10
+  },
+  "cerberus.walk": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1800,
+   "type": "u8",
+   "count": 18
+  },
+  "cerberus.volley": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1836,
+   "type": "u8",
+   "count": 16
+  },
+  "cerberus.spit": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1852,
+   "type": "u8",
+   "count": 12
+  },
+  "cerberus.rear": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1864,
+   "type": "u8",
+   "count": 12
+  },
+  "cerberus.aim": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1876,
+   "type": "u8",
+   "count": 12
+  },
+  "cerberus.beams_done": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1888,
+   "type": "u8",
+   "count": 10
+  },
+  "cerberus.die": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1900,
+   "type": "u8",
+   "count": 10
+  },
+  "cerberus.crouch": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1912,
+   "type": "u8",
+   "count": 14
+  },
+  "cerberus.landed": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1928,
+   "type": "u8",
+   "count": 14
+  },
+  "cerberus.fires": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1944,
+   "type": "u8",
+   "count": 36
+  },
+  "cerberus.beam": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1992,
+   "type": "u8",
+   "count": 28
+  },
+  "cerberus.puff_hang": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 2180,
+   "type": "u8",
+   "count": 30
+  },
+  "cerberus.puff_rise": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 2124,
+   "type": "u8",
+   "count": 28
+  },
+  "cerberus.feet": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1752,
+   "type": "s16",
+   "count": 2
+  },
+  "cerberus.mouths": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1776,
+   "type": "s16",
+   "count": 6
+  },
+  "cerberus.beam_palettes": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 1768,
+   "type": "s16",
+   "count": 3
+  },
+  "cerberus.boxes": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 2020,
+   "type": "s8",
+   "count": 56
+  },
+  "cerberus.box_of": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 2076,
+   "type": "u8",
+   "count": 40
+  },
+  "cerberus.puffs": {
+   "file": "BOSS/BO7/BO7.BIN",
+   "offset": 2212,
+   "type": "u16",
+   "count": 18
   }
  }
 }

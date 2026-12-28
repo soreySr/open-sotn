@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <memory>
 #include <sstream>
 
@@ -474,6 +475,39 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
         const auto& key = bank.keys[size_t(tid - 1)];
         put_u32(f, uint32_t(tid));
         for (int pal : *pals) write_u32s(f, gfx.tile(key.page, key.cell, pal, false));
+      }
+      hall = true;
+    }
+    // The same for a stage whose palette programs recolour some of its tiles
+    // ("tile_states": per state, the palettes changed and where their colours
+    // lie in the stage's file); the rest keep their own.
+    if (cfg.has("tile_states")) {
+      std::vector<StageGraphics> looks;
+      std::set<int> changed;
+      for (const Json& state : cfg["tile_states"].a) {
+        StageGraphics look = gfx;
+        for (const Json& run : state.a) {
+          const int first = int(num(run.a[0])), count = int(num(run.a[2]));
+          const uint32_t from = num(run.a[1]);
+          if (!ovl.has(from, uint32_t(count) * 32) || size_t(first + count) * 16 > look.palettes.size()) {
+            error = "tile state colours off the file";
+            return false;
+          }
+          for (int k = 0; k < count * 16; ++k) look.palettes[size_t(first * 16 + k)] = uint16_t(ovl.u16(from + uint32_t(k) * 2));
+          for (int k = 0; k < count; ++k) changed.insert(first + k);
+        }
+        looks.push_back(std::move(look));
+      }
+      std::vector<size_t> tiles;
+      for (size_t k = 0; k < bank.keys.size(); ++k)
+        if (bank.keys[k].list < 0 && !bank.keys[k].alt && changed.count(bank.keys[k].palette)) tiles.push_back(k);
+      std::ofstream f(art / (stage + ".hall.tiles"), std::ios::binary | std::ios::trunc);
+      f.write("RQHT", 4);
+      put_u32(f, uint32_t(looks.size()));
+      put_u32(f, uint32_t(tiles.size()));
+      for (size_t k : tiles) {
+        put_u32(f, uint32_t(k + 1));
+        for (const StageGraphics& look : looks) write_u32s(f, look.tile(bank.keys[k].page, bank.keys[k].cell, bank.keys[k].palette, false));
       }
       hall = true;
     }

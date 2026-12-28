@@ -91,6 +91,11 @@ add_library(requiem_core STATIC
   src/chapel_enemies.cpp
   src/chapel_works.cpp
   src/keep_works.cpp
+  src/mine_works.cpp
+  src/catacombs_works.cpp
+  src/catacombs_scenery.cpp
+  src/render_catacombs.cpp
+  src/catacombs_enemies.cpp
   src/hip_meeting.cpp
   src/hippogryph.cpp
   src/richter.cpp
@@ -98,6 +103,9 @@ add_library(requiem_core STATIC
   src/richter_scene.cpp
   src/render_richter.cpp
   src/keep_enemies.cpp
+  src/mine_enemies.cpp
+  src/render_mine.cpp
+  src/cerberus.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

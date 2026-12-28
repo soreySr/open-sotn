@@ -97,6 +97,9 @@ namespace rq {
 
 struct Player;
 
+// Where the spike room's beam of light stands, right of its switch's x.
+constexpr int kBeamMiddle = 0x27;
+
 // What the castle remembers (the original's g_CastleFlags, and the stage's
 // own trapdoor flag).
 // The upper castle's flags (CastleFlags::upper), by bit.
@@ -112,6 +115,16 @@ enum class UpperFlag : uint8_t {
   KeepWall2,        // TOP_SECRET_WALL_2_BROKEN
   MetMariaHip,      // MET_MARIA_AFTER_HIPPOGRYPH (hip_meeting.h)
   InvertedOpen,     // INVERTED_CASTLE_UNLOCKED, as saves keep it: the talk in the throne room is over
+  MineName,         // CHI's STAGE_FLAG: the Abandoned Mine's name has been shown
+  CatacombsName,    // CAT's STAGE_FLAG: the Catacombs' name has been shown
+  MineSwitch,       // CHI_DEMON_SWITCH: the demon has thrown the switch and its wall has slid away
+  MineWall,         // CHI_SECRET_WALL_OPEN: the cracked wall at the foot of the serpent pillar
+  MineStairs,       // CHI_LARGE_STEPS_FALLEN: the overhang has come down and made a stair
+  MineStep,         // CHI_TINY_STEPS_FALLEN: the little ledge has crumbled
+  CryptWall0,       // CAT_LEFT_SECRET_WALL_OPEN: the Catacombs' cracked walls: room 11's,
+  CryptWall1,       // CAT_RIGHT_SECRET_WALL_OPEN: room 13's, that held the Cat's Eye Circlet,
+  CryptWall2,       // SPIKE_BREAKER_SECRET: and room 27's, behind the Spike Breaker
+  SpikesLit,        // CAT_SPIKE_ROOM_LIT: the switch has lit the spike room
 };
 
 struct CastleFlags {
@@ -287,6 +300,15 @@ struct Mechanism {
     // stairway's switch, the cover knocked off it, the ceiling's trapdoor and
     // the stairway's pieces, and the two cracked walls.
     KpLift, KpTriLift, KpLamp, KpLampLight, KpSwitch, KpCover, KpTrapdoor, KpStairs, KpWall,
+    // The Abandoned Mine's (mine_works.cpp): the switch only the demon
+    // familiar can throw and the wall it slides away, the cracked wall and
+    // the stones it is made of, the overhang that falls to make a stair and
+    // the ledge that crumbles.
+    MnSwitch, MnSwitchWall, MnWall, MnStone, MnStairs, MnStep,
+    // The Catacombs' (catacombs_works.cpp): the cracked walls, the two halves
+    // of each that take its hits and the bricks they throw, the lifts, the
+    // coffins and their pieces, and the switch that lights the spike room.
+    CbWall, CbHalf, CbBrick, CbLift, CbCoffin, CbCoffinPiece, CbLight,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -368,10 +390,15 @@ struct Mechanism {
 };
 
 // A blue speck thrown from a door as it sinks (DoorCascadePhysics).
+// The mine's falling rock throws two more kinds: dust, that drifts left as
+// it falls, and pebbles, that drop straight and are soon gone; the
+// Catacombs' walls chips, that fall under half its weight.
 struct DoorSpeck {
   bool alive = false;
   fx x = 0, y = 0, vx = 0, vy = 0;
   int z = 0;
+  enum Kind : uint8_t { Door, Dust, Pebble, Chip } kind = Door;
+  uint8_t size = 1, life = 0;
 };
 
 // A picture on four corners (0 1 / 2 3, room px): piece `piece` of the
@@ -516,6 +543,12 @@ class Mechanisms {
   // again) or a fireball landing on what takes hits; his body touching.
   void attack(const Rect& box, int damage, int invincible);
   void touch(const Rect& hurtbox);
+  // What the Catacombs' walls and coffins gave up this frame: the stage's
+  // prize `prize` for the room object it was hidden in, or (-1) a Blood Skeleton.
+  struct Find { int prize = 0, x = 0, y = 0, object = -1; };
+  std::vector<Find> finds;
+  // The demon familiar's push (hit effect 7), which alone throws the mine's switch.
+  void demon_push(const Rect& box);
   // Puts the solids into the room's collision (Room::solids).
   void write_solids(Room& room) const;
   uint32_t hash() const;
@@ -564,6 +597,16 @@ class Mechanisms {
   bool spawn_keep(Mechanism& m, Room& room, const CastleFlags& f);
   void update_keep(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
                    std::vector<Mechanism>& made);
+  // The Abandoned Mine's (mine_works.cpp).
+  bool spawn_mine(Mechanism& m, Room& room, const CastleFlags& f);
+  void update_mine(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
+                   const std::function<int()>& random, std::vector<Mechanism>& made);
+  void throw_dust(int count, int x, int y, int spread_x, int spread_y);
+  // The Catacombs' (catacombs_works.cpp).
+  bool spawn_catacombs(Mechanism& m, Room& room, const CastleFlags& f);
+  void update_catacombs(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
+                        const std::function<int()>& random, std::vector<Mechanism>& made);
+  void chip_wall(const Mechanism& wall);
 };
 
 }  // namespace rq
