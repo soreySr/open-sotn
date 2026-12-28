@@ -17,7 +17,7 @@ constexpr int kAngleStep = 0x200;  // the flash's shimmer, per frame (row[9])
 bool wolf_kind(TransformFx::Kind k) { return k == TransformFx::WolfIn || k == TransformFx::WolfOut; }
 
 // A hit ends the form on the spot (Player::start_hit), and the change with it.
-bool change_cut_short(const Player& p) { return p.state == PlayerState::Hit; }
+bool change_cut_short(const Player& p) { return p.state == PlayerState::Hit || p.state == PlayerState::Dying; }
 
 // Turning back: the ripple holds until the body has grown back (the
 // original's g_Player.unk66 == 1, set by the player code).

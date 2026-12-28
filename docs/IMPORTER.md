@@ -362,8 +362,8 @@ the core tests guard the importer's output. A developer cache:
     0x19F, swapped colour by colour from his own 0x100), and taps of a
     direction (8 less his CON's share; a hit counts too and takes an eighth
     of his most HP) rock him free. Left out: the stone's dust, cracks and
-    pieces (the original's effect blueprints 13, 16, 29-32, 39, 47), and
-    the crumbling death (he dies the usual way). TODO(verify): the colour
+    pieces as he breaks free (the original's effect blueprints 13, 16,
+    29-32, 39, 47). At 0 HP he crumbles (`player_death.cpp`). TODO(verify): the colour
     while he turns, and the shake's length.
   - The Spear Guard (kinds SpearGuard, SpearGuardBlock, ThrownSpear;
     `spear_guard.*` tables from NO1.BIN): paces, keeps its distance once

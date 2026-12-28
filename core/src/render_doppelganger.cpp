@@ -87,32 +87,19 @@ void draw_blade(Framebuffer& fb, const Player& b, int sx, int sy) {
   draw_sprite(fb, g_sprite_bank->palettes, *set, w->frames[variant][size_t(b.anim.pose)], sx, sy, d);
 }
 
-// Beaten: he reddens, tips over backwards and falls away a dot at a time,
-// the dots of each 16 x 16 square going in the same scattered order.
+// Beaten: he reddens, tips over backwards and falls away a dot at a time.
 bool draw_beaten(Framebuffer& fb, const DopFight& f, int sx, int sy) {
   constexpr int kSize = 128, kMid = kSize / 2;
   static Framebuffer own(kSize, kSize);
   own.clear(0);
-  Player b = f.body;
-  if (!draw_hero_double(own, b, nullptr, OWN_COLOURS, kMid, kMid)) return false;
+  if (!draw_hero_double(own, f.body, nullptr, OWN_COLOURS, kMid, kMid)) return false;
   const int age = std::clamp(f.dying - 2, 0, 120);
-  const int warm = 128 + age, cold = 128 - age;
-  constexpr int kInOrder = 139;  // undoes the order's step of 35 (35 * 139 = 1 mod 256)
-  const auto gone = [&](int x, int y) {
-    const int dot = (y & 15) * 16 + ((x >> 1) & 7) * 2 + ((x & 1) ? 0 : 1);
-    return ((dot * kInOrder) & 0xFF) < f.dissolve * 4;
-  };
-  const int turn = b.facing_left ? -f.die_turn : f.die_turn;
-  const double cs = icos(turn) / 4096.0, sn = isin(turn) / 4096.0;
-  for (int y = -kMid; y < kMid; ++y)
-    for (int x = -kMid; x < kMid; ++x) {
-      const int u = int(std::floor((x + 0.5) * cs + (y + 0.5) * sn)) + kMid;
-      const int v = int(std::floor(-(x + 0.5) * sn + (y + 0.5) * cs)) + kMid;
-      const uint32_t c = own.get(u, v);
-      if (!(c >> 24) || gone(u, v)) continue;
-      fb.put(sx + x, sy + y, rgb(uint8_t(std::min(255, red(c) * warm / 128)), uint8_t(green(c) * cold / 128),
-                                 uint8_t(blue(c) * cold / 128)));
-    }
+  StruckDown how;
+  how.turn = f.body.facing_left ? -f.die_turn : f.die_turn;
+  how.r = 128 + age;
+  how.g = how.b = 128 - age;
+  how.dots_gone = f.dissolve * 4;
+  draw_struck_down(fb, own, sx, sy, how);
   return true;
 }
 

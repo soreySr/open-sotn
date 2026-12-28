@@ -10,6 +10,8 @@ add_library(requiem_core STATIC
   src/content_pack_io.cpp
   src/player_io.cpp
   src/player.cpp
+  src/player_flung.cpp
+  src/player_death.cpp
   src/wolf_body.cpp
   src/enemy.cpp
   src/giant_brothers.cpp
@@ -167,6 +169,7 @@ add_library(requiem_core STATIC
   src/warp_room.cpp
   src/render_warp.cpp
   src/render_doppelganger.cpp
+  src/render_hero_death.cpp
   src/menu.cpp
   src/game.cpp
 )

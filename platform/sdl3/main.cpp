@@ -64,7 +64,9 @@ namespace {
 // CUE starts importing that file at once. Mods are --mods DIR, else
 // "mods" in the per-user folder. --rooms DIR loads a plain folder of .room
 // files instead (a developer tool). --standins loads no
-// pictures at all, so everything draws as its stand-in.
+// pictures at all, so everything draws as its stand-in. --skip-menu goes
+// straight into the first room; with --relics too, Alucard has those that
+// move him about (a new game starts with none).
 std::string arg_value(int argc, char** argv, const char* flag) {
   for (int i = 1; i + 1 < argc; ++i)
     if (std::string(argv[i]) == flag) return argv[i + 1];
@@ -436,6 +438,8 @@ int main(int argc, char** argv) {
     }
     if (!have_world && !game->load_room((fs::path(content) / "rooms" / "test_hall.txt").string(), err))
       SDL_Log("could not load room (%s); using built-in empty room", err.c_str());
+
+    if (has_flag(argc, argv, "--relics")) game->set_relics(Relics::for_testing());
 
     // Sound effects and music from the packs ("sounds" and "music"; your
     // disc's come from the importer). Without them the game is silent.

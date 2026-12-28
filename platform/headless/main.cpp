@@ -47,6 +47,7 @@ struct Options {
   bool standins = false;
   std::string tables;              // optional: a tables.json to load first           // load no pictures: everything draws as its stand-in             // load the usual layers (stand-ins, disc cache, examples, mods)
   bool room_set = false;
+  bool relics = false;             // --relics: the relics tests move about with (Relics::for_testing)
   Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
   bool tap = false;       // --tap-to-start: the title as with no controller
   std::string front_end;  // --front-end DIR: start at the title screen, saves in DIR
@@ -62,6 +63,8 @@ void usage() {
       "  --frames N            frames to simulate (default: script length or 120)\n"
       "  --kill N              beat every enemy in the room at frame N\n"
       "  --entities            list the room's entities at each dumped frame\n"
+      "  --relics              start with the relics to move about: bat, wolf, mist, Gravity\n"
+      "                        Boots, Leap Stone, Cube of Zoe (a new game has none)\n"
       "  --place X,Y           put Alucard at room pixel X,Y after entering the room\n"
       "  --dump-every N        save every Nth frame as PNG\n"
       "  --scale N             PNG upscale factor (default 2)\n"
@@ -106,6 +109,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--trace") o.trace = true;
     else if (a == "--kill") o.kill = std::atoi(next());
     else if (a == "--entities") o.entities = true;
+    else if (a == "--relics") o.relics = true;
     else if (a == "--place") {
       if (std::sscanf(next(), "%d,%d", &o.place_x, &o.place_y) != 2) { std::fprintf(stderr, "--place wants X,Y\n"); return false; }
       o.place = true;
@@ -166,6 +170,7 @@ int main(int argc, char** argv) {
   auto setup = [&](Game& game) -> bool {
     game.set_aspect(o.aspect);
     game.set_standins(o.standins);
+    if (o.relics) game.set_relics(Relics::for_testing());
     if (!o.packs.empty()) {
       if (game.load_packs(o.packs, err) <= 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return false; }
       if (o.room_set) {

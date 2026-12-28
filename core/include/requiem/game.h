@@ -320,9 +320,9 @@ class Game {
   void clear_enemies() { enemies_.clear(); }
   uint32_t hits_landed() const { return hits_landed_; }
 
-  // Health (combat.h): the player's stats, and death. At 0 HP the player is
-  // frozen while the screen fades out for DEATH_FRAMES, then the room
-  // restarts with full HP.
+  // Health (combat.h): the player's stats, and death. At 0 HP Alucard
+  // falls and dissolves (player_death.cpp), the screen fades out for
+  // DEATH_FADE frames, and the room restarts with full HP.
   // The HUD's numbers (from status()).
   PlayerStats stats() const {
     return PlayerStats{status_.hp, status_.hp_max, status_.mp, status_.mp_max, status_.hearts, status_.hearts_max,
@@ -746,6 +746,7 @@ private:
   // left of the picture jumping up and down. TODO(verify): its length and
   // amplitude (16 frames, 2 px here); only the picture moves, not the game.
   int shake_ = 0;
+  int shake_x_ = 0;  // the same sideways, dying away (SHAKE_X_MEDIUM): a crash into a wall
   void draw_stage_name(Framebuffer& fb) const;
   PauseMenu menu_;
   Notice notice_;
@@ -799,7 +800,10 @@ private:
   bool bat_screech_ = false;
   int pending_damage_ = -1;   // damage of an enemy's hit about to land; -1: none queued
   int pending_element_ = 0;
-  int dying_ = 0;            // frames until coming back; 0: alive
+  int dying_ = 0;            // frames until coming back, at most; 0: alive
+  int flung_damage_ = 0;     // what the blow took that flung him (Player::crash_hurts)
+  void strike_down(Player::DeathBy by, bool from_right);
+  void crash_hurts_him();
   std::vector<DamageNumber> damage_numbers_;
   std::vector<int> sound_events_;
   bool castle_music_ = false;  // the original's CASTLE_TURNED_ON

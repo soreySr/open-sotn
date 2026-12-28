@@ -123,7 +123,8 @@ void Game::update_familiar() {
     player_.stone_wriggles = 1;
     player_.stone_struck = true;
   }
-  if (c.saving) dying_ = std::max(dying_, DEATH_FRAMES);
+  if (c.saving) dying_ = std::max(dying_, DEATH_LIMIT);
+  player_.death_held = c.saving && c.hold_world;
   if (c.restored) {  // back on his feet, everything he had about him gone
     dying_ = 0;
     status_.hp = status_.hp_max;
@@ -131,9 +132,7 @@ void Game::update_familiar() {
     status_.curse = status_.poison = 0;
     hands_.clear();
     subs_.shots.clear();
-    player_.vx = player_.vy = 0;
-    player_.tint = 0;
-    player_.state = PlayerState::Fall;
+    player_.rise_again();
     player_.invincible_timer = std::max(player_.invincible_timer, 0x60);  // TODO(verify): how long he can't be hurt
   }
   if (c.give_sword) {

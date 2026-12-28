@@ -456,6 +456,7 @@ static void test_drop_through() {
 
 static void test_double_jump_and_dive_kick() {
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(kHall));
   run(g, 10, 0);
   run(g, 20, BTN_JUMP);
@@ -475,6 +476,7 @@ static void test_double_jump_and_dive_kick() {
 
 static void test_gravity_boots() {
   Game g;
+  g.set_relics(Relics::for_testing());
   std::string grid = "####################\n";
   for (int i = 0; i < 40; ++i) grid += "#..................#\n";
   grid += "#P.................#\n####################\n";
@@ -651,6 +653,7 @@ static void test_sloped_ceiling() {
 
 static void test_bat_form() {
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(kHall));
   run(g, 10, 0);
   g.step(InputFrame{BTN_BAT});
@@ -704,6 +707,7 @@ static void test_transform_effect() {
   // has died away the frame the second half does (bat::ENTER_STAGE_FRAMES).
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     int stage2 = -1, stage3 = -1;
@@ -735,6 +739,7 @@ static void test_transform_effect() {
   // turning back the frame the hop out starts.
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     int hop = -1;
@@ -758,6 +763,7 @@ static void test_transform_effect() {
   // Mist has none.
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     g.step(InputFrame{BTN_MIST});
@@ -815,6 +821,7 @@ static void test_transform_keeps_old_form() {
     pic(0, 0, 0); pic(16, 16, 0xFF00FF00u);               // bat frame 1: green
   }
   Game g;
+  g.set_relics(Relics::for_testing());
   std::string err;
   CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
   g.set_room(make_room(kHall));
@@ -1609,6 +1616,7 @@ static void test_room_foreground() {
 
 static void test_bat_fireball() {
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(kHall));
   run(g, 10, 0);
   g.step(InputFrame{BTN_BAT});
@@ -1637,6 +1645,7 @@ static void test_bat_fireball() {
 
 static void test_bat_sonar() {
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(kHall));
   run(g, 10, 0);
   g.step(InputFrame{BTN_BAT});
@@ -1665,10 +1674,11 @@ static void test_mist_form() {
       "#.........%........#\n"
       "#P........%........#\n"
       "####################\n";
-  Relics power;
+  Relics power = Relics::for_testing();
   power.power_of_mist = true;
 
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(grid));
   run(g, 10, 0);
   g.step(InputFrame{BTN_MIST});
@@ -1682,6 +1692,7 @@ static void test_mist_form() {
 
   // With Power of Mist it lasts, and passes straight through the grate.
   Game h;
+  h.set_relics(Relics::for_testing());
   h.set_room(make_room(grid));
   h.set_relics(power);
   h.status_mut().mp = 60;  // four MP a second
@@ -1697,6 +1708,7 @@ static void test_mist_form() {
 
   // Alucard himself can't pass the grate.
   Game w;
+  w.set_relics(Relics::for_testing());
   w.set_room(make_room(grid));
   run(w, 10, 0);
   run(w, 300, BTN_RIGHT);
@@ -1721,6 +1733,7 @@ static void test_wolf_form() {
   grid += "################################################################\n";
 
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(grid.c_str()));
   run(g, 10, 0);
   const int frames = become_wolf(g);
@@ -2082,6 +2095,7 @@ static void test_wolf_ledge_slide() {
       "#....###############\n"
       "####################\n";
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(grid));
   run(g, 10, 0);
   CHECK(g.player().state == PlayerState::Stand, "on the ledge (%s)", player_state_name(g.player().state));
@@ -2108,7 +2122,7 @@ static void test_wolf_crash() {
   for (int i = 0; i < 8; ++i) grid += "#..............................................................#\n";
   grid += "#P.............................................................#\n";
   grid += "################################################################\n";
-  Relics power;
+  Relics power = Relics::for_testing();
   power.power_of_wolf = true;
   Game g;
   g.set_room(make_room(grid.c_str()));
@@ -2132,6 +2146,7 @@ static void test_wolf_crash() {
 
 static void test_wing_smash() {
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(kHall));
   run(g, 10, 0);
   g.step(InputFrame{BTN_BAT});
@@ -2683,6 +2698,7 @@ static void test_lab_cannon() {
 // none to spare he doesn't change at all.
 static void test_forms_spend_mp() {
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(make_room(kHall));
   run(g, 10, 0);
   g.status_mut().mp = 1;
@@ -2955,6 +2971,7 @@ static void test_combat() {
   const AttackSpec& a = attacks::BASIC_SWORD;
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     const int x = px(g.player().x);
@@ -2976,6 +2993,7 @@ static void test_combat() {
   {
     // Facing away: the swing misses.
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) - 30, kHallFloor);
@@ -2986,6 +3004,7 @@ static void test_combat() {
   {
     // Contact: walking into a dummy knocks the player back.
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) + 40, kHallFloor);
@@ -2997,6 +3016,7 @@ static void test_combat() {
   {
     // Walker: paces, turns at a wall, is knocked back by a hit.
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     g.spawn_enemy(EnemyKind::Walker, 250, kHallFloor);
     bool turned = false;
@@ -3023,12 +3043,14 @@ static void test_combat() {
     CHECK(parse_room_text("name c\nsize 2 1\nspawn 0 0\nenemy walker 40 -8\n---codes\n0000\n", c, err), "%s", err.c_str());
     CHECK(c.enemies.size() == 1 && c.enemies[0].x == 40 && c.enemies[0].y == -8, "enemy line parsed");
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(r);
     CHECK(g.enemies().size() == 2, "room enemies appear (%zu)", g.enemies().size());
   }
   {
     // A bat's fireball hits and is used up.
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) + 70, kHallFloor);
@@ -3080,6 +3102,7 @@ static void test_candles() {
   o.params = 0x1000;  // another breakable type: not a candle
   r.objects.push_back(o);
   Game g;
+  g.set_relics(Relics::for_testing());
   g.set_room(r);
   CHECK(g.props().size() == 1, "one candle (got %zu)", g.props().size());
   std::string flicker;
@@ -3690,8 +3713,8 @@ static void test_health() {
     CHECK(g.dying() && g.stats().hp == 0, "dies at 0 HP");
     const int x_dead = px(g.player().x);
     run(g, 30, BTN_LEFT);
-    CHECK(px(g.player().x) == x_dead || g.player().state == PlayerState::Hit, "no control while dying");
-    run(g, DEATH_FRAMES, 0);
+    CHECK(g.player().state == PlayerState::Dying && px(g.player().x) <= x_dead, "no control while dying");
+    for (int f = 0; f < DEATH_LIMIT && g.dying(); ++f) g.step(InputFrame{0});
     CHECK(!g.dying() && g.stats().hp == g.stats().max_hp, "back with full HP (%d)", g.stats().hp);
     CHECK(px(g.player().x) < 40, "back at the start (x %d)", px(g.player().x));
   }
@@ -3730,6 +3753,7 @@ static void test_pickups() {
   };
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     Relics r = g.relics();
     r.cube_of_zoe = false;
     g.set_relics(r);
@@ -3739,6 +3763,7 @@ static void test_pickups() {
   }
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(candle_room(1));
     PlayerStats st;
     st.hearts = 10;
@@ -3759,6 +3784,7 @@ static void test_pickups() {
   }
   {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(candle_room(5));
     break_candle(g);
     run(g, 60, 0);
@@ -4222,6 +4248,7 @@ static void test_weapon_swing() {
 static void test_form_hits_and_stuck() {
   for (int form = 0; form < 3; ++form) {
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(kHall));
     run(g, 10, 0);
     const uint16_t button = form == 0 ? BTN_BAT : form == 1 ? BTN_WOLF : BTN_MIST;
@@ -4264,6 +4291,7 @@ static void test_form_hits_and_stuck() {
         "#.P................#\n"
         "####################\n";
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(tunnel));
     g.step(InputFrame{BTN_BAT});
     run(g, 40, 0);
@@ -4302,6 +4330,7 @@ static void test_form_hits_and_stuck() {
         "#.P................#\n"
         "####################\n";
     Game g;
+    g.set_relics(Relics::for_testing());
     g.set_room(make_room(gap));
     run(g, 10, 0);
     const int y0 = px(g.player().y);
@@ -4736,6 +4765,7 @@ static void test_water() {
   std::string err;
   CHECK(parse_room_text("name w\nobject alu_water_effect 0 0 256 145 0\n---\n" + grid, r, err), "%s", err.c_str());
   Game g;
+  g.set_relics(Relics::for_testing());
   Game::StageData d;
   d.water.push_back({0, 320, 0, 120, 224, 7, 7, 0});
   g.set_stage_data("", d);
@@ -5304,7 +5334,8 @@ static void test_castle_map() {
     g.spawn_enemy(EnemyKind::Walker, px(g.player().x) + 40, kHallFloor);
     int guard = 0;
     while (!g.dying() && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
-    run(g, DEATH_FRAMES + 2, 0);
+    for (int f = 0; f < DEATH_LIMIT && g.dying(); ++f) g.step(InputFrame{0});
+    run(g, 2, 0);
     CHECK(!g.dying() && g.castle_map().explored(10, 20) && g.castle_map().squares == 1,
           "the map survives a death (%d squares)", g.castle_map().squares);
   }
@@ -6212,6 +6243,309 @@ static void test_axe_lord_armor() {
   CHECK(p.state == PlayerState::Stand, "himself again");
 }
 
+// A new game starts with no relics, whatever was found in the last one; a
+// save brings back its own; and without them his other shapes, the high jump
+// and the second jump don't come.
+static void test_new_game_relics() {
+  {
+    Game g;
+    CHECK(g.relics().found == 0, "none to begin with (%x)", g.relics().found);
+    for (int n = 0; n < 30; ++n) {
+      const bool* on = g.relics().by_number(n);
+      CHECK(!on || !*on, "relic %d is off", n);
+    }
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    for (uint16_t b : {BTN_BAT, BTN_WOLF, BTN_MIST}) {
+      g.step(InputFrame{b});
+      run(g, 5, 0);
+      CHECK(g.player().state == PlayerState::Stand, "no change of shape, got %s", player_state_name(g.player().state));
+    }
+    run(g, 12, BTN_JUMP);
+    run(g, 2, 0);
+    g.step(InputFrame{BTN_JUMP});
+    CHECK(!g.player().air_move_used, "no second jump");
+  }
+  {
+    const Relics t = Relics::for_testing();
+    CHECK(t.found == 0x34D7u, "the testing set, found (%x)", t.found);
+    CHECK(t.soul_of_bat && t.fire_of_bat && t.echo_of_bat && t.soul_of_wolf && t.skill_of_wolf && t.form_of_mist &&
+              t.cube_of_zoe && t.gravity_boots && t.leap_stone && !t.power_of_wolf && !t.holy_symbol, "and switched on");
+  }
+  // Through the title screen, after a game in which some were found.
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_relics_test";
+  fs::remove_all(dir);
+  Game g;
+  g.set_room(make_room(kHall));
+  g.set_relics(Relics::for_testing());
+  g.open_front_end(dir.string(), 1);
+  for (int f = 0; f < 4000 && g.front_end_active(); ++f)
+    g.step(InputFrame{uint16_t(f % 40 == 20 ? (f % 80 == 20 ? BTN_START : BTN_JUMP) : 0)});
+  CHECK(!g.front_end_active(), "the title screen gives way to the game");
+  CHECK(g.relics().found == 0 && !g.relics().soul_of_bat && !g.relics().leap_stone, "a new file has none (%x)", g.relics().found);
+  // A save made while the game still handed them out keeps them.
+  SaveData s, back;
+  s.relics = Relics::for_testing();
+  std::string err;
+  CHECK(save_from_text(save_to_text(s), back, err), "%s", err.c_str());
+  CHECK(back.relics.found == s.relics.found && back.relics.soul_of_bat && back.relics.leap_stone && back.relics.wing_smash,
+        "an older save keeps its relics");
+  fs::remove_all(dir);
+}
+
+// Struck down: thrown up and back, sinking, tipping over, then dissolving;
+// the fade only then; and back at the room's start, whole.
+static void test_death() {
+  using By = Player::DeathBy;
+  const auto strike = [](Game& g, int element) {
+    Enemy d = make_enemy(EnemyKind::Dummy, px(g.player().x) + 8, kHallFloor);
+    d.contact_damage = 900;
+    d.element = element;
+    g.add_entity(d);
+    for (int f = 0; f < 5 && !g.dying(); ++f) g.step(InputFrame{0});
+    g.clear_enemies();
+  };
+  struct Case { int element; By by; };
+  for (const Case c : {Case{0, By::Blow}, Case{ELEMENT_FIRE, By::Fire}, Case{ELEMENT_THUNDER, By::Thunder}, Case{ELEMENT_ICE, By::Ice}}) {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    run(g, 60, BTN_RIGHT);
+    run(g, 20, 0);
+    const int x0 = px(g.player().x), y0 = px(g.player().y);
+    g.take_sound_events();
+    strike(g, c.element);
+    CHECK(g.dying() && g.stats().hp == 0, "struck down");
+    int cries = 0;
+    for (int id : g.take_sound_events()) cries += id == sfx::VO_ALU_DEATH;
+    CHECK(cries == 1, "one cry (%d)", cries);
+    int fell = 0, dissolved = 0, faded = 0, top = y0, last_turn = 0;
+    for (int f = 0; f < DEATH_LIMIT + 5 && g.dying(); ++f) {
+      g.step(InputFrame{BTN_LEFT | BTN_JUMP | BTN_ATTACK});  // nothing he presses matters
+      if (!g.dying()) break;
+      const Player& p = g.player();
+      CHECK(p.state == PlayerState::Dying && p.death_by == c.by, "dying of it (%s)", player_state_name(p.state));
+      if (p.sub == sub::DYING_FALL) ++fell;
+      if (p.sub == sub::DYING_DISSOLVE) ++dissolved;
+      if (p.sub == sub::DYING_GONE) ++faded;
+      top = std::min(top, px(p.y));
+      CHECK(p.death_turn <= last_turn && p.death_turn >= -0x280, "he tips one way only");
+      last_turn = p.death_turn;
+    }
+    CHECK(fell >= 119 && fell <= 122 && dissolved == 64, "falls for %d frames, dissolves in %d", fell, dissolved);
+    CHECK(faded >= DEATH_FADE - 2 && faded <= DEATH_FADE + 1, "then the fade (%d)", faded);
+    CHECK(y0 - top > 40, "thrown up (%d px)", y0 - top);
+    CHECK(!g.dying() && g.stats().hp == g.stats().max_hp && px(g.player().x) < x0 && g.player().state != PlayerState::Dying,
+          "back at the start, whole");
+    CHECK(g.player().death_dissolve == 0, "nothing left of it");
+  }
+  {  // Out of another shape; and as a statue, which crumbles.
+    Game g;
+    g.set_relics(Relics::for_testing());
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.step(InputFrame{BTN_WOLF});
+    run(g, 80, 0);
+    CHECK(g.player().state == PlayerState::Wolf, "a wolf");
+    strike(g, 0);
+    run(g, 2, 0);
+    CHECK(g.player().state == PlayerState::Dying && g.player().anim.anim == Anim::Death, "dies as himself");
+  }
+  {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    g.mutable_status().hp = 0;
+    g.mutable_player().petrify(8, 1, true);
+    int rocks = 0, pieces = 0, stones = 0;
+    for (int f = 0; f < 900 && !(rocks && !g.dying()); ++f) {
+      g.step(InputFrame{0});
+      rocks += g.player().state == PlayerState::Dying && g.player().sub == sub::DYING_STONE;
+      pieces += g.player().state == PlayerState::Dying && g.player().sub == sub::DYING_CRUMBLE;
+      for (int id : g.take_sound_events()) stones += id == sfx::STONE_MOVE_B;
+    }
+    CHECK(rocks >= 79 && rocks <= 81 && pieces > 60 && stones == 5, "rocks %d frames (%d sounds), in pieces %d", rocks, stones, pieces);
+    CHECK(!g.dying() && g.stats().hp == g.stats().max_hp, "and comes back");
+  }
+  {  // Held where he is while the faerie sees to him, then on his feet again.
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    strike(g, 0);
+    run(g, 25, 0);
+    Player& p = g.mutable_player();
+    const fx x = p.x, y = p.y;
+    const int age = p.death_age;
+    p.death_held = true;
+    run(g, 150, 0);
+    CHECK(p.state == PlayerState::Dying && p.death_age == age && p.x == x && p.y == y, "he hangs there, no further gone");
+    p.rise_again();
+    CHECK(p.state == PlayerState::Fall && !p.death_held && !p.death_turn, "raised, he drops");
+    for (int f = 0; f < 60 && !p.contact.ground; ++f) g.step(InputFrame{0});
+    CHECK(p.contact.ground && p.state != PlayerState::Dying, "to his feet");
+  }
+  {  // Drawn without any pictures: something of him to see until he is gone.
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 10, 0);
+    run(g, 60, BTN_RIGHT);
+    strike(g, 0);
+    Framebuffer with(10, 10), without(10, 10);
+    const auto seen = [&] {
+      g.render(with);
+      g.mutable_player().sub = sub::DYING_GONE;
+      g.render(without);
+      int n = 0;
+      for (int y = 0; y < with.height(); ++y)
+        for (int x = 0; x < with.width(); ++x) n += with.get(x, y) != without.get(x, y);
+      return n;
+    };
+    const auto look = [&] { const int was = g.player().sub; const int n = seen(); g.mutable_player().sub = was; return n; };
+    run(g, 20, 0);
+    const int whole = look();
+    run(g, 140, 0);
+    CHECK(g.player().sub == sub::DYING_DISSOLVE, "dissolving");
+    const int thinner = look();
+    CHECK(whole > 300 && thinner > 0 && thinner < whole * 3 / 4, "%d px of him, then %d", whole, thinner);
+  }
+}
+
+// A heavy blow flings him level across the room: his feet against a wall,
+// over a ledge, along a ceiling; the harder kind hurts again as he lands.
+static void test_flung() {
+  constexpr const char* kLong =
+      "########################################\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#......................................#\n"
+      "#...................P..................#\n"
+      "########################################\n";
+  const auto fling = [](Game& g, bool from_right, int kind) {
+    run(g, 10, 0);
+    g.mutable_player().hit(from_right, kind);
+    g.take_sound_events();
+    g.step(InputFrame{0});
+  };
+  for (const bool from_right : {true, false}) {
+    Game g;
+    g.set_room(make_room(kLong));
+    fling(g, from_right, 4);
+    const Player& p = g.player();
+    CHECK(p.state == PlayerState::Hit && p.sub == sub::HIT_FLUNG && p.facing_left == !from_right, "flung, facing the blow");
+    CHECK(p.vx == (from_right ? -FX(8) : FX(8)) && p.vy == -FX(0.5), "level at 8 px (%d %d)", p.vx, p.vy);
+    int flew = 0, held = 0, hp = g.stats().hp;
+    while (p.sub == sub::HIT_FLUNG && flew < 100) { g.step(InputFrame{0}); ++flew; }
+    CHECK(flew > 25 && flew < 45 && p.sub == sub::HIT_WALL, "to the wall in %d frames (sub %d)", flew, p.sub);
+    CHECK(from_right ? px(p.x) < 32 : px(p.x) > 38 * 16 - 16, "at the wall, x %d", px(p.x));
+    const fx y = p.y;
+    while (p.state == PlayerState::Hit && held < 100) { g.step(InputFrame{0}); ++held; CHECK(p.y == y || p.state != PlayerState::Hit, "held still"); }
+    CHECK(held == 48, "his feet on it for %d frames", held);
+    CHECK(p.state == PlayerState::Jump && p.vx == (from_right ? FX(2) : -FX(2)), "drops off it, away, his own master (%s, vx %d)",
+          player_state_name(p.state), p.vx);
+    CHECK(g.stats().hp == hp, "the wall itself doesn't hurt");
+    run(g, 120, 0);
+    CHECK(p.state == PlayerState::Stand && p.contact.ground, "on his feet, %s", player_state_name(p.state));
+  }
+  {  // Hurled: dashed against the wall, and hurt again.
+    Game g;
+    g.set_room(make_room(kLong));
+    run(g, 10, 0);
+    Enemy d = make_enemy(EnemyKind::Dummy, px(g.player().x) + 8, kHallFloor);
+    d.contact_damage = 30;
+    d.element = 5;
+    g.add_entity(d);
+    const Player& p = g.player();
+    for (int f = 0; f < 5 && p.state != PlayerState::Hit; ++f) g.step(InputFrame{0});
+    g.clear_enemies();
+    CHECK(p.sub == sub::HIT_HURLED, "hurled (sub %d)", p.sub);
+    const int hp = g.stats().hp, taken = g.stats().max_hp - hp;
+    for (int f = 0; f < 100 && p.sub == sub::HIT_HURLED; ++f) g.step(InputFrame{0});
+    CHECK(p.sub == sub::HIT_DASHED && p.vy == -FX(2.5), "dashed against it (sub %d)", p.sub);
+    CHECK(hp - g.stats().hp == std::max(1, taken / 2 - g.status().defense), "half as much again (%d after %d)", hp - g.stats().hp, taken);
+    for (int f = 0; f < 200 && p.state != PlayerState::Stand; ++f) g.step(InputFrame{0});
+    CHECK(p.state == PlayerState::Stand && px(p.x) > 24, "falls from it and gets up, x %d", px(p.x));
+  }
+  {  // Under a low ceiling he meets that first.
+    Game g;
+    g.set_room(make_room(
+        "####################\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "##############.....#\n"
+        "#..................#\n"
+        "#...............P..#\n"
+        "#..................#\n"
+        "####################\n"));
+    fling(g, true, 4);
+    const Player& p = g.player();
+    int f = 0, under = 0;
+    while (p.sub == sub::HIT_FLUNG && f++ < 100) g.step(InputFrame{0});
+    CHECK(p.sub == sub::HIT_CEILING || p.sub == sub::HIT_WALL, "stopped (sub %d)", p.sub);
+    while (p.sub == sub::HIT_CEILING && under < 200) { g.step(InputFrame{0}); ++under; }
+    for (f = 0; f < 300 && p.state != PlayerState::Stand; ++f) g.step(InputFrame{0});
+    CHECK(p.state == PlayerState::Stand, "and gets up, %s", player_state_name(p.state));
+  }
+  {  // A step no higher than his shins: over it, tumbling.
+    Game g;
+    g.set_room(make_room(
+        "####################\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#...............P..#\n"
+        "########...........#\n"
+        "####################\n"));
+    fling(g, true, 4);
+    const Player& p = g.player();
+    int f = 0;
+    while (p.sub == sub::HIT_FLUNG && f++ < 100) g.step(InputFrame{0});
+    CHECK(p.state == PlayerState::Hit && (p.sub == sub::HIT_AIR || p.sub == sub::HIT_WALL), "met the step (sub %d, x %d)", p.sub, px(p.x));
+    std::printf("  flung at a one-tile step: %s at x %d\n", p.sub == sub::HIT_AIR ? "trips over it" : "stopped by it", px(p.x));
+    for (f = 0; f < 300 && p.state != PlayerState::Stand; ++f) g.step(InputFrame{0});
+    CHECK(p.state == PlayerState::Stand, "and gets up, %s", player_state_name(p.state));
+  }
+  {  // The edge of the world serves as a wall.
+    Game g;
+    g.set_room(make_room(
+        "....................\n"
+        "....................\n"
+        "....................\n"
+        "....................\n"
+        "....................\n"
+        "....................\n"
+        "....................\n"
+        "....................\n"
+        "..........P.........\n"
+        "####################\n"));
+    fling(g, false, 5);
+    const Player& p = g.player();
+    for (int f = 0; f < 60 && p.sub == sub::HIT_HURLED; ++f) g.step(InputFrame{0});
+    CHECK(p.sub == sub::HIT_DASHED, "crashes into the edge (sub %d, x %d)", p.sub, px(p.x));
+    for (int f = 0; f < 300 && p.state != PlayerState::Stand; ++f) g.step(InputFrame{0});
+    CHECK(p.state == PlayerState::Stand, "and gets up, %s", player_state_name(p.state));
+  }
+  {  // Kinds 7 and 16 to 18 throw him up as kind 3 does, 17 and 18 one way each.
+    for (int kind : {7, 16, 17, 18}) {
+      Game g;
+      g.set_room(make_room(kLong));
+      fling(g, true, kind);
+      const Player& p = g.player();
+      CHECK(p.sub == sub::HIT_AIR && p.vy == -phys::HIT_THROW_RISE && (p.vx > 0) == (kind == 17), "kind %d (sub %d, vx %d)", kind, p.sub, p.vx);
+    }
+  }
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -6321,6 +6655,9 @@ int main() {
   test_equipment_effects();
   test_library_card();
   test_axe_lord_armor();
+  test_new_game_relics();
+  test_death();
+  test_flung();
   if (have_tables) test_familiars();
   if (have_tables) test_faerie_and_sword();
   test_water();

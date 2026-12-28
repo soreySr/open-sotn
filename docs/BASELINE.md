@@ -116,6 +116,13 @@ The frame hashes of the four scenarios with the disc's Alucard change: the
 copies fading behind him, the dust at his feet and the HUD's colours (from what was changed; the
 pictures were not compared pixel by pixel this time).
 
+No test relics, his death, being flung (Dec 28 2026): the state hash takes in
+which relics have been found, and a new game now has none, so
+`tools/regression.sh` runs every scenario with `--relics` (the set they had
+before). With it `hall`, `packs_repo` and `no_disc` are unchanged, state and
+frames; the five that need a disc cache haven't been run yet. The table at the
+top of this file is without `--relics` and older still.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:bab9095fe510494e n=22

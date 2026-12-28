@@ -19,7 +19,8 @@ const GameTable<int16_t> kLights("hero.lights", 42 * LOOK_SIZE);
 // Per outline: its colour, then two the engine has no use for.
 const GameTable<int16_t> kOutlines("hero.outlines", 24 * 5);
 
-constexpr int WHILE_CURSED = 0x7000, WHILE_HIT = 0x7001, WHILE_POISONED = 0x7002, WHILE_HIT_TOO = 0x7007;
+constexpr int WHILE_CURSED = 0x7000, WHILE_HIT = 0x7001, WHILE_POISONED = 0x7002, WHILE_DYING = 0x7005,
+              WHILE_DYING_TOO = 0x7006, WHILE_HIT_TOO = 0x7007;
 
 const int16_t* look_of(int code) {
   const size_t row = size_t(code & 0x3F) * LOOK_SIZE;
@@ -73,7 +74,7 @@ void HeroLights::outline(int look) {
 void HeroLights::update(const Player& p, int poison, int curse) {
   // Nothing of it shows on the mist, on stone or on the dead.
   if (p.state == PlayerState::Mist || p.state == PlayerState::UnmorphMist) { clear(); return; }
-  if (p.state == PlayerState::Stone) outlines.clear();
+  if (p.state == PlayerState::Stone || p.state == PlayerState::Dying) outlines.clear();
   const bool transformed = p.state == PlayerState::Bat || p.state == PlayerState::UnmorphBat ||
                            p.state == PlayerState::Wolf || p.state == PlayerState::UnmorphWolf;
   if (transformed) outlines.clear();
@@ -97,6 +98,7 @@ void HeroLights::update(const Player& p, int poison, int curse) {
         if (stays == WHILE_CURSED) goes_on = curse > 0;
         else if (stays == WHILE_POISONED) goes_on = poison > 0;
         else if (stays == WHILE_HIT || stays == WHILE_HIT_TOO) goes_on = p.state == PlayerState::Hit;
+        else if (stays == WHILE_DYING || stays == WHILE_DYING_TOO) goes_on = p.anim.anim == Anim::Death;
         else if (stays < WHILE_CURSED) goes_on = --s.hold > 0;
         if (stays == WHILE_POISONED) s.level = poison * 192 / 0xFFF + 16;
         if (!goes_on) s.phase = Shimmer::Fading;

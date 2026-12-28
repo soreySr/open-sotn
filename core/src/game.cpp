@@ -162,6 +162,11 @@ void Game::check_room_exit() {
   else if (py < 4) dir_y = -1;
   else if (py >= bottom_exit) dir_y = 1;
   if (!dir_x && !dir_y) return;
+  if (player_.state == PlayerState::Dying) {  // the dead stay in their room
+    player_.x = fx_from_int(std::clamp(px, edge, right - 1));
+    player_.y = fx_from_int(std::clamp(py, 4, bottom_exit - 1));
+    return;
+  }
   // (Nothing beyond an exit inside the room: he walks on through this one.)
   if (edge > 0 && find_room_at(room_.map_x * 256 + edge - 1, room_.map_y * 256 + py) < 0) return;
   if (right < w && find_room_at(room_.map_x * 256 + right, room_.map_y * 256 + py) < 0) return;
@@ -224,7 +229,9 @@ void Game::check_room_exit() {
   // Nothing beyond: he stops there. Thrown at it by a blow he must lose his
   // speed too, or each frame carries him out again, off the floor he should
   // land on, and he never gets up.
-  if (player_.state == PlayerState::Hit && dir_x && (player_.vx < 0) == (dir_x < 0)) player_.vx = 0;
+  // Flung level by a heavy blow, he crashes into it as into a wall.
+  if (player_.flung() && dir_x) player_.edge_met = true;
+  else if (player_.state == PlayerState::Hit && dir_x && (player_.vx < 0) == (dir_x < 0)) player_.vx = 0;
   if (dir_x < 0) player_.x = fx_from_int(edge);
   if (dir_x > 0) player_.x = fx_from_int(w - 1);
   if (dir_y < 0) player_.y = fx_from_int(4);
@@ -1028,10 +1035,10 @@ void Game::show_struck(int element, bool dead) {
       {ELEMENT_ICE, 0x169, 12},     {ELEMENT_CUT, 0x166, 16},   {ELEMENT_DARK, 0x164, 16}, {ELEMENT_HOLY, 0x168, 8},
   };
   const bool strong = element & ELEMENT_STRONG;
-  red_tint_ = 6;
+  red_tint_ = dead ? 0 : 6;  // (dying he has colours of his own)
   struck_colours_ = kRedColours;
   for (const Look& l : kLooks)
-    if (element & l.element) {
+    if (!dead && (element & l.element)) {
       struck_colours_ = l.colours;
       red_tint_ = strong && (l.element & (ELEMENT_FIRE | ELEMENT_CUT)) ? 10 : l.frames;
       break;
@@ -1071,7 +1078,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (!knocked && (d.stone || d.struck_stone)) {
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
     if (d.struck_stone) {
-      if (d.dead) { dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); return; }
+      if (d.dead) { strike_down(Player::DeathBy::Stone, from_right); return; }
       player_.stone_struck = true;  // counts as a wriggle
       return;
     }
@@ -1095,7 +1102,15 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     else status_.poison = std::max(256, 0xFFF - 16 * con);
     play_sfx(sfx::VO_ALU_WHAT);
   }
-  player_.hit(from_right, d.kind);
+  if (d.dead) {
+    strike_down(element & ELEMENT_FIRE      ? Player::DeathBy::Fire
+                : element & ELEMENT_THUNDER ? Player::DeathBy::Thunder
+                : element & ELEMENT_ICE     ? Player::DeathBy::Ice
+                                            : Player::DeathBy::Blow, from_right);
+  } else {
+    player_.hit(from_right, d.kind);
+    flung_damage_ = d.taken;
+  }
   show_struck(element, d.dead);
   // The original: a hit while guarding knocks the shield out of his hand.
   if (shield_.up()) shield_.knock_away(player_);
@@ -1111,12 +1126,27 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     case 2: base = 5; pick = 1; break;
     default: break;
   }
-  if (d.dead) {
-    dying_ = DEATH_FRAMES;
-    play_sfx(VO_DEATH);
-  } else {
-    play_sfx(kGrunts[base + (pick ? rand8() & 1 : 0)]);
-  }
+  if (!d.dead) play_sfx(kGrunts[base + (pick ? rand8() & 1 : 0)]);
+}
+
+// At 0 HP: his death begins, and the count to his coming back.
+void Game::strike_down(Player::DeathBy by, bool from_right) {
+  dying_ = DEATH_LIMIT;
+  red_tint_ = 0;
+  player_.die(by, from_right);
+  play_sfx(VO_DEATH);
+}
+
+// Hurled into something (Player::crash_hurts): half of what the blow took,
+// less his defence.
+void Game::crash_hurts_him() {
+  const PlayerDamage d = handle_player_damage(status_, flung_damage_ / 2, 2, false,
+                                              status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
+  damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+  if (d.dead) { strike_down(Player::DeathBy::Blow, player_.hit_from_right); return; }
+  red_tint_ = 4;
+  struck_colours_ = kRedColours;
+  play_sfx(rand8() & 1 ? VO_PAIN_C : VO_PAIN_D);
 }
 
 // Who hits whom this frame (the original's HitDetection, after every
@@ -2351,7 +2381,7 @@ void Game::update_dop_fight() {
     b.smash_on_attack = true;
     Relics& r = dop_.relics;
     r = Relics{};
-    r.gravity_boots = r.fire_of_bat = r.echo_of_bat = r.soul_of_wolf = r.skill_of_wolf = false;
+    r.leap_stone = r.soul_of_bat = r.form_of_mist = true;
     dop_.throw_anim = subweapon_table_.loaded ? subweapon_table_.defs[size_t(subweapon::DAGGER)].anim : 1;
     dop_.blade_attack = d.part_attack;
     dop_.blade_element = d.part_element;
@@ -2975,8 +3005,7 @@ void Game::update_water() {
     play_sfx(SFX_SCRAPE);
     if (status_.hp <= 1) {
       status_.hp = 0;
-      dying_ = DEATH_FRAMES;
-      play_sfx(VO_DEATH);
+      strike_down(Player::DeathBy::Water, false);
     } else {
       --status_.hp;
     }
@@ -3067,7 +3096,7 @@ void Game::step(const InputFrame& input) {
   // another half way.
   const bool mp_waits = [&] {
     switch (player_.state) {
-      case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stone:
+      case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stone: case PlayerState::Dying:
       case PlayerState::Bat: case PlayerState::UnmorphBat:
       case PlayerState::Mist: case PlayerState::UnmorphMist:
       case PlayerState::Wolf: case PlayerState::UnmorphWolf: return true;
@@ -3248,8 +3277,11 @@ void Game::step(const InputFrame& input) {
     after_images_.update(player_, changed != 0, can, run_.active);
   }
   prev_held_ = held;
+  if (player_.crash_shake == 1) shake_ = std::max(shake_, 6);
+  if (player_.crash_shake == 2) shake_x_ = 12;
+  if (player_.crash_hurts && !dying_) crash_hurts_him();
   if (player_.stone_thud) shake_ = 16;  // TODO(verify): the original's small shake (SHAKE_Y_SMALL) may be shorter
-  if (player_.stone_crumbled && !dying_) { player_.stone_crumbled = false; dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); }
+  if (player_.stone_crumbled && !dying_) { player_.stone_crumbled = false; strike_down(Player::DeathBy::Stone, false); }
   if (player_.sound) play_sfx(player_.sound);  // voices ("What?" when stuck)
   if (player_.land_sound) play_sfx(player_.land_sound);
   update_sparkles();
@@ -3281,7 +3313,7 @@ void Game::step(const InputFrame& input) {
   if (!was_hit && player_.state == PlayerState::Hit && spike_hit && !dying_) {
     const PlayerDamage d = handle_player_damage(status_, damage::SPIKES, 0);
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
-    if (d.dead) { dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); }
+    if (d.dead) strike_down(Player::DeathBy::Blow, player_.hit_from_right);
   }
   for (DamageNumber& d : damage_numbers_) ++d.age;
   std::erase_if(damage_numbers_, [](const DamageNumber& d) { return d.age > 40; });
@@ -3685,6 +3717,8 @@ void Game::step(const InputFrame& input) {
   check_room_exit();
   finish_richter_scene();
   ++frame_;
+  if (shake_x_ > 0) --shake_x_;
+  if (dying_ > DEATH_FADE && player_.dead_and_gone()) dying_ = DEATH_FADE;
   if (dying_ && --dying_ == 0) {  // back to the room's start, healed
     const Status kept = status_;
     const Relics kept_relics = relics_;
@@ -4291,7 +4325,7 @@ void Game::finish_richter_scene() {
 // the room where Richter sits, until Richter has been set free.
 void Game::check_throne_trigger() {
   constexpr int THRONE_EDGE = 1024, NEAR = 8, FLOOR_TOP = 768;
-  if (room_.stage != "top" || transition_.phase != Transition::NONE || castle_flags_.has(UpperFlag::SavedRichter)) return;
+  if (dying_ || room_.stage != "top" || transition_.phase != Transition::NONE || castle_flags_.has(UpperFlag::SavedRichter)) return;
   const auto trigger = std::find_if(room_.objects.begin(), room_.objects.end(),
                                     [](const Room::Object& o) { return o.name == "richter_fight_trigger"; });
   if (trigger == room_.objects.end()) return;
@@ -4462,8 +4496,8 @@ void Game::step_dream_hold() {
     const PlayerDamage d = handle_player_damage(status_, dream_.bite_damage, 0, false);
     if (d.immune) return;
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
-    if (d.dead) dying_ = DEATH_FRAMES;
-    play_sfx(d.dead ? VO_DEATH : VO_PAIN_A);
+    if (d.dead) strike_down(Player::DeathBy::Blow, !player_.facing_left);
+    else play_sfx(VO_PAIN_A);
   } else {
     player_.end_grabbed();
     play_sfx(VO_PAIN_YELL);
@@ -4646,8 +4680,8 @@ void Game::draw_health(Framebuffer& fb) const {
     const int x = d.x - view_x() - text_width(n) / 2, y = d.y - cam_y_ - d.age / 2;
     draw_text_shadowed(fb, x, y, n, d.heal ? rgb(90, 255, 120) : d.to_player ? rgb(255, 90, 90) : rgb(255, 255, 255));
   }
-  if (dying_) {  // fade towards black
-    const int k = 255 * (DEATH_FRAMES - dying_) / DEATH_FRAMES;
+  if (dying_ && dying_ < DEATH_FADE) {  // he is gone: fade towards black
+    const int k = 255 * (DEATH_FADE - dying_) / DEATH_FADE;
     for (int y = 0; y < fb.height(); ++y)
       for (int x = 0; x < fb.width(); ++x) {
         const uint32_t c = fb.get(x, y);
@@ -4668,6 +4702,12 @@ void Game::draw_health(Framebuffer& fb) const {
         const int sy = std::clamp(y - dy, 0, fb.height() - 1);
         fb.put(x, y, copy.get(x, sy));
       }
+  }
+  if (shake_x_ > 0) {  // from side to side, 3 px at first and 1 at the last
+    const int far = (shake_x_ + 3) / 4, dx = (shake_x_ & 1) ? -far : far;
+    const Framebuffer copy = fb;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) fb.put(x, y, copy.get(std::clamp(x + dx, 0, fb.width() - 1), y));
   }
   draw_spyglass_view(fb);
   draw_dop_overlay(fb);
@@ -5133,6 +5173,8 @@ uint64_t Game::state_hash() const {
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);
   if (status_.poison) mix(uint32_t(status_.poison) | 0xD0000000u);
+  if (p.crash_timer) mix(uint32_t(p.crash_timer) | 0xE9000000u);
+  if (p.state == PlayerState::Dying) mix(uint32_t(p.death_age) | uint32_t(p.death_dissolve) << 12 | uint32_t(p.death_by) << 24);
   if (hands_.any()) mix(hands_.hash());
   if (card_.active()) mix(card_.hash());
   if (familiar_) mix(familiar_->hash());
@@ -5212,6 +5254,7 @@ void Game::step_front_end(uint16_t held) {
       save_name_ = front_->name();
       save_icon_ = front_->icon();
       front_.reset();
+      relics_ = Relics{};  // he sets out with none, whatever the last game found
       if (!world_.empty()) enter_room(start_room_);
       else reset();
       save_slot_ = slot;

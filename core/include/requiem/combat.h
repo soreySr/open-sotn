@@ -61,8 +61,10 @@ constexpr int FIREBALL = 8;   // the bat's fireball
 constexpr int SPIKES = 10;    // touching spikes
 }  // namespace damage
 
-// Frames from 0 HP to coming back (the screen fades out meanwhile). Ours.
-constexpr int DEATH_FRAMES = 120;
+// At 0 HP he dies his death (Player::die), then the screen fades out for
+// DEATH_FADE frames (ours: the original goes to its Game Over screen) and he
+// comes back. DEATH_LIMIT: the longest any of it may take.
+constexpr int DEATH_FADE = 60, DEATH_LIMIT = 600;
 
 namespace attacks {
 // Alucard's basic sword, before the inventory exists.

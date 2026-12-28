@@ -72,6 +72,7 @@ const int* frames_of(Anim a) {
     case Anim::CrunchFall:  return kCrunchFall;
     case Anim::HitGround:   return kHitGround;
     case Anim::HitAir:      return kHitAir;
+    case Anim::HitAirB: case Anim::HitAirC: case Anim::WallCrash:
     case Anim::HitThrown:   return kHitAir;  // STAND-IN timing without your disc's animations
     case Anim::Fall:        return kFall;
     case Anim::BatFireball: return kBatFireball;
@@ -202,6 +203,7 @@ const char* player_state_name(PlayerState s) {
     case PlayerState::ArmorWalk: return "ARMOR WALK";
     case PlayerState::ArmorJump: return "ARMOR JUMP";
     case PlayerState::ArmorHit: return "ARMOR HIT";
+    case PlayerState::Dying: return "DYING";
     case PlayerState::Stone: return "STONE";
   }
   return "?";
@@ -694,9 +696,10 @@ void Player::step_high_jump() {
 // ---------------------------------------------------------------------------
 
 void Player::hit(bool from_right, int kind) {
-  if (invincible_timer > 0 || hit_pending || state == PlayerState::Hit || state == PlayerState::ArmorHit) return;
+  if (invincible_timer > 0 || hit_pending || state == PlayerState::Hit || state == PlayerState::ArmorHit ||
+      state == PlayerState::Dying || death_pending) return;
   hit_pending = true;
-  hit_from_right = from_right;
+  hit_from_right = kind == 17 ? false : kind == 18 ? true : from_right;
   hit_kind = kind;
 }
 
@@ -726,20 +729,25 @@ void Player::start_hit() {
   set_state(PlayerState::Hit, sub::HIT_START);
   const bool crouching = state_when_hit == PlayerState::Crouch;
   const bool grounded = state_when_hit == PlayerState::Stand || state_when_hit == PlayerState::Walk;
-  if (hit_kind >= 4) {
-    // A big hit: flung away (the original then crashes into walls and
-    // ceilings it meets; TODO).
-    vy = -phys::HIT_FLING_RISE;
+  const bool flung = hit_kind == 4 || hit_kind == 5, tossed = hit_kind >= 16;
+  if (flung) {
+    // A big hit: flung away level, facing where it came from, until he
+    // crashes into something (player_flung.cpp).
+    y -= 1;
+    vy = low_ceiling ? 0 : -phys::HIT_FLING_RISE;
     vx = away * phys::HIT_FLING_KNOCKBACK;
-    sub = sub::HIT_AIR;
+    facing_left = !hit_from_right;
+    crash_timer = 0;
+    edge_met = false;
+    sub = hit_kind == 5 ? sub::HIT_HURLED : sub::HIT_FLUNG;
     anim.set(Anim::HitAir);
-  } else if (crouching) {
+  } else if (crouching && !tossed) {
     vy = 0;
     cue_effect(maker::BURST);
     vx = away * phys::HIT_GROUND_KNOCKBACK;
     sub = sub::HIT_CROUCH;
     anim.set(Anim::DiveLand);
-  } else if (hit_kind == 3) {
+  } else if (hit_kind == 3 || hit_kind == 7 || tossed) {
     // Thrown up and back (1 px/frame less up from a jump or a fall).
     const bool airborne = state_when_hit == PlayerState::Jump || state_when_hit == PlayerState::Fall;
     vy = -phys::HIT_THROW_RISE + (airborne ? FX(1) : 0);
@@ -760,9 +768,12 @@ void Player::start_hit() {
   }
 }
 
-void Player::step_hit(uint16_t held) {
+void Player::step_hit(uint16_t held, const Room& room) {
   (void)held;
+  if (flung()) { step_flung(room); return; }
+  if (held_by_crash()) return;
   switch (sub) {
+    case sub::HIT_DASHED:
     case sub::HIT_AIR: {
       // Knockback arc: half gravity near the top, capped against ceilings,
       // and landing always goes into the landing crouch, keeping its speed.
@@ -772,7 +783,8 @@ void Player::step_hit(uint16_t held) {
       if (contact.ceiling && vy < -phys::JUMP_CUT_SPEED) vy = -phys::JUMP_CUT_SPEED;
       // (The original's movement flag 0x20000: its crouch routine, mode 3.)
       if (vy >= 0 && contact.ground) { start_crouch(sub::CROUCH_DIVE_LAND, vx); hit_landing = true; return; }
-      if ((anim.anim == Anim::HitAir || anim.anim == Anim::HitThrown) && anim.timer < 0) {
+      if ((anim.anim == Anim::HitAir || anim.anim == Anim::HitAirB || anim.anim == Anim::HitAirC || anim.anim == Anim::HitThrown) &&
+          anim.timer < 0) {
         anim.set(Anim::HitAirEnd);
         facing_left = !facing_left;  // tumbles round to face the other way
       }
@@ -1723,6 +1735,8 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   land_sound = 0;
   nodded = false;
   effect_cues = 0;
+  crash_shake = 0;
+  crash_hurts = false;
   ++effect_clock;
   // Breath under water: from his mouth, deeper while he is upright; the
   // wolf's from his muzzle, more often.
@@ -1740,7 +1754,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   }
 
   swing_sound = 0;
-  if (swing.active && (hit_pending || !can_swing())) swing.active = false;
+  if (swing.active && (hit_pending || death_pending || !can_swing())) swing.active = false;
   // The original's swing (weapons.h), when your disc's data is loaded.
   const WeaponData::Equip* equip = nullptr;
   const WeaponData::Weapon* wpn = nullptr;
@@ -1845,15 +1859,18 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
 
   const PlayerState start = state;
   const uint32_t timer_before = state_timer;
-  if (hit_pending) {
+  if (death_pending) {
+    start_death();
+  } else if (hit_pending) {
     start_hit();  // the hit's setup replaces this frame's normal step
   } else {
-    if (state != PlayerState::Hit && state != PlayerState::Stone && state != PlayerState::Spell &&
+    if (state != PlayerState::Hit && state != PlayerState::Dying && state != PlayerState::Stone && state != PlayerState::Spell &&
         state != PlayerState::SwordWarp && state != PlayerState::Carried && !armored()) {
       if (!check_gravity_boots(held, pressed, relics)) check_qcf(held);
     }
     if (transform_lockout > 0) --transform_lockout;
-    if (state != PlayerState::Stone && state != PlayerState::Spell && state != PlayerState::SwordWarp && state != PlayerState::Carried && !armored()) try_transform(pressed, relics);
+    if (state != PlayerState::Stone && state != PlayerState::Dying && state != PlayerState::Spell && state != PlayerState::SwordWarp &&
+        state != PlayerState::Carried && !armored()) try_transform(pressed, relics);
     switch (state) {
       case PlayerState::Stand:    step_stand(held, pressed, relics, start); break;
       case PlayerState::Walk:     step_walk(held, pressed, relics, start); break;
@@ -1861,13 +1878,14 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
       case PlayerState::Jump:     step_jump(held, pressed, relics, start); break;
       case PlayerState::Fall:     step_fall(held, pressed, relics, start); break;
       case PlayerState::HighJump: step_high_jump(); break;
-      case PlayerState::Hit:      step_hit(held); break;
+      case PlayerState::Hit:      step_hit(held, room); break;
       case PlayerState::Bat:      step_bat(held, pressed, relics); break;
       case PlayerState::UnmorphBat: step_unmorph_bat(room); break;
       case PlayerState::Mist:     step_mist(held, pressed, relics); break;
       case PlayerState::UnmorphMist: step_unmorph_mist(room); break;
       case PlayerState::Wolf:     step_wolf(held, pressed, relics, room); break;
       case PlayerState::UnmorphWolf: step_unmorph_wolf(room); break;
+      case PlayerState::Dying:    step_death(); break;
       case PlayerState::Stuck:    step_stuck(held, pressed, room); break;
       case PlayerState::Robbed:   step_robbed(); break;
       case PlayerState::Stone:    step_stone(pressed); break;
@@ -2854,7 +2872,8 @@ void Player::end_grabbed() {
 // a thud: one of two standing poses, or one time in 64 crouched. Each tap of
 // a direction, or a hit, is a wriggle: he rocks for 16 frames (the tilt
 // from player.stone_wobble), and the last breaks him out into the ground
-// stagger. Turned to stone at 0 HP, he crumbles 32 frames after landing.
+// stagger. Turned to stone at 0 HP, he starts to crumble 32 frames after landing
+// (player_death.cpp).
 // Crouched, nothing can hit him.
 // ---------------------------------------------------------------------------
 namespace {
@@ -2919,7 +2938,12 @@ void Player::step_stone(uint16_t pressed) {
       if (!prev_contact.ground) { land_sound = sfx::WALL_DEBRIS_B; stone_thud = true; }
       vy = 0;
       if (stone_doom > 0) {
-        if (--stone_doom == 0) stone_crumbled = true;
+        if (--stone_doom == 0) {
+          stone_crumbled = true;
+          die(DeathBy::Stone, hit_from_right);
+          start_death();
+          return;
+        }
         keep_safe(4);
         break;
       }

@@ -92,20 +92,23 @@ constexpr Set CROUCHING = {{29, 25, 25, 25}, {0, 0, 0, 0}, {24, 17, 9, 5, 5, 1, 
 constexpr Set SMALL = {{8, 8, 8, 8}, {-8, -8, -8, -8}, {7, 0, 0, 0, 0, 0, -7}};  // bat and mist
 }  // namespace sensors
 
+// What Alucard has of the castle's relics. A new game starts with none: they
+// lie about the castle. (Tests and the developer tools that need to move
+// freely ask for the for_testing() set.)
 struct Relics {
-  bool leap_stone = true;     // double jump (the dive kick comes from the second jump)
-  bool gravity_boots = true;  // down, up, jump: high jump
-  bool soul_of_bat = true;    // bat form
-  bool wing_smash = true;     // the bat's charge (a spell in the original; MP isn't modelled)
-  bool fire_of_bat = true;    // the bat's fireball
-  bool echo_of_bat = true;    // the bat's sonar
+  bool leap_stone = false;    // double jump (the dive kick comes from the second jump)
+  bool gravity_boots = false; // down, up, jump: high jump
+  bool soul_of_bat = false;   // bat form
+  bool wing_smash = true;     // the bat's charge: a spell, not a relic, so his from the start (it costs MP)
+  bool fire_of_bat = false;   // the bat's fireball
+  bool echo_of_bat = false;   // the bat's sonar
   bool force_of_echo = false; // sonar becomes stronger, longer and damaging
-  bool form_of_mist = true;   // mist form
+  bool form_of_mist = false;  // mist form
   bool power_of_mist = false; // mist lasts until you turn back
-  bool soul_of_wolf = true;   // wolf form
+  bool soul_of_wolf = false;  // wolf form
   bool power_of_wolf = false; // the wolf's dash keeps accelerating, up to 9 px/frame
-  bool skill_of_wolf = true;  // wolf charge (a spell in the original; MP isn't modelled)
-  bool cube_of_zoe = true;    // broken candles drop their items (the original starts without it)
+  bool skill_of_wolf = false; // wolf charge (it costs MP)
+  bool cube_of_zoe = false;   // broken candles drop their items
   bool spirit_orb = false;    // shows the damage done to enemies
   bool holy_symbol = false;   // deep water doesn't hurt
   bool faerie_scroll = false; // names the enemies hit
@@ -127,16 +130,22 @@ struct Relics {
   }
   bool any_card() const { return (found >> FIRST_CARD) & 0x1F; }
   // Which relics have been found (bit n: the original's relic n). The menu
-  // lists only these, and switches each on or off (the flags above). Starts
-  // with the ones switched on above (the engine's testing set).
-  uint32_t found = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 4) | (1u << 6) | (1u << 7) | (1u << 10) |
-                   (1u << 12) | (1u << 13);
+  // lists only these, and switches each on or off (the flags above).
+  uint32_t found = 0;
   bool has(int n) const { return n >= 0 && n < 32 && ((found >> n) & 1); }
   void obtain(int n) { if (bool* r = by_number(n)) { *r = n < FIRST_CARD || n >= FIRST_CARD + 5; found |= 1u << n; } }
   // A relic by the original's number (RELIC_SOUL_OF_BAT = 0 ... RELIC_EYE_OF_VLAD
   // = 29); null for a number that has none.
   bool* by_number(int n);
   const bool* by_number(int n) const { return const_cast<Relics*>(this)->by_number(n); }
+  // Those that move him about, for the tests and the test runs: the bat, its
+  // fire and echo, the wolf and its charge, the mist, the Cube of Zoe, the
+  // Gravity Boots and the Leap Stone.
+  static Relics for_testing() {
+    Relics r;
+    for (int n : {0, 1, 2, 4, 6, 7, 10, 12, 13}) r.obtain(n);
+    return r;
+  }
 };
 inline bool* Relics::by_number(int n) {
   switch (n) {
@@ -250,7 +259,8 @@ enum class Anim : uint16_t {
   CrouchDown = 0x10, CrouchHold = 0x11, StandUp = 0x13, CrouchTurn = 0x14, HardLand = 0x15,
   JumpStraight = 0x16, JumpMoving = 0x1A, JumpMovingTurn = 0x18, JumpStraightTurn = 0x19,
   JumpFall = 0x1B, Fall = 0x1C, DoubleJump = 0x20, HighJump = 0x21, DiveLand = 0x23,
-  Crunch = 0x2B, CrunchFall = 0x2D, HitAir = 0x2E, HitGround = 0x31, HitThrown = 0x40,
+  Crunch = 0x2B, CrunchFall = 0x2D, HitAir = 0x2E, HitAirB = 0x2F, HitAirC = 0x30, HitGround = 0x31, HitThrown = 0x40,
+  WallKick = 0x2C, WallCrash = 0x3F, StoneCrumble = 0x3E, Death = 0xC0, DeathInWater = 0xC1,
   BatFly = 0xC3, BatFlapLoop = 0xC4, BatFireball = 0xC9, FormChange = 0xCA, UnmorphMist = 0xCB,
   Backdash = 0xDB,
   ArmorWalk = 0xCD, ArmorStrike = 0xCE, ArmorEase = 0xCF, ArmorJump = 0xD0, ArmorHit = 0xD1,
@@ -348,7 +358,7 @@ struct AnimTimer {
 };
 
 enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone, Grabbed, Spell, SwordWarp, Carried,
-                                   ArmorStand, ArmorWalk, ArmorJump, ArmorHit };
+                                   ArmorStand, ArmorWalk, ArmorJump, ArmorHit, Dying };
 const char* player_state_name(PlayerState s);
 
 // Sub-states, numbered like the original's where it has numbers.
@@ -359,6 +369,12 @@ constexpr int CROUCH_HOLD = 0, CROUCH_DOWN = 1, CROUCH_STAND_UP = 2, CROUCH_DIVE
 constexpr int JUMP_RISE = 0, JUMP_FALL = 1, JUMP_DIVE_KICK = 0x70;
 constexpr int HJ_LAUNCH = 0, HJ_SLOWING = 1, HJ_CRUNCH = 2, HJ_LOW_HIT = 3, HJ_CRUNCH_FALL = 4;
 constexpr int HIT_START = 0, HIT_AIR = 1, HIT_GROUND = 6, HIT_CROUCH = 7;
+// Flung by a heavy blow (HIT_FLUNG, or HIT_HURLED: the crash hurts too), and
+// what he meets: dashed against a wall, held under a ceiling, his feet
+// against a wall.
+constexpr int HIT_FLUNG = 2, HIT_DASHED = 3, HIT_CEILING = 5, HIT_WALL = 14, HIT_HURLED = 15;
+// Struck down: falling, dissolving; as stone, rocking, then in pieces; gone.
+constexpr int DYING_FALL = 1, DYING_DISSOLVE = 2, DYING_STONE = 3, DYING_CRUMBLE = 4, DYING_GONE = 5;
 constexpr int BAT_ENTER = 0, BAT_HOVER = 1, BAT_FLY = 2, BAT_SMASH = 3, BAT_FIRE = 4, BAT_FIRE_RECOVER = 5;
 constexpr int UNBAT_GROW = 0, UNBAT_WAIT = 1, UNBAT_STUCK = 2;
 constexpr int MIST_START = 0, MIST_MOVE = 1;
@@ -429,6 +445,24 @@ struct Player {
   // hit's recovery, and stays protected like the reaction itself.
   bool hit_landing = false;
   bool hit_pending = false;
+  // Flung by a heavy blow (sub::HIT_FLUNG ...): frames left at the wall or
+  // the ceiling he met; the edge of the world met in flight (the game's word
+  // for a wall there); a crash this frame that shakes the picture (1 down, 2
+  // sideways), and one that hurts him again.
+  int crash_timer = 0, crash_shake = 0;
+  bool edge_met = false, crash_hurts = false;
+  bool flung() const { return state == PlayerState::Hit && (sub == sub::HIT_FLUNG || sub == sub::HIT_HURLED); }
+  // Struck down (player_death.cpp). What killed him decides his colours; the
+  // rest is how far it has got, for the drawing: his tilt (4096 a turn), and
+  // frames of dissolving or crumbling.
+  enum class DeathBy : uint8_t { Blow, Fire, Thunder, Ice, Water, Stone };
+  void die(DeathBy by, bool from_right);
+  void rise_again();  // raised by the Life Apple
+  bool dead_and_gone() const { return state == PlayerState::Dying && sub == sub::DYING_GONE; }
+  bool death_pending = false, death_held = false;  // held: he waits, frozen, to be raised
+  DeathBy death_by = DeathBy::Blow;
+  int death_turn = 0, death_age = 0, death_dissolve = 0;
+  AnimTimer death_pose;  // the statue he was, as it falls to pieces
   // The Axe Lord armor (player_armor.cpp): a shape of its own, that walks,
   // jumps and strikes, and is knocked over by every hit.
   bool armored() const { return state >= PlayerState::ArmorStand && state <= PlayerState::ArmorHit; }
@@ -466,7 +500,7 @@ struct Player {
   // His tilt as drawn (4096 a turn), mirrored when he faces left.
   int tilt() const { return facing_left ? -stone_tilt : stone_tilt; }
   bool hit_from_right = false;
-  int hit_kind = 2;           // how hard the queued hit is (2 light, 3 normal, 4 big)
+  int hit_kind = 2;           // how hard the queued hit is (see hit())
   // How deep the player stands in water (the original's D_80097448: px from
   // the surface to 25 px below the body's centre; 0 out of water). The game
   // works it out from the stage's water before each update.
@@ -638,7 +672,8 @@ struct Player {
   bool sent_sonar = false;
 
   // Queue a hit (from an enemy, hazard or the debug button) of a damage kind
-  // (2 light, 3 normal, 4 big). It takes effect at the start of the next
+  // (2 light, 3 normal, 4 big, 5 big and hurting again as he crashes; 7 and
+  // 16-18 as 3, the last two to the right and to the left). It takes effect at the start of the next
   // frame, as in the original.
   void hit(bool from_right, int kind = 2);
   bool slowed_by_water() const;
@@ -691,7 +726,11 @@ struct Player {
   void step_fall(uint16_t held, uint16_t pressed, const Relics& r, PlayerState start);
   void step_high_jump();
   void start_hit();
-  void step_hit(uint16_t held);
+  void step_hit(uint16_t held, const Room& room);
+  void step_flung(const Room& room);
+  bool held_by_crash();
+  void start_death();
+  void step_death();
 
   bool try_transform(uint16_t pressed, const Relics& relics);
   void step_bat(uint16_t held, uint16_t pressed, const Relics& relics);

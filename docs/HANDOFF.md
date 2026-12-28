@@ -3,6 +3,53 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: no test relics, his death, being flung
+
+Engine only: the importer's version stays 42, so no new import. Written and
+tested without a disc; see "To run on the Mac" below.
+
+- **Relics.** A new game starts with none (`Relics` in `player.h`; "new file"
+  clears what the last game found). `Relics::for_testing()` is the old set of
+  nine, for the tests, the headless runner's `--relics` and the app's
+  `--skip-menu --relics`. `tools/regression.sh` passes `--relics`, so its
+  baseline holds. Older saves still load and keep the nine they were made
+  with: play from a new file. The Doppelganger's own set is as it was.
+- **His death** (`player_death.cpp`, `PlayerState::Dying`,
+  `render_hero_death.cpp`, which the Doppelganger shares): thrown up and back,
+  he sinks slowly, tips over and changes colour by what killed him (red for a
+  blow, dark for fire and lightning, blue and see-through for ice and water),
+  then dissolves in 64 frames. As a statue he rocks for 80 frames and falls to
+  pieces. Only then does the picture fade (60 frames, ours) and the room start
+  over. The Life Apple holds him where he is and sets him on his feet.
+- **Flung** (`player_flung.cpp`): a blow that takes half his most HP (kind 4),
+  or one marked 5, throws him level at 8 px a frame until he meets something:
+  a wall (feet against it for 48 frames, then he drops off it free to act; or,
+  kind 5, dashed against it and hurt again for half as much less his
+  defence), a low step or a slope's end (he trips over it), a ceiling (along
+  it for 24 frames). With its dust, sounds and a sideways shake. Kinds 7 and
+  16 to 18 used to fling him too; they throw him up as kind 3 does.
+- The silent warp rooms are right as they are (the owner, Dec 28).
+- Two missing standard includes added, so it builds with GCC on Linux.
+
+To run on the Mac (needs the disc cache; none of it could be run here):
+- the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (every state
+  hash should hold; frame hashes only change if someone dies or is flung in
+  the tour), both stand-in sweeps. `standin_sweep.sh` now walks the rooms
+  without relics, and compares each room only with itself.
+- `find_game_tables.py` isn't needed: there are no new tables.
+
+Left:
+- Nobody has seen either with the game's own pictures: his falling pose
+  (0xC0), drowning pose (0xC1), feet on the wall (0x2C, turned a quarter) and
+  the dust. Whether every relic can be reached in a new game hasn't been
+  walked either.
+- The Axe Lord armor's burst of light: by the original's code he dies out of
+  the armor in the ordinary way, as here now, and what flies off the armor
+  (blueprint 85, most likely the entity of `func_80123B40`, his own picture
+  twice, one red) is made at every hit he takes in it, not at his death. To
+  confirm with the disc's blueprint table, then draw.
+- The dust of two of his swings, and of sliding back down a slope.
+
 ## Done 2026-12-28: the rough visuals
 
 Importer version 42. Pictures only, but for what is named under "Behaviour".
@@ -29,13 +76,7 @@ Behaviour: the music falls silent while the stopwatch holds time; the Keep's
 lift sets off 13 frames after his first step on it, as in the original (it
 was 18).
 
-Left:
-- A heavy blow that flings Alucard into a wall or ceiling isn't there (it is
-  gameplay), nor its dust; nor the dust of two of his swings, nor of sliding
-  back down a slope.
-- Alucard's own death is still a plain fade. The original reddens, tips and
-  dissolves him, as the Doppelganger's does here; in the Axe Lord armor there
-  is a burst of light too.
+Left (being flung and his own death came after, above):
 - ATT, DEF and some long names are in the 8x8 font: the original's 12x16
   letters are the console's own, not on the disc.
 - Ctulhu's burning end is close, not exact.
@@ -92,8 +133,7 @@ piece of armour, cloak and accessory does, Secret Boots, the relics of Vlad's
 numbers; all cloaks; the Axe Lord armor.
 
 Left:
-- Dying in the Axe Lord armor ends in the ordinary fade, without the
-  original's burst of light.
+- The Axe Lord armor's burst of light (see the first section).
 - The Talisman, Blood Cloak, Fury Plate, Cat-eye Circlet and Ballroom Mask are
   checked by tests, not seen in play.
 
@@ -405,7 +445,7 @@ Done: the normal castle's five warp rooms and their loading corridors (stage wrp
   `~/Documents/Requiem-assets/_probe/warp/` (`probe` with WARPS=bits, `links`, `checks.sh`).
 
 Left for later:
-- The rooms are silent: the stage table names song 767, which is no song. TODO(verify) against the original.
+- (The rooms are silent, as they should be: the owner, Dec 28.)
 - Whether he can start a warp in mid-air in the original isn't known; here he must be on the ground.
 - Not played by a person or listened to yet.
 - The inverted castle's warp rooms (rwrp) wait for that castle.

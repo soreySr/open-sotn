@@ -260,9 +260,13 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
   };
   // A wriggle's tilt in stone is about a point 20 px below his centre (24
   // when level); the Secret Boots stretch him from 24 px below it.
-  const double turn = pl.tilt() * 6.283185307179586 / 4096.0;
+  // With his feet against a wall (sub::HIT_WALL) he lies level, a quarter
+  // turn about a point 16 px in front of him.
+  const bool on_wall = pl.state == PlayerState::Hit && pl.sub == sub::HIT_WALL;
+  const int side = pl.facing_left ? -1 : 1;
+  const double turn = (on_wall ? side * 0x400 : pl.tilt()) * 6.283185307179586 / 4096.0;
   const double cs = std::cos(turn), sn = std::sin(turn);
-  const int pivot_y = cy + 0x14;
+  const int pivot_x = on_wall ? cx + side * 0x10 : cx, pivot_y = on_wall ? cy + 4 : cy + 0x14;
   if (turn == 0 && pl.stretch != 0x100) {
     const int pivot = cy + Player::STRETCH_PIVOT;
     const int from = pivot + (y0 - pivot) * pl.stretch / 0x100 - 1, to = pivot + (y0 + pic.h - pivot) * pl.stretch / 0x100 + 1;
@@ -281,8 +285,8 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
       if (!(c >> 24)) continue;
       int px = x0 + (pl.facing_left ? pic.w - 1 - x : x), py = y0 + y;
       if (turn != 0) {
-        const double dx = px - cx, dy = py - pivot_y;
-        px = cx + int(std::lround(dx * cs - dy * sn));
+        const double dx = px - pivot_x, dy = py - pivot_y;
+        px = pivot_x + int(std::lround(dx * cs - dy * sn));
         py = pivot_y + int(std::lround(dx * sn + dy * cs));
       }
       fb.put(px, py, c);
@@ -505,7 +509,38 @@ bool draw_held_form(Framebuffer& fb, const Player& pl, int cx, int cy) {
   return draw_player_picture(fb, pl, cx, cy, set, t->held_frame);
 }
 
+void draw_player_plain(Framebuffer& fb, const Player& pl, int cx, int cy);
+
+// Struck down: his pose drawn apart, then tilted, coloured and dissolving,
+// or a statue in pieces.
+void draw_player_dying(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  using By = Player::DeathBy;
+  constexpr int kSize = 128;
+  static Framebuffer own(kSize, kSize);
+  const bool statue = pl.death_by == By::Stone;
+  if (pl.sub == sub::DYING_GONE && !statue) return;
+  Player body = pl;
+  body.state = PlayerState::Grabbed;  // (nothing but his pose and place)
+  if (statue && pl.sub != sub::DYING_STONE) body.anim = pl.death_pose;
+  if (statue && pl.sub == sub::DYING_STONE) { draw_player_plain(fb, body, cx, cy); return; }
+  own.clear(0);
+  draw_player_plain(own, body, kSize / 2, kSize / 2);
+  if (statue) { draw_crumbling(fb, own, cx, cy, pl.death_dissolve); return; }
+  StruckDown how;
+  how.turn = pl.facing_left ? -pl.death_turn : pl.death_turn;
+  how.dots_gone = pl.death_dissolve * 4;
+  if (!g_shape_only) {
+    const int age = std::clamp(pl.death_age, 0, 120), warm = 128 + age, cold = 128 - age;
+    how.r = how.g = how.b = cold;
+    if (pl.death_by == By::Blow) how.r = warm;
+    if (pl.death_by == By::Ice || pl.death_by == By::Water) how.b = warm;
+    how.glows = pl.death_by == By::Ice || pl.death_by == By::Water;
+  }
+  draw_struck_down(fb, own, cx, cy, how);
+}
+
 void draw_player_plain(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  if (pl.state == PlayerState::Dying) { draw_player_dying(fb, pl, cx, cy); return; }
   if (pl.state == PlayerState::Wolf && draw_wolf(fb, pl, cx, cy)) return;
   if (frame_set_of(pl.anim.anim) == FrameSet::Wolf && pl.anim.data && !pl.anim.data->wolf_frames.empty()) return;
   if (draw_held_form(fb, pl, cx, cy)) return;

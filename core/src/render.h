@@ -120,6 +120,13 @@ struct TransformFx;
 struct HeroLights;
 struct HeroEffects;
 bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy, const HeroLights* lights = nullptr);
+// Him struck down (render_hero_death.cpp), from `own`, a square picture with
+// him in his pose at its middle: tilted (4096 a turn, clockwise), each
+// colour's light (128: as it is), added in if he glows, and how many of each
+// 256 dots have gone. And a statue in pieces, `frames` after it broke.
+struct StruckDown { int turn = 0, r = 128, g = 128, b = 128, dots_gone = 0; bool glows = false; };
+void draw_struck_down(Framebuffer& fb, const Framebuffer& own, int sx, int sy, const StruckDown& how);
+void draw_crumbling(Framebuffer& fb, const Framebuffer& own, int sx, int sy, int frames);
 // Thrown sub-weapons (subweapons.h), over the world.
 class Subweapons;
 void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);
