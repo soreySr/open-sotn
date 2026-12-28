@@ -397,6 +397,10 @@ class FaerieFamiliar final : public Familiar {
   }
 
   // --- his shoulder ---
+  // (Her program has a song too, "Nocturne", hummed by one who has sat with
+  // him in a chair long enough. It is kept for familiar 6, the Sprite, whose
+  // card only the Japanese release has: the US faerie, number 3, never gets
+  // to it, whatever her level. So there is none here.)
 
   void sit(FamiliarContext& c) {
     const Player& p = *c.player;

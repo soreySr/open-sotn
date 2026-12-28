@@ -114,8 +114,8 @@ Left:
   the bells do that here.
 - How long the disc is sought at a loop is an estimate, a third of a second
   (`EchoDepth::kSeek`); the original's music is silent for it, ours is not.
-- The faerie's and the demon's song (`func_800F27F4`) also fades all sound out;
-  not built, so nor is that.
+- (The song that `func_800F27F4` starts, which also fades all sound out, is not
+  the faerie's: see "the normal castle's last details". The demon has none.)
 
 ## Done 2026-12-28: the statue and block of the chapel's short cut
 
