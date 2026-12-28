@@ -43,12 +43,14 @@ struct OpeningRun {
 // already over, the player starts 8 px from the screen's left, holding right
 // and carried an extra 2.5 px a frame until past room x 120; then the buttons
 // are let go and the extra speed runs down by 5/32 a frame to nothing (16
-// frames), and the player has control. Not done: the dust it kicks up.
+// frames), kicking up a puff of dust at each, and the player has control.
 struct DoorPush {
   bool active = false;
   int step = 0;
   int32_t speed = 0;     // 16.16
   uint16_t pad = 0;
+  bool dusty = false;    // it kicks up dust this frame, where he stood:
+  int32_t dust_x = 0;    // room x, 16.16
   bool finished = false; // the opening is over (the original's PROLOGUE_COMPLETE)
 
   void update(Player& player, int cam_x);

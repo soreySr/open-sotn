@@ -1,6 +1,7 @@
 // Checks of the normal castle's last small details, with made-up rooms,
 // scripts and numbers: the view and the balloons in the talk after the
-// Hippogryph, the bridge in the Clock Tower, the stone he breaks out of.
+// Hippogryph, the bridge in the Clock Tower, the stone he breaks out of,
+// and the stomps and dust of his landings, of Death's robbery and of the castle's door.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -244,7 +245,7 @@ static void fill_effect_tables(bool on) {
   for (GameTableBase* t : game_tables()) {
     const std::string id = t->id();
     std::vector<long long> v(t->ints(), id == "hero.smoke_size" ? 0x40 : 0);
-    if (id == "hero.effect_makers") { v[kShellRow] = 32; v[kShellRow + 1] = v[kShellRow + 2] = 1; }
+    if (id == "hero.effect_makers") { v[kShellRow] = 32; v[kShellRow + 1] = v[kShellRow + 2] = 1; v[maker::BURST * 6] = 2; v[maker::BURST * 6 + 1] = 5; v[maker::BURST * 6 + 2] = 1; }
     if (id == "hero.stone_cracks")
       for (size_t k = 0; k < v.size(); ++k) v[k] = (long long)(k * 3);
     if (id == "hero.effect_makers" || id == "hero.stone_cracks" || id.starts_with("hero.smoke_")) t->set(on ? v : std::vector<long long>{});
@@ -357,7 +358,103 @@ static void test_statue() {
   }
 }
 
+// ---- landings, the robbery, the door ----
+
+static int times(Game& g, int id) {
+  const std::vector<int> all = g.take_sound_events();
+  return int(std::count(all.begin(), all.end(), id));
+}
+
+static void test_landing_stomps() {
+  Game g;
+  g.set_room(hall(30, 14, 8));
+  run(g, 10);
+  Player& p = g.mutable_player();
+  p.y -= FX(20);
+  p.state = PlayerState::Hit;
+  p.sub = sub::HIT_AIR;
+  p.vy = 0;
+  p.anim.set(Anim::HitAir);
+  g.take_sound_events();
+  int stomps = 0, f = 0;
+  for (; f < 60 && p.state == PlayerState::Hit; ++f) { run(g, 1); stomps += times(g, sfx::STOMP_HARD_B); }
+  run(g, 20);
+  CHECK(p.state != PlayerState::Hit && stomps == 1 && times(g, sfx::STOMP_HARD_B) == 0, "a stomp as he comes down from a blow (%d)", stomps);
+  Game s;
+  s.set_room(hall(30, 14, 8));
+  run(s, 10);
+  s.mutable_player().petrify(4, 1, false);
+  s.take_sound_events();
+  run(s, 100);
+  const std::vector<int> heard = s.take_sound_events();
+  CHECK(std::count(heard.begin(), heard.end(), sfx::STOMP_HARD_B) == 1 && std::count(heard.begin(), heard.end(), sfx::WALL_DEBRIS_B) == 1,
+        "as stone, the stomp and the stone's own");
+}
+
+static void test_robbed_dust() {
+  std::vector<uint64_t> hashes[2];
+  for (const bool on : {true, false}) {
+    fill_effect_tables(on);
+    Room r = hall(16, 11, 1);
+    r.objects.push_back({"death_sky_swirl", 128, 64, 0});
+    r.objects.push_back({"cutscene", 128, 64, 0});
+    Game g;
+    g.set_room(r);
+    run(g, 1);
+    CHECK(g.death_encounter().active, "Death is there");
+    int first = -1, most = 0, before = 0;
+    for (int f = 0; f < 4000 && g.death_encounter().active; ++f) {
+      run(g, 1);
+      if (f % 16 == 0) hashes[on].push_back(g.state_hash());
+      if (g.player().state != PlayerState::Robbed) { if (first < 0) before += int(g.hero_effects().puffs.size()); continue; }
+      if (first < 0) first = f;
+      if (f < first + 30) most = std::max(most, int(g.hero_effects().puffs.size()));
+    }
+    CHECK(first > 0 && (on ? most >= 3 : most == 0) && !before, "dust as he reels: %d (tables %d)", most, on);
+  }
+  CHECK(hashes[0] == hashes[1], "only a picture");
+  fill_effect_tables(false);
+}
+
+static void test_door_dust() {
+  std::vector<uint64_t> hashes[2];
+  for (const bool on : {true, false}) {
+    fill_effect_tables(on);
+    if (on) table("enemy.variant_size")->set(std::vector<long long>{16, 32, 48, 64, 80, 96, 112, 0});
+    Room r = hall(32, 14, 1);
+    r.objects.push_back({"castle_door_transition", 128, 128, 0});
+    Game g;
+    g.set_view_width(ORIGINAL_SCREEN_W);
+    g.set_room(r);
+    int made = 0, begun = -1, last = 0, seen_rising = 0;
+    for (int f = 0; f < 200; ++f) {
+      const std::vector<HeroEffects::Puff> old = g.hero_effects().puffs;
+      run(g, 1);
+      hashes[on].push_back(g.state_hash());
+      const auto& now = g.hero_effects().puffs;
+      if (now.size() > 40) break;
+      for (const HeroEffects::Puff& p : now) {
+        if (p.look != HeroEffects::Puff::Kicked) continue;
+        CHECK(p.frame >= 9 && p.frame <= 20 && p.scale >= 32 && p.scale <= 80 && p.vy < 0, "picture %d, size %d", p.frame, p.scale);
+        if (p.pose || p.left_of_pose != 2) { ++seen_rising; continue; }
+        ++made;
+        last = f;
+        if (begun < 0) begun = f;
+        CHECK(px(g) > 110, "only once he is let go (%d)", px(g));
+      }
+    }
+    CHECK(on ? made == 16 && last - begun == 15 && seen_rising > 0 : made == 0, "%d puffs in %d frames", made, last - begun + 1);
+    CHECK(g.hero_effects().puffs.empty(), "and they settle");
+  }
+  CHECK(hashes[0] == hashes[1], "only a picture");
+  table("enemy.variant_size")->set({});
+  fill_effect_tables(false);
+}
+
 int main() {
+  test_landing_stomps();
+  test_robbed_dust();
+  test_door_dust();
   test_bridge_cut();
   test_statue();
   test_hip_view();

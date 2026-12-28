@@ -13937,6 +13937,7 @@ void Enemy::update(const Room& room, int player_x, int player_y, uint32_t random
 int enemy_land(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision3(e, c, sensors); }
 int enemy_crawl(fx& x, fx& y, fx& vx, fx& vy, const EnemyContext& c, int state) { return crawl(x, y, vx, vy, c, state); }
 int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors) { return collision2(e, c, sensors); }
+PuffLook enemy_puff_look(int size) { return {kVariantSize[size_t(size & 7)], kVariantVy[std::clamp(size, 0, 5)]}; }
 void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap) {
   spawn_explosion_variants(c, from, count, params, dx, dy, index, gap);
 }

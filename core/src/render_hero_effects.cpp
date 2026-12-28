@@ -30,7 +30,7 @@ int quad_blend(int mode) {
 
 void draw_puff(Framebuffer& fb, const HeroEffects::Puff& f, int x, int y) {
   using Puff = HeroEffects::Puff;
-  static const char* const kSets[] = {"dra5", "dra5", "dra2", "dra2", "dra14"};
+  static const char* const kSets[] = {"dra5", "dra5", "dra2", "dra2", "dra14", "dra2"};
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(kSets[f.look]) : nullptr;
   if (!set || !set->has_frame(f.frame)) {
     const int r = std::max(1, 6 * f.scale / 0x100);
@@ -40,7 +40,7 @@ void draw_puff(Framebuffer& fb, const HeroEffects::Puff& f, int x, int y) {
     return;
   }
   SpriteDraw d;
-  d.palette = f.look == Puff::Smoke ? SMOKE_COLOURS : f.look == Puff::Soot ? SOOT_COLOURS : f.look == Puff::Dark ? DARK_COLOURS : 0;
+  d.palette = f.look == Puff::Smoke || f.look == Puff::Kicked ? SMOKE_COLOURS : f.look == Puff::Soot ? SOOT_COLOURS : f.look == Puff::Dark ? DARK_COLOURS : 0;
   d.scale_x = d.scale_y = f.scale;
   if (f.look == Puff::Smoke || f.sheer) d.blend = f.quarter ? blend_mode::QUARTER : blend_mode::HALF;
   if (f.look == Puff::Dark) {

@@ -40,9 +40,9 @@ struct HeroEffects {
     fx x = 0, y = 0;
     bool left = false;
   };
-  // A picture that plays through once: smoke, a flame, dark smoke.
+  // A picture that plays through once: smoke, a flame, dark smoke, kicked-up dust.
   struct Puff {
-    enum Look : uint8_t { Smoke, Soot, Flame, Flare, Dark };
+    enum Look : uint8_t { Smoke, Soot, Flame, Flare, Dark, Kicked };
     Look look = Smoke;
     int pose = 0, left_of_pose = 0, frame = 0;
     fx x = 0, y = 0, vx = 0, vy = 0;
@@ -128,6 +128,9 @@ struct HeroEffects {
   void struck(const Player& p, int element, bool strong, bool dead);
   // Off something else of his: sparks where a thrown knife glances off.
   void at(int maker, int kind, fx x, fx y);
+  // Dust kicked up at a place, off no maker of his: the castle's own, as he is
+  // carried in through its door. One of four sizes, the larger the quicker.
+  void kick_up(fx x, fx y);
   // One frame, after his own; begins with what he asked for in it.
   void update(const Player& p, bool dying = false);
 

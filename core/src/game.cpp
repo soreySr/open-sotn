@@ -3485,6 +3485,7 @@ void Game::step(const InputFrame& input) {
   marble_sky_.update(frame_, [this] { return rand8(); });
   ++chapel_sky_.ticks;
   door_.update(player_, cam_x_);
+  if (door_.dusty) hero_effects_.kick_up(door_.dust_x + FX(4), player_.y + FX(24));  // at his feet
   // The doors, switches, weights and rocks: their rules, what they throw
   // out, and the solids they leave for the next frame's collision.
   // The elevators: the buttons pressed this frame, and where room 18's
@@ -3684,6 +3685,7 @@ void Game::step(const InputFrame& input) {
     death_.update(player_, cam_x_, cam_y_, status_, cutscene_flags_);
     if (before == 2 && death_.step == 3) {  // the gear is gone
       player_.start_robbed();  // the manager's scripted input 0x10000: he reels, then "What?!"
+      hero_effects_.cue(player_, maker::BURST);
       status_.make_all(items_);
       player_.weapon_item = status_.equipment[slot::HAND_1];
       player_.weapon_item2 = status_.equipment[slot::HAND_2];

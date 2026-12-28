@@ -51,6 +51,7 @@ void OpeningRun::update(Player& player, int cam_x) {
 }
 
 void DoorPush::update(Player& player, int cam_x) {
+  dusty = false;
   if (!active) return;
   if (step == 0) {  // 8 px in from the screen's left, holding right, carried 2.5 px a frame
     pad = BTN_RIGHT;
@@ -72,6 +73,8 @@ void DoorPush::update(Player& player, int cam_x) {
     finished = true;
     return;
   }
+  dusty = true;
+  dust_x = player.x;
   speed -= FX(5.0 / 32);
   player.x += speed;
 }

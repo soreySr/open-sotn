@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "requiem/enemy.h"
 #include "requiem/game_tables.h"
 #include "requiem/player.h"
 #include "requiem/sprites.h"
@@ -32,7 +33,7 @@ const GameTable<int32_t> kSmokeRise("hero.smoke_rise", 6);
 const GameTable<int16_t> kSmokeSize("hero.smoke_size", 6);
 const GameTable<uint8_t> kWallOrder("hero.smoke_walls", 14);
 const GameTable<uint8_t> kLowWallOrder("hero.smoke_low_walls", 10);
-constexpr int SMOKE_FRAMES = 24, DARK_FRAMES = 13;
+constexpr int SMOKE_FRAMES = 24, DARK_FRAMES = 13, KICKED_FRAMES = 12, KICKED_FIRST = 9;
 
 // Dots: 16 bytes a kind. How many, their colour, width, height, how far in
 // front of him, how they are mixed in, how they move.
@@ -68,6 +69,11 @@ size_t pose_count(HeroEffects::Puff::Look look) {
 bool show_pose(HeroEffects::Puff& f, int n) {
   using Look = HeroEffects::Puff::Look;
   f.pose = n;
+  if (f.look == Look::Kicked) {
+    f.frame = KICKED_FIRST + n;
+    f.left_of_pose = 2;
+    return n < KICKED_FRAMES;
+  }
   if (f.look == Look::Smoke || f.look == Look::Soot || f.look == Look::Dark) {
     f.frame = n + 1;
     f.left_of_pose = f.look == Look::Dark ? 2 : 1;
@@ -132,6 +138,20 @@ void HeroEffects::at(int row, int kind, fx x, fx y) {
   m.x = x;
   m.y = y;
   makers.push_back(m);
+}
+
+void HeroEffects::kick_up(fx x, fx y) {
+  if (!kMakers.loaded() || !kSmokeSize.loaded()) return;  // (as update: nothing would clear it away)
+  const PuffLook look = enemy_puff_look(roll(4) + 1);
+  Puff f;
+  f.look = Puff::Kicked;
+  f.x = x;
+  f.y = y;
+  f.vy = -look.rise;
+  f.scale = look.scale;
+  f.sheer = true;
+  show_pose(f, 0);
+  puffs.push_back(f);
 }
 
 void HeroEffects::cue(const Player& p, int row, int kind, int dx, int dy) {

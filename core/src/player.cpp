@@ -784,8 +784,14 @@ void Player::step_hit(uint16_t held, const Room& room) {
       if (vy > phys::MAX_FALL_SPEED) vy = phys::MAX_FALL_SPEED;
       if (contact.ceiling && vy < -phys::JUMP_CUT_SPEED) vy = -phys::JUMP_CUT_SPEED;
       // (The original's movement flag 0x20000: its crouch routine, mode 3.)
-      // However gently he comes down from a blow, it raises dust.
-      if (vy >= 0 && contact.ground) { cue_effect(maker::BURST); start_crouch(sub::CROUCH_DIVE_LAND, vx); hit_landing = true; return; }
+      // However gently he comes down from a blow, it is a hard landing, stomp and dust.
+      if (vy >= 0 && contact.ground) {
+        land_sound = sfx::STOMP_HARD_B;
+        cue_effect(maker::BURST);
+        start_crouch(sub::CROUCH_DIVE_LAND, vx);
+        hit_landing = true;
+        return;
+      }
       if ((anim.anim == Anim::HitAir || anim.anim == Anim::HitAirB || anim.anim == Anim::HitAirC || anim.anim == Anim::HitThrown) &&
           anim.timer < 0) {
         anim.set(Anim::HitAirEnd);
@@ -2934,9 +2940,10 @@ void Player::step_stone(uint16_t pressed) {
       if (vy > phys::MAX_FALL_SPEED) vy = phys::MAX_FALL_SPEED;
       if (!(vy >= 0 && contact.ground)) break;
       vx = vy = 0;
+      sound = sfx::STOMP_HARD_B;  // the stomp and dust of any fall after a blow, under the stone's own
       land_sound = sfx::WALL_DEBRIS_B;
       stone_thud = true;
-      cue_effect(maker::BURST);  // the dust of any fall after a blow, under the stone's own
+      cue_effect(maker::BURST);
       static constexpr Anim kLooks[3] = {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched};
       cue_effect(maker::SHELL);
       cue_effect(stone_look == 2 ? maker::LOW_CLOUD : maker::CLOUD, stone_look == 2 ? 7 : 3);
