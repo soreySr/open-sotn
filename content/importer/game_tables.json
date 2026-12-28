@@ -2103,14 +2103,14 @@
    "count": 9
   },
   "intro_wildlife.flap_far": {
-   "file": "BOSS/BO5/BO5.BIN",
-   "offset": 2056,
+   "file": "ST/NO3/NO3.BIN",
+   "offset": 6608,
    "type": "u8",
    "count": 8
   },
   "intro_wildlife.flap_near": {
-   "file": "BOSS/BO5/BO5.BIN",
-   "offset": 2304,
+   "file": "ST/NO3/NO3.BIN",
+   "offset": 6620,
    "type": "u8",
    "count": 8
   },
