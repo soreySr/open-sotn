@@ -36,6 +36,14 @@ def main():
             continue
         for m in re.finditer(r"sfx::([A-Z0-9_]+)", open(path, encoding="utf-8").read()):
             used.setdefault(m.group(1), set()).add(os.path.relpath(path, root))
+    # And those each stage's breakables break with, by number.
+    names = {number: name for name, number in ids.items()}
+    extras = json.load(open(os.path.join(root, "content", "importer", "stage_data.json")))["breakable_extras"]
+    for stage, kinds in extras.items():
+        for kind in kinds.values():
+            for number in (int(str(kind[k]), 0) for k in ("sound", "burst") if k in kind):
+                if number:
+                    used.setdefault(names.get(number, hex(number)), set()).add(f"stage_data.json ({stage})")
     table = {e["id"]: e for e in json.load(open(os.path.join(audio, "sfx.json")))}
     scripts = {}
     if os.path.exists(os.path.join(audio, "scripts.txt")):

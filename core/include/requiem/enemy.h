@@ -638,6 +638,7 @@ struct Enemy {
   int params = 0;         // the room object's or spawner's parameters
   int object = -1;        // the room object it came from (-1: none)
   int z = 0x88;           // draw priority (the player is 0x94)
+  bool smoky = false;     // an explosion drawn as dull smoke (for the picture only: not hashed)
   // The original's state: step, sub-step, animation (pose index and timer
   // in AnimateEntity), the frame shown and how it's drawn.
   int step = 0, step_s = 0;

@@ -224,7 +224,8 @@ the core tests guard the importer's output. A developer cache:
   column, so `breakable_layouts` says where each column starts; what its
   code adds to some types (the hanging lamps' glowing shades, the bust's
   rubble, the urn, jug and bust's prizes) is in `breakable_extras` and
-  goes into each type's record (`lamp`, `remains`, `drop`).
+  goes into each type's record (`lamp`, `remains`, `drop`). Since version 55
+  every stage's sounds, falling pieces and names are there too.
   - Enemies with behaviours: Flea Man, Flea Armor, Dhuron, Spellbook,
     Magic Tome, Thornweed, Corpseweed and Ectoplasm (`enemy.cpp`, their
     tables in `game_tables.json`): every enemy its rooms place.
@@ -373,7 +374,9 @@ the core tests guard the importer's output. A developer cache:
 - **The Outer Wall (no1)** is imported: its 19 rooms (room 13 the tall
   tower, room 4 the Armor Lord's room), tiles, music, map squares and its
   red door tiles, and overlay sets 1, 3-15 (`sprites.json`, bank 2 for
-  most, the tower's; set 11 the Armor Lord from bank 3).
+  most, the tower's; set 11 the Armor Lord from bank 3). Since version 55 also
+  its breakables (table and set 24) and its 7 room items (`prize_tables`),
+  which had been left out: none of them lay in its rooms.
   - Medusa Heads fly (kind MedusaHead, `Game::update_medusa_spawners`):
     each spawner's row of `no1.medusa_spawners` gives its camera range,
     delay, how many heads at once and the yellow chance; heads come in at

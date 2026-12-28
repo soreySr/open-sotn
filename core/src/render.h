@@ -189,6 +189,10 @@ bool draw_scylla_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The Abandoned Mine's (render_mine.cpp): true if it was all of e.
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);  // render.cpp
+// What breakables fall apart into (break_pieces.h): iron braziers' pieces, or the rest.
+struct BreakPieces;
+void set_break_pieces(const BreakPieces* p);
+void draw_break_pieces(Framebuffer& fb, bool iron, int cam_x, int cam_y);
 bool draw_mine_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // Granfaloon's fight (render_granfaloon.cpp): true when that is all of it.
 bool draw_granfaloon_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);

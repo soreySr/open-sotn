@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "requiem/bg_blocks.h"
+#include "requiem/break_pieces.h"
 #include "requiem/castle_bridge.h"
 #include "requiem/opening_run.h"
 #include "requiem/castle_door.h"
@@ -224,13 +225,29 @@ class Game {
       std::vector<std::array<int, 2>> lamp_anim;
       int lamp_set = 0, lamp_blend = 0, lamp_remains = 0;
       int remains = 0;  // the picture left once broken (0: none)
-      int drop = -2;    // the item it always drops, for good (-1: the prize its parameters name; -2: none;
+      int drop = -2;    // the stage's prize it gives, once (-1: the one its parameters name; -2: none;
                         // -3: its parameters' item as a candle's, but without needing the Cube of Zoe)
+      int sound = -1;   // as it breaks (-1: the plain candle's; 0: none)
+      bool sound_placed = false;  // heard from where it is on the screen
+      bool smoky = false;         // its explosion is dull smoke
+      FallsApart falls = FallsApart::No;  // into pieces (break_pieces.h)...
+      int burst = 0;                      // ...with this sound as each meets the floor
+      std::string name;           // what it is, for the list of them (breakable_list.h)
     };
     std::vector<BreakableType> breakables;
     PartLayouts part_layouts;  // where the parts of some sets' pictures lie (EnemyContext::layouts)
   };
   void set_stage_data(const std::string& stage, StageData d) { stage_data_[stage] = std::move(d); }
+  const StageData* stage_data(const std::string& stage) const {
+    const auto it = stage_data_.find(stage);
+    return it == stage_data_.end() ? nullptr : &it->second;
+  }
+  // The prize (index in its stage's prize_drops) a placed item, a breakable or
+  // a candle table of that stage gives; -1: none of its own.
+  int prize_of(const std::string& stage, const Room::Object& o) const;
+  // Whether the room's stage has already given that prize, wherever it lay:
+  // the original keeps one flag for each. `broken_out`: out of a breakable.
+  bool prize_given(int which, bool broken_out = false) const;
 
   // The pause menu (START): while it is open the game stands still.
   const PauseMenu& menu() const { return menu_; }
@@ -278,6 +295,7 @@ class Game {
   const HeroLights& hero_lights() const { return hero_lights_; }
   const HeroEffects& hero_effects() const { return hero_effects_; }
   const StatusWords& status_words() const { return words_; }
+  const BreakPieces& break_pieces() const { return pieces_; }
   const std::vector<RedDoor>& red_doors() const { return red_doors_; }
   const DeathEncounter& death_encounter() const { return death_; }
   // The Alchemy Laboratory's meeting (maria_scene.h).
@@ -842,6 +860,7 @@ private:
   AfterImages after_images_;  // the fading copies behind him (drawing only)
   HeroEffects hero_effects_;  // dust, blood, flames... that fly off him (drawing only)
   StatusWords words_;         // GUARD, POISON... by him (drawing only)
+  BreakPieces pieces_;        // of broken candelabra and braziers (drawing only)
   void step_words();
   void step_lights();
   int magic_ring_ = -1;       // his MP is not full: a ring of light and a chime are due when it is (-1: not known yet)

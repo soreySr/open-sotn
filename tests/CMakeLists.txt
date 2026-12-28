@@ -39,6 +39,10 @@ add_test(NAME finish_tests COMMAND requiem_finish_tests)
 add_executable(requiem_scenery_tests scenery_tests.cpp)
 target_link_libraries(requiem_scenery_tests PRIVATE requiem_core)
 add_test(NAME scenery_tests COMMAND requiem_scenery_tests)
+add_executable(requiem_break_tests break_tests.cpp)
+target_link_libraries(requiem_break_tests PRIVATE requiem_core)
+target_compile_definitions(requiem_break_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
+add_test(NAME break_tests COMMAND requiem_break_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
   add_test(NAME determinism_tour

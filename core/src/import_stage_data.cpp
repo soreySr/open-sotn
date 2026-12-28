@@ -175,10 +175,20 @@ bool import_stage_data(DiscImage& disc, const std::string& content_dir, const st
           if (col_pal >= 0) b.add("palette", JsonOut::of(u16_at(ovl, p + size_t(col_pal) + 2 * k)));
           if (col_y >= 0) b.add("hitbox_y", JsonOut::of(int(int16_t(u16_at(ovl, p + size_t(col_y) + 2 * k)))));
           // What the stage's code adds for some types (breakable_extras):
-          // a lamp drawn with it, what it leaves, what it drops.
+          // its sound and pieces, a lamp drawn with it, what it leaves and drops.
           const std::string key = std::to_string(k);
+          static const Json kNothing;
+          const Json& own = extras && extras->has(key) ? (*extras)[key] : kNothing;
+          const Json& all = extras && extras->has("all") ? (*extras)["all"] : kNothing;
+          auto extra = [&](const char* what) { return own.has(what) ? &own[what] : all.has(what) ? &all[what] : nullptr; };
+          if (const Json* v = extra("name")) b.add("name", JsonOut::of(v->as_string()));
+          if (const Json* v = extra("sound")) b.add("sound", JsonOut::of(int(num(*v))));
+          if (const Json* v = extra("sound_placed")) b.add("sound_placed", JsonOut::of(v->as_bool()));
+          if (const Json* v = extra("smoky")) b.add("smoky", JsonOut::of(v->as_bool()));
+          if (const Json* v = extra("falls")) b.add("falls", JsonOut::of(v->as_string()));
+          if (const Json* v = extra("burst")) b.add("burst", JsonOut::of(int(num(*v))));
           if (extras && extras->has(key)) {
-            const Json& x = (*extras)[key];
+            const Json& x = own;
             if (x.has("lamp")) {
               const Json& l = x["lamp"];
               b.add("lamp", JsonOut::record()

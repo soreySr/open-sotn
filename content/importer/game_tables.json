@@ -6512,6 +6512,12 @@
    "type": "u8",
    "count": 32
   },
+  "chi.brazier_parts": {
+   "file": "ST/CHI/CHI.BIN",
+   "offset": 2176,
+   "type": "s16",
+   "count": 14
+  },
   "chi.gremlin_run": {
    "file": "ST/CHI/CHI.BIN",
    "offset": 5868,

@@ -3282,6 +3282,13 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.gone) return;
+  if (e.smoky) {  // the same picture in the dull colours, mixed half
+    Enemy dull = e;
+    dull.smoky = false;
+    dull.palette = 0x8000 | 0x195;
+    dull.blend = blend_mode::HALF;
+    return draw_enemy_body(fb, dull, cam_x, cam_y);
+  }
   if (e.kind == EnemyKind::Ctulhu && e.art > 0 && e.frame == 0) return draw_ctulhu_burn(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::OwlKnight && e.art > 0 && e.frame == 0) {
     if (const SpriteSet* set = enemy_set(e)) {
@@ -3548,6 +3555,7 @@ void draw_swing(Framebuffer& fb, const Player& pl, int cam_x, int cam_y) {
 // little flame without the pictures. Once broken, a fading puff (ours).
 void draw_prop(Framebuffer& fb, const Prop& p, const ObjectSprites* sprites, int cam_x, int cam_y) {
   if (p.kind == Prop::Kind::Breakable) {  // the stage's own set, by its table
+    if (p.unseen()) return;
     if (g_sprite_bank && !p.lamp_anim.empty()) {  // its lamp, lit or left bare
       const SpriteSet* lamp = stage_overlay_set(p.lamp_set & 0x7FFF);
       if (lamp && lamp->has_frame(p.lamp_frame)) {
@@ -3649,6 +3657,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     }
     size_t i = 0;
     // The red doors' leaves, at the player's priority less 0x20.
+    draw_break_pieces(fb, true, cam_x, cam_y);
     for (; i < order.size() && order[i]->z <= kPlayerZ - 0x20; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     draw_warp_rocks(fb, cam_x, cam_y);
     if (g_red_doors)
@@ -3660,6 +3669,8 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_chapel_meeting) draw_chapel_meeting(fb, *g_chapel_meeting, g_sprite_bank, cam_x, cam_y);
     if (g_arena_scene) draw_arena_scene(fb, *g_arena_scene, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
+    for (; i < order.size() && order[i]->z <= 0x88; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    draw_break_pieces(fb, false, cam_x, cam_y);
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     if (g_hero_effects && !hide_player) draw_hero_effects(fb, *g_hero_effects, player, false, cam_x, cam_y);
     if (g_after_images && !hide_player && !g_player_hidden) draw_after_images(fb, *g_after_images, player, 0x100, cam_x, cam_y);

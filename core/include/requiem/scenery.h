@@ -104,10 +104,9 @@ struct Prop {
   int hitbox_dy = 0;   // its hitbox's middle below its spot
   int remains = 0;     // the picture left once broken (0: none)
   // The prize (index in the stage's PrizeDrops) it always drops (-1: the
-  // one its parameters name; -2: none), given once; `for_good`: it stays
-  // broken once it has (an urn), else it comes back bare of it.
+  // one its parameters name; -2: none). It comes back whole when the room is
+  // entered again, and gives the prize until it has been picked up.
   int drop = -2;
-  bool for_good = false;
   // A lamp drawn with it (the Long Library's): its own animation and set,
   // blended; once the breakable is gone it shows `lamp_remains` (-1: it
   // plays on, as a candle table's glow).
@@ -115,6 +114,9 @@ struct Prop {
   int lamp_set = 0, lamp_palette = 0, lamp_blend = 0, lamp_remains = 0, lamp_opacity = -1;
   int lamp_frame = 0, lamp_step = 0, lamp_timer = 0;
 
+  // Struck like any other but never drawn: a hidden spot, or one whose
+  // picture is another object's (the torches of Olrox's Quarters).
+  bool unseen() const { return kind == Kind::Breakable && !(set & 0x8000); }
   bool breakable() const { return kind == Kind::Candle || kind == Kind::Breakable; }
   Rect hitbox() const {
     if (broken || !breakable()) return Rect{};

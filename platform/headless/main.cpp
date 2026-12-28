@@ -16,6 +16,7 @@
 #include "requiem/game_tables.h"
 #include "requiem/font.h"
 #include "requiem/game.h"
+#include "requiem/breakable_list.h"
 #include "requiem/map_check.h"
 
 using namespace rq;
@@ -39,6 +40,7 @@ struct Options {
   int sheet_cols = 4;
   bool check_determinism = false;
   std::string check_map;  // a folder for its save file
+  bool list_breakables = false;
   bool trace = false;
   std::string csv;        // optional per-frame trace in raw 16.16 units
   std::string world;      // optional folder of joined .room files
@@ -89,6 +91,7 @@ void usage() {
       "  --csv FILE            write a per-frame trace (raw 16.16 values) for comparison\n"
       "  --aspect W:H          picture shape (default 16:9); 'original' for 256 x 240\n"
       "  --check-map DIR       stand Alucard in every map square of every room, save, load everywhere (DIR: for the save)\n"
+      "  --list-breakables     list the breakables of every room that are more than a candle, and what each gives\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
       "  --logo                (with --front-end) the maker's logo before the title, as the app does\n"
@@ -143,6 +146,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--tables") o.tables = next();
     else if (a == "--check-determinism") o.check_determinism = true;
     else if (a == "--check-map") o.check_map = next();
+    else if (a == "--list-breakables") o.list_breakables = true;
     else if (a == "--front-end") o.front_end = next();
     else if (a == "--tap-to-start") o.tap = true;
     else if (a == "--logo") o.logo = true;
@@ -221,6 +225,15 @@ int main(int argc, char** argv) {
   };
   Game game;
   if (!setup(game)) return 1;
+
+  if (o.list_breakables) {
+    const BreakableList list = list_breakables(game);
+    int trouble = 0;
+    for (const std::string& line : breakable_lines(list)) std::printf("%s\n", line.c_str());
+    for (const BreakableList::Spot& s : list.spots) trouble += !s.trouble.empty();
+    std::printf("%zu breakables, %d with something missing (<-)\n", list.spots.size(), trouble);
+    return 0;
+  }
 
   if (!o.check_map.empty()) {
     const MapCheck c = check_map(game, o.check_map);

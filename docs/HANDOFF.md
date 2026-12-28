@@ -287,6 +287,76 @@ To run on the Mac:
 5. The sky in each weather, the rope, then the Clock Tower, Colosseum, Library
    and the Castle Keep's room with `castle_warp_trigger`, beside the original.
 6. The caverns' great fall: how loud it is from each side.
+## Done 2026-12-28: things that break
+
+Branch `breakables`, on top of `main-castle` (620dbb2). **Importer version 55**:
+the disc is imported again. Written and tested without a disc: nobody has seen
+or heard any of it with the real pictures and sounds.
+
+Section 3 of the comparison (`audit/normal-castle-check.md`), checked again on
+both sides first. In:
+
+- **Sounds.** Each kind has the original's own: glass lamps and lanterns, urns,
+  jugs and busts, the Mine's and the Colosseum's fires, candelabra. Three are
+  silent there and now here: the Clock Tower's wall sconces, the Caverns'
+  candelabra, the Library's candle tables. The Library's lamps sound from where
+  they hang. All of it is data: `breakable_extras` in `stage_data.json`.
+- **Pieces** (`break_pieces.h`). Candelabra drop into three or four, which roll
+  away from him and burst on the floor. The Mine's braziers leap into four, or
+  six and a foot that stays, bounce, and go up in dull smoke. Drawing and sound
+  only: outside the state hash, with dice of their own.
+- **Prizes.** Urns, jugs, and the busts of the Keep and Catacombs give one of the
+  stage's own without the Cube of Zoe, once: `Game::prize_given` reads it from
+  the things taken, so saves are unchanged and old ones load.
+- **The Outer Wall**: its table and pictures (set 24).
+- `requiem_headless --list-breakables` lists every kind but the plain candle by
+  room, what it gives, and marks (`<-`) what is missing.
+
+Found on the way, and mended:
+
+- **The Outer Wall's seven room items were never imported** (Jewel Knuckles,
+  Mirror Cuirass, Garnet, Gladius, Zircon, both vessels): `prize_tables` had no
+  row for it, so nothing lay there.
+- Kinds with no picture of their own (kind 1 in most stages) were never made.
+  They are struck but not seen. Where the disc has them a room's state hash
+  changes. The flames in Olrox's Quarters look for a breakable to go out with.
+
+Where the comparison was wrong:
+
+- Urns do not stay broken. The original sets the same mark as for a candle: they
+  are whole again on the next visit, but empty once the prize was picked up. The
+  Library's used to vanish for good, prize and all if it was left lying.
+- Busts of the Outer Wall, Olrox's Quarters, Chapel, Clock Tower, Colosseum and
+  Caverns have no prize of their own: a stump, and what they hold with the Cube.
+- The Catacombs' and Caverns' candelabra do not come apart.
+
+Not done, or not known:
+
+- The Clock Tower's wall sconces lack the glow behind the flame that the
+  laboratory's torches have (`st/nz1/e_breakable.c`). Not asked for; left out.
+- The Colosseum's code has candelabra, urns and a bust, but its disc files hold
+  no pictures for them (their set is the Hunting Girl's): most likely never
+  placed. The Clock Tower's and Colosseum's urns and jugs name prizes 40 and 41,
+  which their tables haven't got; here they give nothing.
+- Cerberus's room: its breakables' code isn't public, so it follows the Mine.
+- How fast a piece leaves the screen follows the explosions' rule, a guess.
+
+Tests: `tests/break_tests.cpp` reads the real `stage_data.json` through a
+made-up disc, then breaks each kind of 17 stages.
+
+To run on the Mac:
+1. Import the disc. The Outer Wall's line should say 7 prizes, 10 breakable types.
+2. `requiem_headless --list-breakables --disc-cache CACHE > breakables.txt`: it
+   should end with 0 missing. Keep the list out of the repo.
+3. `tools/check_sfx.py`, ctest, `tools/regression.sh`, the stand-in sweep. Hashes
+   may change only in rooms with unseen breakables, the Outer Wall's items or the
+   Library's urns.
+4. From the list, break one of each and compare with the original: candelabra
+   (Outer Wall, Chapel, Keep, Clock Tower, Olrox's Quarters), an urn, jug and
+   bust, a brazier in the Mine. Look at the pieces' pictures and colours first.
+5. Leave an urn's prize lying, go out and in: it is there again. Pick it up, go
+   out and in: the urn is whole and empty.
+6. Collect the Outer Wall's items; the Jewel Knuckles are among them.
 
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
