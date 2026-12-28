@@ -152,11 +152,15 @@ const Framebuffer* stage_picture_piece(const char* name, int palette, int piece)
 // priority in [z0, z1); whether he is drawn over its dark; and what of its
 // mechanisms isn't simply a picture of set 1 (true if it was all of m).
 struct CatacombsScenery;
-void set_catacombs(const CatacombsScenery* c, const Room* room, const Mechanisms* mechs, const Player* hero);
+void set_catacombs(const CatacombsScenery* c, const Room* room, const Mechanisms* mechs, const Player* hero,
+                   const std::vector<Enemy>* others);
 void draw_catacombs(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 bool hero_over_the_dark();
 bool draw_catacombs_part(Framebuffer& fb, const Mechanism& m, int sx, int sy);
 // Its creatures: true if it was all of e.
+// The Catacombs' larger creatures (render_beasts.cpp).
+bool draw_beast(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+void draw_beast_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 bool draw_catacombs_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // Alucard alone, his middle at (x, y).
 void draw_hero(Framebuffer& fb, const Player& p, int x, int y);

@@ -789,7 +789,7 @@ std::vector<Enemy> make_fire_burst(int x, int y, const std::function<int()>& ran
 }
 
 bool is_catacombs_enemy(EnemyKind k) {
-  return k == EnemyKind::Slime || k == EnemyKind::LargeSlime || k == EnemyKind::Wereskeleton || k == EnemyKind::GraveKeeper;
+  return is_catacombs_beast(k) || k == EnemyKind::Slime || k == EnemyKind::LargeSlime || k == EnemyKind::Wereskeleton || k == EnemyKind::GraveKeeper;
 }
 
 void update_catacombs_entity(Enemy& e, EnemyContext& c) {

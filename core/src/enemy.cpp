@@ -294,6 +294,26 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::WereskeletonPiece: return "wereskeleton_piece";
     case EnemyKind::GraveKeeper: return "grave_keeper";
     case EnemyKind::GraveKeeperBlow: return "grave_keeper_blow";
+    case EnemyKind::BoneArk: return "bone_ark";
+    case EnemyKind::BoneArkBearer: return "bone_ark_skeleton";
+    case EnemyKind::BoneArkSkull: return "bone_ark_skull";
+    case EnemyKind::BoneArkShot: return "bone_ark_shot";
+    case EnemyKind::BoneArkPiece: return "bone_ark_piece";
+    case EnemyKind::Lossoth: return "lossoth";
+    case EnemyKind::LossothLantern: return "lossoth_lantern";
+    case EnemyKind::LossothFireball: return "lossoth_fire";
+    case EnemyKind::LossothFire: return "lossoth_floor_fire";
+    case EnemyKind::LossothEmber: return "lossoth_ember";
+    case EnemyKind::DiscusLord: return "discus_lord";
+    case EnemyKind::Discus: return "discus";
+    case EnemyKind::DiscusTrail: return "discus_trail";
+    case EnemyKind::DiscusPiece: return "discus_piece";
+    case EnemyKind::HellfireBeast: return "hellfire_beast";
+    case EnemyKind::HellfirePunch: return "hellfire_beast_punch";
+    case EnemyKind::HellfireBolt: return "hellfire_beast_bolt";
+    case EnemyKind::HellfirePillar: return "hellfire_beast_pillar";
+    case EnemyKind::HellfirePiece: return "hellfire_beast_piece";
+    case EnemyKind::HellfireLight: return "hellfire_beast_light";
     case EnemyKind::Cerberus: return "cerberus";
     case EnemyKind::CerberusFire: return "cerberus_fire";
     case EnemyKind::CerberusBeam: return "cerberus_beam";
@@ -359,6 +379,10 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::VenusFlower, EnemyKind::VenusTendril, EnemyKind::VenusDart,
                                               EnemyKind::Slime, EnemyKind::LargeSlime, EnemyKind::Wereskeleton,
                                               EnemyKind::WereskeletonBone, EnemyKind::GraveKeeper, EnemyKind::GraveKeeperBlow,
+                                              EnemyKind::BoneArk, EnemyKind::BoneArkBearer, EnemyKind::BoneArkShot,
+                                              EnemyKind::Lossoth, EnemyKind::LossothFireball, EnemyKind::DiscusLord, EnemyKind::Discus,
+                                              EnemyKind::HellfireBeast, EnemyKind::HellfirePunch, EnemyKind::HellfireBolt,
+                                              EnemyKind::HellfirePillar,
                                               EnemyKind::Cerberus, EnemyKind::CerberusFire, EnemyKind::CerberusBeam};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
@@ -464,6 +488,17 @@ EnemyDefs builtin_enemy_defs() {
   add("wereskeleton_bone", EnemyKind::WereskeletonBone, 1, 15, 4, 4);
   add("grave_keeper", EnemyKind::GraveKeeper, 50, 22, 8, 20);
   add("grave_keeper_blow", EnemyKind::GraveKeeperBlow, 0, 22, 8, 4);
+  add("bone_ark", EnemyKind::BoneArk, 50, 20, 8, 8);
+  add("bone_ark_skeleton", EnemyKind::BoneArkBearer, 25, 18, 8, 18);
+  add("bone_ark_shot", EnemyKind::BoneArkShot, 0, 25, 8, 8);
+  add("lossoth", EnemyKind::Lossoth, 60, 20, 8, 18);
+  add("lossoth_fire", EnemyKind::LossothFireball, 1, 20, 4, 4);
+  add("discus_lord", EnemyKind::DiscusLord, 100, 22, 14, 35);
+  add("discus", EnemyKind::Discus, 0, 25, 10, 10);
+  add("hellfire_beast", EnemyKind::HellfireBeast, 120, 25, 14, 35);
+  add("hellfire_beast_punch", EnemyKind::HellfirePunch, 0, 25, 10, 4);
+  add("hellfire_beast_bolt", EnemyKind::HellfireBolt, 0, 30, 0, 0);
+  add("hellfire_beast_pillar", EnemyKind::HellfirePillar, 0, 30, 0, 0);
   add("cerberus", EnemyKind::Cerberus, 800, 20, 28, 20);
   d["cerberus"].flags = eflag::COUNTS_KILL;
   add("cerberus_fire", EnemyKind::CerberusFire, 1, 20, 8, 8);
@@ -13529,6 +13564,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Wereskeleton: case EnemyKind::WereskeletonBone: case EnemyKind::WereskeletonWhip:
     case EnemyKind::WereskeletonPiece: case EnemyKind::GraveKeeper: case EnemyKind::GraveKeeperBlow:
       update_catacombs_entity(*this, c); break;
+    case EnemyKind::BoneArk: case EnemyKind::BoneArkBearer: case EnemyKind::BoneArkSkull: case EnemyKind::BoneArkShot:
+    case EnemyKind::BoneArkPiece: case EnemyKind::Lossoth: case EnemyKind::LossothLantern: case EnemyKind::LossothFireball:
+    case EnemyKind::LossothFire: case EnemyKind::LossothEmber: case EnemyKind::DiscusLord: case EnemyKind::Discus:
+    case EnemyKind::DiscusTrail: case EnemyKind::DiscusPiece: case EnemyKind::HellfireBeast: case EnemyKind::HellfirePunch:
+    case EnemyKind::HellfireBolt: case EnemyKind::HellfirePillar: case EnemyKind::HellfirePiece: case EnemyKind::HellfireLight:
+      update_catacombs_beast(*this, c); break;
     case EnemyKind::Cerberus: case EnemyKind::CerberusFire: case EnemyKind::CerberusBeam: case EnemyKind::CerberusBlaze:
     case EnemyKind::CerberusPuff: case EnemyKind::LairGate:
       update_cerberus_entity(*this, c); break;

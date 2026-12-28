@@ -3475,6 +3475,318 @@
    "type": "s16",
    "count": 16
   },
+  "cat.ark_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8756,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.ark_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8764,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.ark_walk": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8780,
+   "type": "u8",
+   "count": 10
+  },
+  "cat.ark_flee": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8792,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.ark_fall": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8812,
+   "type": "u8",
+   "count": 24
+  },
+  "cat.ark_shot": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8836,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.ark_storm": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8856,
+   "type": "u8",
+   "count": 26
+  },
+  "cat.ark_carry": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8884,
+   "type": "s16",
+   "count": 16
+  },
+  "cat.discus_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8916,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.discus_pieces_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8932,
+   "type": "s16",
+   "count": 12
+  },
+  "cat.discus_idle": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8956,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.discus_throw": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8968,
+   "type": "u8",
+   "count": 28
+  },
+  "cat.discus_catch": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 8996,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.discus_turn": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9008,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.discus_strike": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9020,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.discus_strike_up": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9036,
+   "type": "u8",
+   "count": 20
+  },
+  "cat.discus_boxes_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9056,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.discus_boxes": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9064,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.discus_blade_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9072,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.discus_held_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9080,
+   "type": "s16",
+   "count": 30
+  },
+  "cat.discus_chain_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9140,
+   "type": "s16",
+   "count": 30
+  },
+  "cat.beast_hand_light": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9200,
+   "type": "u8",
+   "count": 6
+  },
+  "cat.beast_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9216,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.beast_piece_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9232,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.beast_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9248,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.beast_breathe": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9256,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.beast_punch": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9268,
+   "type": "u8",
+   "count": 14
+  },
+  "cat.beast_skid": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9284,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.beast_halt": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9304,
+   "type": "u8",
+   "count": 12
+  },
+  "cat.beast_raise": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9328,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.beast_cast": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9348,
+   "type": "u8",
+   "count": 6
+  },
+  "cat.beast_pieces_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9356,
+   "type": "s16",
+   "count": 12
+  },
+  "cat.beast_piece_times": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9380,
+   "type": "s16",
+   "count": 6
+  },
+  "cat.beast_shaft_turns": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9392,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.beast_shaft_delays": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9408,
+   "type": "u8",
+   "count": 8
+  },
+  "cat.lossoth_walk": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9684,
+   "type": "u8",
+   "count": 10
+  },
+  "cat.lossoth_throw": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9696,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.lossoth_spill": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9716,
+   "type": "u8",
+   "count": 18
+  },
+  "cat.lossoth_splash": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9736,
+   "type": "u8",
+   "count": 10
+  },
+  "cat.lossoth_stagger": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9748,
+   "type": "u8",
+   "count": 10
+  },
+  "cat.lossoth_flames": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9760,
+   "type": "u8",
+   "count": 8
+  },
+  "cat.lossoth_smash": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9768,
+   "type": "u8",
+   "count": 16
+  },
+  "cat.lossoth_kneel": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9784,
+   "type": "u8",
+   "count": 14
+  },
+  "cat.lossoth_glow": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9800,
+   "type": "u8",
+   "count": 10
+  },
+  "cat.lossoth_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9812,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.lossoth_fire_ahead": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9820,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.lossoth_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9828,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.lossoth_lantern_ground": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9844,
+   "type": "s16",
+   "count": 8
+  },
+  "cat.lossoth_balls_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9860,
+   "type": "s16",
+   "count": 6
+  },
+  "cat.lossoth_ball_speeds": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9872,
+   "type": "s32",
+   "count": 6
+  },
+  "cat.lossoth_chase": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9896,
+   "type": "s16",
+   "count": 4
+  },
+  "cat.lossoth_flames_at": {
+   "file": "ST/CAT/CAT.BIN",
+   "offset": 9904,
+   "type": "s16",
+   "count": 6
+  },
   "cat.wall_throws": {
    "file": "ST/CAT/CAT.BIN",
    "offset": 5408,

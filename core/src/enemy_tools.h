@@ -76,6 +76,7 @@ inline Enemy child_of(const EnemyContext& c, const Enemy& from, EnemyKind kind, 
   n.y = from.y;
   n.z = from.z;
   n.tag = from.tag;
+  n.anim_set = from.anim_set;  // until it dresses itself: no picture, not a stand-in
   return n;
 }
 

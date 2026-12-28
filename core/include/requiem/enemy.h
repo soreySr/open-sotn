@@ -313,6 +313,26 @@ enum class EnemyKind : uint16_t {
   WereskeletonPiece,  // a piece of a beaten one, flaming
   GraveKeeper,        // crouches till he is near, then fights with fists and feet
   GraveKeeperBlow,    // his fist or foot
+  BoneArk,            // two skeletons bear an ark a skull rises from and fires
+  BoneArkBearer,
+  BoneArkSkull,
+  BoneArkShot,
+  BoneArkPiece,
+  Lossoth,            // throws fire from his lantern, or spills it along the floor
+  LossothLantern,
+  LossothFireball,    // (and, with the same numbers, LossothFire)
+  LossothFire,
+  LossothEmber,
+  DiscusLord,         // strikes with a blade on a chain, and throws it
+  Discus,
+  DiscusTrail,
+  DiscusPiece,
+  HellfireBeast,      // punches, and calls down lightning and fire
+  HellfirePunch,
+  HellfireBolt,
+  HellfirePillar,
+  HellfirePiece,
+  HellfireLight,
   // Cerberus's fight (cerberus.cpp, lair_fight.h).
   Cerberus,
   CerberusFire,       // a fireball (params: which head's)
@@ -630,6 +650,11 @@ bool is_mine_enemy(EnemyKind k);    // placed by rooms as objects
 // The Catacombs' (catacombs_enemies.cpp).
 void update_catacombs_entity(Enemy& e, EnemyContext& c);
 bool is_catacombs_enemy(EnemyKind k);  // placed by rooms as objects
+// The larger ones (catacombs_beasts.cpp).
+void update_catacombs_beast(Enemy& e, EnemyContext& c);
+bool is_catacombs_beast(EnemyKind k);
+struct LightShaft { int turn = 0, height = 0, half = 0; bool sings = false; };
+std::vector<LightShaft> hellfire_shafts(int age);
 // Six flames that burst from a spot and slow as they burn out.
 std::vector<Enemy> make_fire_burst(int x, int y, const std::function<int()>& random);
 

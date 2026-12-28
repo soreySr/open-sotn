@@ -96,6 +96,8 @@ add_library(requiem_core STATIC
   src/catacombs_scenery.cpp
   src/render_catacombs.cpp
   src/catacombs_enemies.cpp
+  src/catacombs_beasts.cpp
+  src/render_beasts.cpp
   src/hip_meeting.cpp
   src/hippogryph.cpp
   src/richter.cpp

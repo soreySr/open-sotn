@@ -32,6 +32,7 @@ const CatacombsScenery* g_crypt = nullptr;
 const Mechanism* g_switch = nullptr;
 const Room* g_crypt_room = nullptr;
 const Player* g_hero = nullptr;
+const std::vector<Enemy>* g_others = nullptr;
 
 void grey(Corner& c, int k) { c.r = c.g = c.b = std::clamp(k, 0, 255); }
 
@@ -231,7 +232,9 @@ void cast_shadow(Framebuffer& fb, const Framebuffer& figure, int x, int y) {
 
 bool lava_shadows() { return g_crypt && g_crypt->lake && g_sprite_bank; }
 
-void set_catacombs(const CatacombsScenery* c, const Room* room, const Mechanisms* mechs, const Player* hero) {
+void set_catacombs(const CatacombsScenery* c, const Room* room, const Mechanisms* mechs, const Player* hero,
+                   const std::vector<Enemy>* others) {
+  g_others = others;
   g_crypt = c && c->here() ? c : nullptr;
   g_crypt_room = room;
   g_hero = hero;
@@ -259,6 +262,20 @@ void draw_catacombs(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
     draw_hero(figure, *g_hero, kShadowBox / 2, kShadowBox / 2);
     cast_shadow(fb, figure, fx_floor(g_hero->x) - cam_x, fx_floor(g_hero->y) - cam_y);
   }
+  if (c.lake && now(0x24) && g_others && g_sprite_bank)
+    for (const Enemy& e : *g_others) {
+      const SpriteSet* set = e.kind == EnemyKind::Lossoth && e.anim_set ? sprite_set_of(e) : nullptr;
+      if (!set || !set->has_frame(e.frame)) continue;
+      const int x = fx_floor(e.x) - cam_x;
+      if (x < -kShadowBox || x > fb.width() + kShadowBox) continue;
+      static Framebuffer figure(kShadowBox, kShadowBox);
+      figure.clear(0);
+      SpriteDraw d;
+      d.palette = e.palette;
+      d.flip = e.flip;
+      draw_sprite(figure, g_sprite_bank->palettes, *set, e.frame, kShadowBox / 2, kShadowBox / 2, d);
+      cast_shadow(fb, figure, x, fx_floor(e.y) - cam_y);
+    }
   if (c.in_the_dark()) {
     if (now(0x5F))
       for (const auto& e : c.echoes)
@@ -313,7 +330,7 @@ bool draw_catacombs_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_
   switch (e.kind) {
     case EnemyKind::Slime: case EnemyKind::LargeSlime: draw_slime(fb, e, cam_x, cam_y); return true;
     case EnemyKind::SlimeEnd: case EnemyKind::WereskeletonWhip: case EnemyKind::GraveKeeperBlow: return true;
-    default: return false;
+    default: return draw_beast(fb, e, cam_x, cam_y);
   }
 }
 

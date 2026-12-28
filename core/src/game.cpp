@@ -4369,7 +4369,7 @@ void Game::render(Framebuffer& fb) const {
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
-  set_catacombs(&crypt_, &room_, &mechanisms_, &player_);
+  set_catacombs(&crypt_, &room_, &mechanisms_, &player_, &enemies_);
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);

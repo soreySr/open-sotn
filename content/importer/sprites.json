@@ -26,8 +26,10 @@
   },
   "cat": {
    "_about": "Catacombs: overlay sets 1 the stage's own objects (the coffins), 2 the wall lamps, the light switch and the lift, 3 Lossoth, 4 Discus Lord and Hellfire Beast, 5 Bone Ark, 6 Wereskeleton, 9 Grave Keeper and his tombstones, 10 Gremlin, 11 Thornweed and Corpseweed, 12 the breakables, 13 Blood Skeleton; the stage-name banner from page 17 (its room's bank, 4). Page shifts from the stage's set-up table (EInit) and its breakable table.",
-   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "lava": [[21, 8, 24, 32, 48, "0x20A"]], "slime": [[19, 0, 0, 64, 32, "0x204"], [19, 64, 0, 64, 32, "0x168"]], "cavern": [[15, 133, 129, 63, 126, "0x214"]], "spike_room": [[15, 1, 129, 62, 94, "0x8F"]], "bricks": [[11, 0, 96, 16, 16, "0x5C"], [11, 32, 96, 16, 16, "0x5C"], [11, 64, 96, 16, 16, "0x5C"], [11, 0, 16, 16, 16, "0x5C"]]},
-   "rect_banks": {"stage_name": 4, "slime": 6, "lava": 1, "cavern": 1, "spike_room": 1, "bricks": 1},
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "lava": [[21, 8, 24, 32, 48, "0x20A"]], "slime": [[19, 0, 0, 64, 32, "0x204"], [19, 64, 0, 64, 32, "0x168"]], "cavern": [[15, 133, 129, 63, 126, "0x214"]], "spike_room": [[15, 1, 129, 62, 94, "0x8F"]], "bricks": [[11, 0, 96, 16, 16, "0x5C"], [11, 32, 96, 16, 16, "0x5C"], [11, 64, 96, 16, 16, "0x5C"], [11, 0, 16, 16, 16, "0x5C"]],
+             "glow": [[26, 0, 192, 64, 64, "0x19F"], [26, 64, 192, 64, 64, "0x19F"]], "ark_side": [[18, 48, 0, 80, 24, "0x200"]], "lossoth_fire": [[20, 212, 80, 2, 45, "0x21F"], [20, 128, 88, 16, 37, "0x21A"]],
+             "disc_flash": [[18, 106, 208, 22, 16, "0x22D"]], "beast_hand": [[18, 160, 192, 32, 24, "0x230"]], "beast_bolt": [[19, 0, 16, 112, 17, "0x24A"]]},
+   "rect_banks": {"glow": 1, "ark_side": "set 5", "lossoth_fire": "set 3", "disc_flash": "set 4", "beast_hand": 3, "beast_bolt": 3, "stage_name": 4, "slime": 6, "lava": 1, "cavern": 1, "spike_room": 1, "bricks": 1},
    "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x50"], "4": [null, "0x49"], "5": [null, "0x48"], "6": [null, "0x49"], "9": [null, "0x4D"], "10": [null, "0x4F"], "11": [null, "0x50"], "12": [null, "0x5B"], "13": [null, "0x4C"]}
   },
   "bo7": {
