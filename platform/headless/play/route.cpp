@@ -166,7 +166,7 @@ struct Route {
   // To a place, with real buttons. He starts from wherever he stands; put off
   // his way (an enemy, a lift, a door) he thinks again.
   enum class Got { There, Away, No };
-  Got go(const Search::Goal& goal, int tries = 40) {
+  Got go(const Search::Goal& goal, int tries = 40, bool clear = false) {
     const int room = g.room_index();
     const uint32_t changes = g.room_changes();
     int lost = 0;  // plans in a row that found nothing
@@ -201,9 +201,9 @@ struct Route {
       lost = 0;
       // Three goes among the enemies as they are; after that they are beaten
       // and can't touch him on his way: it's the way that is being tried.
-      const bool alone = n >= 3;
+      const bool alone = clear || n >= 3;
       if (alone && !boss_here()) {
-        if (n == 3) { ++done.cleared; note("(enemies out of the way in " + g.room().id + ")"); }
+        if (n == (clear ? 0 : 3)) { ++done.cleared; note("(enemies out of the way in " + g.room().id + ")"); }
         g.beat_everything();
       }
       const std::vector<uint16_t> pads = s.pads(s.goal());
@@ -394,7 +394,9 @@ struct Route {
       for (int n = 0; n < 4 && !mine() && g.room_index() == port.room; ++n) {
         int x = o.x, y = o.y;
         for (const Enemy& e : g.enemies()) if (e.object == int(i) && !e.gone) { x = fx_floor(e.x); y = fx_floor(e.y); }
-        if (go(at(x, y - 8, 8, 20), 6) != Got::There) break;
+        const Got got = go(at(x, y - 8, 8, 20), 6, n > 0);
+        if (got == Got::No && n < 3) { if (!to_port(port)) return; continue; }
+        if (got != Got::There) break;
         for (int k = 0; k < 30 && !mine(); ++k) step();
         settle();
       }
@@ -429,6 +431,26 @@ struct Route {
         if (g.room_index() != port.room) { story("The coffin in " + r.id + " takes him to " + where()); add_port(""); }
       }
     }
+    // The doors between areas swing open when he walks against them, and take
+    // him through.
+    for (size_t i = 0; i < r.objects.size() && !over(); ++i) {
+      const Room::Object& o = r.objects[i];
+      if ((o.name != "red_door" && o.name != "sealed_door") || o.mode == 0x8000) continue;
+      const bool left = o.x < r.pixel_width() / 2;
+      const std::string way = r.id + (left ? "L" : "R") + std::to_string(o.y / 256);
+      if (went.count(way) || all.near(o.x, o.y, 40, 50) < 0) continue;
+      if (!poked.insert(way + "/" + std::to_string(g.relics().found)).second || !to_port(port)) continue;
+      Got got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12);
+      if (got == Got::No && to_port(port)) got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12, true);
+      for (int k = 0; k < 600 && g.room_index() == port.room && got == Got::There; ++k) step(left ? BTN_LEFT : BTN_RIGHT);
+      // (One in the middle of a room: from its other side.)
+      if (g.room_index() == port.room && to_port(port) && go(at(o.x + (left ? -24 : 24), o.y, 14, 40, true), 8, true) == Got::There)
+        for (int k = 0; k < 600 && g.room_index() == port.room; ++k) step(left ? BTN_RIGHT : BTN_LEFT);
+      settle();
+      if (g.room_index() == port.room) { note("the " + o.name + " of " + r.id + " stays shut"); ports[which].left_over = true; continue; }
+      went.insert(way);
+      add_port(" through the door of " + r.id);
+    }
     if (signature(g) != start) {
       ports[which].left_over = true;
       if (!to_port(port)) return;
@@ -447,13 +469,19 @@ struct Route {
       if (!to_port(port)) return;
       const Exit want = e;
       const int w = r.pixel_width(), h = r.pixel_height();
-      const Got got = go([=](const Player& p) {
+      const auto over_it = [=](const Player& p) {
         const int x = fx_floor(p.x), y = fx_floor(p.y);
         if (want.dir_x < 0) return x < 0 && y / 256 == along / 256;
         if (want.dir_x > 0) return x >= w && y / 256 == along / 256;
         if (want.dir_y < 0) return y < 4 && x / 256 == along / 256;
         return y >= h - 28 && x / 256 == along / 256;
-      });
+      };
+      Got got = go(over_it);
+      // Fallen where there is no way on from: again from the door.
+      for (int again = 0; again < 4 && got == Got::No && !over(); ++again) {
+        if (!to_port(port)) return;
+        got = go(over_it, 12, true);
+      }
       const uint32_t changes = g.room_changes();
       if (got == Got::There)  // over the edge: the next frame sees it
         for (int k = 0; k < 30 && !g.in_room_transition() && g.room_changes() == changes; ++k)

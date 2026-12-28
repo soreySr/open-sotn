@@ -367,6 +367,8 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
         if (!looked.insert({x / step, at / 32}).second) continue;
         const auto away = [&](const Player& q) {
           const int qx = fx_floor(q.x), qy = fx_floor(q.y);
+          for (const Room::Object& n : r.objects)  // (a door between areas opens for him)
+            if ((n.name == "red_door" || n.name == "sealed_door") && std::abs(n.x - qx) < 40 && std::abs(n.y - qy) < 48) return true;
           return qx < 0 || qx >= r.pixel_width() || qy < 4 || qy >= r.pixel_height() - 28;
         };
         if (!out[size_t(k)]) {
