@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -358,6 +362,81 @@ static void test_statue() {
   }
 }
 
+// With a picture of him: the cracks in the stone's first colour, on him and on
+// the pieces, which are his whole picture to begin with and then fall and thin.
+static void test_statue_drawn() {
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "requiem_statue_test";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  {
+    std::ofstream f(dir / "none.isprites", std::ios::binary);
+    f.write("RQIX\1\0\0\0\0\0", 10);
+    std::ofstream p(dir / "stone.palettes", std::ios::binary);
+    const auto u16 = [&](int v) { p.put(char(v & 0xFF)).put(char(v >> 8 & 0xFF)); };
+    p.write("RQPL", 4);
+    u16(2), u16(0);
+    for (const int n : {0x19E, 0x19F}) {
+      u16(n);
+      for (int k = 0; k < 16; ++k) u16(k == 1 ? 0x7C1F : k == 5 ? 0x03FF : 0);  // cracks violet, stone yellow
+    }
+  }
+  PlayerAnimData data;
+  data.anims.resize(0x100);
+  for (const Anim a : {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched}) data.anims[size_t(a)] = {{4, 1}, {0xFFFF, 0}};
+  data.frames = {{0, 0, 0, 0}, {-12, -24, 24, 48}};
+  data.pictures.resize(2);
+  data.pictures[1] = {24, 48, std::vector<uint32_t>(24 * 48, 0xFF808080u), std::vector<uint8_t>(24 * 48, 5)};
+  fill_effect_tables(true);
+  Game g = stone_game(1);
+  std::string err;
+  CHECK(g.load_sprite_sets(dir.string(), err), "%s", err.c_str());
+  g.set_view_width(ORIGINAL_SCREEN_W);
+  g.set_debug_overlay(false);
+  g.mutable_player().anim.data = &data;
+  run(g, 40);  // the dust settles
+  struct Seen { int stone = 0, crack = 0, lowest = 0; };
+  const auto look = [&] {
+    Framebuffer fb(ORIGINAL_SCREEN_W, SCREEN_H);
+    g.render(fb);
+    Seen s;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y);
+        const bool stone = red(c) > 200 && green(c) > 200 && blue(c) < 20, crack = red(c) > 200 && blue(c) > 200 && green(c) < 20;
+        s.stone += stone;
+        s.crack += crack;
+        if (stone || crack) s.lowest = std::max(s.lowest, y);
+      }
+    return s;
+  };
+  Seen s = look();
+  CHECK(s.stone == 24 * 48 && !s.crack, "whole: %d and %d", s.stone, s.crack);
+  int before = 0;
+  for (int tap = 0; tap < 3; ++tap) {
+    run(g, 1, BTN_LEFT);
+    run(g, 30);
+    s = look();
+    CHECK(s.crack > before && s.crack < 200 && s.crack + s.stone == 24 * 48, "tap %d: %d in the cracks", tap, s.crack);
+    before = s.crack;
+  }
+  const int foot = s.lowest;
+  run(g, 1, BTN_LEFT);
+  s = look();
+  CHECK(g.player().state == PlayerState::Hit && s.crack == before && s.crack + s.stone == 24 * 48, "free, the stone stands a moment more (%d, %d)", s.stone, s.crack);
+  int last = s.crack + s.stone, dropped = 0;
+  for (int k = 0; k < 12; ++k) {
+    run(g, 6);
+    s = look();
+    CHECK(s.crack + s.stone <= last, "it thins (%d after %d)", s.crack + s.stone, last);
+    last = s.crack + s.stone;
+    dropped = std::max(dropped, s.lowest - foot);
+  }
+  CHECK(last == 0 && dropped > 4, "and is gone, having dropped %d px (%d left)", dropped, last);
+  g.mutable_player().anim.data = nullptr;
+  fill_effect_tables(false);
+  std::filesystem::remove_all(dir);
+}
+
 // ---- landings, the robbery, the door ----
 
 static int times(Game& g, int id) {
@@ -457,6 +536,7 @@ int main() {
   test_door_dust();
   test_bridge_cut();
   test_statue();
+  test_statue_drawn();
   test_hip_view();
   test_balloons();
   test_hip_scene();

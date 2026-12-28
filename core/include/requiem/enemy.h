@@ -718,10 +718,10 @@ int enemy_walk(Enemy& e, const EnemyContext& c, const int16_t* sensors);
 int enemy_crawl(fx& x, fx& y, fx& vx, fx& vy, const EnemyContext& c, int state);
 // Small rising puffs of dust (the original's EntityExplosionVariantsSpawner):
 // `count` of them from (dx, dy) off `from`, `gap` px apart, sizes from `index`.
+void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap);
 // How one of a size (0-5) looks: its scale (0x100 as is) and how fast it rises.
 struct PuffLook { int scale = 0; fx rise = 0; };
 PuffLook enemy_puff_look(int size);
-void enemy_puffs(EnemyContext& c, const Enemy& from, int count, int params, int dx, int dy, int index, int gap);
 // The Underground Caverns' own creatures (caverns_enemies.cpp).
 void update_caverns_entity(Enemy& e, EnemyContext& c);
 // The Royal Chapel's (chapel_enemies.cpp).

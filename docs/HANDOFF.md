@@ -14,9 +14,72 @@ sections below name, so the disc is imported again. The steps "To run on the
 Mac" in each section still stand; one import does for all.
 
 Still missing from the normal castle, found by going through the original's
-object lists: nothing big. The librarian's tune (the echo's section, "Left"),
-and four small things in the landing dust's section. Nobody has played it
-through from a new file yet: that is the check that every relic can be reached.
+object lists: nothing big. The librarian's tune (the echo's section, "Left").
+Nobody has played it through from a new file yet: that is the check that every
+relic can be reached.
+
+## Done 2026-12-28: the normal castle's last details
+
+Branch `last-details`, on top of `main-castle`. **Importer version 50** (48 and
+49 are kept for the librarian's tune and the map): the disc is imported again.
+Written and tested without a disc.
+
+- **The talk after the Hippogryph** (`hip_meeting.h`): as he walks in the view
+  goes ahead of him, a pixel a frame, until he stands at 64 px across the
+  original's screen and Maria is in the picture. Once she is gone it comes back,
+  and only then is he let go (up to 64 frames later than before). The Belmonts'
+  balloons (entities 0x2D, 0x2E) open and close over the talk.
+- **Breaking out of stone** (`HeroEffects::Statue`). Most of its dust was in
+  already. New: each wriggle runs a line of eight dots of cracks through the
+  stone, and as he breaks out the stone stays where he stood and falls apart in
+  36 pieces over 72 frames (maker 39, `EntityPlayerDissolves`). The cracks also
+  show as he crumbles at 0 HP. Two corrections: all three statues burst in the
+  same dust, because the original changes his pose before it asks which one he
+  was, so maker 32 is never used; and the stone is heard moving under his cry.
+- **Landings:** the hard stomp's sound on every fall after a blow, as stone too.
+- **Death's robbery:** the hard landing's dust as he reels.
+- **The castle door:** sixteen puffs at his feet as his push through it runs
+  down.
+- **Was in already:** the piece behind the Clock Tower's bridge. It draws
+  nothing itself: it cuts the two outer sections off at the pit's edge, which
+  c839300 did. Only the comment in `clock_tower.cpp` still called it missing.
+- **Left out: the faerie's song.** The US faerie never sings. The code is in her
+  program (`tt_002/faerie.c`, `func_800F27F4`), but only for familiar 6, the
+  Sprite, whose card the Japanese release alone has; she is number 3 and is sent
+  past it whatever her level. The demon has none. Were it wanted all the same,
+  as an addition: the Sprite sings to him sitting in a chair, from level 50 (one
+  time in eight below level 90), after 2400 frames; the song fades out, Nocturne
+  (0x33F) plays once, the area's song comes back, and it is cut short when he
+  gets up.
+
+All of it but the talk's view and the time he is held there is picture and
+sound, outside the state hash. Tests: `tests/detail_tests.cpp` (its own
+program).
+
+To run on the Mac:
+1. `requiem_disc import CUE CACHE`. In the cache's `tables.json`,
+   `bo5.balloon_places` begins 172, 120 and ends 106, 154; `hero.stone_cracks` begins 0, 17, 33, 34 and ends
+   221, 238, 239. Anything else: the offsets in `game_tables.json` are off.
+2. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no state
+   hash should change; pictures only in a scenario that goes in through the
+   castle's door) and both
+   stand-in sweeps.
+3. The talk after the Hippogryph: Maria in the picture through all of it, the
+   balloons' pictures and colours (page 20 of the bank her own set comes from,
+   palettes 0x221 and 0x222), and that he can move once the view is back.
+4. Be turned to stone by a yellow Medusa Head: the cracks spreading at each tap
+   (in the stone's darkest colour), the pieces falling where he stood, the dust.
+5. Listen: a blow in the air should end in the hard stomp; as stone, stomp and
+   thud together.
+6. A new game: the dust as he is carried in through the castle's door, and as
+   Death robs him.
+
+Seen, not done:
+- The original also flashes him red for 6 frames and runs a shimmer over him
+  (0x58) as Death robs him.
+- The small words that pop up by him (maker 47, `EntityGuardText`): GUARD,
+  POISON, CURSE, STONE and those of the drinks. None is drawn anywhere; which
+  word is which is read off their places in the picture, not seen.
 
 ## Done 2026-12-28: what stands behind the Castle Keep
 
@@ -196,9 +259,8 @@ Left:
 - To compare with the original: the ripple of a change of shape
   (`TransformFx::edge_shift`) runs down him, while by the original's code the
   same sway runs up, as the ghosts' does here. Not touched.
-- Maker 32 (`maker::LOW_BURST`, breaking out of one look of stone) makes effect
-  24 by the Saturn's table, which `HeroEffects::make` doesn't draw. To check on
-  the disc.
+- Maker 32 makes effect 24 by the Saturn's table, which `HeroEffects::make`
+  doesn't draw. Nothing asks for it (see "the normal castle's last details").
 
 ## Done 2026-12-28: the game over screen
 
@@ -421,11 +483,8 @@ Left:
   was in already. `test_landing_dust`. With the disc: the core tests with
   `REQUIEM_TABLES`, and `tools/regression.sh`: no state hash should change,
   frame hashes only where he lands hard.
-  Seen beside it, not done: the hard stomp's sound is missing when he lands
-  after a blow or as stone (`step_hit`, `step_stone`); robbed of his gear he
-  should raise maker 0 too (`start_robbed`, PlayerStepUnk48); as stone, maker
-  39 as well; the castle door's push kicks up a stage effect
-  (`opening_run.h`).
+  The four things seen beside it are done since ("the normal castle's last
+  details").
 
 ## Done 2026-12-28: Maria in the Royal Chapel
 
@@ -807,7 +866,6 @@ past the mist door and spikes: it takes Form of Mist and the Spike Breaker. Mari
 
 Left for later:
 - The trapdoor's camera rebase (func_us_801A9CB8 step 3) and the lifts' bump-from-below dip.
-- Hippogryph scene: camera pan and the Belmont speech icons.
 
 ## The Richter fight (2026-12-28)
 
