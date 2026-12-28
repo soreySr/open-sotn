@@ -1,6 +1,12 @@
 {
  "_about": "Where each of the engine's game tables (core/include/requiem/game_tables.h) is stored on the US disc: file, byte offset, number type and count. Written from tools/find_game_tables.py; read by importer.cpp.",
  "tables": {
+  "wrp.places": {
+   "file": "ST/WRP/WRP.BIN",
+   "offset": 1628,
+   "type": "s16",
+   "count": 10
+  },
   "armor_lord.attacks": {
    "file": "ST/NO1/NO1.BIN",
    "offset": 11600,

@@ -21,6 +21,7 @@ RedDoor RedDoor::make(int object, int obj_x, int obj_y, int params, const Player
   RedDoor d;
   d.object = object;
   d.opens_right = params & 0x100;
+  d.inner = params & 0x10;
   d.x = obj_x + (d.opens_right ? -4 : 4);  // 4 px in from its object, away from the way it opens
   d.y = obj_y + 31;
   if (d.within_reach(p)) {  // arriving through it: open, and walk him clear
@@ -106,7 +107,9 @@ void RedDoor::write_wall(Room& room) const {
   for (int k = 0; k < 4; ++k) {
     const int ty = ty0 + k;
     if (tx < 0 || ty < 0 || tx >= room.width || ty >= room.height) continue;
-    room.codes[size_t(ty) * size_t(room.width) + size_t(tx)] = uint8_t(open() ? kOpenCode : kWallCode);
+    uint8_t* cell = &room.codes[size_t(ty) * size_t(room.width) + size_t(tx)];
+    *cell = uint8_t(open() ? kOpenCode : kWallCode);
+    if (inner && tx > 0) cell[-1] = *cell;
   }
 }
 

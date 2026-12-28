@@ -66,6 +66,7 @@ std::string save_to_text(const SaveData& s) {
   o << "center " << c.met_maria_cen << "\n";
   if (c.dream_name || c.succubus_talk) o << "dream " << c.dream_name << " " << c.succubus_talk << "\n";
   if (c.upper) o << "upper " << c.upper << "\n";
+  if (c.warps) o << "warps " << int(c.warps) << "\n";
   o << "map_squares " << s.map.squares << "\nmap ";
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
@@ -83,6 +84,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   bool header = false, center_met = false;
   int dream_name = 0, dream_talk = 0;
   uint32_t upper = 0;
+  int warps = 0;
   int line_no = 0;
   while (std::getline(in, line)) {
     ++line_no;
@@ -199,6 +201,8 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       ok = bool(v >> dream_name >> dream_talk);
     } else if (key == "upper") {
       ok = bool(v >> upper);
+    } else if (key == "warps") {
+      ok = bool(v >> warps);
     } else if (key == "map_squares") ok = bool(v >> s.map.squares);
     else if (key == "map") {
       ok = val.size() == s.map.bits.size() * 2;
@@ -218,6 +222,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   s.castle.dream_name = dream_name != 0;
   s.castle.succubus_talk = dream_talk != 0;
   s.castle.upper = upper;
+  s.castle.warps = uint8_t(warps & 0x1F);
   s.castle.inverted_open = s.castle.has(UpperFlag::InvertedOpen);
   if (!header) { error = "not a Requiem save"; return false; }
   out = std::move(s);

@@ -426,7 +426,7 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
       // 31 px below its object and 4 px in from it.
       for (const auto& o : ro.objects) {
         if (!cfg["door_tiles"].has(o.name)) continue;
-        const uint32_t row = num(cfg["door_tiles"][o.name]) + 16 * uint32_t(o.params & 0xFF);
+        const uint32_t row = num(cfg["door_tiles"][o.name]) + 16 * uint32_t(o.params & 0xEF);  // (0x10: it stands behind the scenery)
         const int dx = (o.params & 0x100) ? o.x - 4 : o.x + 4;
         const int tx = dx / 16, ty = (o.y + 31 - 24) / 16;
         for (int half = 0; half < 2; ++half)

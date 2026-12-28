@@ -16,6 +16,12 @@
  "dra_sets_with": "no3",
  "dra_sets_bank": 6,
  "stages": {
+  "wrp": {
+   "_about": "Warp rooms (wrp/warp.c): overlay set 1 the small rocks on the dais (frames 1-5); warp_disc, the round glow in the middle, all white: the room's code colours it.",
+   "rects": {"warp_disc": [[26, 0, 192, 64, 64, "0x15F"]]},
+   "rect_banks": {"warp_disc": 1},
+   "sets": {"1": [1, "0x0"]}
+  },
   "chi": {
    "_about": "Abandoned Mine: overlay sets 1 the stage's own objects (braziers and their pieces, the walls' and stairs' parts), 2 Gremlin, 3 Salem Witch, 4 her tribolt, 5 the curse's light, 6 the tribolt's burst, 7 Thornweed and Corpseweed, 8 Venus Weed; the stage-name banner from page 17 (its room's bank, 1); wall, room 5's cracked wall: its left, its right, its left with a layer gone (en_breakable_wall.c). Page shifts from the stage's set-up table (EInit).",
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
@@ -590,7 +596,7 @@
    "mar": [[0, 0]],
    "dre": [[0, 0]],
    "no4": [[0, 0]],
-   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]], "chi": [[0, 0]], "cat": [[0, 0]], "bo7": [[0, 0]], "bo1": [[0, 0]],
+   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]], "chi": [[0, 0]], "cat": [[0, 0]], "bo7": [[0, 0]], "bo1": [[0, 0]], "wrp": [[0, 0]],
    "no3": [
     [
      0,

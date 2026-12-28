@@ -1009,6 +1009,53 @@ static void test_clock_meeting() {
   CHECK(s.step == ClockMeeting::Turning, "skipping sends her straight off");
 }
 
+// The warp rooms (warp_room.h): what coming in opens, the way out and back in.
+static void test_warp_room() {
+  auto room = [](int number) {
+    std::string grid = "################\n";
+    for (int i = 0; i < 9; ++i) grid += "#..............#\n";
+    grid += "#.......P......#\n################\n";
+    Room r = make_room(grid.c_str());
+    r.stage = "wrp";
+    r.objects.push_back({"warp", 128, 144, number});
+    return r;
+  };
+  const Rect on{124, 150, 8, 40}, off{90, 150, 8, 40};
+  WarpRoom w;
+  w.enter(room(2), 30);
+  CHECK(w.active && w.opens() == 0b101 && !w.holds_player(), "its own way and the Entrance's open (%x)", w.opens());
+  w.update(off, true, 4);
+  w.update(on, false, 4);
+  CHECK(!w.holds_player(), "only up, on the middle, starts it");
+  w.update(on, true, 4);
+  CHECK(w.holds_player() && w.player_behind(), "up on the dais holds him");
+  int bang = 0, go = 0;
+  for (int f = 1; f < 400 && !go; ++f) {
+    const WarpRoom::Events e = w.update(on, false, 4);
+    if (e.bang) bang = f;
+    if (e.go) go = f;
+  }
+  CHECK(bang == 49 && go == 174, "the bang once the light passes 96, away once all is white (%d, %d)", bang, go);
+  CHECK(std::all_of(w.rocks.begin(), w.rocks.end(), [](const WarpRoom::Rock& r) { return r.state != WarpRoom::Rock::Lying; }),
+        "the rocks are off the ground");
+  CHECK(w.next(0b00101) == 0 && w.next(0b11111) == 3 && w.next(0b00111) == 0, "the next open room, round to the first");
+  WarpRoom alone;
+  alone.enter(room(0), 30);
+  CHECK(alone.next(1) == 0, "with nowhere else, back to itself");
+  w.enter(room(3), 128);
+  CHECK(w.phase == WarpRoom::Phase::Arriving && w.veil == 0xF8, "he arrives in white");
+  int clear = 0;
+  while (w.holds_player() && clear < 200) { w.update(on, true, 4); ++clear; }
+  CHECK(clear == 63, "which clears in 63 frames (%d)", clear);
+  for (int f = 0; f < 200; ++f) w.update(off, false, 4);
+  CHECK(std::all_of(w.rocks.begin(), w.rocks.end(), [](const WarpRoom::Rock& r) { return r.state == WarpRoom::Rock::Lying; }),
+        "and the rocks fall back");
+  SaveData sd, back;
+  sd.castle.warps = 0b01101;
+  std::string err;
+  CHECK(save_from_text(save_to_text(sd), back, err) && back.castle.warps == 0b01101, "saves keep the open warp rooms: %s", err.c_str());
+}
+
 static void test_red_door() {
   auto room = [](const char* spawn_row) {
     std::string grid = "################\n";
@@ -5721,6 +5768,7 @@ int main() {
   test_transform_effect();
   test_wide_view_enemy_stays();
   test_red_door();
+  test_warp_room();
   test_maria_scene();
   test_clock_meeting();
   test_center_chamber();

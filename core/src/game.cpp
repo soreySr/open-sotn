@@ -75,6 +75,8 @@ int Game::find_room_at(int wx, int wy) const {
 // left into it near the exit there leaves the room as its own edge would.
 // The edge's x at the player's place: the exit's screen, else 0.
 int Game::inner_exit(int px, int py) const {
+  for (const RedDoor& d : red_doors_)
+    if (d.inner && d.step == RedDoor::PassThrough) return d.wall_x();
   for (const Room::Object& o : room_.objects) {
     if (o.name == "room_exit" && px >= 0 && px < 256 && std::abs(px - o.x) < 16 && std::abs(py - o.y) < 32) return 256;
     if (o.name == "tower_exit" && !tower_exit_right(o.params) && px <= o.x + 16 && std::abs(py - o.y) < 48) return o.x;
@@ -319,7 +321,7 @@ void Game::step_room_transition() {
       if (--t.timer <= 0) t.phase = Transition::FADE_IN;
       return;
     case Transition::FADE_IN:
-      t.fade = std::max(0, t.fade - transition::FADE_STEP);
+      t.fade = t.white ? 0 : std::max(0, t.fade - transition::FADE_STEP);
       if (t.fade == 0) t = Transition{};
       return;
   }
@@ -1391,6 +1393,8 @@ void Game::start_room_scenery() {
   water_fx_.clear();
   cavern_.enter(room_);
   crypt_.enter(room_, castle_flags_.has(UpperFlag::SpikesLit));
+  warp_.enter(room_, fx_floor(player_.x));
+  castle_flags_.warps |= warp_.opens();
   sky_flashes_.clear();
   wildlife_.clear();
   marble_sky_.clear();
@@ -2857,7 +2861,7 @@ void Game::step(const InputFrame& input) {
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
                            !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
-                           !mechanisms_.no_pause;
+                           !mechanisms_.no_pause && !warp_.holds_player();
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
       menu_.open();
@@ -2882,6 +2886,7 @@ void Game::step(const InputFrame& input) {
   const bool dop_hold = dop_.active && dop_.hold > 0;
   if (dop_hold) --dop_.hold;
   const uint16_t held = dying_         ? 0
+                        : warp_.holds_player() ? 0
                         : dop_hold       ? dop_.pad
                         : run_.active    ? run_.pad
                         : door_.active   ? door_.pad
@@ -3251,6 +3256,7 @@ void Game::step(const InputFrame& input) {
   update_hip_fight();
   update_lair();
   update_richter();
+  update_warp_room(pressed);
   step_dream_hold();
   update_scylla();
   update_librarian();
@@ -3977,6 +3983,30 @@ int Game::room_named(const std::string& id) const {
 
 // On through a picture that is black already: set down in another room, and
 // the light comes back there.
+// The warp rooms (warp_room.h): pressing up on the dais, and on to the next
+// open room, at the same place in it.
+void Game::update_warp_room(uint16_t pressed) {
+  if (!warp_.active) return;
+  const bool ready = (player_.state == PlayerState::Stand || player_.state == PlayerState::Walk) &&
+                     player_.sub != sub::BACKDASH && !player_.swing.active && !dying_;
+  const WarpRoom::Events now = warp_.update(player_.hurtbox(), ready && (pressed & BTN_UP), cam_y_);
+  if (now.bang) play_sfx(sfx::TELEPORT_BANG_B);
+  for (const auto& at : now.rattles) play_sfx_at(sfx::WALL_DEBRIS_B, at[0] - cam_x_, at[1] - cam_y_);
+  if (!now.go) return;
+  int map_x = room_.map_x, map_y = room_.map_y, to = room_index_;
+  if (WarpRoom::square(warp_.next(castle_flags_.warps), map_x, map_y))
+    for (size_t k = 0; k < world_.size(); ++k)
+      if (world_[k].stage == room_.stage && world_[k].map_x == map_x && world_[k].map_y == map_y) to = int(k);
+  transition_ = Transition{};
+  transition_.phase = Transition::FADE_OUT;
+  transition_.fade = 0xFF;  // the picture is white already, and stays so until he is there
+  transition_.white = true;
+  transition_.target = to;
+  transition_.teleport = true;
+  transition_.tx = fx_floor(player_.x);
+  transition_.ty = fx_floor(player_.y);
+}
+
 void Game::leave_through_black(const char* room, int x, int y) {
   const int to = room_named(room);
   if (to < 0) return;
@@ -4375,6 +4405,7 @@ void Game::render(Framebuffer& fb) const {
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
+  set_warp_room(&warp_);
   set_catacombs(&crypt_, &room_, &mechanisms_, &player_, &enemies_);
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
@@ -4476,6 +4507,7 @@ void Game::render(Framebuffer& fb) const {
   draw_richter_lights(fb, vx, cam_y_);
   draw_richter_veil(fb);
   draw_health(fb);
+  draw_warp_veil(fb, vx, room_.pixel_width());
   if (dialogue_.active || dialogue_.box) {
     const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
     if (cs != cutscenes_.end())
@@ -4489,7 +4521,7 @@ void Game::render(Framebuffer& fb) const {
   if (librarian_.menu) draw_librarian_card(fb, librarian_, sprites_.get(), (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (librarian_.here) draw_librarian_shop(fb, librarian_, sprites_.get(), items_, status_, (fb.width() - ORIGINAL_SCREEN_W) / 2);
   if (librarian_.here) draw_librarian_lists(fb, librarian_, sprites_.get(), items_, enemy_book_, status_, (fb.width() - ORIGINAL_SCREEN_W) / 2);
-  if (transition_.fade > 0) {  // the room change's fade: subtracted from every pixel
+  if (transition_.fade > 0 && !transition_.white) {  // the room change's fade: subtracted from every pixel
     const int k = transition_.fade;
     for (int y = 0; y < fb.height(); ++y)
       for (int x = 0; x < fb.width(); ++x) {
@@ -4706,6 +4738,8 @@ uint64_t Game::state_hash() const {
   // (Each left out while it isn't there, so older hashes hold.)
   if (ric_.active) mix(ric_.hash());
   if (lair_.active) mix(lair_.hash());
+  if (castle_flags_.warps) mix(uint32_t(castle_flags_.warps) | 0xB0000000u);
+  if (warp_.active) mix(warp_.hash());
   if (richter_scene_.active()) mix(richter_scene_.hash());
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);

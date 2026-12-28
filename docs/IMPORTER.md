@@ -54,6 +54,10 @@ the core tests guard the importer's output. A developer cache:
 
 ## Open items (must not be dropped)
 
+- **The warp rooms (wrp)** are imported: five rooms and five loading corridors,
+  the glow's picture (`warp_disc`), the rocks (set 1, bank 1) and where the
+  rooms lie on the map (`wrp.places`). Their ways are in `warp_room.h`. TODO:
+  Olrox's Quarters' side, with no2.
 - **The Abandoned Mine (chi), the Catacombs (cat), Cerberus's room (bo7) and
   Granfaloon's (bo1).** Imported Dec 27 2026. New in `rooms.json`:
   `tile_states`, a stage's tiles recoloured by its palette programs, written

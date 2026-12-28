@@ -6,7 +6,8 @@
 // - Parameter: bit 0x100 clear, the door opens to the left (it stands in a
 //   room's left edge and leads left); set, to the right. The low byte picks
 //   the row of the stage's red door tile table: four tiles for its doorway
-//   shut, four open (written as room swaps by import_rooms.cpp).
+//   shut, four open (written as room swaps by import_rooms.cpp); bit 0x10
+//   aside (see `inner`).
 // - The door sits 31 px below its object and 4 px in from it (away from the
 //   way it opens).
 //   While closed it fills the four tiles stacked from 24 px above it with
@@ -56,6 +57,12 @@ struct RedDoor {
   // shut until the Jewel of Open is active. Without it, walking into the door
   // once shows "Magically sealed" (once per visit: the entity's flag).
   bool sealed = false;
+  // The Outer Wall's door to its warp room (parameter bit 0x10; decomp:
+  // st/no1/e_red_door.c) stands a screen inside its room, in the tower's own
+  // wall: he and the leaf pass behind the scenery, the wall's column beside
+  // it opens with it, and the room ends there while he is let through.
+  bool inner = false;
+  int wall_x() const { return tile_x() * 16; }  // where the room ends then
   bool unlocked = true;  // set by the game each frame: the Jewel of Open is on
   bool told = false;     // the message was shown this visit
   bool notice = false;   // show the message this frame

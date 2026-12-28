@@ -21,6 +21,7 @@
 #include <map>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "requiem/collision.h"
@@ -1882,6 +1883,7 @@ void draw_waterfall(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   for (int x = -8, k = 0; x < w * TILE_SIZE; x += 24, ++k)
     draw_sprite(fb, g_sprite_bank->palettes, *set, 9 + (t / 4 + k) % 4, x0 + x, y0 + h * TILE_SIZE - 10, d);
 }
+std::function<void()> g_hero_deep;  // draws him (and a door's leaf) behind the tiles, when that is where he is
 const std::vector<Enemy>* g_falls = nullptr;  // the room's entities, for the falls behind its tiles
 
 // Granfaloon comes up from under its room's floor: what is deeper than the
@@ -1994,6 +1996,9 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   draw_catacombs(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   draw_behind_tiles(fb, room, cam_x, cam_y);
+  draw_warp_glow(fb, cam_x, cam_y);
+  if (g_hero_deep) g_hero_deep();
+  draw_warp_light(fb, cam_x, cam_y);
   if (fg_layer_z(room) <= kPlayerZ)
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
   draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
@@ -3406,6 +3411,23 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
                   const CastleDoor* castle_door, const std::vector<Critter>* critters,
                   const std::vector<SkyFlash>* sky_flashes) {
   g_falls = enemies;
+  // Behind the tiles: a door inside the room, and him as he goes through it
+  // or stands in a warp room's light.
+  const bool show_hero = !hide_player;
+  bool deep_door = false, hero_deep = hero_behind_tiles();
+  if (g_red_doors)
+    for (const RedDoor& d : *g_red_doors)
+      if (d.inner) { deep_door = true; hero_deep |= d.step == RedDoor::PassThrough || d.step == RedDoor::PushOut; }
+  hero_deep = hero_deep && room.has_art() && !show_collision;
+  hide_player |= hero_deep;
+  g_hero_deep = nullptr;
+  if (deep_door || hero_deep)
+    g_hero_deep = [&, show_hero, hero_deep] {
+      if (g_red_doors)
+        for (const RedDoor& d : *g_red_doors)
+          if (d.inner) draw_red_door(fb, d, cam_x, cam_y);
+      if (hero_deep && show_hero) draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
+    };
   auto draw_actors = [&]() {
     if (props)
       for (const Prop& p : *props) draw_prop(fb, p, candle_sprites, cam_x, cam_y);
@@ -3420,8 +3442,10 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     size_t i = 0;
     // The red doors' leaves, at the player's priority less 0x20.
     for (; i < order.size() && order[i]->z <= kPlayerZ - 0x20; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    draw_warp_rocks(fb, cam_x, cam_y);
     if (g_red_doors)
-      for (const RedDoor& d : *g_red_doors) draw_red_door(fb, d, cam_x, cam_y);
+      for (const RedDoor& d : *g_red_doors)
+        if (!d.inner || !room.has_art() || show_collision) draw_red_door(fb, d, cam_x, cam_y);
     if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
     draw_richter_actors(fb, cam_x, cam_y);
     if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y);
@@ -3456,6 +3480,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
   if (room.has_art() && !show_collision) {
     g_sky_flashes = sky_flashes;
     draw_room_art(fb, room, cam_x, cam_y, lightning_lit, object_slots, props, blocks, stage_sprites);
+    g_hero_deep = nullptr;
     g_sky_flashes = nullptr;
     if (castle_door && room.pages) draw_castle_door(fb, *room.pages, *castle_door, cam_x, cam_y);  // priority 0x6A
     draw_actors();

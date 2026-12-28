@@ -32,6 +32,7 @@
 #include "requiem/mist_cloud.h"
 #include "requiem/transform_fx.h"
 #include "requiem/red_door.h"
+#include "requiem/warp_room.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/twin_boss.h"
 #include "requiem/hippogryph.h"
@@ -687,6 +688,8 @@ private:
   int water_index_ = -1;      // the room's first water area (alu_water_effect), -1 none
   int water_count_ = 0;       // and how many it has
   WaterEffects water_fx_;     // what he throws up in it
+  WarpRoom warp_;             // the warp rooms' dais
+  void update_warp_room(uint16_t pressed);
   CatacombsScenery crypt_;    // the Catacombs' lava, cavern and dark spike room
   CavernScenery cavern_;      // the Underground Caverns' falls and pools
   int roar_ = 0;              // the great fall's sound as last set (volume << 8 | pan + 8), 0 off
@@ -759,6 +762,7 @@ private:
     int dx = 0, dy = 0;  // map offset from the old room to the new one (px)
     int dir_y = 0;       // -1 out through the top, 1 through the bottom, 0 left or right
     bool link = false;   // a hand-picked link (Room::exit_right): start at the new room's spawn point
+    bool white = false;     // through white, not black: a warp room's way out (warp_room.h)
     bool teleport = false;  // into another stage (StageTeleport): Alucard at tx, ty there
     int tx = 0, ty = 0;
   } transition_;

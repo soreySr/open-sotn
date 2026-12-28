@@ -21,7 +21,8 @@
   "chi",
   "cat",
   "bo7",
-  "bo1"
+  "bo1",
+  "wrp"
  ],
  "start": "no3_18",
  "dra": {
@@ -33,6 +34,7 @@
  },
  "palette_table": "0x90",
  "per_stage": {
+  "wrp": {"door_tiles": {"red_door": "0x80180508"}},
   "chi": {"door_tiles": {"red_door": "0x80180768"},
    "_tile_sets": "The Abandoned Mine (en_demon_switch_wall.c, en_falling_stairs.c, en_breakable_wall.c): room 3's wall that the demon's switch slides away, a column at a time, and its overhang in place, broken off and landed; room 5's cracked wall, a column at a time; room 8's ledge.",
    "tile_sets": {"3": [

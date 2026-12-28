@@ -178,6 +178,7 @@ struct CastleFlags {
   // The Royal Chapel's, the Castle Keep's and their bosses' flags, a bit each
   // (UpperFlag), saved as one number.
   uint32_t upper = 0;
+  uint8_t warps = 0;  // WRP_UNLOCKS: the warp rooms he has been in, a bit each (warp_room.h)
   bool has(UpperFlag f) const { return (upper >> unsigned(f)) & 1; }
   void set(UpperFlag f, bool on = true) {
     if (on) upper |= 1u << unsigned(f);

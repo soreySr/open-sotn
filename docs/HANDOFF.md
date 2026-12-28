@@ -237,8 +237,29 @@ Done: both stages with their bosses, chi and cat with bo7 (Cerberus) and bo1 (Gr
 Left for later:
 - The demon switch opens only to the demon familiar, so mine rooms 4, 5 and 6 (Venus Weed, the Ring of Ares) can't be
   reached in play until the familiars exist.
-- The Mine's far right door (chi_13) leads to the warp room, which its own thread builds.
 - The echo's light in the spike room ignores the bat's lean.
 - The Grave Keeper at a ledge: TODO(verify) in `catacombs_enemies.cpp`.
 - Kicked up past the top of his room, Granfaloon jumps to the left limit: the original's own slip, kept on purpose.
 - Bosses' fights were watched with scripted buttons, not yet played by a person: difficulty and feel are unchecked.
+
+## The warp rooms (2026-12-27)
+
+Done: the normal castle's five warp rooms and their loading corridors (stage wrp; IMPORTER_VERSION 33).
+
+- `warp_room.h/.cpp`: the dais, its light, the white, the rocks and the order of the rooms; `render_warp.cpp` draws
+  them. `Game::update_warp_room` starts it (up on the middle of the dais, standing or walking) and changes the room,
+  staying white (`Transition::white`). The rooms he has been in are `CastleFlags::warps`, saved as "warps N".
+- While the light takes him he is drawn behind the room's tiles (`g_hero_deep` in `render.cpp`).
+- The Outer Wall's red door to its warp room (no1_13, parameter bit 0x10) stands a screen inside its room:
+  `RedDoor::inner`. It opens the wall's column beside it, he passes behind the scenery, and `Game::inner_exit` ends the
+  room there while he is let through. The importer leaves the bit out of the door's tile row.
+- Walked both ways: Castle Entrance (both versions of it, in), Abandoned Mine, Outer Wall, Castle Keep. Probes:
+  `~/Documents/Requiem-assets/_probe/warp/` (`probe` with WARPS=bits, `links`, `checks.sh`).
+
+Left for later:
+- Olrox's Quarters' warp room (wrp_01) works, but its way out (wrp_07 to no2_06) leads nowhere until no2 is imported;
+  he is held at the corridor's edge. It can only be reached from no2, so nobody can get stuck there in play.
+- The rooms are silent: the stage table names song 767, which is no song. TODO(verify) against the original.
+- Whether he can start a warp in mid-air in the original isn't known; here he must be on the ground.
+- Not played by a person or listened to yet.
+- The inverted castle's warp rooms (rwrp) wait for that castle.

@@ -153,6 +153,16 @@ void draw_dream_backdrop(Framebuffer& fb, int cam_x, int cam_y, int ox, int z);
 void draw_dream_veil(Framebuffer& fb, const DreamScene& s);
 // One frame of a stage picture (<stage>_<name>) in a palette; null without it.
 const Framebuffer* stage_picture_piece(const char* name, int palette, int piece);
+// The warp rooms (warp_room.h, render_warp.cpp): the glow and the light over
+// it behind the room's tiles, the rocks before them, the white over it all;
+// and whether he stands behind the tiles, between glow and light.
+struct WarpRoom;
+void set_warp_room(const WarpRoom* w);
+bool hero_behind_tiles();
+void draw_warp_glow(Framebuffer& fb, int cam_x, int cam_y);
+void draw_warp_light(Framebuffer& fb, int cam_x, int cam_y);
+void draw_warp_rocks(Framebuffer& fb, int cam_x, int cam_y);
+void draw_warp_veil(Framebuffer& fb, int cam_x, int room_w);
 // The Catacombs' scenery (catacombs_scenery.h, render_catacombs.cpp), by
 // priority in [z0, z1); whether he is drawn over its dark; and what of its
 // mechanisms isn't simply a picture of set 1 (true if it was all of m).

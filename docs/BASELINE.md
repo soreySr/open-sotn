@@ -82,6 +82,11 @@ again, so the disc scenarios' state hashes change. Every frame hash is the
 same, and the previous cache (without those stages) gives the previous lines
 exactly with this build.
 
+The warp rooms (Dec 27 2026): adding wrp's 10 rooms moves the place of the
+rooms packed after the disc's, so the `layered` scenario's state hash
+changes. Its frame hash is the same, and the previous cache (without wrp)
+gives the previous lines exactly with this build.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
@@ -89,6 +94,6 @@ no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_disc: hash 4e95b2243eb8d778 frames:705b65cd6d74b83b n=22
 packs_disc_r5: hash aa951dd6174b8017 frames:efd1b3da0a3f27c3 n=22
 front: hash 78dbb6d3aceaed6e frames:627bb6b0489b9a9c n=22
-layered: hash 13864bbaecc5c6c0 frames:ea041062ffe67e48 n=22
+layered: hash 7d2313cab26c5882 frames:ea041062ffe67e48 n=22
 default_layers: hash 78dbb6d3aceaed6e frames:627bb6b0489b9a9c n=22
 ```
