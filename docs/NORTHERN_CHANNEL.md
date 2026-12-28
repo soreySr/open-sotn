@@ -76,8 +76,8 @@ The stage is drawn on the castle's own map (`"map_shift"`, the owner's word of
 2026-12-28), left of the entrance, once he has been in it. The picture is made
 27 squares wider for that. The shift is one square: the loading room and the
 shaft beside it both stand at x 2, so on the map the channel moves one to the
-left and the two meet at the red door. It still counts for nothing in the
-castle's percentage.
+left and the two meet at the red door. It counts for nothing in the
+castle's percentage: the owner's decision, since it is a modded level.
 
 ## Water
 

@@ -262,6 +262,7 @@ static void hidden_ways() {
 // channel still had a page to itself (the file is the same).
 static void joined_map() {
   const fs::path dir = scratch("joined");
+  fs::create_directories(dir / "packs");
   {
     std::vector<char> file(4 + 4 + 0x8000 + 32 + 1024 + 32, 0x55);  // every square floor
     const char head[8] = {'R', 'Q', 'M', 'P', 1, 0, 0, 0};
@@ -338,6 +339,19 @@ static void joined_map() {
     std::string text = save_to_text(g.make_save());
     SaveData back;
     CHECK(save_from_text(text, back, err) && back.map.pages["nch"].size() == 60, "kept in the save");
+    // With the pack switched off its squares don't show but stay in the save,
+    // so they are back when it is switched on again.
+    Game off;
+    fs::copy(fs::path(REQUIEM_CONTENT_DIR) / "packs" / "example-annex", dir / "packs" / "example-annex",
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    CHECK(off.load_packs({(dir / "packs").string()}, err) == 1, "%s", err.c_str());
+    CHECK(off.load_castle_map((dir / "castle.rqmap").string(), err), "%s", err.c_str());
+    back.room = "annex_hall";
+    off.apply_save(back);
+    run(off, 2);
+    for (int f = 0; f < 200 && !off.map_screen().active(); ++f) press(off, BTN_SELECT);
+    CHECK(off.map_screen().active() && !off.map_span().wide(), "without the pack: the castle alone");
+    CHECK(off.make_save().map.pages["nch"].size() == 60, "and nothing forgotten");
   }
   fs::remove_all(dir);
 }

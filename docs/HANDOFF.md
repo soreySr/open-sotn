@@ -39,7 +39,12 @@ The Northern Channel is part of the castle's map (asked for the same day):
 of it fits at 16:9 and wider; at 16:10 too; at 4:3 and the original's width
 Left and Right slide the map. Until he has been in the channel the map is the
 original's. Saves are unchanged. It isn't counted in ROOMS or the percentage,
-which also feed the Walk Armor and spell damage: the owner's to decide.
+which also feed the Walk Armor and spell damage. The owner's decision
+(2026-12-28): it stays out, since the channel counts as a modded level, to be
+switched on and off once there is a mod manager. Switched off, its squares stay
+in the save. For the mod manager: a save made inside the channel, loaded with
+it off, names a room that isn't there, and `apply_save` then puts him in the
+start room.
 
 Tests: `tests/map_tests.cpp`: made-up rooms for all 26 stages, the Channel's
 own rooms (60 squares), two sessions from the title screen, the hidden ways,
