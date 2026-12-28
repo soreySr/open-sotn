@@ -13,6 +13,7 @@
 #include "requiem/player.h"
 #include "requiem/game_tables.h"
 #include "requiem/sfx_ids.h"
+#include "requiem/subweapons.h"
 
 #include <cstdlib>
 
@@ -194,6 +195,8 @@ const char* player_state_name(PlayerState s) {
     case PlayerState::Stuck: return "STUCK";
     case PlayerState::Robbed: return "ROBBED";
     case PlayerState::Grabbed: return "GRABBED";
+    case PlayerState::Spell: return "SPELL";
+    case PlayerState::SwordWarp: return "SWORD WARP";
     case PlayerState::Stone: return "STONE";
   }
   return "?";
@@ -431,8 +434,10 @@ bool Player::check_gravity_boots(uint16_t held, uint16_t pressed, const Relics& 
 // ---------------------------------------------------------------------------
 
 void Player::step_stand(uint16_t held, uint16_t pressed, const Relics& r, PlayerState start) {
-  decelerate_x(phys::GROUND_DECEL);
-  if (physics(GROUND_FLAGS, held, pressed, r, start)) return;
+  decelerate_x(swing_drag());
+  // A dash carries on over an edge until its fifth pose (step_swing_kind).
+  const bool dashing = swing_drag() != phys::GROUND_DECEL;
+  if (physics(dashing ? GROUND_FLAGS & ~F_FALL_OFF_EDGE : GROUND_FLAGS, held, pressed, r, start)) return;
 
   int local = 3;  // 1: may start walking, 2: may press up, 4: return to plain standing
   if (sub == sub::BACKDASH) {
@@ -1700,8 +1705,25 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   const WeaponData::Weapon* wpn2 = nullptr;
   const bool data_swing2 = (pressed & BTN_ATTACK2) && data_swing_for(weapon_item2, equip2, wpn2);
   bool started = false;
-  threw = false;
-  if (throw_request && (pressed & throw_button) && !hit_pending && can_swing() && !swing_locked() &&
+  threw = obeyed = false;
+  if (ordered) {
+    const WeaponData::Equip* oe = nullptr;
+    const WeaponData::Weapon* ow = nullptr;
+    if (order.kind == Order::Swing && !hit_pending && can_swing() && !swing_locked() && data_swing_for(order.item, oe, ow)) {
+      start_data_swing(held, *oe, *ow, order.item, order.hand);
+      started = obeyed = true;
+    } else if (order.kind == Order::Pose && !hit_pending && can_swing()) {
+      started = strike_pose(order);
+      obeyed = true;
+    } else if (order.kind == Order::Warp && !hit_pending && can_swing()) {
+      swing.active = false;
+      vx = vy = 0;
+      set_state(PlayerState::SwordWarp, 0);
+      anim.set(Anim(order.anim));
+      warp_over = false;
+      obeyed = true;
+    }
+  } else if (throw_request && (pressed & throw_button) && !hit_pending && can_swing() && !swing_locked() &&
       start_throw(throw_request)) {
     started = true;
   } else if (data_swing && (pressed & BTN_ATTACK) && !hit_pending && can_swing() && !swing_locked()) {
@@ -1711,27 +1733,18 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
     start_data_swing(held, *equip2, *wpn2, weapon_item2, 1);
     started = true;
   }
+  if (swing.active && swing.data && !started) step_swing_kind(held, pressed);
   if (swing.active && swing.data) {
     if (started) {
       // The swing's first frame: the original's attack check returns before
       // the rest of the step, so a held direction can't turn the swing
       // straight back into a walk (the running attack).
-      held = state == PlayerState::Crouch ? uint16_t(BTN_DOWN) : uint16_t(held & (BTN_JUMP | air_dirs(held)));
+      // (A thrower holding Up goes on holding it: letting go ends the pose.)
+      const uint16_t kept = swing.item < 0 ? BTN_JUMP | BTN_UP : BTN_JUMP;
+      held = state == PlayerState::Crouch ? uint16_t(BTN_DOWN) : uint16_t(held & (kept | air_dirs(held)));
       pressed = 0;
     } else if (swing_locked()) {
-      const bool ground = state == PlayerState::Stand || state == PlayerState::Walk;
-      if (ground && anim.pose < 3 && !swing.failed) {
-        // Early on, a standing swing can still turn round, or drop into the
-        // crouching swing at the same point (the original swaps the
-        // animation without restarting it).
-        check_move_direction(held);
-        if (held & BTN_DOWN) {
-          const AnimTimer keep = anim;
-          start_crouch(sub::CROUCH_HOLD, vx);
-          anim = keep;
-          anim.anim = Anim(swing_first_anim() + 2);
-        }
-      }
+      step_swing_swap(held);
       // Committed: no walking, jumping or other moves. A crouching swing
       // keeps the crouch; in the air, holding jump still makes a higher
       // jump and a held direction keeps Alucard's air speed (PlayerStepJump's
@@ -1743,8 +1756,8 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   update_guard(held, pressed, started);
   // The stand-in sword: start on the press, then hold movement while a ground
   // swing runs (a crouching swing keeps the crouch).
-  if (!data_swing && !swing.active && (pressed & BTN_ATTACK) && !hit_pending && can_swing() &&
-      !shield_in_hand(0)) {
+  const bool plain = ordered ? order.kind == Order::Swing && !obeyed : !data_swing && (pressed & BTN_ATTACK);
+  if (plain && !swing.active && !hit_pending && can_swing() && !shield_in_hand(0)) {
     swing = Swing{};
     swing.active = true;
     swing.id = ++swing_count;
@@ -1775,6 +1788,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
     case PlayerState::Stand: case PlayerState::Walk: case PlayerState::Crouch: case PlayerState::Fall:
     case PlayerState::Jump: case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stuck:
     case PlayerState::Robbed: case PlayerState::Stone: case PlayerState::Grabbed:
+    case PlayerState::Spell: case PlayerState::SwordWarp:
       low_ceiling = ceiling_level(room);
       break;
     default:
@@ -1787,11 +1801,12 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   if (hit_pending) {
     start_hit();  // the hit's setup replaces this frame's normal step
   } else {
-    if (state != PlayerState::Hit && state != PlayerState::Stone) {
+    if (state != PlayerState::Hit && state != PlayerState::Stone && state != PlayerState::Spell &&
+        state != PlayerState::SwordWarp) {
       if (!check_gravity_boots(held, pressed, relics)) check_qcf(held);
     }
     if (transform_lockout > 0) --transform_lockout;
-    if (state != PlayerState::Stone) try_transform(pressed, relics);
+    if (state != PlayerState::Stone && state != PlayerState::Spell && state != PlayerState::SwordWarp) try_transform(pressed, relics);
     switch (state) {
       case PlayerState::Stand:    step_stand(held, pressed, relics, start); break;
       case PlayerState::Walk:     step_walk(held, pressed, relics, start); break;
@@ -1810,6 +1825,8 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
       case PlayerState::Robbed:   step_robbed(); break;
       case PlayerState::Stone:    step_stone(pressed); break;
       case PlayerState::Grabbed:  vx = vy = 0; break;
+      case PlayerState::Spell:    step_spell(held); break;
+      case PlayerState::SwordWarp: step_sword_warp(); break;
     }
   }
   if (state == start && state_timer == timer_before) ++state_timer;
@@ -2256,9 +2273,217 @@ int Player::swing_first_anim() const {
 
 bool Player::swing_locked() const {
   if (!swing.active || !swing.data || !weapons) return false;
-  if (swing.failed) return true;  // the original: lock pose 0xFF
+  if (swing.failed || swing.kind == kind::HELD_TO_END || swing.kind == kind::TWO_HANDED) return true;
   const WeaponData::Equip* e = weapons->equip(swing.item);
   return e && anim.pose < e->lock;
+}
+
+// What is special about some kinds of swing (Equip::kind; the original gives
+// each a sub-step of its own in PlayerStepStand, ..Crouch and ..Jump).
+namespace {
+constexpr Anim kDashInAir = Anim(0x6C);  // a dash that left the ground
+}
+
+// A swing begins: the wind-ups, the dashes and the ones that loop.
+void Player::begin_swing_kind(uint16_t held, int which, int first_anim) {
+  swing.kind = which;
+  swing.swaps = which != kind::HELD_TO_END && which != kind::TWO_HANDED &&
+                (which < kind::WIND_UP || which > kind::SHORT_WIND_UP || which == kind::FIST_MOVE);
+  switch (which) {
+    case kind::HELD_TO_END:
+      // From the ground only, and always on his feet.
+      if (state == PlayerState::Crouch) { const AnimTimer keep = anim; start_stand(0); anim = keep; }
+      anim.set(Anim(first_anim + (contact.at_ledge ? 1 : 0)));
+      swing.swaps = false;
+      vx = 0;
+      break;
+    case kind::WIND_UP: case kind::WIND_UP + 1: case kind::WIND_UP + 2: case kind::WIND_UP + 3:
+    case kind::SHORT_WIND_UP: case kind::HOLD_POSE: case kind::DASH: case kind::LUNGE: case kind::LOOP: {
+      const bool air = state == PlayerState::Jump || state == PlayerState::Fall;
+      // All but the ones made for the air end up on his feet.
+      if (air && (which == kind::LOOP || which == kind::LUNGE)) {
+        set_state(PlayerState::Jump, sub::JUMP_FALL);
+      } else {
+        start_stand(0);
+        anim.set(Anim(first_anim + (contact.at_ledge ? 1 : 0)));
+      }
+      swing.crouch = false;
+      if (which == kind::LUNGE && air) anim.set(Anim(first_anim + (contact.at_ledge ? 1 : 0)));
+      if (which == kind::DASH || which == kind::LUNGE) {
+        check_move_direction(held);
+        set_speed_x(which == kind::DASH ? FX(5) : FX(2));
+        if (!air) vy = 0;
+      } else {
+        vx = vy = 0;
+      }
+      swing.wait = which == kind::SHORT_WIND_UP ? 10 : which == kind::LOOP ? 0x80 : 40;
+      break;
+    }
+    default: break;
+  }
+}
+
+// Each later frame, before his own step. The clock numbers are the ones of
+// the frame before: a pose with 1 frame left moves on this frame.
+void Player::step_swing_kind(uint16_t held, uint16_t pressed) {
+  if (swing.failed || swing.item < 0) return;
+  const uint16_t button = swing.hand ? BTN_ATTACK2 : BTN_ATTACK;
+  const bool back = held & (facing_left ? BTN_RIGHT : BTN_LEFT);
+  const bool air = state == PlayerState::Jump || state == PlayerState::Fall;
+  const bool last = anim.timer == 1;
+  switch (swing.kind) {
+    case kind::PLAIN: case kind::FIST_MOVE:  // the arm stays out while the button is held
+      if (!air && anim.pose == 7 && (held & button)) anim.timer = 2;
+      break;
+    case 7: case 9:
+      if (!air && anim.pose == 6 && (held & button)) anim.timer = 2;
+      break;
+    case kind::WIND_UP: case kind::WIND_UP + 1: case kind::WIND_UP + 2: case kind::WIND_UP + 3: case kind::SHORT_WIND_UP:
+      if (state == PlayerState::Stand && anim.pose == 0) anim.timer = --swing.wait == 0 ? 1 : 2;
+      break;
+    case kind::DASH: case kind::LUNGE:
+      if (last && anim.pose == 4 && (air || !contact.ground) && anim.anim != kDashInAir) {
+        // Off the ground: the rest of it is one falling pose.
+        if (!air) { const fx keep = vx; set_state(PlayerState::Jump, sub::JUMP_FALL); vx = keep; }
+        const AnimTimer keep = anim;
+        anim.anim = kDashInAir;
+        anim.pose = 5;
+        anim.timer = keep.timer;
+      }
+      break;
+    case kind::LOOP: {
+      if (swing.wait > 0) --swing.wait;
+      const int from = air ? 3 : 4, to = air ? 1 : 2;
+      if (last && anim.pose == from && swing.wait) anim.pose = to;
+      const bool stop = air ? (pressed & (BTN_DOWN | BTN_UP)) != 0 : (pressed & BTN_DOWN) || back;
+      if (stop || anim.pose == from + (air ? 1 : 2)) swing.kind = kind::PLAIN;
+      break;
+    }
+    case kind::HOLD_POSE:
+      if (swing.wait > 0) --swing.wait;
+      if (last && anim.pose == 6 && swing.wait) anim.timer = 2;
+      if (anim.pose == 10 || (pressed & (BTN_DOWN | BTN_UP)) || back) swing.kind = kind::WIND_UP - 3;
+      break;
+    default: break;
+  }
+}
+
+// In a swing's first poses on the ground he can still turn round, or go from
+// standing to crouching and back at the same point of it.
+void Player::step_swing_swap(uint16_t held) {
+  const int until = swing.kind == kind::PLAIN || swing.kind == kind::FIST_MOVE ? 2 : 3;
+  if (swing.failed || !swing.swaps || anim.pose >= until) return;
+  const AnimTimer keep = anim;
+  if (state == PlayerState::Stand || state == PlayerState::Walk) {
+    check_move_direction(held);
+    if (held & BTN_DOWN) {
+      start_crouch(sub::CROUCH_HOLD, vx);
+      anim = keep;
+      anim.anim = Anim(swing_first_anim() + 2);
+    }
+  } else if (state == PlayerState::Crouch) {
+    check_move_direction(held);
+    if (!(held & BTN_DOWN) && !low_ceiling) {
+      start_stand(vx);
+      anim = keep;
+      anim.anim = Anim(swing_first_anim() + (contact.at_ledge ? 1 : 0));
+    }
+  }
+}
+
+// How fast a standing swing slows him down: the dashes slide on.
+fx Player::swing_drag() const {
+  const bool dash = swing.active && swing.data && (swing.kind == kind::DASH || swing.kind == kind::LUNGE);
+  return dash && anim.pose < 5 ? FX(1.0 / 16) : phys::GROUND_DECEL;
+}
+
+// Throwing something lets the rest of him carry on: only standing still (or,
+// for hand weapons, crouching) does he strike a pose, and not over a swing.
+bool Player::strike_pose(const Order& o) {
+  threw = true;
+  if (swing_locked() || !anim.data) return false;
+  int pose = -1;
+  if (state == PlayerState::Stand) pose = o.anim + (contact.at_ledge ? 1 : 0);
+  else if (state == PlayerState::Crouch && o.crouch_pose) pose = o.anim + 2;
+  if (pose < 0 || !anim.data->has(Anim(pose))) return false;
+  anim.set(Anim(pose));
+  swing = Swing{};
+  swing.active = swing.data = true;
+  swing.item = -1;
+  swing.id = ++swing_count;
+  swing.crouch = state == PlayerState::Crouch;
+  swing.grounded = contact.ground;
+  throw_anim = pose;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// His spells. What they throw is in hand_shots.cpp; he holds a pose.
+// ---------------------------------------------------------------------------
+
+void Player::start_spell(int which) {
+  swing.active = false;
+  guarding = false;
+  set_state(PlayerState::Spell, 0);
+  vx = vy = 0;
+  spell = which;
+  beam = 0;
+  vanished = spell_let_go = false;
+  int pose = 1;
+  if (which == spell::DARK_METAMORPHOSIS) pose = 0xBA;
+  if (which == spell::SOUL_STEAL) pose = 0xDA;
+  if (which == spell::SUMMON_SPIRIT) pose = 0xF0;
+  if (which == spell::TETRA_SPIRIT) pose = 0xF1;
+  anim.set(Anim(pose));
+}
+
+void Player::step_spell(uint16_t held) {
+  spell_let_go = false;
+  const bool posed = anim.data && anim.data->has(anim.anim);
+  const bool over = posed ? anim.timer < 0 : state_timer >= 60;
+  if (spell != spell::HELLFIRE) {
+    vx = vy = 0;
+    if (spell == spell::SOUL_STEAL) spell_let_go = posed ? anim.pose == 7 && anim.timer == 1 : state_timer == 30;
+    if (!over) return;
+    if (spell == spell::SUMMON_SPIRIT || spell == spell::TETRA_SPIRIT) start_crouch(sub::CROUCH_HOLD, 0);
+    else start_stand(0);
+    return;
+  }
+  // Hellfire: gone while the beam is shut (he can be steered along the floor
+  // meanwhile), then back with his arms out.
+  bool done = beam == -1;
+  switch (sub) {
+    case 0: vx = 0; if (beam == 1) sub = 1; break;
+    case 1:
+      vx = 0;
+      if (check_move_direction(held) && !contact.at_ledge) set_speed_x(FX(3));
+      if (beam == 2) { vx = 0; anim.set(Anim(0x3D)); sub = 2; }
+      break;
+    case 2:
+      check_move_direction(held);
+      if (beam == 3) {
+        anim.set(Anim(0x3C));
+        state_timer = 0;
+        sub = 3;
+        done = held & BTN_DOWN;
+      }
+      break;
+    default:
+      spell_let_go = posed ? anim.pose == 10 && anim.timer == 1 : state_timer == 30;
+      if (over && (posed || state_timer >= 60)) done = true;
+      break;
+  }
+  if (done) {
+    vanished = false;
+    start_stand(0);
+    if (anim.data && anim.data->has(Anim(0x3D))) anim.set(Anim(0x3D));
+  }
+}
+
+void Player::step_sword_warp() {
+  vx = vy = 0;
+  if (sub == 0) { if (warp_over) sub = 1; return; }
+  if (++sub > 16) start_stand(0);
 }
 
 // The original's choice of swing animation, from what the player is doing.
@@ -2295,9 +2520,10 @@ void Player::start_data_swing(uint16_t held, const WeaponData::Equip& e, const W
   }
   // Red Rust (the original's kind 13) fumbles one swing in eight: Alucard
   // stumbles with a grunt and the weapon can't hit.
-  // TODO: Muramasa (kind 29) fumbles the same way while its attack is below 11.
+  // The Muramasa (29) fumbles the same way while its attack is below 11 (the
+  // game says so in its order).
   // Cursed, he fumbles with everything.
-  const bool fumble = (cursed || (e.kind == 13 && (swing_roll & 7) == 0)) &&
+  const bool fumble = (cursed || (ordered ? order.fumble : e.kind == 13 && (swing_roll & 7) == 0)) &&
                       anim.data->has(Anim(0xB5)) && anim.data->has(Anim(0xB6)) && anim.data->has(Anim(0xB7));
   if (fumble) {
     if (state == PlayerState::Fall) state = PlayerState::Jump;
@@ -2315,6 +2541,7 @@ void Player::start_data_swing(uint16_t held, const WeaponData::Equip& e, const W
   swing.id = ++swing_count;
   swing.crouch = state == PlayerState::Crouch;
   swing.grounded = contact.ground;
+  if (!fumble) begin_swing_kind(held, e.kind, w.first_anim);
 }
 
 // A sub-weapon's throw: its animation, held like a swing (no turning, no
@@ -2405,7 +2632,8 @@ void Player::finish_data_swing() {
   }
   if (swing.failed) {
     if (a < 0xB5 || a > 0xB7) { swing.active = false; return; }
-  } else if (!data_swing_for(swing.item, e, w) || a < w->first_anim || a >= w->first_anim + 7) {
+  } else if (!data_swing_for(swing.item, e, w) ||
+             ((a < w->first_anim || a >= w->first_anim + 7) && anim.anim != kDashInAir)) {
     swing.active = false;
     return;
   }
@@ -2414,6 +2642,11 @@ void Player::finish_data_swing() {
   swing.active = false;  // finished: back to the ordinary poses
   if (state == PlayerState::Stand) start_stand(vx);
   else if (state == PlayerState::Crouch) { sub = sub::CROUCH_HOLD; anim.set(Anim::CrouchHold); }
+  else if (state == PlayerState::Jump) {  // back to falling, or to the end of the rise
+    const bool falling = vy > FX(1);
+    sub = falling ? sub::JUMP_FALL : sub::JUMP_RISE;
+    anim.set(falling ? Anim(31) : Anim::JumpFall);
+  }
 }
 
 int Player::swing_damage() const {
@@ -2451,6 +2684,7 @@ Rect Player::attack_box() const {
 }
 
 Rect Player::hurtbox() const {
+  if (vanished && state == PlayerState::Spell) return Rect{};
   const int cx = fx_floor(x), cy = fx_floor(y);
   const int hb = anim.hitbox();
   if (anim.data && anim.data->has(anim.anim) && hb >= 0 && hb < int(anim.data->hitboxes.size())) {

@@ -40,7 +40,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 struct CutsceneData;
 
 struct MariaScene {

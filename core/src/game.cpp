@@ -685,7 +685,7 @@ bool Game::shield_picture(WeaponPicture& out) const {
 // A hit from one of the player's attacks, following the original's
 // HitDetection: the damage (DealDamage), its sound, the flash, the stun and
 // how long this attacker can't hit again; at 0 HP the enemy is beaten.
-void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int crit, int stun, int invincible,
+int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int crit, int stun, int invincible,
                      int hit_effect, bool from_right) {
   // A giant brother's limb passes the hit to him (the original's parent).
   Enemy* owner = &struck;
@@ -693,21 +693,21 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
     owner = nullptr;
     for (Enemy& o : enemies_)
       if (!o.gone && o.tag == struck.tag && is_giant(o.kind)) owner = &o;
-    if (!owner || owner->defeated) return;
+    if (!owner || owner->defeated) return 0;
   }
   // So does the Hippogryph's second box to it.
   if (struck.kind == EnemyKind::HipPart) {
     owner = nullptr;
     for (Enemy& o : enemies_)
       if (!o.gone && o.tag == struck.tag && o.kind == EnemyKind::Hippogryph) owner = &o;
-    if (!owner || owner->defeated) return;
+    if (!owner || owner->defeated) return 0;
   }
   // So does the wolf's head to Scylla, and any part of a Wyrm to its root.
   if (scylla_part(struck)) {
     owner = nullptr;
     for (Enemy& o : enemies_)
       if (!o.gone && o.tag == struck.tag && scylla_body(o)) owner = &o;
-    if (!owner || owner->defeated) return;
+    if (!owner || owner->defeated) return 0;
   }
   Enemy& e = *owner;
   ++hits_landed_;
@@ -716,7 +716,7 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   if (e.hp == 0x7FFF) {
     if (!(e.hit_flags & 0xF)) e.hit_flags |= 0x10;
     e.immune_for[size_t(attacker)] = invincible;
-    return;
+    return 1;
   }
   const auto def_it = enemy_defs_.find(e.def_name);
   EnemyDef fallback;
@@ -733,7 +733,7 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   if (result == 0xC000) {  // immune: a clang, no damage
     if (e.flags & eflag::BLOOD) play_sfx(SFX_METAL_CLANG);
     if (!(e.hit_flags & 0xF)) e.hit_flags |= 0x10;
-    return;
+    return 2;
   }
   if (result & 0x8000) {  // absorbed: heals
     e.hp = std::min(e.max_hp, e.hp + (result & 0x3FFF));
@@ -765,6 +765,7 @@ void Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int c
   if (e.kind == EnemyKind::Hippogryph)
     for (Enemy& p : enemies_)
       if (!p.gone && p.kind == EnemyKind::HipPart && p.tag == e.tag) p.immune_for[size_t(attacker)] = e.immune_for[size_t(attacker)];
+  return 1;
 }
 
 void Game::beat_everything() {
@@ -990,13 +991,23 @@ void Game::resolve_combat() {
   // its element, a critical chance, stun and the frames before it can hit
   // the same enemy again.
   const int hand = player_.swing.hand;
-  const int item_id = status_.equipment[size_t(hand)];
-  const ItemDb::Hand& weapon = items_.hand_item(item_id);
-  int atk = status_.attack_hands[size_t(hand)];
+  // (A special move swings with a record of its own.)
+  const int item_id = player_.swing.active && player_.swing.data && player_.swing.item >= 0 ? player_.swing.item
+                                                                                            : status_.equipment[size_t(hand)];
+  const bool own_record = item_id >= item::NUM_HAND;
+  const ItemDb::Hand& weapon = items_.hand_item(own_record ? 0 : item_id);
+  const int swing_slot = hand ? 5 : 0;
+  int atk = own_record || item_id != status_.equipment[size_t(hand)] ? item_stats(item_id, hand).attack
+                                                                     : status_.attack_hands[size_t(hand)];
   int element = weapon.element ? weapon.element : 0x20;
   int stun = weapon.stun, invincible = weapon.invincibility ? weapon.invincibility : 10;
   const WeaponData::Equip* we = weapons_ ? weapons_->equip(item_id) : nullptr;
-  if (we) { stun = we->stun; invincible = we->invincibility ? we->invincibility : invincible; }
+  int hit_effect = weapon.hit_effect;
+  if (we) {
+    stun = we->stun;
+    invincible = we->invincibility ? we->invincibility : invincible;
+    if (own_record) { element = we->element ? we->element : 0x20; hit_effect = we->hit_effect; }
+  }
   if (!player_.swing.data) { atk = std::max(atk, damage::SWORD); }
   const int crit = weapon.critical + isqrt_int(status_.stats_total[stat::LCK] * 2 + (rand8() & 15)) - 5;
   // The castle's breakable things and the trapdoor: hits and touches, as
@@ -1009,8 +1020,8 @@ void Game::resolve_combat() {
     const SubweaponDef& d = subweapon_table_.defs[size_t(std::clamp(s.weapon, 0, 12))];
     for (Enemy& e : enemies_) {
       if (e.gone || e.defeated || !e.can_be_hit() || e.immune_for[3] || !overlaps(s.box, e.body())) continue;
-      hit_enemy(e, 3, d.attack, d.element ? d.element : 0x20, 0, d.stun, d.invincible ? d.invincible : 16, d.hit_effect,
-                fx_floor(s.x) > fx_floor(e.x));
+      hit_enemy(e, 3, sub_stats(s.weapon).attack, d.element ? d.element : 0x20, 0, d.stun,
+                d.invincible ? d.invincible : 16, d.hit_effect, fx_floor(s.x) > fx_floor(e.x));
       s.hit_something = true;
     }
     mechanisms_.attack(s.box, d.attack, d.invincible ? d.invincible : 16);
@@ -1019,6 +1030,7 @@ void Game::resolve_combat() {
       if (!box.empty() && overlaps(s.box, box)) { break_prop(p); s.hit_something = true; }
     }
   }
+  hands_hit();
   for (const Effect& f : effects_)
     if (f.kind == Effect::Fireball && f.age <= 1000) mechanisms_.attack(f.box(), f.attack, f.invincible);
   if (!dying_) mechanisms_.touch(hurt);
@@ -1076,8 +1088,14 @@ void Game::resolve_combat() {
       }
     }
     if (e.can_be_hit()) {
-      if (overlaps(attack, body) && !e.immune_for[0]) {
-        hit_enemy(e, 0, atk, element, crit, stun, invincible, weapon.hit_effect, px > fx_floor(e.x));
+      if (overlaps(attack, body) && !e.immune_for[size_t(swing_slot)]) {
+        const bool bleeds = (element & 0x40) && (e.flags & eflag::BLOOD);
+        const int ex = fx_floor(e.x), ey = fx_floor(e.y);
+        const int struck = hit_enemy(e, swing_slot, atk, element, crit, stun, invincible, hit_effect, px > ex);
+        if (struck == 1 && status_.metamorphosis > 0 && bleeds) {
+          HandContext hc = hand_context(0, 0);
+          hands_.blood(ex, ey, hc);
+        }
         touched = true;
       }
       for (Effect& f : effects_) {
@@ -1197,6 +1215,7 @@ void Game::update_entities() {
   for (const Mechanism& m : mechanisms_.list)
     if (m.kind == Mechanism::Kind::Chair && m.step == 4) c.player_seat = fx_floor(m.x);
   c.player_threw = threw_timer_ > 0;
+  c.player_casting = cast_timer_ > 0;
   c.everyone = &enemies_;
   c.alcove_water = castle_flags_.no4_water;
   c.defs = &enemy_defs_;
@@ -1217,7 +1236,7 @@ void Game::update_entities() {
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
     // The stopwatch, or the Ferryman's talk (the original's pauseEnemies).
-    if ((subs_.time_stop || mechanisms_.hold_enemies || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
+    if ((subs_.time_stop || hands_.holds_world() || mechanisms_.hold_enemies || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
       const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
@@ -1437,6 +1456,8 @@ void Game::start_room_scenery() {
   dop_ = DopFight{};
   room_.solids.clear();
   subs_.clear();
+  hands_.clear();
+  flash_ = 0;
   hand_items_.food.clear();
   // The trapdoor's flag lives in the stage's own code: forgotten once the stage is left.
   if (room_.stage != flags_stage_) {
@@ -2915,35 +2936,11 @@ void Game::step(const InputFrame& input) {
   const PlayerState state_before = player_.state;
   const FrameSet set_before = frame_set_of(player_.anim.anim);
   const int frame_before = player_.anim.frame();
-  // Up + attack throws the sub-weapon carried, when there are hearts for it
-  // and fewer than its chainLimit are out (subweapons.h).
   // The hands hold what the equipment says (also after a change from outside the menu).
   player_.weapon_item = status_.equipment[slot::HAND_1];
   player_.weapon_item2 = status_.equipment[slot::HAND_2];
   player_.throw_request = 0;
-  const int sub = status_.subweapon;
-  const bool sub_ready = sub == subweapon::DAGGER || sub == subweapon::HOLY_WATER || sub == subweapon::STOPWATCH;
-  if ((held & BTN_UP) && (pressed & BTN_ATTACK) && sub_ready && subweapon_table_.loaded) {
-    const SubweaponDef& d = subweapon_table_.defs[size_t(sub)];
-    if (status_.hearts >= d.hearts && subs_.out(sub) < d.chain && !(sub == subweapon::STOPWATCH && subs_.time_stop))
-      player_.throw_request = d.anim;
-  }
-  // Otherwise a hand's attack button uses the food or drink it holds
-  // (hand_items.h): its animation, held like a swing.
   using_hand_ = -1;
-  player_.throw_button = BTN_ATTACK;
-  if (!player_.throw_request) {
-    for (int hnd = 0; hnd < 2; ++hnd) {
-      const uint16_t button = hnd == 0 ? BTN_ATTACK : BTN_ATTACK2;
-      const int it = status_.equipment[size_t(hnd == 0 ? slot::HAND_1 : slot::HAND_2)];
-      if ((pressed & button) && HandItems::usable(it) && !(hnd == 0 && (held & BTN_UP) && sub_ready)) {
-        player_.throw_request = HandItems::anim_for(it);
-        player_.throw_button = button;
-        using_hand_ = hnd;
-        break;
-      }
-    }
-  }
   player_.shield_lost = shield_.flying();
   player_.fireball_ready = !subweapon_table_.spells_loaded ||
                            status_.mp >= subweapon_table_.spells[spell::BAT_FIREBALL].mp;
@@ -2955,7 +2952,12 @@ void Game::step(const InputFrame& input) {
     player_.purse.wolf_charge = subweapon_table_.spells[spell::WOLF_CHARGE].mp;
   }
   step_curse();
-  player_.update(held, pressed, room_, relics_);
+  // What an attack press is for: a spell, the sub-weapon, a special move or
+  // what a hand holds (game_hands.cpp).
+  const bool cast = decide_attack(held, pressed);
+  if (cast) player_.purse.left = status_.mp;
+  const bool paired = launch_.pair;  // the shield's button was the joint attack's: no guard
+  player_.update(held, cast || paired ? uint16_t(pressed & ~(BTN_ATTACK | BTN_ATTACK2)) : pressed, room_, relics_);
   status_.mp = player_.purse.left;
   break_spikes();
   explore_map();
@@ -2972,12 +2974,11 @@ void Game::step(const InputFrame& input) {
     player_.weapon_item2 = status_.equipment[slot::HAND_2];
     if (it == hand_item::POTION || it == hand_item::HIGH_POTION || it == hand_item::ELIXIR || it == hand_item::MANNA_PRISM)
       play_sfx(sfx::TRANSFORM);
-  } else if (player_.threw && subs_.throw_from(sub, player_, shot_ids_)) {
-    status_.hearts -= subweapon_table_.defs[size_t(sub)].hearts;
-    threw_timer_ = 4;
   } else if (threw_timer_ > 0) {
     --threw_timer_;
   }
+  launch_attack(held, pressed);
+  update_hands(held, pressed);
   // Food eaten, drinks taking effect: health back, shown in green.
   hand_items_.update(room_, player_.hurtbox(), fx_floor(player_.x), fx_floor(player_.y));
   for (const HandItems::Restore& r : hand_items_.restores) {
@@ -3038,7 +3039,7 @@ void Game::step(const InputFrame& input) {
   else if (player_.swing_count != swings_before && !player_.swing.data) play_sfx(SFX_WEAPON_SWISH);  // stand-in sword
   // Half the time a swing comes with one of Alucard's four attack shouts
   // (func_8010EA54(8): rand() % 8, the first four).
-  if (player_.swing_count != swings_before && player_.swing.data && !player_.swing.failed) {
+  if (!player_.ordered && player_.swing_count != swings_before && player_.swing.data && !player_.swing.failed) {
     const int r = rand8() % 8;
     if (r < 4) play_sfx(VO_ATTACK_A + r);
   }
@@ -3129,7 +3130,7 @@ void Game::step(const InputFrame& input) {
   // The stopwatch holds time: enemies and their spawners stand still.
   subs_.update(room_, player_, cam_x_, cam_y_, view_w_, [this] { return rand8(); }, shot_ids_);
   for (int id : subs_.sounds) play_sfx(id);
-  if (!subs_.time_stop) {
+  if (!subs_.time_stop && !hands_.holds_world()) {
     update_zombie_spawner();
     update_merman_spawner();
     update_ghost_spawners();
@@ -4401,7 +4402,7 @@ void Game::render(Framebuffer& fb) const {
   set_hall_shade(crypt_.here() ? crypt_.tile_state() : hall_shade_);
   // While the cloud stands in for him (mist, and turning back until it has
   // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
-  set_player_hidden(mist_.active() && mist_.step != MistCloud::DONE);
+  set_player_hidden((mist_.active() && mist_.step != MistCloud::DONE) || player_.vanished);
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
@@ -4426,6 +4427,7 @@ void Game::render(Framebuffer& fb) const {
   } else {
     set_save_coffin(nullptr, nullptr);
   }
+  set_hand_fx(hands_.any() ? &hands_.fx : nullptr, scenery_offset());
   render_world(fb, room_, player_, vx, cam_y_, show_collision_, &enemies_, lightning_.lit, &props_,
                candle_sprites_.get(), &object_slot_, &bg_blocks_.blocks(), stage_sprites(), &bridge_,
                run_.hide_player || mechanisms_.hide_player || blink_hidden(), &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
@@ -4487,7 +4489,17 @@ void Game::render(Framebuffer& fb) const {
     fb.fill_rect(0, 0, -vx, fb.height(), rgb(0, 0, 0));
     fb.fill_rect(w - vx, 0, fb.width() - (w - vx), fb.height(), rgb(0, 0, 0));
   }
+  set_hand_fx(nullptr, 0);
   if (sprites_) draw_subweapons(fb, subs_, *sprites_, vx, cam_y_);
+  if (hands_.any()) draw_fx(fb, hands_.fx, sprites_.get(), 2, 2, vx, cam_y_, scenery_offset());
+  if (flash_ & 1) {  // a spell lighting the whole screen, every other frame
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y);
+        fb.put(x, y, rgb(uint8_t(std::min(255, red(c) + flash_colour_.r)), uint8_t(std::min(255, green(c) + flash_colour_.g)),
+                         uint8_t(std::min(255, blue(c) + flash_colour_.b))));
+      }
+  }
   // Tossed food: the food file's frame for it, blinking its last 24 frames.
   if (sprites_ && weapons_) {
     const SpriteSet* foods = sprites_->find("weapon21");
@@ -4743,6 +4755,10 @@ uint64_t Game::state_hash() const {
   if (richter_scene_.active()) mix(richter_scene_.hash());
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);
+  if (hands_.any()) mix(hands_.hash());
+  if (commands_.ready(HandCommands::BACK_FORWARD)) mix(commands_.hash());
+  if (status_.metamorphosis) mix(uint32_t(status_.metamorphosis) | 0xE0000000u);
+  if (status_.blood_drunk) mix(uint32_t(status_.blood_drunk) | 0xE8000000u);
   if (castle_flags_.dream_name || castle_flags_.succubus_talk) mix(uint32_t(castle_flags_.dream_name) | uint32_t(castle_flags_.succubus_talk) << 1 | 0xD0000000u);
   if (armor_lord_beaten_) mix(0xA4u);  // (left out while false, so older hashes hold)
   mix(uint32_t(zombie_spawner_.object) ^ uint32_t(zombie_spawner_.delay) << 8 ^ uint32_t(zombie_spawner_.side) << 20);
@@ -4840,6 +4856,7 @@ SaveData Game::make_save() const {
   s.icon = save_icon_;
   s.status = status_;
   s.status.curse = 0;
+  s.status.metamorphosis = 0;
   s.relics = relics_;
   s.castle = castle_flags_;
   s.castle.trapdoor = s.castle.no1_rising = false;

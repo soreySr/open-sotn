@@ -321,7 +321,7 @@ struct AnimTimer {
   int hitbox() const;
 };
 
-enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone, Grabbed };
+enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone, Grabbed, Spell, SwordWarp };
 const char* player_state_name(PlayerState s);
 
 // Sub-states, numbered like the original's where it has numbers.
@@ -361,6 +361,12 @@ struct ContactFlags {
   int ceiling_slope = 0;     // +1 / -1: touching a sloped ceiling whose underside rises right / left
   SlopeKind slope = SlopeKind::None;  // slope under the body centre, if standing on one
 };
+
+// The kinds of swing that differ from the rest (WeaponData::Equip::kind).
+namespace kind {
+constexpr int PLAIN = 0, HELD_TO_END = 5, TWO_HANDED = 17, WIND_UP = 19, DASH = 23, LOOP = 24, FIST_MOVE = 25,
+              HOLD_POSE = 26, LUNGE = 27, SHORT_WIND_UP = 28;
+}
 
 struct Player {
   fx x = 0, y = 0;  // body centre
@@ -468,6 +474,9 @@ struct Player {
     int item = 0;           // the item swung (data swings)
     bool failed = false;    // Red Rust's fumble: no hit, committed to the end
     int hand = 0;           // 0 the right hand (attack), 1 the left (attack 2)
+    int kind = 0;           // the item's kind (WeaponData::Equip), as the swing goes on
+    int wait = 0;           // frames left of a wind-up or a loop in the middle (some kinds)
+    bool swaps = true;      // can still go from standing to crouching and back early on
   };
   Swing swing;
   uint32_t swing_count = 0;
@@ -491,7 +500,30 @@ struct Player {
   uint16_t throw_button = 1 << 5;  // the press that uses it (BTN_ATTACK, or BTN_ATTACK2 for the left hand)
   int throw_anim = 0;
   bool threw = false;
+  // What this frame's attack press does, decided by the game (game_hands.cpp)
+  // when `ordered`: swing an item (or a special move's record), only strike a
+  // throwing pose (standing, or with `crouch_pose` crouching two animations
+  // on; nothing in his movement changes), or the sword warp. The Doppelganger
+  // and the tests leave `ordered` off: a press then swings what he holds.
+  struct Order {
+    enum Kind : uint8_t { None, Swing, Pose, Warp } kind = None;
+    int item = 0, hand = 0, anim = 0;
+    bool crouch_pose = false, fumble = false;
+  } order;
+  bool ordered = false;
+  bool obeyed = false;         // this frame's order was carried out
+  // His own spells (hand_shots.h makes what they throw): which one, held
+  // still in its pose until it ends. The Hellfire beam tells him what to do
+  // (`beam`: 1 he may move unseen, 2 comes back, 3 throws, -1 it failed).
+  int spell = 0, beam = 0;
+  bool vanished = false;       // inside the beam: not drawn, and can't be hit
+  bool spell_let_go = false;   // the pose lets the spell go this frame
+  void start_spell(int which);
+  // The sword warp: held in its pose while the weapon does the moving, until
+  // the game says it is over (`warp_over`), then 16 frames more.
+  bool warp_over = false;
   bool start_throw(int anim_id);
+  bool strike_pose(const Order& o);
   // Death takes the gear (the original's scripted input 0x10000, its
   // player step 48): he reels in animation 0x33, held still, and when it has
   // played out cries "What?!" and stands again.
@@ -562,6 +594,12 @@ struct Player {
   bool data_swing_for(int item, const WeaponData::Equip*& equip, const WeaponData::Weapon*& wpn) const;
   int swing_first_anim() const;
   void start_data_swing(uint16_t held, const WeaponData::Equip& e, const WeaponData::Weapon& w, int item, int hand);
+  void begin_swing_kind(uint16_t held, int which, int first_anim);
+  void step_swing_kind(uint16_t held, uint16_t pressed);
+  void step_swing_swap(uint16_t held);
+  fx swing_drag() const;
+  void step_spell(uint16_t held);
+  void step_sword_warp();
   void finish_data_swing();
   void update_guard(uint16_t held, uint16_t pressed, bool swing_started);
   int check_move_direction(uint16_t held);

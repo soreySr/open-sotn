@@ -5,6 +5,7 @@
 // from texture pages and palettes instead, but the rule stays the same: the
 // core draws into a Framebuffer, and platforms only display it.
 #include "render.h"
+#include "requiem/fx_draw.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/game_tables.h"
 #include "requiem/standin.h"
@@ -2117,6 +2118,9 @@ void draw_save_coffin(Framebuffer& fb, bool front, int cam_x, int cam_y) {
 }  // namespace
 const WeaponPicture* g_shield = nullptr;
 bool g_shield_flying = false;
+const FxList* g_hand_fx = nullptr;  // set per frame by Game::render (set_hand_fx)
+int g_hand_fx_x = 0;
+void set_hand_fx(const FxList* list, int screen_x) { g_hand_fx = list; g_hand_fx_x = screen_x; }
 void set_shield_picture(const WeaponPicture* w, bool flying) { g_shield = w; g_shield_flying = flying; }
 void draw_hero(Framebuffer& fb, const Player& p, int x, int y) { draw_player(fb, p, x, y); }
 void set_hall_shade(int state) { g_hall_shade = state; }
@@ -3464,12 +3468,14 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
                            g_shield->draw);
     };
     if (shield && !g_shield_flying) draw_shield(g_shield->set);
+    if (g_hand_fx) draw_fx(fb, *g_hand_fx, g_sprite_bank, -1, -1, cam_x, cam_y, g_hand_fx_x);
     if (!hide_player) draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
     draw_save_coffin(fb, true, cam_x, cam_y);  // its near side, in front of him
     if (weapon && g_weapon->front)
       draw_sprite(fb, g_sprite_bank->palettes, *g_weapon->front, g_weapon->frame, g_weapon->x - cam_x,
                   g_weapon->y - cam_y, g_weapon->draw);
     if (shield && !g_shield_flying) draw_shield(g_shield->front);
+    if (g_hand_fx) draw_fx(fb, *g_hand_fx, g_sprite_bank, 1, 1, cam_x, cam_y, g_hand_fx_x);
     draw_water_effects(fb, cam_x, cam_y);
     if (shield && g_shield_flying) { draw_shield(g_shield->set); draw_shield(g_shield->front); }
     // A stand-in streak for the stand-in sword only: a swing from your disc's

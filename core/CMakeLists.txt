@@ -46,6 +46,12 @@ add_library(requiem_core STATIC
   src/twin_boss.cpp
   src/twin_enemies.cpp
   src/subweapons.cpp
+  src/hand_commands.cpp
+  src/game_hands.cpp
+  src/hand_shots.cpp
+  src/hand_shots_thrown.cpp
+  src/hand_shots_moves.cpp
+  src/hand_shots_rod.cpp
   src/hand_items.cpp
   src/standin.cpp
   src/game_tables.cpp
@@ -74,6 +80,7 @@ add_library(requiem_core STATIC
   src/palette_anims.cpp
   src/save_coffin.cpp
   src/render_subweapons.cpp
+  src/render_fx.cpp
   src/render_cutscene.cpp
   src/render_library_bg.cpp
   src/library_shelf.cpp

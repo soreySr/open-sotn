@@ -89,6 +89,13 @@
    ]
   },
   "unk5a_default": "0x64",
+  "_second": "The same for a file's second list of frames (explosions and flames).",
+  "unk5a_second": {
+   "0x64": [
+    47
+   ]
+  },
+  "unk5a_second_default": "0x65",
   "palette_offset": {
    "0x18": [
     8,

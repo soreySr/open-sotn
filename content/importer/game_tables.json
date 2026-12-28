@@ -6781,12 +6781,6 @@
    "type": "u16",
    "count": 30
   },
-  "weapon.tnt_sizes": {
-   "file": "BIN/WEAPON0.BIN",
-   "offset": 448396,
-   "type": "s16",
-   "count": 16
-  },
   "weapon.boomerang_flame": {
    "file": "BIN/WEAPON0.BIN",
    "offset": 476592,
@@ -7194,6 +7188,222 @@
    "offset": 67656,
    "type": "u8",
    "count": 16
+  },
+  "weapon.vial_skel_rise": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222148,
+   "type": "u16",
+   "count": 14
+  },
+  "weapon.vial_skel_attack": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222176,
+   "type": "u16",
+   "count": 50
+  },
+  "weapon.vial_skel_puff": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222276,
+   "type": "u16",
+   "count": 20
+  },
+  "weapon.vial_skel_bottle": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222324,
+   "type": "u16",
+   "count": 4
+  },
+  "weapon.vial_skel_shot": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222316,
+   "type": "u16",
+   "count": 4
+  },
+  "weapon.vial_skel_end": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222332,
+   "type": "u16",
+   "count": 16
+  },
+  "weapon.vial_skel_boxes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222364,
+   "type": "s8",
+   "count": 24
+  },
+  "weapon.vial_skel_burst": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222404,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.vial_skel_shot_vx": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222464,
+   "type": "s32",
+   "count": 3
+  },
+  "weapon.vial_skel_shot_vy": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1222476,
+   "type": "s32",
+   "count": 3
+  },
+  "weapon.holbein_slashes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 1338072,
+   "type": "s16",
+   "count": 91
+  },
+  "weapon.dawn_walk": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877480,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.dawn_walk2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877500,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.dawn_archer": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877520,
+   "type": "u16",
+   "count": 34
+  },
+  "weapon.dawn_archer2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877588,
+   "type": "u16",
+   "count": 34
+  },
+  "weapon.dawn_thrower": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877656,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.dawn_mage": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877676,
+   "type": "u16",
+   "count": 84
+  },
+  "weapon.dawn_magic": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877844,
+   "type": "u16",
+   "count": 26
+  },
+  "weapon.dawn_magic2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877896,
+   "type": "u16",
+   "count": 6
+  },
+  "weapon.dawn_boxes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 877908,
+   "type": "s8",
+   "count": 116
+  },
+  "weapon.dawn_places": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878088,
+   "type": "u8",
+   "count": 15
+  },
+  "weapon.dawn_first": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878104,
+   "type": "u8",
+   "count": 16
+  },
+  "weapon.dawn_palettes": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878144,
+   "type": "u8",
+   "count": 6
+  },
+  "weapon.dawn_speed": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878152,
+   "type": "s32",
+   "count": 2
+  },
+  "weapon.dawn_times": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878160,
+   "type": "u8",
+   "count": 6
+  },
+  "weapon.dawn_steps": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878168,
+   "type": "u8",
+   "count": 6
+  },
+  "weapon.dawn_strong": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878176,
+   "type": "u16",
+   "count": 6
+  },
+  "weapon.dawn_sword_at": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 878188,
+   "type": "s16",
+   "count": 3
+  },
+  "weapon.dragon_shield": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 851192,
+   "type": "u16",
+   "count": 5
+  },
+  "weapon.dragon_glow": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 851204,
+   "type": "u16",
+   "count": 5
+  },
+  "weapon.dragon_body": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 851216,
+   "type": "u16",
+   "count": 10
+  },
+  "weapon.dragon_open": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 851236,
+   "type": "u16",
+   "count": 18
+  },
+  "weapon.dark_palettes0": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 707672,
+   "type": "u16",
+   "count": 16
+  },
+  "weapon.dark_palettes1": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 707704,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.dark_palettes2": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 707764,
+   "type": "u16",
+   "count": 30
+  },
+  "weapon.dark_palettes3": {
+   "file": "BIN/WEAPON0.BIN",
+   "offset": 707824,
+   "type": "u16",
+   "count": 4
   }
  }
 }

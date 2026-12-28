@@ -3,6 +3,20 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## IN PROGRESS: sub-weapons, weapons, special moves, spells (2026-12-28)
+
+The importer half is committed (2545e4b): item records 170-216, `euse`
+lines, weapon sheets and effect pages, the `weapon.*` tables. The runtime
+half is being written:
+
+- `core/include/requiem/hand_shots.h`: every piece that leaves his hands (`HandShots`).
+- `core/src/hand_shots.cpp` (sub-weapons, spells), `hand_shots_thrown.cpp`
+  (thrown weapons), `hand_shots_moves.cpp` (what swings and moves throw off),
+  `hand_shots_rod.cpp` (Shield Rod spells); helpers in `hand_shots_internal.h`.
+- `fx_draw.h` / `render_fx.cpp`: the display list they draw with.
+
+This section says at the end of the work what is done, left and untested.
+
 ## Where things stand
 
 The last commits, newest first. Nothing has been pushed.

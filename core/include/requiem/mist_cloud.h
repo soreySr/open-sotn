@@ -32,7 +32,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 struct HudLayout;
 
 struct MistCloud {

@@ -56,7 +56,10 @@ struct SubweaponDef {
 // The attack it hits with is attack + (INT * 2 + a random 0-11) / 10
 // (GetSpellDef; half again with Mojo Mail).
 struct SpellDef { int attack = 0, mp = 0, element = 0, invincible = 0, stun = 0, hitbox_state = 0, hit_effect = 0; };
-namespace spell { constexpr int WOLF_CHARGE = 4, WING_SMASH = 6, BAT_FIREBALL = 9; }
+namespace spell {
+constexpr int DARK_METAMORPHOSIS = 0, SUMMON_SPIRIT = 1, HELLFIRE = 2, TETRA_SPIRIT = 3, WOLF_CHARGE = 4,
+              SOUL_STEAL = 5, WING_SMASH = 6, SWORD_BROTHERS = 7, BAT_FIREBALL = 9;
+}
 struct SubweaponTable {
   std::array<SubweaponDef, 13> defs{};
   std::array<SpellDef, 32> spells{};

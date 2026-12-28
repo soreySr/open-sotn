@@ -54,7 +54,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 struct Status;
 
 struct DeathEncounter {

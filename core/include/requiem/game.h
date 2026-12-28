@@ -46,7 +46,9 @@
 #include "requiem/librarian.h"
 #include "requiem/doppelganger.h"
 #include "requiem/subweapons.h"
+#include "requiem/hand_commands.h"
 #include "requiem/hand_items.h"
+#include "requiem/hand_shots.h"
 #include "requiem/shield.h"
 #include "requiem/castle_map.h"
 #include "requiem/cutscene.h"
@@ -258,6 +260,7 @@ class Game {
   const DopFight& dop_fight() const { return dop_; }
   // Thrown sub-weapons (subweapons.h) and their table from your disc.
   const Subweapons& subweapons() const { return subs_; }
+  const HandShots& hand_shots() const { return hands_; }
   // Food lying about and a drink taking effect (hand_items.h).
   const HandItems& hand_items() const { return hand_items_; }
   // The shield held up, or knocked away (shield.h).
@@ -586,6 +589,36 @@ private:
   void start_twin_meeting(int object);  // the first meeting (np3), from the ground boss's object
   SubweaponTable subweapon_table_;
   Subweapons subs_;           // thrown sub-weapons, the stopwatch's time stop
+  // Attacks and spells (game_hands.cpp).
+  HandShots hands_;           // everything else that leaves his hands
+  HandCommands commands_;     // the directions put in for moves and spells
+  struct Launch {             // what this frame's press sets off once he obeys
+    enum Kind : uint8_t { None, Sub, Item, Fumble } kind = None;
+    int what = 0, hand = 0;
+    bool pair = false;
+  } launch_;
+  int last_attack_ = 0;       // the last item or move used
+  int cast_timer_ = 0;        // a spell was just cast (bosses see it), counting down from 4
+  int flash_ = 0;             // frames left of a spell's flash over the screen
+  FxColour flash_colour_;
+  uint32_t enemy_serials_ = 0;
+  int heart_cost(int sub) const;
+  HitStats sub_stats(int sub);
+  HitStats spell_stats(int spell);
+  HitStats item_stats(int item, int hand);
+  HandContext hand_context(uint16_t held, uint16_t pressed);
+  void settle_hands(HandContext& c);
+  bool both_hands(int item) const;
+  bool within_limit(int item, int hand) const;
+  int pair_attack(int& hand) const;
+  void spend_hand_item(int hand);
+  int choose_attack(int hand);
+  bool cast_spell(uint16_t pressed);
+  bool decide_attack(uint16_t held, uint16_t pressed);
+  void launch_attack(uint16_t held, uint16_t pressed);
+  void update_hands(uint16_t held, uint16_t pressed);
+  void hands_hit();
+  void bless(int which);
   HandItems hand_items_;      // food tossed, a drink taking effect
   ShieldState shield_;
   // A cutscene that stops the music: from then until the scene gives the
@@ -721,7 +754,8 @@ private:
   void break_prop(Prop& p);
   // The original's HitDetection for one entity hit by one of the player's
   // attacks (attacker: 0 the weapon, 1 shots, 2 the body).
-  void hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
+  // 1: struck, 2: bounced off, 0: nothing.
+  int hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
                  int hit_effect, bool from_right);
   void defeat_enemy(Enemy& e);
   void spread_hit(const Enemy& body, const Enemy& struck, int attacker);

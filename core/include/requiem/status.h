@@ -98,6 +98,8 @@ struct Status {
   // bosses met (bit per tactics item; the original's D_8003CB00) and the
   // tactics bought (ENEMY_TACTICS).
   std::array<uint8_t, 19> enemies_struck{}, rare_drops_seen{};
+  int metamorphosis = 0;  // frames of Dark Metamorphosis left: blood heals him (never saved)
+  int blood_drunk = 0;    // by the Muramasa in both hands; its attack grows with it
   int curse = 0;  // frames left cursed: every weapon fumbles (never saved)
   uint32_t bosses_met = 0, tactics_bought = 0;
   int kills = 0, rooms = 0;
@@ -126,6 +128,8 @@ struct Status {
   void make_all(const ItemDb& db);
   // The attack one hand item gives (CalcAttack).
   int calc_attack(const ItemDb& db, int id, int other) const;
+  // The same for a record outside the item list (a special move), by its own attack.
+  int calc_attack(const ItemDb& db, int id, int other, int own) const;
   // One more of an item in the inventory (AddToInventory). `hand`: a hand
   // item; otherwise a body item.
   void add_item(const ItemDb& db, int id, bool hand);

@@ -40,7 +40,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 struct Room;
 
 struct RedDoor {

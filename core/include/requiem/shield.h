@@ -27,7 +27,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 
 namespace shield_tuning {
 constexpr fx LAUNCH_VY = FX(-3.5);      // knocked away: straight up at first

@@ -11,7 +11,8 @@
 //   facingLeft flag) mirrors the frame about the entity's x, so a part at
 //   [x, x + w) lands at [-x - w + 1, -x + 1).
 // - A part's palette is its own plus the entity's palette, or the entity's
-//   palette alone when that has the 0x8000 flag.
+//   palette alone when that has the 0x8000 flag; a part with the flag keeps
+//   its own palette whatever the entity's.
 // - Colour 0x0000 is see-through. With a blend mode, pixels whose colour has
 //   the blend bit (0x8000) are mixed with what is behind (half, add,
 //   subtract or a quarter added); the rest are drawn solid.

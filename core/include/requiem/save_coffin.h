@@ -31,7 +31,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 
 struct SaveCoffinData {
   std::vector<std::array<int, 3>> gem, coffin;         // corners

@@ -56,6 +56,7 @@ std::string save_to_text(const SaveData& s) {
   o << "subweapon " << st.subweapon << "\nkills " << st.kills << "\nrooms " << st.rooms << "\n";
   o << "frames " << st.frames << "\n";
   o << "spells " << st.spells << "\n";
+  if (st.blood_drunk) o << "blood_drunk " << st.blood_drunk << "\n";
   o << "enemies_struck " << join(st.enemies_struck) << "\nrare_drops_seen " << join(st.rare_drops_seen) << "\n";
   o << "bosses_met " << st.bosses_met << "\ntactics_bought " << st.tactics_bought << "\n";
   o << "time_attack " << join(st.time_attack) << "\n";
@@ -105,6 +106,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     else if (key == "hearts") ok = bool(v >> st.hearts >> st.hearts_max);
     else if (key == "gold") ok = bool(v >> st.gold);
     else if (key == "spells") ok = bool(v >> st.spells);
+    else if (key == "blood_drunk") ok = bool(v >> st.blood_drunk);
     else if (key == "enemies_struck") ok = split(val, st.enemies_struck);
     else if (key == "rare_drops_seen") ok = split(val, st.rare_drops_seen);
     else if (key == "bosses_met") ok = bool(v >> st.bosses_met);

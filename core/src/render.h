@@ -98,6 +98,12 @@ void draw_dop_overlay(Framebuffer& fb);
 // Thrown sub-weapons (subweapons.h), over the world.
 class Subweapons;
 void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);
+// What Alucard throws and casts (fx_draw.h): the pieces of some layers, and
+// the list render_world draws round him (behind and in front) for the frame.
+class FxList;
+void draw_fx(Framebuffer& fb, const FxList& list, const SpriteBank* bank, int from_layer, int to_layer, int cam_x,
+             int cam_y, int screen_x);
+void set_hand_fx(const FxList* list, int screen_x);
 // Hide the player for the frame being drawn (the mist form's cloud stands in).
 void set_player_hidden(bool hidden);
 // The room's foreground pieces and the shared sets they draw from, for the

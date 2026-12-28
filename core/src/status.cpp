@@ -166,16 +166,23 @@ int Status::calc_attack(const ItemDb& db, int id, int other) const {
   if (h.category == item::FOOD || h.category == item::MEDICINE) return 0;
   if (h.category == item::SHIELD && h.attack == 1) return 0;
   if (id == item::ALUCARD_SHIELD) return 0;
+  return calc_attack(db, id, other, h.attack);
+}
+
+int Status::calc_attack(const ItemDb& db, int id, int other, int own) const {
   int bonus = 0;
   for (int i = 0; i < 5; ++i) bonus += db.body_item(equipment[size_t(2 + i)]).attack;
-  int total = h.attack;
+  int total = own;
   const int str = stats_total[stat::STR];
   total += total <= str ? str : str / 2;
   total += bonus;
-  // Item-specific bonuses (Badelaire, Muramasa, Shield rod with a shield,
-  // Sword familiar) aren't modelled yet; none can be had in the Castle
-  // Entrance.
-  (void)other;
+  // A few weapons grow in their own way: the Badelaire by the hours played,
+  // the Muramasa by the blood it drank, the Shield Rod beside a shield.
+  // (TODO: the Sword familiar's, by its level.)
+  constexpr int SHIELD_ROD = 4, BADELAIRE = 125, MURAMASA = 141;
+  if (id == BADELAIRE) total += int(frames / (60 * 60 * 60));
+  if (id == MURAMASA) for (int r = 1; r * r <= blood_drunk; ++r) ++total;
+  if (id == SHIELD_ROD && db.hand_item(other).category == item::SHIELD) total += 5;
   return std::clamp(total, 0, 999);
 }
 

@@ -56,7 +56,7 @@
 
 namespace rq {
 
-class Player;
+struct Player;
 
 struct TransformFx {
   enum Kind : uint8_t { None, BatIn, BatOut, WolfIn, WolfOut, FlashQuick, FlashSlow };

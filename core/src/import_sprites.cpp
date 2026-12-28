@@ -491,7 +491,7 @@ bool weapon_frame_ok(const Memory& prg, uint32_t p) {
     const int flags = s16(prg, q), w = s16(prg, q + 6), h = s16(prg, q + 8), clut = s16(prg, q + 10),
               area = s16(prg, q + 12), left = s16(prg, q + 14), top = s16(prg, q + 16), right = s16(prg, q + 18),
               bottom = s16(prg, q + 20);
-    if (!(flags >= 0 && flags < 0x400 && w > 0 && w <= 256 && h > 0 && h <= 256 && clut >= 0 && clut < 0x40 &&
+    if (!(flags >= 0 && flags < 0x400 && w > 0 && w <= 256 && h > 0 && h <= 256 && clut >= 0 && clut < 0x100 &&
           area >= 0 && area < 16))
       return false;
     if (!(left >= 0 && left < right && right <= 256 && top >= 0 && top < bottom && bottom <= 256)) return false;
@@ -514,7 +514,10 @@ std::optional<std::pair<uint32_t, int>> next_weapon_set(const Memory& prg, uint3
       real += p != 0;
       ++n;
     }
-    if (real >= 3) return std::pair{a, n};
+    if (real >= 3) {
+      if (prg.u32(a + 4) == 0) { a += 4; --n; }  // the 0 before was only padding
+      return std::pair{a, n};
+    }
   }
   return std::nullopt;
 }
@@ -527,6 +530,18 @@ std::optional<std::pair<uint32_t, int>> find_weapon_set(const Memory& prg, const
   const uint32_t end = prg.base + uint32_t(prg.bytes->size());
   const int most = needed.empty() ? 0 : *needed.rbegin();
   std::optional<std::pair<uint32_t, int>> best;
+  // Nearly every file starts with it, right after its sixteen functions; a
+  // frame there may be there and have no parts.
+  if (const uint32_t at = prg.base + 0x40; prg.has(at, 4) && prg.u32(at) == 0) {
+    int n = 1, real = 0;
+    while (prg.has(at + 4 * uint32_t(n), 4) && n < 512) {
+      const uint32_t p = prg.u32(at + 4 * uint32_t(n));
+      if (p && !weapon_frame_ok(prg, p) && !(prg.has(p, 2) && prg.u16(p) == 0)) break;
+      real += p && prg.u16(p);
+      ++n;
+    }
+    if (n > most && real) return std::pair{at, n};
+  }
   for (uint32_t a = prg.base; a < end - 8; a += 4) {
     if (prg.u32(a) != 0) continue;
     int n = 1;
@@ -654,6 +669,10 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
           std::vector<uint8_t> one{1, 0};  // one rectangle at a time, each with its own flags
           one.insert(one.end(), prg.at(p + 2 + 22 * uint32_t(k)), prg.at(p + 2 + 22 * uint32_t(k)) + 22);
           Frame part = read_frame(Memory{&one, 0}, 0, vram, shift);
+          // Past the weapon's own colours: one of the shared palettes,
+          // counted from the first hand's.
+          for (auto& pp : part)
+            if (pp.palette >= 0x20) pp.palette = 0x8000 | (0x110 + pp.palette);
           Frame& into = (prg.u16(p + 2 + 22 * uint32_t(k)) & 0x100) ? fr : b;
           into.insert(into.end(), part.begin(), part.end());
         }
@@ -668,12 +687,13 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
       return false;
     }
     // Its second list of frames, when it has one: explosions and flames
-    // that aren't held in the hand. It starts with one or two empty entries.
+    // that aren't held in the hand.
     if (const auto second = next_weapon_set(prg, at + 4 * uint32_t(count))) {
+      const int loose_shift = weapon_lookup(wc["unk5a_second"], n, int(num(wc["unk5a_second_default"])));
       std::vector<Frame> loose(1);
       for (int f = 1; f < second->second; ++f) {
         const uint32_t p = prg.u32(second->first + 4 * uint32_t(f));
-        loose.push_back(p ? read_frame(prg, p, vram, 0) : Frame{});
+        loose.push_back(p ? read_frame(prg, p, vram, loose_shift) : Frame{});
       }
       if (!write_set(out / (std::string(name) + "_b.isprites"), loose)) {
         error = std::string("cannot write ") + name + "_b";
