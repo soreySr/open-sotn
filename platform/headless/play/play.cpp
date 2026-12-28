@@ -12,6 +12,8 @@
 
 #if defined(__unix__) || defined(__APPLE__)
 #define REQUIEM_PLAY_FORKS 1
+#include <execinfo.h>
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -38,12 +40,63 @@ std::string area_name(const std::string& s) {
 
 namespace {
 
+#ifdef REQUIEM_PLAY_FORKS
+// What a job leaves behind when it crashes: the signal, where he was, what
+// was by him and the functions it was in, in a small file of its own.
+struct CrashWatch {
+  const Game* game = nullptr;
+  int fd = -1;
+  void begin(const std::string& file) {
+    fd = ::open(file.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    static char stack[1 << 16];  // its own, for when the usual one has run out
+    stack_t own{};
+    own.ss_sp = stack;
+    own.ss_size = sizeof stack;
+    sigaltstack(&own, nullptr);
+    void* warm[1];
+    backtrace(warm, 1);  // (loads what it needs now, not in the crash)
+    struct sigaction how{};
+    how.sa_handler = crashed;
+    how.sa_flags = SA_ONSTACK | int(SA_RESETHAND);
+    for (const int s : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTRAP}) sigaction(s, &how, nullptr);
+  }
+  void place() {
+    if (fd < 0 || !game) return;
+    char text[160];
+    int alive = 0;
+    for (const Enemy& e : game->enemies()) alive += !e.gone;
+    const int n = std::snprintf(text, sizeof text, "%s at %d,%d with %d enemies of %d\n", game->room().id.c_str(), fx_floor(game->player().x),
+                                fx_floor(game->player().y), alive, int(game->enemies().size()));
+    if (n > 0 && ::lseek(fd, 0, SEEK_SET) == 0) (void)!::write(fd, text, size_t(n));
+  }
+  static void crashed(int signal);
+};
+CrashWatch& crash_watch() {
+  static CrashWatch w;
+  return w;
+}
+void CrashWatch::crashed(int signal) {
+  CrashWatch& w = crash_watch();
+  void* at[24];
+  const int n = backtrace(at, 24);
+  w.place();
+  if (w.fd >= 0) backtrace_symbols_fd(at, n, w.fd);
+  ::raise(signal);  // (as it would have ended)
+}
+#endif
+
 std::string stage_of(const std::string& room) {
   const size_t u = room.find('_');
   return u == std::string::npos ? room : room.substr(0, u);
 }
 
 }  // namespace
+
+void entered_room() {
+#ifdef REQUIEM_PLAY_FORKS
+  crash_watch().place();
+#endif
+}
 
 std::string report(const std::vector<Finding>& all, const std::string& headline) {
   std::map<std::string, std::vector<const Finding*>> by;  // area
@@ -98,7 +151,7 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
   fs::create_directories(out / "pictures", ec);
   fs::create_directories(out / "work", ec);
   for (const auto& f : fs::directory_iterator(out / "work", ec))
-    if (f.path().extension() == ".part") fs::remove(f.path(), ec);
+    if (f.path().extension() == ".part" || f.path().extension() == ".crash") fs::remove(f.path(), ec);
   for (const auto& f : fs::directory_iterator(out / "pictures", ec))
     if (f.path().extension() == ".png" && f.path().filename().string().rfind("fault_", 0) == 0) fs::remove(f.path(), ec);
 
@@ -137,12 +190,14 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
   check_content(g, [&](const Finding& x) { all.push_back(x); });
 
 #ifdef REQUIEM_PLAY_FORKS
+  crash_watch().game = &g;
   // A process for each job, so that a crash costs one and none finds the game
   // as another left it; as many at a time as asked for, and one more for the
   // route, which is long.
   const size_t hands = size_t(std::clamp(o.workers > 0 ? o.workers : int(std::thread::hardware_concurrency()), 1, 64)) + (o.route ? 1 : 0);
   std::map<pid_t, size_t> busy;
   const auto part = [&](size_t k) { return out / "work" / ("job_" + std::to_string(k) + ".part"); };
+  const auto last = [&](size_t k) { return out / "work" / ("job_" + std::to_string(k) + ".crash"); };
   const auto start = [&](size_t k) {
     std::fflush(nullptr);
     const pid_t pid = fork();
@@ -151,6 +206,7 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
     if (!to) _exit(3);
     int shot = 0;
     const Job& j = jobs[k];
+    crash_watch().begin(last(k).string());
     alarm(j.check < 0 ? 3000 : 240);
     run(g, j, [&](const Finding& x) {
       std::fprintf(to, "%s\n", to_line(x).c_str());
@@ -208,8 +264,20 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
     if (end) continue;
     const Job& j = jobs[k];
     const bool slow = WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM;
-    all.push_back({slow ? Finding::Missed : Finding::Fault, name(j), j.check < 0 ? "" : g.world_room(j.room).id, 0, 0, 1,
-                   slow ? "took too long and was stopped" : "the game crashes here"});
+    std::string where, how = WIFSIGNALED(status) ? "signal " + std::to_string(WTERMSIG(status)) + (WTERMSIG(status) == SIGKILL ? ", stopped by the system: out of memory?" : "")
+                                                 : "ended with " + std::to_string(WEXITSTATUS(status));
+    std::ifstream trail(last(k));
+    for (std::string l; std::getline(trail, l) && how.size() < 1500;) {
+      if (where.empty()) where = l.substr(0, l.find(' '));
+      how += "; " + l;
+    }
+    all.push_back({slow ? Finding::Missed : Finding::Fault, name(j), j.check < 0 ? where : g.world_room(j.room).id, 0, 0, 1,
+                   slow ? "took too long and was stopped" : "the game crashes here (" + how + ")"});
+    // The route goes again, minding the room it crashed in.
+    if (j.check < 0 && !slow && !where.empty() && ++route_crashes()[where] <= 2 && route_crashes().size() <= 4) {
+      all.erase(std::remove_if(all.begin(), all.end(), [](const Finding& x) { return x.what == "route"; }), all.end());
+      if (!start(k)) { error = "no process could be started"; return -1; }
+    }
   }
 #else
   for (const Job& j : jobs) run(g, j, [&](const Finding& x) { all.push_back(x); });

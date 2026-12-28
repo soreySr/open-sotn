@@ -211,6 +211,7 @@ static void test_doors_check() {
     g.set_world({c, walled}, 0);
     found.clear();
     check_doors(g, 0, {}, keep);
+    CHECK(count(Finding::Fault, "falls out") == 0, "he finds no way into the hollow:%s", all_of_it().c_str());
     Game fresh;
     fresh.set_world({c, walled}, 0);
     Reach::known().find(fresh);
@@ -304,6 +305,23 @@ static void test_route() {
   }
 }
 
+// Up through a hole in the next room's floor he comes still rising, and must
+// land beside it.
+static void test_up_through_the_floor() {
+  Room a = box("t_00", 1, 1, 0, 1), b = box("t_01", 1, 1, 0, 0), c = box("t_02", 1, 1, 1, 0);
+  for (int k = 0; k < 5; ++k) fill(a, 6 + k, 12 - 2 * k, 7 + k, 14, col::BLOCK);  // steps
+  fill(a, 6, 0, 10, 1, 0);
+  fill(b, 6, 14, 10, 16, 0);
+  door_right(b);
+  door_left(c);
+  Game g;
+  g.set_world({a, b, c}, 0);
+  g.mutable_relics() = Relics{};
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "", keep);
+  CHECK(r.rooms == 3 && r.helps == 0, "up through the floor and on (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
+}
+
 // A trapdoor that is floor until the Soul of Bat is his: the route comes back
 // for it, and nobody puts him through it before.
 static void test_trapdoor_route() {
@@ -394,6 +412,50 @@ static void test_whole_way() {
   CHECK(g.castle_flags().cavern && g.castle_flags().nz1_karasuman, "by the switch and over the boss");
 }
 
+// A giant brother whose sword or limbs are gone before him (flown out of the
+// picture) goes on, and falls, without them. His body here is made up.
+static void test_giant_loses_pieces() {
+  const Room room = box("np3_85", 4, 2, 0, 0);
+  std::vector<long long> rig(110, 0);
+  const int slots[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 18};
+  size_t at = 8;
+  for (const int s : slots) { rig[at] = s; rig[at + 2] = 8; at += 5; }
+  at = 88;
+  for (const int s : slots) rig[at++] = s;
+  rig[at++] = 15;
+  rig[at++] = 16;
+  table("enemy.blade_rig", rig);
+  for (const int lost : {15, 16, 2, 0}) {  // the swords, his torso, nothing
+    std::vector<Enemy> live;
+    EnemyDef d;
+    d.name = "blade";
+    d.behavior = EnemyKind::Blade;
+    d.hp = 300;
+    d.flags = 0;
+    live.push_back(make_enemy(d, 500, 460));
+    live[0].tag = 1;
+    uint32_t seed = 3;
+    int pieces = 0;
+    for (int k = 0; k < 900; ++k) {
+      std::vector<Enemy> out;
+      EnemyContext c;
+      c.room = &room;
+      c.player_x = 200;
+      c.player_y = 460;
+      c.timer = uint32_t(k);
+      c.random = [&] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
+      c.spawned = &out;
+      c.everyone = &live;
+      for (size_t i = 0; i < live.size(); ++i) if (!live[i].gone) live[i].update(c);
+      for (Enemy& n : out) live.push_back(n);
+      if (k == 200) for (Enemy& e : live) { pieces += e.joint.slot != 0; if (lost && e.joint.slot == lost) e.gone = true; }
+      if (k == 300) live[0].defeated = true;
+    }
+    CHECK(pieces == 17 && live[0].gone, "piece %d lost: he falls all the same (%d pieces)", lost, pieces);
+  }
+  table("enemy.blade_rig", {});
+}
+
 static void test_report() {
   std::vector<Finding> f{{Finding::Fault, "camera", "no0_12", 100, 200, 1, "Alucard is out of the picture (wide picture)"},
                          {Finding::Fault, "camera", "no0_12", 100, 200, 1, "Alucard is out of the picture (4:3 picture)"},
@@ -471,6 +533,8 @@ int main() {
   test_things_check();
   test_route();
   test_trapdoor_route();
+  test_up_through_the_floor();
+  test_giant_loses_pieces();
   test_whole_way();
   test_report();
   std::printf(g_failures ? "%d FAILED\n" : "play tests OK\n", g_failures);

@@ -122,7 +122,10 @@ struct Giant {
     block = pointer(rig.seq_ref) - 2u * uint32_t(rig.pose_ref);
   }
   uint32_t pointer(int w) const { return uint16_t(d[size_t(w + 2)]) | uint32_t(uint16_t(d[size_t(w + 3)])) << 16; }
-  Enemy& at(int slot) { return *part[size_t(slot)]; }
+  // A limb, or a weapon that may be gone before him (a sword let fly out of
+  // the picture): what is asked of that one goes nowhere.
+  Enemy none;
+  Enemy& at(int slot) { return slot >= 0 && slot < SLOTS && part[size_t(slot)] ? *part[size_t(slot)] : none; }
   Enemy& parent_of(Enemy& p) { return at(p.joint.parent); }
   // A list of slots (ends at 0), by its word in the block.
   const int16_t* list(int w) const { return d.data() + w; }

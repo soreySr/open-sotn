@@ -9,6 +9,7 @@
 // helped with, and every help is told: health that never runs out, a
 // killing blow to a boss it couldn't beat in a minute, gold at the
 // librarian's, and, when it is stuck, being set down on the far side.
+#include <map>
 #include <string>
 
 #include "check.h"
@@ -21,6 +22,12 @@ struct RouteResult {
   int cleared = 0;           // rooms where the enemies had to be beaten for him to keep to his way
   uint32_t frames = 0;       // played
 };
+// Rooms where an earlier go at the route crashed: once, and the enemies are
+// kept out of his way there from the start; twice, and he turns back at once.
+std::map<std::string, int>& route_crashes();
+// Another room: noted down in case it crashes there.
+void entered_room();
+
 // `notes`: a file to keep a running account in ("" none).
 RouteResult play_route(Game& g, const Speed& s, const std::string& notes, const Tell& tell, int from_room = -1);
 

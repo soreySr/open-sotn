@@ -10,6 +10,7 @@
 #include <functional>
 #include <vector>
 
+#include "requiem/game.h"
 #include "requiem/player.h"
 #include "requiem/room.h"
 
@@ -77,5 +78,20 @@ class Search {
 
 // Whether his body fits with his middle at x, y (`grates`: as mist).
 bool body_fits(const Room& r, int x, int y, bool grates = false);
+
+// Where he gets to by himself in a room, in by each of its doors with every
+// relic and everything opened: looked into only when a check has something to
+// tell, to know it from what lies in the emptiness behind the walls.
+class Walks {
+ public:
+  Walks(Game& g, int room);
+  enum Answer { No, Yes, Unsure };  // unsure: no door to start from, or more places than were looked at
+  Answer near(int x, int y, int rx, int ry) const;
+  Answer leaves(int dir_x, int dir_y, int from, int to) const;  // over that edge
+  std::vector<std::pair<int, int>> places(int x, int y, int rx, int ry, size_t most) const;
+ private:
+  std::vector<Search> from_;
+  bool cut_ = false;
+};
 
 }  // namespace rq::play

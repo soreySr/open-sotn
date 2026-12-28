@@ -288,7 +288,7 @@ class Game {
 
   // Hash of everything that affects future frames; used for determinism and
   // replay checks.
-  uint64_t state_hash() const;
+  uint64_t state_hash(std::vector<std::pair<const char*, uint64_t>>* parts = nullptr) const;
   std::string status_line() const;
 
   uint32_t frame() const { return frame_; }

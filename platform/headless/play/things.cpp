@@ -232,7 +232,23 @@ struct Things {
       }
       if (g.room_index() != room) break;
     }
-    if (!broken) { say(Finding::Fault, "breakables", o, o.name + " can't be broken with the sword (kind " + std::to_string(o.params >> 12) + ", its box " + std::to_string(box.x - o.x) + "," +
+    // Not from beside it: from where he can get to by himself.
+    Walks::Answer gets = Walks::Yes;
+    if (!broken && g.room_index() == room) {
+      const Walks w(g, room);
+      gets = w.near(o.x, box.y + box.h / 2, 52, 44);
+      go(i, 32);
+      g.set_relics(cube);
+      for (int k = 0; k < 40 && !prop(i); ++k) step();
+      for (const auto& [x, y] : w.places(o.x, box.y + box.h / 2, 52, 44, 60)) {
+        if (broken || !prop(i) || g.room_index() != room) break;
+        g.clear_enemies();
+        himself();
+        swings += swing_at(x, y, o.x < x);
+        for (int k = 0; k < 24 && !broken && g.room_index() == room; ++k) { step(); broken = !prop(i) || prop(i)->broken; }
+      }
+    }
+    if (!broken) { say(gets == Walks::Yes ? Finding::Fault : Finding::Look, "breakables", o, o.name + (gets == Walks::Yes ? "" : gets == Walks::No ? " (he finds no way to it)" : " (not known whether he gets to it)") + " can't be broken with the sword (kind " + std::to_string(o.params >> 12) + ", its box " + std::to_string(box.x - o.x) + "," +
         std::to_string(box.y - o.y) + " " + std::to_string(box.w) + "x" + std::to_string(box.h) + ", " + std::to_string(swings) + " swings, nearest " + std::to_string(near_x) + "," +
         std::to_string(near_y) + ", he is " + player_state_name(g.player().state) + " with " + std::to_string(g.status().equipment[0]) + ")"); return; }
     // (It may come a moment later, or be his already.)
@@ -299,7 +315,7 @@ struct Things {
       // Out of it again, and out of the room.
       for (int k = 0; k < 6000 && g.room_index() == room && !g.in_room_transition(); ++k) {
         const bool busy = g.librarian().locked || g.librarian().shop.step() != LibrarianShop::S_NONE;
-        step(uint16_t(busy ? (k % 24 < 2 ? BTN_BACKDASH : 0) : BTN_RIGHT));
+        step(uint16_t(busy ? (k % 24 < 2 ? BTN_BACKDASH : 0) : BTN_RIGHT | (k % 48 < 20 ? BTN_JUMP : 0)));  // (up the steps to the door)
       }
       if (g.room_index() == room && !g.in_room_transition()) say(Finding::Fault, "shop", o, "after buying he can't leave the librarian's room (he is at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + ")");
     }
@@ -369,6 +385,7 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
   start_fresh(g);
   const Room r = g.world_room(room);
   uint64_t seen[2][400] = {};
+  std::vector<std::pair<const char*, uint64_t>> parts[2][400];
   for (int go = 0; go < 2; ++go) {
     uint64_t& e = end[go];
     set_down(g, room, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, false);
@@ -380,12 +397,18 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
         held = uint16_t((dice >> 16) & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN | BTN_JUMP | BTN_ATTACK));
       }
       g.step(InputFrame{held});
-      seen[go][k] = g.state_hash();
+      seen[go][k] = g.state_hash(&parts[go][k]);
       e = e * 1099511628211ull ^ seen[go][k];
     }
   }
   if (end[0] == end[1]) tell({Finding::Done, "same twice", g.world_room(room).id, 0, 0, 1, ""});
-  else tell({Finding::Fault, "same twice", g.world_room(room).id, 0, 0, 1, "the same buttons played twice don't give the same game (from frame " + std::to_string(std::mismatch(seen[0], seen[0] + 400, seen[1]).first - seen[0]) + " on)"});
+  else {
+    const size_t at = size_t(std::mismatch(seen[0], seen[0] + 400, seen[1]).first - seen[0]);
+    std::string what;
+    for (size_t n = 0; what.empty() && at < 400 && n < parts[0][at].size() && n < parts[1][at].size(); ++n)
+      if (parts[0][at][n].second != parts[1][at][n].second) what = parts[0][at][n].first;
+    tell({Finding::Fault, "same twice", g.world_room(room).id, 0, 0, 1, "the same buttons played twice don't give the same game (from frame " + std::to_string(at) + " on, first in: " + what + ")"});
+  }
 }
 
 }  // namespace rq::play

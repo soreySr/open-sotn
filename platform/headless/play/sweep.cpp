@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <memory>
 
 #include "check.h"
 #include "planner.h"
@@ -237,6 +238,53 @@ static int free_beyond(const Game& g, const Room& r, const Opening& o, int along
   return known ? best : along;
 }
 
+Walks::Walks(Game& g, int room) {
+  const Room r = g.world_room(room);
+  Relics all;
+  for (int n = 0; n < 30; ++n) all.obtain(n);
+  const auto from_here = [&] {
+    wait_free(g, 300);
+    for (int k = 0; k < 60 && g.room_index() == room && !g.player().contact.ground; ++k) { keep_alive(g); g.clear_enemies(); g.step(InputFrame{}); }
+    if (g.room_index() != room || !g.player().contact.ground) return;
+    if (std::any_of(from_.begin(), from_.end(), [&](const Search& s) { return s.near(px(g), py(g), 12, 12) >= 0; })) return;
+    SearchOptions opt;
+    opt.most = 60000;
+    from_.emplace_back(g.room(), all, g.player(), opt);
+    cut_ |= from_.back().cut_short();
+  };
+  for (Opening o : openings(r)) {
+    if (o.dir_y || !leads_on(g, r, o) || !Reach::known().trim(room, o)) continue;
+    if (!set_down(g, room, o.dir_x < 0 ? 24 : r.pixel_width() - 24, std::max(o.to - 26, o.from + 24), true)) continue;
+    from_here();
+  }
+  if (from_.empty() && set_down(g, room, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, true)) from_here();
+}
+
+Walks::Answer Walks::near(int x, int y, int rx, int ry) const {
+  for (const Search& s : from_) if (s.near(x, y, rx, ry) >= 0) return Yes;
+  return from_.empty() || cut_ ? Unsure : No;
+}
+
+Walks::Answer Walks::leaves(int dir_x, int dir_y, int from, int to) const {
+  for (const Search& s : from_)
+    for (const Exit& e : s.exits())
+      if (const int at = e.dir_x ? e.y : e.x; e.dir_x == dir_x && e.dir_y == dir_y && at >= from - 8 && at <= to + 8) return Yes;
+  return from_.empty() || cut_ ? Unsure : No;
+}
+
+std::vector<std::pair<int, int>> Walks::places(int x, int y, int rx, int ry, size_t most) const {
+  std::vector<std::pair<int, int>> all;
+  std::set<std::pair<int, int>> had;
+  for (const Search& s : from_)
+    for (int k = 0; k < s.places(); ++k) {
+      const int ax = fx_floor(s.place(k).x), ay = fx_floor(s.place(k).y);
+      if (std::abs(ax - x) <= rx && std::abs(ay - y) <= ry && had.insert({ax / 8, ay / 8}).second) all.push_back({ax, ay});
+    }
+  std::vector<std::pair<int, int>> some;  // spread over them all
+  for (size_t k = 0; k < all.size() && some.size() < most; k += std::max<size_t>(1, all.size() / most)) some.push_back(all[k]);
+  return some;
+}
+
 // Whether he drops out of the room there: from the nearest free place above
 // the hole that hangs together with it, pressing down and jump all the while.
 static bool falls_out(Game& g, int room, const Room& r, int along) {
@@ -304,6 +352,17 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
           }
     return false;
   };
+  // A fault only where he gets to by himself.
+  std::unique_ptr<Walks> walks;
+  const auto gone_by = [&](const Opening& o) {
+    if (!walks) walks = std::make_unique<Walks>(g, room);
+    return walks->leaves(o.dir_x, o.dir_y, o.from, o.to);
+  };
+  const auto fault = [&](const Opening& o, int x, int y, const std::string& text) {
+    const Walks::Answer a = gone_by(o);
+    tell({a == Walks::Yes ? Finding::Fault : Finding::Look, "doors", r.id, x, y, 1,
+          text + (a == Walks::Yes ? "" : a == Walks::No ? " (but he finds no way to it)" : " (not known whether he gets to it)")});
+  };
   int good = 0;
   for (Opening o : openings(r)) {
     if (o.dir_y < 0 && !leads_on(g, r, o)) continue;  // open sky
@@ -333,14 +392,15 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
       if (o.dir_y > 0) floor = falls_out(g, room, r, along);
       static const std::set<std::string> ends{"annex_hall", "bo6_00", "dre_00", "no3_18"};  // (scenes lead on from these)
       if (floor && !(o.dir_x && ends.count(r.id)))
-        tell({o.dir_y > 0 ? Finding::Fault : Finding::Look, "doors", r.id, ex, ey, 1, o.dir_y > 0 ? "he falls out of the room through its floor" : "the way out at the " + side + " leads nowhere"});
+        if (!o.dir_y) tell({Finding::Look, "doors", r.id, ex, ey, 1, "the way out at the " + side + " leads nowhere"});
+        else if (gone_by(o) != Walks::No) fault(o, ex, ey, "he falls out of the room through its floor");
       continue;
     }
     set_down(g, room, o.dir_x ? std::clamp(ex, 24, w - 24) : along, o.dir_y < 0 ? 40 : o.dir_y > 0 ? h - 60 : along, true);
     wait_free(g, 300);
     if (g.room_index() != room) { tell({Finding::Missed, "doors", r.id, ex, ey, 1, "he was taken away before he could try the way out at the " + side}); continue; }
     if (!cross(o.dir_x, o.dir_y, along)) {
-      tell({Finding::Fault, "doors", r.id, ex, ey, 1, "the way out at the " + side + " doesn't take him anywhere (he is " + player_state_name(g.player().state) + " at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + (held(g) ? ", held by a scene)" : ")")});
+      fault(o, ex, ey, "the way out at the " + side + " doesn't take him anywhere (he is " + player_state_name(g.player().state) + " at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + (held(g) ? ", held by a scene)" : ")"));
       continue;
     }
     const int there = g.room_index();
@@ -355,10 +415,12 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
     }
     if (!fits) {
       // High up over no floor, it is how the disc's rooms meet.
-      bool walks = o.dir_y != 0;
+      bool on_foot = o.dir_y != 0;
       for (int y = o.from; o.dir_x && y < std::min(o.to + 32, h); y += 8)
-        walks |= (classify(r, ex, y).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) != 0;
-      tell({walks ? Finding::Fault : Finding::Look, "doors", r.id, ex, ey, 1, "through the way out at the " + side + " he arrives inside a wall of " + name});
+        on_foot |= (classify(r, ex, y).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) != 0;
+      const std::string text = "through the way out at the " + side + " he arrives inside a wall of " + name;
+      if (on_foot) fault(o, ex, ey, text);
+      else tell({Finding::Look, "doors", r.id, ex, ey, 1, text});
       continue;
     }
     const uint32_t changes = g.room_changes();
@@ -445,7 +507,7 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
           if (again.goal() < 0) {
             if (again.cut_short()) continue;
             tell({with ? Finding::Fault : Finding::Look, "traps", r.id, x, at, 1,
-                  with ? "he can get here and can't get away again, even with every relic" : "he can get here and can't get away again without a relic"});
+                  with ? "he can get here and can't get away again, even with every relic (he is " + std::string(player_state_name(p.state)) + ", " + std::to_string(again.places()) + " places from here)" : "he can get here and can't get away again without a relic"});
             continue;
           }
         }

@@ -3146,6 +3146,17 @@ void Game::reset() {
   // stand aside.
   blocks_ = 0;
   tags_ = 0;
+  relic_msg_ = RelicMessage{};  // ("Obtained ...", still on its way out)
+  shield_ = ShieldState{};
+  threw_timer_ = cast_timer_ = 0;
+  hurt_by_ = 0;
+  state_seen_ = PlayerState::Stand;
+  sub_seen_ = 0;
+  pending_element_ = flung_damage_ = 0;
+  using_hand_ = -1;
+  red_tint_ = 0;
+  gas_ready_ = false;
+  familiar_holds_ = familiar_busy_ = false;
   warp_ = WarpRoom{};
   mechanisms_.statue_aside[0] = mechanisms_.statue_aside[1] = false;
   beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
@@ -5498,17 +5509,20 @@ std::string Game::status_line() const {
   return buf;
 }
 
-uint64_t Game::state_hash() const {
+uint64_t Game::state_hash(std::vector<std::pair<const char*, uint64_t>>* parts) const {
   uint64_t h = 1469598103934665603ull;  // FNV-1a
   auto mix = [&](uint64_t v) {
     for (int i = 0; i < 8; ++i) { h ^= (v >> (i * 8)) & 0xFF; h *= 1099511628211ull; }
   };
+  // For whoever asks where two games part: the hash as it stood after each.
+  const auto mark = [&](const char* name) { if (parts) parts->push_back({name, h}); };
   mix(frame_);
   if (!world_.empty()) mix(uint32_t(room_index_));
   mix(uint32_t(view_w_));  // the spawn windows depend on it
   mix(uint8_t(transition_.phase)); mix(uint32_t(transition_.fade)); mix(uint32_t(transition_.timer));
   mix(uint32_t(player_.x)); mix(uint32_t(player_.y));
   mix(uint32_t(player_.vx)); mix(uint32_t(player_.vy));
+  mark("room and place");
   const Player& p = player_;
   mix(p.facing_left);
   mix(uint8_t(p.state)); mix(uint32_t(p.sub)); mix(p.state_timer);
@@ -5523,11 +5537,13 @@ uint64_t Game::state_hash() const {
   mix(uint32_t(p.ledge_jump_timer)); mix(uint32_t(p.drop_through_timer)); mix(uint32_t(p.high_jump_timer));
   mix(uint32_t(p.combo_stage)); mix(uint32_t(p.combo_timer)); mix(p.prev_held);
   mix(p.swing.active | p.swing.grounded << 1 | p.swing.crouch << 2); mix(uint32_t(p.swing.timer)); mix(p.swing.id); mix(p.swing.data | uint32_t(p.swing.item) << 1);
+  mark("Alucard");
   for (const Prop& pr : props_) {
     mix(uint32_t(pr.object)); mix(uint32_t(pr.step) | uint32_t(pr.timer) << 8 | uint32_t(pr.broken) << 16);
     mix(uint32_t(pr.angle)); mix(uint32_t(pr.speed));
   }
   for (int sl : object_slot_) mix(uint32_t(sl));
+  mark("props");
   mix(uint32_t(bridge_.active) | uint32_t(bridge_.step) << 1 | uint32_t(bridge_.hold) << 4); mix(uint32_t(bridge_.angle));
   mix(uint32_t(run_.active) | uint32_t(run_.step) << 1 | uint32_t(run_.released) << 4 | uint32_t(run_.pad) << 8);
   mix(uint32_t(run_.lead)); mix(uint32_t(run_.push));
@@ -5537,10 +5553,13 @@ uint64_t Game::state_hash() const {
   mix(uint32_t(castle_door_.active) | uint32_t(castle_door_.step) << 1); mix(uint32_t(castle_door_.angle));
   for (const RedDoor& d : red_doors_) { mix(uint32_t(d.object) | uint32_t(d.step) << 16); mix(uint32_t(d.angle)); }
   mix(uint32_t(death_.active) | uint32_t(death_.step) << 1 | uint32_t(death_.death_step) << 8 | uint32_t(robbed_) << 16);
+  mark("doors");
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
   mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); if (chapel_meeting_.active() || chapel_meeting_.due) mix(chapel_meeting_.hash()); if (arena_scene_.active()) mix(arena_scene_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
-  mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(0 /* once the shake: kept, so that recorded hashes still hold */); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mark("scenes");
+  mix(castle_flags_.bits()); mark("castle flags"); mix(mechanisms_.hash()); mark("mechanisms"); mix(subs_.hash()); mark("sub-weapons"); mix(hand_items_.hash()); mark("hand items"); mix(shield_.hash()); mark("shield"); mix(castle_map_.hash()); mark("map"); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(0 /* once the shake: kept, so that recorded hashes still hold */); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
+  mark("messages, bosses, music");
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);
   mix(uint32_t(pending_damage_) | uint32_t(dying_) << 16); mix(uint32_t(status_.gold));
   mix(uint32_t(status_.exp)); mix(uint32_t(status_.level) | uint32_t(status_.kills) << 8);
@@ -5548,6 +5567,7 @@ uint64_t Game::state_hash() const {
   for (uint8_t c : status_.hand_count) mix(c);
   for (uint8_t c : status_.body_count) mix(c);
   mix(relics_.found); mix(uint32_t(water_index_)); mix(uint32_t(menu_.active()));
+  mark("status");
   for (uint8_t b : beaten_) mix(b);
   for (const Enemy& e : enemies_) {
     mix(uint32_t(e.hp) | uint32_t(e.defeated) << 16);
@@ -5556,6 +5576,7 @@ uint64_t Game::state_hash() const {
     mix(uint32_t(e.frame) | uint32_t(e.palette) << 16); mix(uint32_t(e.flash) | uint32_t(e.stun) << 8);
     mix(uint32_t(e.item)); mix(uint32_t(e.timer)); mix(uint32_t(e.flags));
   }
+  mark("enemies");
   mix(uint32_t(beaten_guards_));
   // (Each left out while it isn't there, so older hashes hold.)
   if (save_mark_) mix(uint32_t(save_mark_) | 0xC1000000u);
@@ -5584,6 +5605,7 @@ uint64_t Game::state_hash() const {
   if (status_.blood_drunk) mix(uint32_t(status_.blood_drunk) | 0xE8000000u);
   if (castle_flags_.dream_name || castle_flags_.succubus_talk) mix(uint32_t(castle_flags_.dream_name) | uint32_t(castle_flags_.succubus_talk) << 1 | 0xD0000000u);
   if (armor_lord_beaten_) mix(0xA4u);  // (left out while false, so older hashes hold)
+  mark("scenes, hands, familiar");
   mix(uint32_t(zombie_spawner_.object) ^ uint32_t(zombie_spawner_.delay) << 8 ^ uint32_t(zombie_spawner_.side) << 20);
   for (const SkyFlash& f : sky_flashes_.flashes()) { mix(uint32_t(f.x) | uint32_t(f.y) << 16); mix(uint32_t(f.frame) | uint32_t(f.timer) << 8 | uint32_t(f.life) << 16 | uint32_t(f.facing_left) << 24); }
   for (const Critter& c : wildlife_.critters()) {
@@ -5597,11 +5619,13 @@ uint64_t Game::state_hash() const {
     mix(uint32_t(b.object)); mix(uint32_t(b.x)); mix(uint32_t(b.y)); mix(uint32_t(b.params));
     mix(uint32_t(b.pose) | uint32_t(b.timer) << 8 | uint32_t(b.frame) << 16); mix(uint32_t(b.opacity));
   }
-  mix(uint32_t(lightning_.step)); mix(uint32_t(lightning_.timer)); mix(lightning_.lit); mix(rng_); mix(uint32_t(hall_fade_)); mix(uint32_t(hall_shade_ + 1));
+  mark("scenery");
+  mix(uint32_t(lightning_.step)); mix(uint32_t(lightning_.timer)); mix(lightning_.lit); mark("lightning"); mix(rng_); mark("chance"); mix(uint32_t(hall_fade_)); mix(uint32_t(hall_shade_ + 1));
   for (const Enemy& e : enemies_) {
     mix(uint32_t(e.x)); mix(uint32_t(e.y)); mix(uint32_t(e.vx)); mix(uint32_t(e.vy));
     mix(uint32_t(e.flip) | uint32_t(e.on_ground) << 1); mix(uint32_t(e.stagger)); mix(e.last_swing); mix(e.hits);
   }
+  mark("enemies' ways");
   return h;
 }
 

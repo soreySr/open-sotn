@@ -57,6 +57,25 @@ the game's art and stay on that computer.
   taking the camera at once (the original's lock 6 does).
   From the trapdoor's shaft he can't get back up into the Entrance without a
   relic: see the next entry.
+- **After the third run** (Dec 28: 365 rooms, 46 faults; the route got through
+  the Alchemy Laboratory, the Marble Gallery and the Outer Wall, 116 minutes of
+  play, and crashed in np3_05). Mended: **a giant brother whose sword had flown
+  out of the picture before he was done crashed the game** (`Giant::at`; proven
+  on a made-up body, and very likely the route's crash, which left no trace);
+  a relic's "Obtained" words, a raised shield and a few counts of the game
+  before lived through a load. `core_tests`' new trapdoor checks failed there
+  for want of a start point in their made-up rooms, and hadn't run here at all,
+  being among those that wait for the disc's tables: they have their own test
+  now and run everywhere. The shut floor itself held on the disc.
+  The test player's own: up through a hole in the next room's floor it let go
+  and hung in the hole ("33 places" in the notes), which was half the route's
+  helps; it told of holes and doors in the emptiness behind walls that he can't
+  get to (now looked at by `Walks`, and a fault only where he gets by himself);
+  it tried high candles only from beside them; it couldn't get up the steps to
+  the librarian's door. A crash is now told with the signal, the place and the
+  functions, and the route goes again, minding that room (twice at most).
+  Open: no1_12 and dai_17 played twice differ (the report now says in what);
+  no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
 - **The trapdoor waits for the Soul of Bat** (the owner's rule, Dec 28). The
   Northern Channel's pack now says `"trapdoor_open": "soul_of_bat"`: from above
   it is plain floor, as the original's always is, until he has the relic

@@ -84,11 +84,13 @@ struct Route {
 
   void step(uint16_t held = 0) {
     keep_alive(g);
+    if (const auto c = route_crashes().find(g.room().id); c != route_crashes().end() && !boss_here()) g.clear_enemies();
     g.step(InputFrame{held});
     note_sounds(g);
-    ++done.frames;
+    if (++done.frames % 60 == 1 || g.room_changes() != changes_seen) { changes_seen = g.room_changes(); entered_room(); }
     look();
   }
+  uint32_t changes_seen = ~0u;
   // What has changed: relics had, bosses beaten.
   uint32_t seen_relics = 0;
   void look() {
@@ -219,7 +221,7 @@ struct Route {
       for (size_t k = 0; k < pads.size() && !off; ++k) {
         if (alone) g.mutable_player().invincible_timer = std::max<int>(g.player().invincible_timer, 4);
         step(pads[k]);
-        if (g.room_changes() != changes || g.in_room_transition()) { settle(); return Got::Away; }
+        if (g.room_changes() != changes || g.in_room_transition()) { arrive(pads[k]); return Got::Away; }
         if (held(g)) off = true;
         off |= std::abs(path[k].first - px(g)) > 5 || std::abs(path[k].second - py(g)) > 5;
         if (off && getenv("DBG")) note("  off at " + std::to_string(k) + "/" + std::to_string(pads.size()) + ": " + std::to_string(px(g)) + "," + std::to_string(py(g)) + " meant " + std::to_string(path[k].first) + "," + std::to_string(path[k].second) + " " + player_state_name(g.player().state) + " held " + std::to_string(held(g)));
@@ -233,6 +235,30 @@ struct Route {
     }
     return Got::No;
   }
+  // Into the next room with the buttons he crossed over with. Up through its
+  // floor he comes still rising: he sees to it at once that he lands beside
+  // the hole, or he drops back down it.
+  void arrive(uint16_t with) {
+    for (int k = 0; k < 200 && g.in_room_transition(); ++k) step(with);
+    if (!g.player().contact.ground && g.player().vy < 0 && !held(g)) {
+      const uint32_t changes = g.room_changes();
+      const auto lands = [](const Player& p) { return p.contact.ground && (p.state == PlayerState::Stand || p.state == PlayerState::Walk || p.state == PlayerState::Crouch); };
+      Search s(g.room(), g.relics(), g.player(), options(), lands);
+      if (s.goal() < 0) {
+        SearchOptions closer = options();
+        closer.fine = true;
+        s = Search(g.room(), g.relics(), g.player(), closer, lands);
+      }
+      if (s.goal() >= 0)
+        for (const uint16_t pad : s.pads(s.goal())) {
+          g.mutable_player().invincible_timer = std::max<int>(g.player().invincible_timer, 4);
+          step(pad);
+          if (g.room_changes() != changes || held(g)) break;
+        }
+    }
+    settle();
+  }
+
   static Search::Goal at(int x, int y, int rx, int ry, bool feet = false) {
     return [=](const Player& p) {
       return std::abs(fx_floor(p.x) - x) <= rx && std::abs(fx_floor(p.y) - y) <= ry &&
@@ -373,6 +399,7 @@ struct Route {
     ports[which].tried = signature(g);
     ++ports[which].times;
     ports[which].left_over = false;
+    if (const auto c = route_crashes().find(g.world_room(port.room).id); c != route_crashes().end() && c->second > 1) { note("not into " + c->first + ": it crashed twice there"); return; }
     if (!to_port(port)) { if (g.room_index() != port.room) add_port(" (taken there)"); return; }
     if (boss_here()) { boss(port); if (g.room_index() != port.room) { add_port(" (after the fight)"); return; } }
     const Room r = g.world_room(port.room);
@@ -484,7 +511,10 @@ struct Route {
         if (want.dir_y < 0) return y < 4 && x / 256 == along / 256;
         return y >= h - 28 && x / 256 == along / 256;
       };
-      Got got = go(over_it);
+      // Up through a hole with speed left, to come out of it in the next room.
+      Got got = want.dir_y < 0 ? go([=](const Player& p) { return over_it(p) && p.vy < -FX(2); }, 12) : Got::No;
+      if (got == Got::No && want.dir_y < 0 && !to_port(port)) return;
+      if (got == Got::No) got = go(over_it);
       // Fallen where there is no way on from: again from the door.
       for (int again = 0; again < 4 && got == Got::No && !over(); ++again) {
         if (!to_port(port)) return;
@@ -493,8 +523,8 @@ struct Route {
       const uint32_t changes = g.room_changes();
       if (got == Got::There)  // over the edge: the next frame sees it
         for (int k = 0; k < 30 && !g.in_room_transition() && g.room_changes() == changes; ++k)
-          step(want.dir_x < 0 ? BTN_LEFT : want.dir_x > 0 ? BTN_RIGHT : 0);
-      if (got == Got::There) settle();
+          step(want.dir_x < 0 ? BTN_LEFT : want.dir_x > 0 ? BTN_RIGHT : want.dir_y < 0 ? BTN_JUMP : 0);
+      if (got == Got::There) arrive(want.dir_y < 0 ? BTN_JUMP : 0);
       if (got == Got::No || g.room_index() == port.room) note("could not get out of " + way + " (" + (got == Got::No ? "no way" : got == Got::There ? "at the edge" : "away") + ") from " + std::to_string(port.x) + "," + std::to_string(port.y) + ", is at " + std::to_string(px(g)) + "," + std::to_string(py(g)));
       if (got == Got::No || g.room_index() == port.room) { ports[which].left_over = true; continue; }
       went.insert(way);
@@ -566,7 +596,11 @@ struct Route {
           else g.place_player(along, o.dir_y < 0 ? 20 - k : r.pixel_height() - 56 + k * 2);
           step(o.dir_x < 0 ? BTN_LEFT : o.dir_x > 0 ? BTN_RIGHT : 0);
         }
-        settle();
+        if (o.dir_y < 0) {  // as if he had come up with a jump, not left hanging in the hole
+          for (int k = 0; k < 200 && g.in_room_transition(); ++k) step(BTN_JUMP);
+          g.mutable_player().vy = -phys::JUMP_VELOCITY;
+          arrive(BTN_JUMP);
+        } else settle();
         if (g.room_index() == p.room || rooms.count(g.room_index())) continue;
         const std::string side = o.dir_x < 0 ? "left" : o.dir_x > 0 ? "right" : o.dir_y < 0 ? "top" : "bottom";
         ++done.helps;
@@ -661,6 +695,11 @@ struct Route {
 std::string Route::area_of(const std::string& s) { return s.empty() ? "room" : area_name(s); }
 
 }  // namespace
+
+std::map<std::string, int>& route_crashes() {
+  static std::map<std::string, int> rooms;
+  return rooms;
+}
 
 RouteResult play_route(Game& g, const Speed& s, const std::string& notes, const Tell& tell, int from_room) {
   Route r{g, s, tell, {}, {}, {}, {}, {}, {}, {}, {}, {}, s.quick ? 15000 : 40000};

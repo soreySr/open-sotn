@@ -1520,6 +1520,61 @@ static void test_marble_mechanisms() {
   }
 }
 
+// The trapdoor as a pack may have it (no numbers of the game needed but for
+// how it swings).
+static void test_pack_trapdoor(bool have_tables) {
+  auto swap = [](Room& r, const char* name, int tx, int ty, uint8_t code) {
+    Room::TileSwap t;
+    t.name = name; t.tx = tx; t.ty = ty; t.code = code; t.picture = 0;
+    r.swaps.push_back(t);
+  };
+  {  // a pack's open trapdoor: it carries him while he is shoved in through the castle door
+    Room r = make_room("################\n#..............#\n#..P...........#\n#..............#\n################\n");
+    swap(r, "trap_floor", 7, 4, col::BLOCK);
+    swap(r, "trap_door", 7, 4, col::EMPTY);
+    Player p;
+    p.x = fx_from_int(8);
+    p.y = fx_from_int(40);
+    CastleFlags f;
+    Mechanisms m;
+    m.trapdoor_open = true;
+    auto random = [] { return 0; };
+    m.shoved_in = true;
+    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
+    for (int x = 8; x < 138; x += 4) {
+      p.x = fx_from_int(x);
+      m.update(r, p, 0, f, 0, random);
+      CHECK(r.code(7, 4) == col::BLOCK, "floor under him (x %d)", x);
+    }
+    m.shoved_in = false;
+    m.update(r, p, 0, f, 0, random);
+    CHECK(r.code(7, 4) == col::BLOCK, "and while he stands on it");
+    p.x = fx_from_int(160);
+    for (int k = 0; k < 20; ++k) m.update(r, p, 0, f, 0, random);
+    CHECK(r.code(7, 4) == col::EMPTY, "off it, it falls open");
+    if (have_tables) CHECK(m.list[0].frame == 30, "and hangs down (frame %d)", m.list[0].frame);
+    m.clear();
+    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
+    CHECK(r.code(7, 4) == col::EMPTY && m.list[0].frame == 30, "coming back later, it is open");
+  }
+  {  // a pack's trapdoor that waits for the Soul of Bat
+    Room r = make_room("################\n#..............#\n#..P...........#\n#..............#\n################\n");
+    swap(r, "trap_floor", 7, 4, col::BLOCK);
+    swap(r, "trap_door", 7, 4, col::EMPTY);
+    Player p;
+    p.x = fx_from_int(40);
+    p.y = fx_from_int(40);
+    CastleFlags f;
+    Mechanisms m;
+    m.trapdoor_for_bat = true;
+    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
+    CHECK(m.list.empty() && r.code(7, 4) == col::BLOCK, "without it: floor, no trapdoor");
+    m.can_be_bat = true;
+    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
+    CHECK(m.list.size() == 1 && m.list[0].frame == 30 && r.code(7, 4) == col::EMPTY, "with it: open");
+  }
+}
+
 static void test_castle_mechanisms() {
   auto swap = [](Room& r, const char* name, int tx, int ty, uint8_t code) {
     Room::TileSwap t;
@@ -1559,50 +1614,6 @@ static void test_castle_mechanisms() {
     g.set_room(r);
     run(g, 2, 0);
     CHECK(g.mechanisms().list.empty() && g.room().code(7, 12) == col::BLOCK, "from above: floor, no trapdoor");
-  }
-  {  // a pack's open trapdoor: it carries him while he is shoved in through the castle door
-    Room r = make_room("################\n#..............#\n#..............#\n#..............#\n################\n");
-    swap(r, "trap_floor", 7, 4, col::BLOCK);
-    swap(r, "trap_door", 7, 4, col::EMPTY);
-    Player p;
-    p.x = fx_from_int(8);
-    p.y = fx_from_int(40);
-    CastleFlags f;
-    Mechanisms m;
-    m.trapdoor_open = true;
-    auto random = [] { return 0; };
-    m.shoved_in = true;
-    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
-    for (int x = 8; x < 138; x += 4) {
-      p.x = fx_from_int(x);
-      m.update(r, p, 0, f, 0, random);
-      CHECK(r.code(7, 4) == col::BLOCK, "floor under him (x %d)", x);
-    }
-    m.shoved_in = false;
-    m.update(r, p, 0, f, 0, random);
-    CHECK(r.code(7, 4) == col::BLOCK, "and while he stands on it");
-    p.x = fx_from_int(160);
-    for (int k = 0; k < 20; ++k) m.update(r, p, 0, f, 0, random);
-    CHECK(r.code(7, 4) == col::EMPTY && m.list[0].frame == 30, "off it, it falls open (frame %d)", m.list[0].frame);
-    m.clear();
-    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
-    CHECK(r.code(7, 4) == col::EMPTY && m.list[0].frame == 30, "coming back later, it is open");
-  }
-  {  // a pack's trapdoor that waits for the Soul of Bat
-    Room r = make_room("################\n#..............#\n#..............#\n#..............#\n################\n");
-    swap(r, "trap_floor", 7, 4, col::BLOCK);
-    swap(r, "trap_door", 7, 4, col::EMPTY);
-    Player p;
-    p.x = fx_from_int(40);
-    p.y = fx_from_int(40);
-    CastleFlags f;
-    Mechanisms m;
-    m.trapdoor_for_bat = true;
-    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
-    CHECK(m.list.empty() && r.code(7, 4) == col::BLOCK, "without it: floor, no trapdoor");
-    m.can_be_bat = true;
-    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
-    CHECK(m.list.size() == 1 && m.list[0].frame == 30 && r.code(7, 4) == col::EMPTY, "with it: open");
   }
   {  // the trapdoor from below, and the rocks (driven directly)
     Room r = make_room("################\n#..............#\n#..............#\n#..............#\n################\n");
@@ -8043,6 +8054,7 @@ int main() {
   if (have_tables) test_death_encounter();
   test_cutscene_script();
   if (have_tables) test_castle_mechanisms();
+  test_pack_trapdoor(have_tables);
   test_marble_mechanisms();
   test_subweapons();
   test_hand_items();
