@@ -1,6 +1,7 @@
 // Checks of what a finished file opens and what is kept toward it, with
 // made-up rooms, numbers and films: the six times that used to be lost, the
-// mark on the save, the time attack's window, the librarian's sound test, the
+// mark on the save, the three ends of Richter's fight up to the title screen,
+// the time attack's window, the librarian's sound test, the
 // file names that change a new game, and the logo before the title.
 #include <algorithm>
 #include <cstdio>
@@ -45,6 +46,8 @@ static GameTableBase* table(const char* id) {
   std::printf("no table %s\n", id);
   std::exit(1);
 }
+
+static int px(fx v) { return fx_floor(v); }
 
 static fs::path scratch(const char* name) {
   const fs::path d = fs::temp_directory_path() / (std::string("requiem_finish_tests_") + name);
@@ -213,8 +216,6 @@ static void marks() {
   same.mark = 0;
   CHECK(save_to_text(same) == plain, "and nothing else has changed");
   fs::remove_all(dir);
-  // None of the endings there are now finishes a file, as in the original.
-  CHECK(!Ending::finishes(Ending::Kind::Worst) && !Ending::finishes(Ending::Kind::Bad) && !Ending::finishes(Ending::Kind::Freed), "they don't");
 }
 
 // ---- the names, and which files are marked, through the title screen ----
@@ -495,10 +496,153 @@ static void logo() {
   fs::remove_all(dir);
 }
 
+// ---- Richter's fight, each of its three ends played through to the title ----
+
+// Richter's one-screen room, and the throne room: a floor under the throne, a
+// slope and a ledge up to the left, and there the way up, on its square of
+// the castle's map. `reachable`: false walls the way up off.
+static Room richter_room() {
+  Room r = with(hall("bo6_00", "bo6", 16, 16), "richter", 32, 179);
+  std::fill(r.codes.begin(), r.codes.end(), 0);
+  for (int x = 0; x < 16; ++x)
+    for (int y = 13; y < 16; ++y) r.codes[size_t(y * 16 + x)] = 1;
+  r.spawn_tx = 14;
+  r.spawn_ty = 12;
+  return r;
+}
+static Room throne_room(bool reachable) {
+  std::string text = "name throne\n---\n";
+  for (int y = 0; y < 64; ++y) {
+    std::string row(112, '.');
+    for (int x = 0; x < 112; ++x) {
+      const int top = x < 20 ? 55 : x < 35 ? 54 : x < 41 ? 57 : x < 44 ? 57 + (x - 40) : 61;
+      if (y >= top) row[size_t(x)] = '#';
+    }
+    if (y == 54) { row[19] = 'a'; row[20] = 'b'; }  // level with the spot where they meet
+    for (int k = 0; k < 4; ++k)
+      if (y == 57 + k) row[size_t(40 + k)] = '\\';
+    if (y == 60) row[56] = 'P';
+    if (!reachable && y > 30 && y < 57) row[37] = '#';
+    text += row + "\n";
+  }
+  Room r;
+  std::string err;
+  CHECK(parse_room_text(text, r, err), "%s", err.c_str());
+  r.id = "top_02";
+  r.stage = "top";
+  r.has_map = true;
+  r.map_x = 30;
+  r.map_y = 5;
+  return with(r, "cutscene", RichterScene::kThroneX, RichterScene::kThroneY);
+}
+
+enum class Way { Open, Shut, Armored };
+
+static void richters_ends() {
+  std::string err;
+  const auto slay = [](Game& g, EnemyKind kind) {
+    bool struck = false;
+    for (Enemy& e : const_cast<std::vector<Enemy>&>(g.enemies()))
+      if (e.kind == kind && e.params == 0) { e.hp = 0; struck = true; }
+    return struck;
+  };
+  struct Case { const char* name; bool glasses, maria, freed, both; Way way; };
+  for (const Case& c : {Case{"alone", false, false, false, false, Way::Open}, Case{"with Maria", true, true, false, false, Way::Open},
+                        Case{"freed", true, true, true, false, Way::Open}, Case{"freed, no way through", true, true, true, false, Way::Shut},
+                        Case{"freed, in the armor", true, true, true, false, Way::Armored},
+                        Case{"both at once", true, true, false, true, Way::Open}}) {
+    const fs::path dir = scratch("ends");
+    Game g;
+    g.set_world({richter_room(), throne_room(c.way != Way::Shut)}, 0);
+    new_file(g, dir, "end");
+    CHECK(g.room_index() == 0 && g.save_slot() == 0 && !g.saves().any_marked(), "%s: at the fight", c.name);
+    g.mutable_status().equipment[slot::HEAD] = c.glasses ? item::HOLY_GLASSES : item::EMPTY_HEAD;
+    CastleFlags met = g.castle_flags();
+    met.met_maria_cen = c.maria;
+    g.set_castle_flags(met);
+    bool laughed = false, struck = false;
+    for (int i = 0; i < 6000 && g.richter().end == RichterFight::End::None; ++i) {
+      g.mutable_status().hp = g.status().hp_max;
+      if (i == 1500)
+        for (Enemy& e : const_cast<std::vector<Enemy>&>(g.enemies()))
+          if (e.kind == EnemyKind::Richter) e.hp = e.max_hp / 2;
+      if (i >= 3000 && !struck) {
+        if (c.freed || c.both) struck |= slay(g, EnemyKind::ShaftOrb);
+        if (!c.freed) struck |= slay(g, EnemyKind::Richter);
+      }
+      run(g, 1);
+      laughed |= g.richter().flame;
+    }
+    CHECK(laughed && g.richter().end == (c.freed ? RichterFight::End::Freed : RichterFight::End::Fallen), "%s: the fight ends so", c.name);
+    int frames = 0;
+    bool cliff = false, sworn = true, white = false, throne = false;
+    int spot_x = -1, spot_y = -1;
+    for (; frames < 12000 && !g.front_end_active(); ++frames) {
+      if (g.ending()) {
+        cliff |= g.ending()->phase == Ending::Phase::Cliff;
+        sworn &= g.ending()->kind == (c.maria ? Ending::Kind::Bad : Ending::Kind::Worst);
+      }
+      const bool there = g.room_index() == 1 && !g.ending();
+      throne |= there;
+      if (c.way == Way::Armored && there && g.status().equipment[slot::BODY] != item::AXE_LORD_ARMOR && spot_x < 0)
+        g.mutable_status().equipment[slot::BODY] = item::AXE_LORD_ARMOR;
+      if (g.pillar().active()) {
+        if (spot_x < 0) { spot_x = px(g.player().x); spot_y = px(g.player().y); }
+        white |= g.pillar().veil == 0xFF;
+      } else if (c.way == Way::Armored && there && frames > 2500) {
+        break;
+      }
+      CHECK(!g.saves().any_marked(), "%s: not finished yet", c.name);
+      run(g, 1);
+    }
+    if (c.way == Way::Armored) {
+      // Let go on the way, as in the original: he takes it off, and looks up there himself.
+      CHECK(throne && !g.front_end_active() && !g.richter_scene().guide && !g.pillar().active(), "the armor can't look up: let go");
+      g.mutable_status().equipment[slot::BODY] = item::NO_ARMOR;
+      g.mutable_player().x = fx_from_int(322);
+      g.mutable_player().y = fx_from_int(840);
+      run(g, 60);
+      CHECK(!g.pillar().active(), "nothing until he looks up");
+      for (int i = 0; i < 600 && !g.front_end_active(); ++i) {
+        run(g, 1, BTN_UP);
+        if (g.pillar().active() && spot_x < 0) spot_x = px(g.player().x);
+      }
+      CHECK(spot_x == RichterScene::kWayUpX, "and off he goes (x %d)", spot_x);
+    }
+    CHECK(g.front_end_active() && g.front_end()->screen() == FrontEnd::Screen::Title, "%s: the title screen (after %d)", c.name, frames);
+    CHECK(throne == c.freed && cliff == !c.freed && sworn, "%s: by its own way", c.name);
+    if (c.freed && c.way == Way::Open)
+      CHECK(white && spot_x == RichterScene::kWayUpX && std::abs(spot_y - 847) < 4, "taken up from the spot (%d, %d) once it is white", spot_x, spot_y);
+    if (c.way == Way::Shut) CHECK(white && spot_x > RichterScene::kWayUpX && frames < 2500, "kept from it, he goes from where he stands (%d)", spot_x);
+    SaveStore again(dir.string());
+    again.scan();
+    CHECK(again.get(0) && again.get(0)->mark == SaveData::kCleared, "%s: the file is marked", c.name);
+    fs::remove_all(dir);
+  }
+  {  // before Richter is free the spot does nothing, and afterwards it still does
+    Game g;
+    Room top = throne_room(true);
+    top.objects.clear();
+    g.set_world({top}, 0);
+    g.mutable_player().x = fx_from_int(320);
+    g.mutable_player().y = fx_from_int(840);
+    run(g, 60);
+    run(g, 60, BTN_UP);
+    CHECK(!g.pillar().active(), "shut while Richter isn't free");
+    CastleFlags saved;
+    saved.set(UpperFlag::SavedRichter);
+    g.set_castle_flags(saved);
+    run(g, 10);
+    run(g, 10, BTN_UP);
+    CHECK(g.pillar().active(), "open afterwards");
+  }
+}
+
 int main() {
   lost_times();
   marks();
   names();
+  richters_ends();
   time_attack();
   sound_test();
   logo();

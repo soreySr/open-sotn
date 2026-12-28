@@ -1837,7 +1837,10 @@ void Game::spawn_object(int i) {
   else if (o.name == "cutscene" && room_.stage == "cen") {}  // Maria's talk: her chamber's platform starts it
   else if (o.name == "cutscene" && room_.stage == "top") {
     // The throne room once Richter is free (richter_scene.h), once.
-    if (castle_flags_.has(UpperFlag::SavedRichter) && !castle_flags_.inverted_open && !dialogue_.active) start_scene_talk(0);
+    if (castle_flags_.has(UpperFlag::SavedRichter) && !castle_flags_.inverted_open && !dialogue_.active && !start_scene_talk(0)) {
+      cutscene_flags_ = 0xFF;  // no talk to wait for
+      richter_scene_.spawn(RichterScene::kThrone, 0, 0);
+    }
   }
   else if (o.name == "richter_fight_trigger") {}  // check_throne_trigger
   else if (o.name == "bo6_cutscene_dialogue") {}  // his talks start with the fight
@@ -3384,6 +3387,7 @@ void Game::step(const InputFrame& input) {
   update_hands(held, pressed);
   update_familiar();
   eat_and_drink();
+  check_way_up();
   step_library_card();
   step_equipment();
   for (int id : subs_.sounds) play_sfx(id);
@@ -3733,9 +3737,10 @@ void Game::step(const InputFrame& input) {
       castle_flags_.met_maria = true;
     }
     if (!dialogue_.active && room_.stage == "dai") castle_flags_.set(UpperFlag::MetMariaDai);
-    if (!dialogue_.active && room_.stage == "top") {  // the way to the inverted castle would open here
+    if (!dialogue_.active && room_.stage == "top") {  // the way up to the inverted castle
       castle_flags_.inverted_open = true;
       castle_flags_.set(UpperFlag::InvertedOpen);
+      cutscene_flags_ |= RichterScene::kTalkOver;
     }
     if (!dialogue_.active && ferry_talk_ >= 0) {
       (ferry_talk_ ? castle_flags_.met_ferryman_1 : castle_flags_.met_ferryman_2) = true;
@@ -4465,6 +4470,7 @@ void Game::update_richter() {
   v.faces_left = player_.facing_left;
   v.frame = uint32_t(frame_);
   v.cam_x = cam_x_;
+  v.armored = status_.equipment[slot::BODY] == item::AXE_LORD_ARMOR;
   for (const Enemy& e : enemies_)
     if (e.kind == EnemyKind::Richter) v.richter_x = fx_floor(e.x);
   switch (player_.state) {
@@ -4538,13 +4544,36 @@ void Game::step_ending(uint16_t held) {
   if (!ending_->over()) return;
   const Ending::Kind kind = ending_->kind;
   ending_.reset();
-  if (kind == Ending::Kind::Freed) { enter_throne_room(true); return; }
-  if (std::string error; Ending::finishes(kind) && save_slot_ >= 0) saves_.mark_cleared(save_slot_, error);
-  if (settings_read_) {
-    open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
-    show_logo();
-  }
+  if (!Ending::finishes(kind)) { enter_throne_room(true); return; }
+  finish_game();
+  show_logo();
+}
+
+// It is over: the file is marked as finished, and the title screen comes.
+void Game::finish_game() {
+  if (std::string error; save_slot_ >= 0) saves_.mark_cleared(save_slot_, error);
+  if (settings_read_) open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
   else dying_ = 1;  // no title screen to go to (a test run): the room starts over
+}
+
+// The way up to the inverted castle: looking up at its spot on the castle's
+// map, Alucard is taken off in a pillar of light (the original's
+// GetTeleportToOtherCastle and its EntityTeleport, dra/692E8.c and 7E4BC.c,
+// as our own; library_card.h draws it). That castle isn't built, so the game
+// ends once the picture is white. The original asks for nothing but the spot;
+// ours opens only once Richter is free, or it could be ended without him.
+void Game::check_way_up() {
+  constexpr int SPOT_X = 8000, SPOT_Y = 2127, NEAR = 4;
+  if (card_.active() || dying_ || room_.stage != "top" || !castle_flags_.has(UpperFlag::SavedRichter)) return;
+  const int off_x = room_.map_x * 256 + fx_floor(player_.x) - SPOT_X, off_y = room_.map_y * 256 + fx_floor(player_.y) - SPOT_Y;
+  const bool standing = player_.state == PlayerState::Stand && player_.contact.ground;
+  const bool there = standing && player_.sub == sub::STAND_PRESS_UP && std::abs(off_x) < NEAR && std::abs(off_y) < NEAR;
+  if (!there && !(standing && richter_scene_.stranded)) return;
+  if (there) player_.x -= fx_from_int(off_x);
+  richter_scene_.leave();
+  card_.start();
+  card_.up = true;
+  player_.start_carried();
 }
 
 // The throne: past the edge of the picture Alucard walks on by himself, into

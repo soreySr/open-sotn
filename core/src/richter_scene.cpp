@@ -16,14 +16,17 @@ constexpr uint32_t WALKED_IN = 1, TALKED = 2, LAUGHED = 8, SHAFT_GONE = 0x40, FA
 constexpr uint32_t RICHTER_LOOKS = 4, RICHTER_TURNS = 8, MARIA_COMES = 0x10, LET_GO = 0x20, TURN_TO_MARIA = 0x40,
                    MARIA_NEARS = 0x80;
 constexpr int STANDING = 0x11, LOOKING = 0x12, MARIA_STILL = 0xC, MARIA_SPEAKS = 0x2C;
-constexpr int WALK_IN_TO = 0xC0, FAR_RIGHT = 0xC0, FAR_LEFT = 0x40;
+constexpr int WALK_IN_TO = 0xC0, FAR_RIGHT = 0xC0, FAR_LEFT = 0x40, JUMP_FROM = 0x270;
+// The throne room's guide, step by step.
+enum ThroneStep { LISTENS, TURNED, WALKS, LOOKS_UP, LEAVES };
 }  // namespace
 
 void RichterScene::spawn(int id, int room_x, int room_y) {
   switch (id) {
     case kWalkIn: case kHalfway: case kThrone:
       guide = id;
-      guide_step = 0;
+      guide_step = wait = 0;
+      stranded = false;
       break;
     case kFreed: case kFallen:
       guide = id;
@@ -85,16 +88,37 @@ void RichterScene::steer(const View& v, uint32_t cues) {
       break;
     case kFallen: out_of_shape(v); break;
     case kThrone:
-      if (guide_step == 0) {
-        if (cues & TURN_TO_MARIA) { pad = BTN_RIGHT; guide_step = 1; }
-      } else {
-        place_x = kThroneX;
+      switch (guide_step) {
+        case LISTENS:
+          if (cues & TURN_TO_MARIA) { pad = BTN_RIGHT; guide_step = TURNED; }
+          break;
+        case TURNED:
+          place_x = kThroneX;
+          if (cues & LET_GO) { guide_step = WALKS; wait = 0; }
+          break;
+        case WALKS:
+          if (++wait > kWalkLimit) stranded = true;
+          if (!out_of_shape(v)) break;
+          if (v.armored && v.grounded && (stranded || v.x < JUMP_FROM)) { guide = 0; stranded = false; break; }
+          if (stranded) break;  // stands still, to be sent off
+          if (v.x <= kWayUpX) { guide_step = LOOKS_UP; wait = 0; break; }
+          pad = v.x < JUMP_FROM ? BTN_LEFT | BTN_JUMP : BTN_LEFT;
+          break;
+        case LOOKS_UP:
+          if (++wait > kLookLimit) stranded = true;
+          pad = BTN_UP;
+          break;
+        default: break;
       }
-      if (cues & LET_GO) guide = 0;
       break;
     default: break;
   }
   if (!guide) hold = false;
+}
+
+void RichterScene::leave() {
+  if (guide == kThrone) guide_step = LEAVES;
+  stranded = false;
 }
 
 void RichterScene::whiten(uint32_t cues) {

@@ -242,6 +242,11 @@ void Game::step_library_card() {
   if (now.bang) play_sfx(sfx::TELEPORT_BANG_B);
   if (now.over) player_.warp_over = true;
   if (!now.go) return;
+  if (card_.up) {  // no inverted castle to arrive in yet
+    card_ = LibraryCard{};
+    finish_game();
+    return;
+  }
   transition_ = Transition{};
   transition_.phase = Transition::FADE_OUT;
   transition_.fade = 0xFF;  // the picture is white already

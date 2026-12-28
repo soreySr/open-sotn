@@ -700,7 +700,8 @@ struct Body {
     count_down();
     f.tapped = uint16_t(f.pad & ~f.held);
     if (!out_of_it()) {
-      if (e.hp <= 0) die();
+      // The orb broken first, a blow that lands after it no longer kills him.
+      if (e.hp <= 0 && !f.orb_broken) die();
       else if (f.orb_broken) set_free();
       else if (!f.safe && (e.hit_flags & 3)) take_blow(f.last_hp - e.hp, e.flash_kind);
     }

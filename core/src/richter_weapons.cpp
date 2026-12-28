@@ -905,6 +905,8 @@ void update_orb(Enemy& e, RichterFight& f, EnemyContext& c) {
   e.alpha = std::min(0x80, e.alpha + 1);
   e.opacity = e.alpha;
   if (e.life && --e.life == 0) e.anchor = 0;
+  // Struck down in the same moment he has fallen, and it can't be undone.
+  if (e.hp <= 0 && f.end == RichterFight::End::Fallen) { e.gone = true; return; }
   if (e.hp <= 0) {
     f.orb_broken = true;
     e.flash = e.stun = 0;

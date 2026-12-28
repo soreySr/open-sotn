@@ -21,11 +21,24 @@ without a disc.
   as in the original. Either opens the time attack in the pause menu, the
   librarian's sound test and his whole stock, and the file menu says "Clear" or
   "Replay". It is put on the file as last saved.
-- **Which endings give it: none that can be reached yet.** In the original only
-  the two after Dracula do (`HandleEnding` in `dra/game_handlers.c` skips the
-  step that marks the file unless it is ENDING_GOOD or ENDING_BEST); killing
-  Richter gives nothing. `Ending::finishes` says so in one place, for when
-  there is an inverted castle, or if the owner wants Richter's to count.
+- **Which endings give it: all three of Richter's**, by the owner's word, until
+  there is an inverted castle (`Ending::finishes`, `Game::finish_game`). In the
+  original none of them does: only the two after Dracula mark the file
+  (`HandleEnding` in `dra/game_handlers.c`, ENDING_GOOD and ENDING_BEST).
+- **Richter freed now ends too.** After the throne room's talk Alucard walks
+  left, jumps, stops at the way up to the inverted castle (x 320 of top_02, 8000,
+  2127 on the castle's map) and looks up, as in the original; the pillar of light
+  (the Library Card's, `LibraryCard::up`) takes him off, and once the picture is
+  white the file is marked and the title screen comes (`RichterScene::kThrone`,
+  `Game::check_way_up`). The spot works by hand too once Richter is free: for a
+  file whose talk is over, and in the Axe Lord armor, which can't look up, so
+  the scene lets him go on the way, as the original's does.
+  Ours alone: before Richter is free the spot does nothing (the original asks
+  nothing); a shape he is in is left first; if he isn't there after 720 frames he
+  is taken off from where he stands; and the orb and Richter struck down in the
+  same moment, whichever came first decides.
+  **When the inverted castle is built**: go on to it in `step_library_card` where
+  `finish_game` is called, and take Richter's endings out of `Ending::finishes`.
 - **The time attack's window** (`PauseMenu::time_lines`): 27 lines, 12 at once,
   in the order he came to them.
 - **Two names for a new file** (`Status::name_bonus`): X-X!V''Q gives 99 luck,
@@ -33,6 +46,7 @@ without a disc.
   once any file is marked.
 - **The logo's film** (LOGO15XA.STR, `sprites/logo.rqmv`, sound 0x602) before the
   title as the app starts and after an ending's credits, not after a game over.
+  It isn't shown after Alucard is taken up: that goes straight to the title.
   Start, Cross or Circle, or a tap, ends it. `Game::show_logo`; the headless
   runner plays it only with `--logo`, so the front end's scripts keep their
   timing.
@@ -62,6 +76,11 @@ To run on the Mac:
    fit, and do the times line up under each other? The librarian has a fourth
    row, the sound test: every song by name, silence as it opens.
 5. New files named X-X!V''Q, and AXEARMOR while the marked file is there.
+6. Richter's three ends, each from the same save: killed without having met Maria
+   in the Center, killed after it, and freed with the Holy Glasses on. Each must
+   come to the title, and the file say "Clear". Freed: after the talk, does he
+   reach the way up by himself (one jump on the way) and does the pillar rise on
+   its platform? If he is taken off anywhere else, his walk got stuck: say where.
 
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
@@ -585,13 +604,13 @@ What the original does (decomp: `boss/bo6/e_cutscene_actors.c`,
 | --- | --- | --- |
 | killed, Maria not met in the Center | worst | video END_WS.STR; Alucard alone on the cliff; credits; title |
 | killed, she was met there | bad | the same, with Maria on the cliff |
-| freed | none | video TYK_WS.STR, then the throne room and the inverted castle |
+| freed | none | video TYK_WS.STR, then the throne room and the way up to the inverted castle (first section) |
 
 Here now: white sinks to black, the film, the cliff with its talk, the
 credits, and the title screen; freed, the film and then the throne room out of
 black. Start, Cross or Circle ends a film (the PSP version's buttons; the
 PlayStation's `PlayMovie` isn't decompiled); nothing else can be cut short, as
-in the original. Nothing is saved. Without the films all goes on as if they
+in the original. The file is only marked as finished (first section). Without the films all goes on as if they
 weren't there.
 
 - `ending.h` / `ending.cpp` (the course of it, Alucard's and Maria's moves, the
@@ -1106,8 +1125,8 @@ Done: the walk to the throne (`Game::check_throne_trigger`), the fight, both end
   agunea) and Shaft's orb. `render_richter.cpp` draws what isn't a plain sprite.
 - `richter_scene.cpp`: who holds Alucard's buttons in the talks, the white outs, Richter and Maria at the throne.
 - Endings: Richter killed leads to the cliff and the credits (`ending.h`, first section); the orb broken (seen and struck only with the
-  Holy Glasses on) frees him, records event 14 and UpperFlag::SavedRichter, plays the throne talk and lets Alucard go
-  in the normal castle. The end of that talk sets `inverted_open`.
+  Holy Glasses on) frees him, records event 14 and UpperFlag::SavedRichter, plays the throne talk and sends
+  Alucard to the way up (first section). The end of that talk sets `inverted_open`.
 - Alucard dying in the room starts the room over, talk included, as in the other bosses' rooms.
 - A blow that throws Alucard at a room edge with nothing beyond it now stops him there (`Game::check_room_exit`); before,
   he hung at the edge for good.
@@ -1115,8 +1134,7 @@ Done: the walk to the throne (`Game::check_throne_trigger`), the fight, both end
   or the throne and makes a sheet; `soak2.cpp` plays many fights with random buttons).
 
 Left out or simplified:
-- The original walks Alucard from the throne to the way up to the inverted castle. That castle isn't built, so he is
-  let go where he stands.
+- The inverted castle isn't built: Alucard is taken up to it, and the game ends there (first section).
 - His high jump, dagger and button-triggered flame whip crash: his mind never uses them.
 - The exact palette tables of his blinking, afterimages and power-up rings are our own approximations.
 - His answers to Alucard's spells wait for spells to exist.

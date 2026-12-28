@@ -29,6 +29,7 @@ struct LibraryCard {
   };
 
   Phase phase = Phase::Off;
+  bool up = false;  // not the card's: from the Castle Keep up to the inverted castle (Game::check_way_up)
   int width = 0, height = 0, light = 0, veil = 0, wait = 0;
   std::array<Spark, 32> sparks{};
   FxList fx;

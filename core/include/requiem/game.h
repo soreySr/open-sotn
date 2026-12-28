@@ -181,6 +181,7 @@ class Game {
   const Status& status() const { return status_; }
   const RichterFight& richter() const { return ric_; }
   const RichterScene& richter_scene() const { return richter_scene_; }
+  const LibraryCard& pillar() const { return card_; }  // the light he is carried off in
   Status& mutable_status() { return status_; }
   // Item data from your disc (import_items.cpp: names, stats, icons,
   // the menu's text, the experience table); built-in basics without it.
@@ -609,6 +610,8 @@ class Game {
   void update_richter();
   void finish_richter_scene();
   void check_throne_trigger();
+  void check_way_up();
+  void finish_game();
   // The Succubus's nightmare (succubus.h): the fight and the talks' staging,
   // while he is in her stage; waking_: on his way back to the save room.
   DreamFight dream_;

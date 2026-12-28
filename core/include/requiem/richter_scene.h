@@ -17,8 +17,12 @@
 //        spoken the picture goes white, and he is in the throne room.
 // The throne room (stage top):
 //   0x24 Alucard, 0x25 Richter standing, 0x26 Maria coming in.
-// There the original goes on to walk him left to the way up to the inverted
-// castle. That castle isn't built yet, so he is let go where he stands.
+// Once they have talked 0x24 goes on: it walks him left, jumping from x 624,
+// to the way up to the inverted castle at x 320, and holds up there, which
+// sends him off (Game::check_way_up). In the Axe Lord armor, which can't look
+// up, he is let go instead, as in the original, to walk there himself.
+// Ours alone: any other shape is left first, and if he doesn't get there he
+// is sent off from where he stands, so that the scene always ends.
 #include <cstdint>
 #include <vector>
 
@@ -35,6 +39,8 @@ struct RichterScene {
   static constexpr int kEvent = 14;            // TIMEATTACK_EVENT_SAVE_RICHTER
   static constexpr int kThroneX = 896, kThroneY = 947;  // where he stands in top_02 afterwards
   static constexpr int kThroneMusic = 0x31B;
+  static constexpr uint32_t kTalkOver = 0x60;  // the cues that send him on, given again as that talk ends
+  static constexpr int kWayUpX = 320, kWalkLimit = 720, kLookLimit = 64;  // frames
 
   // What it sees of the fight.
   struct View {
@@ -44,6 +50,7 @@ struct RichterScene {
     int richter_x = 0;
     uint32_t frame = 0;
     int cam_x = 0;
+    bool armored = false;      // in the Axe Lord armor
   };
   struct Actor {
     bool here = false, flip = false;
@@ -60,12 +67,15 @@ struct RichterScene {
   uint16_t pad = 0;
   int place_x = -1;               // where to put him (room px, -1 nowhere)
   bool ended = false;             // the white out is complete
+  bool stranded = false;          // he can't get to the way up: off from here
   Actor richter, maria;
   std::vector<int> sounds;
 
   bool active() const { return guide || fade || richter.here || maria.here; }
   void spawn(int id, int room_x, int room_y);
   void update(const View& v, uint32_t& cues, const CutsceneData* data);
+  // He is on his way up: held still until the picture is white.
+  void leave();
   uint32_t hash() const;
 
  private:
