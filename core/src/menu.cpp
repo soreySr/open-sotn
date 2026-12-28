@@ -29,8 +29,16 @@ bool has_cloak(const Status& s, int id) { return s.body_count[size_t(id)] || s.e
 constexpr int kEmptyBody[5] = {0, item::EMPTY_HEAD, item::NO_ARMOR, item::NO_CAPE, item::NO_ACCESSORY};
 constexpr int SFX_UI_CONFIRM = sfx::UI_CONFIRM, SFX_UI_MOVE = sfx::UI_MOVE, SFX_UI_ERROR = sfx::UI_ERROR;
 constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E, FONT_RED = 0x15D;
-constexpr int FONT_CIRCLE = 0xC8, FONT_SQUARE = 0xCA;  // the button symbols (letters are numbered from the space)
-constexpr int CH_CIRCLE = 0xE8, CH_SQUARE = 0xEA;  // the font's button pictures
+// The controller's buttons in the menu font: a picture, or a letter and a number.
+constexpr struct { int code; const char* plain; } kPads[ButtonSetup::PADS] = {
+    {0xEA, "SQ"}, {0xE8, "CI"}, {0xE9, "X"}, {0xEB, "TR"}, {0, "R2"}, {0, "L1"}, {0, "R1"}, {0, "L2"}};
+// The Relics page: 14 lines of 19 px, scrolled 120 px in all as the cursor
+// goes down (the US version's; 140 over 15 in the Japanese).
+constexpr int relic_scroll(int cursor) { return cursor / 2 * -120 / 14; }
+// The lamps ON and OFF in the "menu" pictures, after the portrait, and the
+// colours they pulse through: up in six steps of six frames, and down again.
+constexpr int LAMP_ON = 258, LAMP_OFF = 259, LAMP_PALETTE = 0x1C8, LAMP_PULSE = 72;
+constexpr int lamp_glow(int frame) { return frame < LAMP_PULSE / 2 ? frame / 6 : 12 - frame / 6; }
 constexpr int OFFSET_X = 12;  // the 360-wide windows centred on the 384-wide screen
 
 bool holds_sword(const Status& s) {
@@ -120,7 +128,7 @@ void PauseMenu::init_windows() {
     win_[size_t(i)].w = kWindows[i][2];
     win_[size_t(i)].h = kWindows[i][3];
   }
-  win_[RELICS].scroll = win_[RELICS].scroll_target = (cursor_relic / 2) * -140 / 15;
+  win_[RELICS].scroll = win_[RELICS].scroll_target = relic_scroll(cursor_relic);
 }
 
 void PauseMenu::show(int w) { win_[size_t(w)].state = 3; win_[size_t(w)].t = 0; }
@@ -309,11 +317,21 @@ int PauseMenu::pick(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& 
   return 0;
 }
 
+// Whether the button settings can be left as they are; else says why not.
+bool PauseMenu::buttons_settled(std::vector<int>& sounds) {
+  if (settings.buttons.complete()) return true;
+  info_ = "Give each one a button of its own.";
+  sounds.push_back(SFX_UI_ERROR);
+  return false;
+}
+
 bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& db, Relics& relics,
                        std::vector<int>& sounds) {
   if (step_ == CLOSED) return false;
   tick_windows();
+  if (win_[RELICS].state == 0) relic_pulse_ = (relic_pulse_ + 1) % LAMP_PULSE;
   if (step_ != FADE_OUT_GAME && step_ != EXIT_FADE && step_ != EXIT_RETURN && (pressed & BTN_START)) {
+    if (step_ == SYSTEM_BUTTONS && !buttons_settled(sounds)) return false;
     step_ = EXIT_FADE;
     fade_ = 0;
     return false;
@@ -444,7 +462,7 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
     case RELIC: {
       const int before = cursor_relic;
       cursor_input(cursor_relic, 28, 1, repeat, sounds);
-      win_[RELICS].scroll_target = (cursor_relic / 2) * -140 / 15;
+      win_[RELICS].scroll_target = relic_scroll(cursor_relic);
       const int id = cursor_relic >= 23 ? cursor_relic + 2 : cursor_relic;  // the US skips two Japan-only cards
       bool* r = relics.has(id) ? relics.by_number(id) : nullptr;
       if ((pressed & BTN_JUMP) && r) {
@@ -505,8 +523,9 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       break;
     }
     case SYSTEM_BUTTONS:
-      cursor_input(cursor_buttons, 7, 0, repeat, sounds);
-      if (pressed & (BTN_BACKDASH | BTN_JUMP)) {
+      cursor_input(cursor_buttons, ButtonSetup::DEEDS, 0, repeat, sounds);
+      cursor_input(settings.buttons.button[size_t(cursor_buttons)], ButtonSetup::PADS, 5, repeat, sounds);
+      if ((pressed & (BTN_BACKDASH | BTN_JUMP)) && buttons_settled(sounds)) {
         sounds.push_back(SFX_UI_CONFIRM);
         hide(CFG_BUTTONS);
         step_ = SYSTEM;
@@ -629,6 +648,33 @@ struct Painter {
       if (c >= 0x20 && c < 0x80) chr(c - 0x20, x, y, palette);
       x += 8;
     }
+  }
+  // One of the controller's buttons, 8 or 16 px wide; returns how many.
+  int pad(int which, int x, int y) {
+    const auto& p = kPads[size_t(std::clamp(which, 0, ButtonSetup::PADS - 1))];
+    if (p.code && font) { chr(p.code, x, y); return 8; }
+    const std::string s = p.plain;
+    str(s, x, y);
+    return int(s.size()) * 8;
+  }
+  // A relic's lamp: under the cursor (glow 0-6) in its own colours, else dimmed
+  // by half.
+  void lamp(bool on, int glow, int x, int y) {
+    const size_t frame = on ? LAMP_ON : LAMP_OFF;
+    const auto* pal = bank ? bank->palettes.find(LAMP_PALETTE + std::max(0, glow)) : nullptr;
+    const auto shaded = [glow](uint32_t c) {
+      return glow >= 0 ? c : rgb(uint8_t(red(c) / 2), uint8_t(green(c) / 2), uint8_t(blue(c) / 2));
+    };
+    if (!menu || !pal || frame >= menu->frames.size() || menu->frames[frame].empty()) {
+      const int lit = on ? 0x90 + std::max(0, glow) * 12 : 0x30 + std::max(0, glow) * 6;
+      rect(x, y, 47, 15, shaded(rgb(uint8_t(lit), uint8_t(lit * 3 / 4), uint8_t(on ? 0x20 : lit))));
+      str(on ? "ON" : "OFF", x + (on ? 16 : 12), y + 4, on ? FONT_PALETTE : FONT_GREY);
+      return;
+    }
+    const SpriteSet::Part& p = menu->frames[frame][0];
+    for (int yy = 0; yy < p.h; ++yy)
+      for (int xx = 0; xx < p.w; ++xx)
+        if (const uint16_t c = (*pal)[p.index[size_t(yy * p.w + xx)] & 15]) put(x + xx, y + yy, shaded(psx_rgb(c)));
   }
   // MenuDrawInt: right-aligned, the last digit at x.
   void num(int n, int x, int y) {
@@ -818,9 +864,11 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
       // The original writes these two in the console's own 12x16 letters,
       // which aren't on the disc.
       P.str("ATT", ox + x, y + 2);
-      P.font ? P.chr(FONT_SQUARE, ox + x + 44, y) : P.str("[]", ox + x + 44, y);
+      for (const int hand : {ButtonSetup::RIGHT_HAND, ButtonSetup::LEFT_HAND}) {
+        const int b = settings.buttons.button[size_t(hand)];
+        P.pad(b, ox + x + (b >= ButtonSetup::R2 ? 40 : 44), y + hand * 10);
+      }
       P.num(s.attack_hands[0], ox + x + 76, y);
-      P.font ? P.chr(FONT_CIRCLE, ox + x + 44, y + 10) : P.str("()", ox + x + 44, y + 10);
       P.num(s.attack_hands[1], ox + x + 76, y + 10);
       P.str("DEF", ox + x, y + 26);
       P.num(s.defense, ox + x + 76, y + 26);
@@ -936,16 +984,16 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(info_.substr(0, 40), cx + 28, cy + 12);
         break;
       case RELICS: {
-        // Each relic found: its name, and ON/OFF (DrawRelicsMenu).
+        // Each place's lamp, and the name of what is found (DrawRelicsMenu).
         for (int k = 0, slot = 0; k < 30; ++k, ++slot) {
           if (k == 23) k += 2;  // the Japan-only cards
           if (k >= 30) break;
           const int x = cx + (slot & 1) * 0xB0, y = cy + (slot / 2) * 0x13 + 0x22 - 24 + w.scroll;
           const bool* r = relics.has(k) ? relics.by_number(k) : nullptr;
           if (slot == cursor_relic) P.rect(x + 8, y - 1, 0xA8, 0x12, rgb(0xC0, 0, 0));
+          P.lamp(r && *r, slot == cursor_relic ? lamp_glow(relic_pulse_) : -1, x + 8, y);
           if (!r) continue;  // not found
           if (k < int(db.relics.size())) P.str(db.relics[size_t(k)].name, x + 0x38, y + 4);
-          P.str(*r ? "ON" : "OFF", x + 12, y + 4, *r ? FONT_PALETTE : FONT_GREY);
         }
         break;
       }
@@ -997,7 +1045,12 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
           }
           put('+' - 0x20);
           if (dive) put('?' - 0x20);
-          else { put(CH_SQUARE); put('o' - 0x20); put('r' - 0x20); put(CH_CIRCLE); }
+          else {
+            x += P.pad(settings.buttons.button[ButtonSetup::RIGHT_HAND], x, y);
+            put('o' - 0x20);
+            put('r' - 0x20);
+            P.pad(settings.buttons.button[ButtonSetup::LEFT_HAND], x, y);
+          }
           P.str(db.menu(13, "MP"), ox + 292, y);
           P.num(sp.mp, ox + 316, y);
         }
@@ -1018,11 +1071,12 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
       }
       case CFG_BUTTONS: {
         static const char* kDef[7] = {"Right hand", "Left hand", "Jump", "Special", "Wolf", "Mist", "Bat"};
-        static const char* kKeys[7] = {"[]", "()", "X", "/\\", "R2", "L1", "R1"};
-        for (int k = 0; k < 7; ++k) {
-          if (k == cursor_buttons) P.rect(cx + 4, cy + 6 + k * 15, w.w - 8, 12, rgb(0xC0, 0, 0));
-          P.str(db.menu(kNames[k], kDef[k]), cx + 8, cy + 8 + k * 15);
-          P.str(kKeys[k], cx + 150, cy + 8 + k * 15);
+        // A row for each, its button in that button's own column.
+        P.rect(cx + 2, cy + 2 + cursor_buttons * 16, 84, 12, rgb(uint8_t(pulse(0x60, 0x20) * 2), 0, 0));
+        for (int k = 0; k < ButtonSetup::DEEDS; ++k) {
+          const int b = settings.buttons.button[size_t(k)];
+          P.str(db.menu(kNames[k], kDef[k]), cx + 4, cy + 4 + k * 16);
+          P.pad(b, cx + 92 + b * 12, cy + 4 + k * 16);
         }
         break;
       }

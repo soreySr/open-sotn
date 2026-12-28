@@ -3,6 +3,25 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Joined 2026-12-28: one version of the day's 23 branches
+
+Branch `main-castle`. The first sixteen: no test relics, his death and being
+flung, the dust, the Talisman's ghosts, the game over screen, Maria in the
+chapel, the chapel's glass and bells, the endings with their films, dust on hard
+landings, what stands behind the Castle Keep, the statue and block of the short
+cut to Olrox's Quarters, the echo, the librarian's tune, the castle map, the last
+details with the faerie's song, the red flash as Death robs him, and the small
+words by him. Then the seven from the comparison with the original: what is heard
+and seen as he is struck, four shields, things that break, the living scenery,
+finished files and boss times with Richter's three ends, the missing voices, and
+the file and pause menus.
+**Importer version 60**, above the 43 to 59 the sections below name, so the disc
+is imported again. The steps "To run on the Mac" in each section still stand; one
+import does for all.
+
+Nobody has played it through from a new file yet. A test player for that is being
+made on the branch `test-player`.
+
 ## Done 2026-12-28: finished files, the lost times, two names and the logo
 
 Branch `cleared-save`, on top of `main-castle` (620dbb2). **Importer version
@@ -357,23 +376,56 @@ To run on the Mac:
 5. Leave an urn's prize lying, go out and in: it is there again. Pick it up, go
    out and in: the urn is whole and empty.
 6. Collect the Outer Wall's items; the Jewel Knuckles are among them.
+## Done 2026-12-28: the file menu's and the pause menu's missing parts
 
-## Joined 2026-12-28: one version of the day's sixteen branches
+Branch `file-menus`, on top of `main-castle` (620dbb2). **Importer version 59**
+(53 to 58 belong to branches made at the same time): the disc is imported
+again, for two small pictures. Written and tested without a disc.
 
-Branch `main-castle`: no test relics, his death and being flung, the dust, the
-Talisman's ghosts, the game over screen, Maria in the chapel, the chapel's
-glass and bells, the endings with their films, dust on hard landings, what
-stands behind the Castle Keep, the statue and block of the short cut to Olrox's
-Quarters, the echo, the librarian's tune, the castle map, the last details with
-the faerie's song, the red flash as Death robs him, and the small words by him.
-**Importer version 52**, above the 43 to 51 the sections below name, so the disc
-is imported again. The steps "To run on the Mac" in each section still stand;
-one import does for all.
+- **Rename, copy and erase file** in the title's menu (`front_end_files.cpp`;
+  the work on the files is `save_files.cpp`). As the original's: a name left
+  blank changes nothing; a copy over another file and every erasure ask first.
+  The file's text is carried over as it stands, and a failure half way leaves
+  the old file whole. A block whose file can't be read now shows as "used", and
+  neither a copy nor a new file goes over it (a new file used to).
+- **Button settings** (`button_setup.h`): each of the seven actions can go on
+  any of the eight buttons; the page can't be left while two share one. How it
+  sits with the app's own controls: the keys and the controller stay as they
+  are, each standing for one button of the original's controller, and the
+  setting only says what that button does in play. Menus, map, shop and talks
+  keep their buttons. It is kept in the save file (a `buttons` line, left out
+  while nothing is changed; older saves load with the usual ones), and a new
+  file starts with the usual ones, as in the original. L2, the eighth, is new:
+  the left trigger, or G. The touch screen's buttons go round it
+  (`InputFrame::direct`), since each shows what it does.
+- **The other System settings** (window colour, stereo or mono) and the order the
+  hand items are sorted by are kept in the save too, asked for by the owner the
+  same day. They were lost whenever the game was quit. Like the buttons they
+  belong to the file: written by a save, usual again for a new file.
+- **The status page and the spells** show the buttons now set for the hands. The
+  status page asked the font for characters 0xCA and 0xC8, where the original
+  has 0xEA and 0xE8 (as the spells page did): mended.
+- **The Relics page's lamps** (menu frames 258 and 259, palettes 0x1C8 to
+  0x1CE): every place has one, half as bright away from the cursor, pulsing
+  over 72 frames under it. It scrolls 120 px over 14 lines, as the US version.
 
-Nobody has played it through from a new file yet: that is the check that every
-relic can be reached. A comparison of the whole normal castle with the
-original's code, with what is still missing, was made the same day and lies
-outside the repo (`audit/normal-castle-check.md` in the project's folder).
+The four shoulder buttons go to the same block of the other card, wherever the
+cards are shown (asked for by the owner). Our own words stand for the original's
+messages.
+
+Tests: `tests/menu_tests.cpp`.
+
+To run on the Mac:
+1. Build the app: `platform/sdl3/main.cpp` changed, and was only checked against
+   SDL's headers here, never run.
+2. Import the disc, then ctest, `tools/regression.sh` (no state hash should
+   change; the menu's pictures may) and both stand-in sweeps.
+3. Copy the saves folder somewhere safe. Then rename, copy and erase a file.
+4. Pause, Relics: lamps on every line, the one under the cursor pulsing; go to
+   the last line. If they are garbled, look at "lamps" in `items.json`.
+5. Pause: right pictures beside ATT. System, Button settings: put jump on
+   Square and the right hand on Cross, change the window colour and the sound,
+   save at a coffin, quit, start again and load: all as you left it.
 
 ## Done 2026-12-28: the castle map, checked as a whole
 

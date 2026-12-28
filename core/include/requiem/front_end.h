@@ -14,8 +14,8 @@
 // - The menus (384 px wide, as the original's) play "Prayer" and are
 //   lettered in the name-entry screen's 16 x 16 font (lowercase, & ! - . '
 //   ? and space; digits from the menu's 8 x 8 digits, doubled). The main
-//   menu offers new file, load file (greyed while there are no saves) and
-//   options.
+//   menu offers new file, load file, rename, copy and erase file (greyed
+//   while there are no saves) and options.
 // - New file / load file: the original's memory-card screen, two cards of
 //   15 blocks (3 x 5), the selected block pulsing, a save's icon animating
 //   (three frames, 10 frames each), the summary window for the selected
@@ -23,12 +23,17 @@
 //   made after one that was. New file takes an empty block, then the name entry: the original's
 //   8 x 4 letter grid and 8-letter field (blank: "alucard"); a random icon
 //   of the 16 is given to the save. Load file takes a block with a save.
+// - Rename, copy and erase file (front_end_files.cpp): the same cards. Rename
+//   opens the name entry (a blank name, or Select, changes nothing). Copy asks
+//   where to, the chosen save's summary above, and asks again before it goes
+//   over another file. Erase always asks first. Each says how it went.
 // - Options: music and sound volume (0-10) and the aspect ratio (fit to
 //   screen, 16:9, 4:3).
 //
 // Buttons as the original's US release: Cross (BTN_JUMP) or Start decide,
 // Triangle (BTN_BACKDASH) goes back; R1/L1 (BTN_BAT/BTN_MIST) move the name
-// field's cursor. A keyboard can also type the name (type_char).
+// field's cursor; on the cards either of them, L2 or R2 goes to the other
+// card. A keyboard can also type the name (type_char).
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -44,7 +49,11 @@ struct SpriteBank;
 
 class FrontEnd {
  public:
-  enum class Screen : uint8_t { Title, Menu, Grid, Name, Options, Logo };
+  enum class Screen : uint8_t { Title, Menu, Grid, Name, Options, Logo, Files };
+  // The main menu's rows.
+  enum Row : int { NEW_FILE, LOAD_FILE, RENAME_FILE, COPY_FILE, ERASE_FILE, OPTIONS, ROWS };
+  // Where renaming, copying or erasing has got to (Screen::Files).
+  enum class FileStep : uint8_t { Pick, Where, AskOver, AskErase, Done, Failed };
   enum class Action : uint8_t { None, NewGame, LoadGame, SettingsChanged };
   static constexpr int kTitleWidth = 512, kMenuWidth = 384;
   static constexpr int kLogoWidth = 320;
@@ -82,6 +91,9 @@ class FrontEnd {
   int cursor() const { return cursor_; }
   int grid_cursor() const { return grid_; }
   bool loading() const { return load_; }
+  Row task() const { return task_; }
+  FileStep file_step() const { return file_step_; }
+  int source() const { return source_; }
   const std::string& name_field() const { return name_; }
 
   // The text font's characters, in the font picture's order (a-z, & ! - . ' ?).
@@ -96,6 +108,14 @@ class FrontEnd {
   Action step_grid(uint16_t pressed, std::vector<int>& sounds);
   Action step_name(uint16_t pressed, std::vector<int>& sounds);
   Action step_options(uint16_t pressed, std::vector<int>& sounds);
+  bool any_save() const { return saves_ && saves_->any(); }
+  void move_on_cards(uint16_t pressed, std::vector<int>& sounds);
+  // Renaming, copying and erasing (front_end_files.cpp).
+  void open_files(Row task);
+  void step_files(uint16_t pressed, std::vector<int>& sounds);
+  void file_result(bool ok);
+  void leave_name();  // out of the name entry, nothing done
+  void finish_rename(std::vector<int>& sounds);
   void put_char(char c, std::vector<int>& sounds);
   Action finish_name(std::vector<int>& sounds);
   void step_shine();
@@ -103,6 +123,9 @@ class FrontEnd {
   void draw_title(Framebuffer& fb, const MenuGraphics& g, int ox) const;
   void draw_title_words(Framebuffer& fb, const MenuGraphics& g, bool shimmer) const;
   void draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox) const;
+  // The summary window for a block, `down` pixels below its usual place.
+  void draw_summary(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox, int slot, int down) const;
+  void draw_file_words(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox) const;
 
   SaveStore* saves_;
   FrontSettings* settings_;
@@ -114,6 +137,9 @@ class FrontEnd {
   int cursor_ = 0;         // main menu / options row
   int grid_ = 0;           // the selected block (card * 15 + block)
   bool load_ = false;      // the grid is for loading
+  Row task_ = NEW_FILE;    // RENAME_FILE, COPY_FILE or ERASE_FILE while one goes on
+  FileStep file_step_ = FileStep::Pick;
+  int source_ = -1;        // the block being copied
   bool tap_ = false, cover_ = false;
   std::string name_ = std::string(kNameLength, ' ');
   int name_pos_ = 0, letter_ = 0;  // field position, grid letter (row * 8 + column)

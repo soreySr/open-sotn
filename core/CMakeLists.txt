@@ -109,9 +109,11 @@ add_library(requiem_core STATIC
   src/stage_map.cpp
   src/map_check.cpp
   src/front_end.cpp
+  src/front_end_files.cpp
   src/game_over.cpp
   src/menu_graphics.cpp
   src/save.cpp
+  src/save_files.cpp
   src/palette_anims.cpp
   src/save_coffin.cpp
   src/render_subweapons.cpp

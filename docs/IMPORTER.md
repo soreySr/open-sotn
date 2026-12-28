@@ -24,7 +24,7 @@ the core tests guard the importer's output. A developer cache:
 | Hand equipment and weapon attack data (`player/weapons.txt`) | done |
 | Weapon pictures and palettes (`sprites/weapon*.isprites`, `weapons.palettes`, `weapon_sprites.txt`): the held pictures, `_b` a file's second list (explosions, flames), `_page` its whole sheet for pieces drawn as quads | done |
 | How weapons are used: the special-move records (items 170-216) and each item's recipe, limits, moves and pairs (`euse` lines of `player/weapons.txt`); the thrown pieces' tables (`weapon.*` in `game_tables.json`); effect texture pages whole (`fxpages.isprites`) | done |
-| Items, relics, menu text, level tables, item icons, menu font and portrait (`import_items.cpp`, `content/importer/items.json`) | done |
+| Items, relics, menu text, level tables, item icons, menu font, portrait and the Relics page's lamps (`import_items.cpp`, `content/importer/items.json`) | done |
 | HUD pictures, layout, sub-weapon icons, MP gauge, announcement text, mist cloud (`import_hud.cpp`, `content/importer/hud.json`) | done |
 | The familiars: pictures, their pages, colours and menu portraits (`import_familiars.cpp`, `familiars.json`), their numbers (`fam.*` in `game_tables.json`) and the lengths of their spoken lines (`fam.lines`) | done |
 | Alucard's pictures with each pixel's colour number beside its colour (`import_player.cpp`), so his palette can change; the cloaks' colours, the lights and outlines on him and the small words by him (`hero.*` in `game_tables.json`) | done |

@@ -19,10 +19,12 @@ enum Button : uint16_t {
   BTN_WOLF   = 1 << 10,   // R2: wolf form
   BTN_ATTACK2 = 1 << 11,  // Circle: the left hand's item
   BTN_SELECT = 1 << 12,   // the castle map
+  BTN_L2     = 1 << 13,   // L2: free, until the button settings give it something
 };
 
 struct InputFrame {
   uint16_t held = 0;  // buttons held down this frame
+  uint16_t direct = 0;  // held on the touch screen: what they show, whatever the button settings say
 };
 
 }  // namespace rq

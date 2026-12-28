@@ -88,6 +88,7 @@ and checks the final state hash against the native build's.
 | Bat form | V                     | R1 (right shoulder)  |
 | Mist form | B                    | L1 (left shoulder)   |
 | Wolf form | N                    | R2 (right trigger)   |
+| (free)   | G                     | L2 (left trigger)    |
 | Attack / bat fireball | X        | West (X / Square)    |
 | Attack  | X                      | West (X / Square)    |
 | Debug overlay / restart the room (progress kept) / fullscreen / quit | F1 / F5 / F11 / Esc | |
@@ -95,10 +96,18 @@ and checks the final state hash against the native build's.
 | Previous / next room (when your rooms are loaded; progress kept) | PageUp / PageDown, or [ / ] | |
 | Show collision instead of artwork | F2 | |
 
+The pause menu (Enter / Start), System, "Button settings" says what each
+button of the controller does in play: Left and Right move an action to another
+button, the free L2 among them. The keys above stand for the controller's
+buttons and never change, so a key does whatever its button has been given. The
+menus and the map keep their own buttons, the touch screen's buttons always do
+what they show, and each save file has its own settings.
+
 In the title screen and file menu: Z / Space or Enter (Cross or Start) to
 decide, C / Shift (Triangle) to go back; while naming a file the keyboard's
 letters type the name (Backspace rubs out, Enter finishes), and on a gamepad
-R1 / L1 move along the name. `--skip-menu` starts straight in the game.
+R1 / L1 move along the name (on the cards, a shoulder button goes to the other
+card). `--skip-menu` starts straight in the game.
 A new game has no relics; for trying things out, `--skip-menu --relics` starts
 with those that move Alucard about.
 
@@ -289,6 +298,9 @@ playing and the original's sounds for moving, deciding, typing and errors:
   and the game starts.
 - **load file** (greyed until a file exists): the same screen with every
   save; pick one to carry on.
+- **rename file**, **copy file**, **erase file** (greyed likewise): pick a save
+  on the same screen. A copy over another file and an erasure ask first. A block
+  whose file can't be read shows as used, and nothing is written over it.
 - **options**: music and sound volume (ten steps each) and the aspect ratio
   (fit to screen, the default: as wide as the window, a narrower room in
   the middle with black at its sides; or 16:9 or 4:3), kept between runs.
@@ -297,7 +309,7 @@ Saves are text files (`core/include/requiem/save.h`), 30 of them (two cards
 of 15), in SDL's per-user folder for the app (`saves` inside it; `--saves DIR`
 to choose another). Each keeps the name and icon, Alucard's status,
 equipment, inventory and play time, the relics, what the castle's mechanisms
-have opened, the map's explored squares, whether Death has taken the gear,
+have opened, the map's explored squares, the pause menu's settings, whether Death has taken the gear,
 and where it was saved. A file is written as soon as it is made; saving in
 the save rooms comes later (`Game::save_game`). The pictures come from your
 disc (`core/src/import_menus.cpp`, into `content/menu`); without them plain

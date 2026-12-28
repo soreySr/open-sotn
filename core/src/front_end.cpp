@@ -18,13 +18,14 @@ constexpr int kFadeTitle = 8;   // brightness a frame (0-128)
 constexpr int kFadeMenu = 16;   // mask a frame (0-255)
 constexpr int kCardX = 24, kCardY = 56, kCardGap = 256;
 constexpr int kSummaryX = 104, kSummaryY = 88;
+constexpr int kCrossPicture = 0xE9, kTrianglePicture = 0xEB;  // in the menu font
 constexpr uint16_t kDirs = BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT;
 constexpr uint16_t kDecide = BTN_JUMP | BTN_START;
 constexpr uint16_t kBack = BTN_BACKDASH;
 // The name entry's letter grid, as the original's: 8 x 4, two blanks last.
 constexpr const char* kLetters = "abcdefghijklmnopqrstuvwxyz&!-.'  ";
-const char* const kMenuItems[3] = {"new file", "load file", "options"};
-constexpr int kMenuX[3] = {32, 80, 128}, kMenuY[3] = {96, 136, 176};
+const char* const kMenuItems[FrontEnd::ROWS] = {"new file", "load file", "rename file", "copy file", "erase file", "options"};
+constexpr int kMenuX = 32, kMenuY = 92, kMenuRight = 24, kMenuDown = 22;  // each row a step right and down
 
 // Block positions in a card window (the original's: 3 across, rows going up).
 int block_x(int slot) { return kCardX + 8 + (slot % kSlotsPerCard % 3) * 24 + (slot / kSlotsPerCard) * kCardGap; }
@@ -118,6 +119,7 @@ FrontEnd::Action FrontEnd::step(uint16_t held, std::vector<int>& sounds) {
     case Screen::Grid: return step_grid(pressed, sounds);
     case Screen::Name: return step_name(pressed, sounds);
     case Screen::Options: return step_options(pressed, sounds);
+    case Screen::Files: step_files(pressed, sounds); return Action::None;
   }
   return Action::None;
 }
@@ -177,18 +179,21 @@ FrontEnd::Action FrontEnd::step_menu(uint16_t pressed, std::vector<int>& sounds)
       return Action::None;
     default: break;
   }
-  if (pressed & BTN_UP) { cursor_ = (cursor_ + 2) % 3; sound(sounds, sfx::UI_MP_FULL); }
-  if (pressed & BTN_DOWN) { cursor_ = (cursor_ + 1) % 3; sound(sounds, sfx::UI_MP_FULL); }
+  if (pressed & BTN_UP) { cursor_ = (cursor_ + ROWS - 1) % ROWS; sound(sounds, sfx::UI_MP_FULL); }
+  if (pressed & BTN_DOWN) { cursor_ = (cursor_ + 1) % ROWS; sound(sounds, sfx::UI_MP_FULL); }
   if (pressed & kDecide) {
-    if (cursor_ == 1 && !(saves_ && saves_->any())) {
+    if (cursor_ >= LOAD_FILE && cursor_ <= ERASE_FILE && !any_save()) {
       sound(sounds, sfx::UI_ERROR);
     } else {
       sound(sounds, sfx::UI_CONFIRM);
-      if (cursor_ == 2) {
+      if (cursor_ == OPTIONS) {
         go(Screen::Options);
         cursor_ = 0;
+      } else if (cursor_ >= RENAME_FILE) {
+        open_files(Row(cursor_));
       } else {
-        load_ = cursor_ == 1;
+        load_ = cursor_ == LOAD_FILE;
+        task_ = Row(cursor_);
         // The first empty block for a new file, the first save for loading.
         grid_ = 0;
         for (int i = 0; i < kSaveSlots; ++i)
@@ -204,7 +209,9 @@ FrontEnd::Action FrontEnd::step_menu(uint16_t pressed, std::vector<int>& sounds)
   return Action::None;
 }
 
-FrontEnd::Action FrontEnd::step_grid(uint16_t pressed, std::vector<int>& sounds) {
+// The cards' cursor: up and down go round a card, left and right across both,
+// and a shoulder button goes to the same block of the other card.
+void FrontEnd::move_on_cards(uint16_t pressed, std::vector<int>& sounds) {
   const int card = grid_ / kSlotsPerCard, block = grid_ % kSlotsPerCard;
   int col = block % 3, row = block / 3, c = card;
   const int before = grid_;
@@ -214,9 +221,17 @@ FrontEnd::Action FrontEnd::step_grid(uint16_t pressed, std::vector<int>& sounds)
   if (pressed & BTN_LEFT) { if (--col < 0) { col = 2; c ^= 1; } }
   grid_ = c * kSlotsPerCard + row * 3 + col;
   if (grid_ != before) sound(sounds, sfx::UI_MOVE);
+  if (pressed & (BTN_MIST | BTN_BAT | BTN_WOLF | BTN_L2)) {
+    grid_ = (grid_ + kSlotsPerCard) % kSaveSlots;
+    sound(sounds, sfx::UI_MP_FULL);
+  }
+}
+
+FrontEnd::Action FrontEnd::step_grid(uint16_t pressed, std::vector<int>& sounds) {
+  move_on_cards(pressed, sounds);
   const bool used = saves_ && saves_->has(grid_);
   if (pressed & kDecide) {
-    if (used != load_) {
+    if (used != load_ || (saves_ && saves_->unreadable(grid_))) {
       sound(sounds, sfx::UI_ERROR);  // a new file needs an empty block; loading needs a save
     } else if (load_) {
       sound(sounds, sfx::UI_CONFIRM);
@@ -244,6 +259,7 @@ void FrontEnd::put_char(char c, std::vector<int>& sounds) {
 }
 
 FrontEnd::Action FrontEnd::finish_name(std::vector<int>& sounds) {
+  if (task_ == RENAME_FILE) { finish_rename(sounds); return Action::None; }
   std::string n = name_;
   while (!n.empty() && n.back() == ' ') n.pop_back();
   if (n.find_first_not_of(' ') == std::string::npos) n = "alucard";  // the original's default
@@ -267,11 +283,12 @@ FrontEnd::Action FrontEnd::step_name(uint16_t pressed, std::vector<int>& sounds)
   if (letter_ != before) sound(sounds, sfx::UI_MOVE);
   if (pressed & BTN_BAT) { name_pos_ = std::min(kNameLength - 1, name_pos_ + 1); sound(sounds, sfx::UI_MP_FULL); }
   if (pressed & BTN_MIST) { name_pos_ = std::max(0, name_pos_ - 1); sound(sounds, sfx::UI_MP_FULL); }
+  if (pressed & BTN_SELECT) { leave_name(); return Action::None; }
   if (pressed & BTN_START) return finish_name(sounds);
   if (pressed & BTN_JUMP) put_char(kLetters[letter_], sounds);
   if (pressed & kBack) {
     if (name_.find_first_not_of(' ') == std::string::npos) {
-      go(Screen::Grid);  // nothing typed: back to the cards
+      leave_name();  // nothing typed: back to the cards
     } else {
       if (name_[size_t(name_pos_)] == ' ' && name_pos_ > 0) --name_pos_;
       name_[size_t(name_pos_)] = ' ';
@@ -313,7 +330,7 @@ FrontEnd::Action FrontEnd::step_options(uint16_t pressed, std::vector<int>& soun
     if (saves_) saves_->save_settings(*settings_);
     sound(sounds, sfx::UI_CONFIRM);
     go(Screen::Menu);
-    cursor_ = 2;
+    cursor_ = OPTIONS;
   }
   return a;
 }
@@ -329,13 +346,15 @@ struct Pen {
   const MenuGraphics* g;
   const SpriteBank* bank;
   int ox;
+  int down = 0;  // everything this much lower
 
   void image(const char* name, int x, int y, const MenuDraw& d = {}) const {
-    if (const MenuImage* img = g ? g->find(name) : nullptr) draw_menu_image(fb, *img, ox + x, y, d);
+    if (const MenuImage* img = g ? g->find(name) : nullptr) draw_menu_image(fb, *img, ox + x, y + down, d);
   }
   // The 16 x 16 font (lowercase and a few marks); digits and ':' from the
   // menu's 8 x 8 digits, doubled.
   void text16(const std::string& s, int x, int y, const std::vector<uint16_t>* colours, int shade = 128) const {
+    y += down;
     const MenuImage* font = g ? g->find("font16") : nullptr;
     const MenuImage* digits = g ? g->find("digits8") : nullptr;
     if (!font) {
@@ -366,6 +385,7 @@ struct Pen {
   }
   // The game's 8 x 8 menu font (the pause menu's), for the summary's figures.
   void text8(const std::string& s, int x, int y) const {
+    y += down;
     const SpriteSet* menu = bank ? bank->find("menu") : nullptr;
     const auto* pal = bank ? bank->palettes.find(0x196) : nullptr;
     for (char c : s) {
@@ -526,6 +546,71 @@ void FrontEnd::draw_title_words(Framebuffer& fb, const MenuGraphics& g, bool shi
   for (int i = 0; i < 4; ++i) P.image(("title_line" + std::to_string(i)).c_str(), 12 + 128 * i, 214, d);
 }
 
+void FrontEnd::draw_summary(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox, int slot, int down) const {
+  const Pen P{fb, g, bank, ox, down};
+  const std::vector<uint16_t>* font = g ? g->palette("font") : nullptr;
+  P.image("summary_window", kSummaryX, kSummaryY);
+  if (const SaveData* s = saves_ ? saves_->get(slot) : nullptr) {
+    P.text16(s->name, kSummaryX + 24, kSummaryY + 10, font);
+    char line[48];
+    const uint32_t secs = s->status.frames / 60;
+    std::snprintf(line, sizeof line, "LEVEL %d", s->status.level);
+    P.text8(line, kSummaryX + 16, kSummaryY + 34);
+    std::snprintf(line, sizeof line, "TIME %02u:%02u:%02u", secs / 3600, secs / 60 % 60, secs % 60);
+    P.text8(line, kSummaryX + 16, kSummaryY + 46);
+    std::snprintf(line, sizeof line, "GOLD %d", s->status.gold);
+    P.text8(line, kSummaryX + 16, kSummaryY + 58);
+    // Rooms explored as the original's percentage (942 rooms make 100%).
+    const int tenths = s->map.squares * 1000 / 942;
+    std::snprintf(line, sizeof line, "%d.%d%%", tenths / 10, tenths % 10);
+    P.text8(line, kSummaryX + 112, kSummaryY + 34);
+    if (s->mark) P.text8(s->mark & SaveData::kCleared ? "Clear" : "Replay", kSummaryX + 112, kSummaryY + 58);
+  } else if (saves_ && saves_->unreadable(slot)) {
+    P.text16("used", kSummaryX + 56, kSummaryY + 32, font);
+  } else if (screen_ == Screen::Files) {
+    P.text16("no data", kSummaryX + 32, kSummaryY + 32, font);
+  } else if (!load_) {
+    P.text16("new game", kSummaryX + 24, kSummaryY + 32, font);
+  }
+}
+
+// What renaming, copying or erasing asks and answers, over the cards.
+void FrontEnd::draw_file_words(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox) const {
+  const Pen P{fb, g, bank, ox};
+  const auto middle = [](const std::string& s, int wide) { return kMenuWidth / 2 - int(s.size()) * wide / 2; };
+  const std::string title = kMenuItems[task_];
+  P.text16(title, middle(title, 16), 8, g ? g->palette("font") : nullptr);
+  const char *ask = "", *yes = nullptr, *no = nullptr;
+  switch (file_step_) {
+    case FileStep::Pick:
+      ask = task_ == RENAME_FILE ? "Which file gets a new name?" : task_ == COPY_FILE ? "Which file is to be copied?"
+                                                                                     : "Which file is to be erased?";
+      break;
+    case FileStep::Where: ask = "Where does the copy go?"; break;
+    case FileStep::AskOver: ask = "There is a file here. Replace it?"; yes = "Yes"; no = "No"; break;
+    case FileStep::AskErase: ask = "Erase this file for good?"; yes = "Yes"; no = "No"; break;
+    case FileStep::Done:
+      ask = task_ == RENAME_FILE ? "The name is changed." : task_ == COPY_FILE ? "The file is copied." : "The file is erased.";
+      yes = "OK";
+      break;
+    case FileStep::Failed: ask = "That didn't work. Nothing is changed."; yes = "OK"; break;
+  }
+  P.text8(ask, middle(ask, 8), 27);
+  if (!yes) return;
+  // The buttons that answer: their pictures from the menu font.
+  int x = no ? 136 : 172;
+  const auto answer = [&](int picture, const char* plain, const char* word) {
+    const SpriteSet* menu = bank ? bank->find("menu") : nullptr;
+    const bool art = menu && menu->has_frame(picture);
+    if (art) draw_sprite(fb, bank->palettes, *menu, picture, ox + x, 38, SpriteDraw{});
+    else P.text8(plain, x, 38);
+    P.text8(word, x + (art ? 12 : int(std::string(plain).size()) * 8 + 4), 38);
+    x += 72;
+  };
+  answer(kCrossPicture, "X", yes);
+  if (no) answer(kTrianglePicture, "TR", no);
+}
+
 void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank, int ox) const {
   Pen P{fb, g, bank, ox};
   const bool art = g && g->loaded();
@@ -561,15 +646,17 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
       P.text16("select", 240, 32, font);
       P.text16("your", 256, 48, font);
       P.text16("destiny", 232, 64, font);
-      const bool any = saves_ && saves_->any();
-      for (int i = 0; i < 3; ++i) {
-        const bool greyed = i == 1 && !any;
-        P.text16(kMenuItems[i], kMenuX[i], kMenuY[i], i == cursor_ && !greyed ? hi : font, greyed ? 60 : 128);
+      const bool any = any_save();
+      for (int i = 0; i < ROWS; ++i) {
+        const bool greyed = i >= LOAD_FILE && i <= ERASE_FILE && !any;
+        P.text16(kMenuItems[i], kMenuX + i * kMenuRight, kMenuY + i * kMenuDown, i == cursor_ && !greyed ? hi : font, greyed ? 60 : 128);
       }
       break;
     }
+    case Screen::Files:
     case Screen::Grid: {
-      P.text16(load_ ? "load file" : "new file", load_ ? 120 : 128, 24, font);
+      if (screen_ == Screen::Files) draw_file_words(fb, g, bank, ox);
+      else P.text16(load_ ? "load file" : "new file", load_ ? 120 : 128, 24, font);
       P.image("card_window0", kCardX, kCardY);
       P.image("card_window1", kCardX + kCardGap, kCardY);
       for (int i = 0; i < kSaveSlots; ++i) {
@@ -584,30 +671,14 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
           d.h = 16;
           P.image(("icon" + std::to_string(std::clamp(s->icon, 0, 15))).c_str(), block_x(i), block_y(i), d);
         } else {
-          P.image("block_free", block_x(i), block_y(i), d);
+          P.image(saves_ && saves_->unreadable(i) ? "block_used" : "block_free", block_x(i), block_y(i), d);
         }
         if (i == grid_ && !art) fb.fill_rect(ox + block_x(i), block_y(i) + 15, 16, 1, rgb(240, 200, 80));
         if (!art && !s) fb.fill_rect(ox + block_x(i) + 4, block_y(i) + 4, 8, 8, rgb(60, 70, 110));
       }
-      P.image("summary_window", kSummaryX, kSummaryY);
-      if (const SaveData* s = saves_ ? saves_->get(grid_) : nullptr) {
-        P.text16(s->name, kSummaryX + 24, kSummaryY + 10, font);
-        char line[48];
-        const uint32_t secs = s->status.frames / 60;
-        std::snprintf(line, sizeof line, "LEVEL %d", s->status.level);
-        P.text8(line, kSummaryX + 16, kSummaryY + 34);
-        std::snprintf(line, sizeof line, "TIME %02u:%02u:%02u", secs / 3600, secs / 60 % 60, secs % 60);
-        P.text8(line, kSummaryX + 16, kSummaryY + 46);
-        std::snprintf(line, sizeof line, "GOLD %d", s->status.gold);
-        P.text8(line, kSummaryX + 16, kSummaryY + 58);
-        // Rooms explored as the original's percentage (942 rooms make 100%).
-        const int tenths = s->map.squares * 1000 / 942;
-        std::snprintf(line, sizeof line, "%d.%d%%", tenths / 10, tenths % 10);
-        P.text8(line, kSummaryX + 112, kSummaryY + 34);
-        if (s->mark) P.text8(s->mark & SaveData::kCleared ? "Clear" : "Replay", kSummaryX + 112, kSummaryY + 58);
-      } else if (!load_) {
-        P.text16("new game", kSummaryX + 24, kSummaryY + 32, font);
-      }
+      const bool above = screen_ == Screen::Files && source_ >= 0;  // the one being copied, over where to
+      if (above) draw_summary(fb, g, bank, ox, source_, -40);
+      draw_summary(fb, g, bank, ox, grid_, above ? 56 : 0);
       break;
     }
     case Screen::Name: {

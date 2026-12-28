@@ -117,7 +117,7 @@ kbd{font:12px ui-monospace,monospace;background:#0d0914;border:1px solid var(--l
 <script>
 {
 const PAYLOAD = /*__REQUIEM_PAYLOAD__*/null;
-const BTN = {LEFT:1, RIGHT:2, UP:4, DOWN:8, JUMP:16, ATTACK:32, START:64, BACKDASH:128, BAT:256, MIST:512, WOLF:1024, ATTACK2:2048};
+const BTN = {LEFT:1, RIGHT:2, UP:4, DOWN:8, JUMP:16, ATTACK:32, START:64, BACKDASH:128, BAT:256, MIST:512, WOLF:1024, ATTACK2:2048, L2:8192};
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), screen = $('screen'), ov = $('ov');
 let ex, mem, paused = false, debug = true, demo = null, demoIdx = 0, stepOnce = false;
@@ -168,6 +168,7 @@ function liveButtons() {
   if (has('KeyV')) b |= BTN.BAT;
   if (has('KeyB')) b |= BTN.MIST;
   if (has('KeyN')) b |= BTN.WOLF;
+  if (has('KeyG')) b |= BTN.L2;
   if (has('KeyF')) b |= BTN.ATTACK2;
   if (has('Enter')) b |= BTN.START;
   for (const t of touch) b |= t;
@@ -186,6 +187,7 @@ function liveButtons() {
     if (pr(5)) b |= BTN.BAT;
     if (pr(4)) b |= BTN.MIST;
     if (pr(7)) b |= BTN.WOLF;
+    if (pr(6)) b |= BTN.L2;
   }
   return b;
 }

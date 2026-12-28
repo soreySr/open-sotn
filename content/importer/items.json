@@ -37,5 +37,8 @@
  "portrait_x": 768,
  "portrait_y": 256,
  "portrait_palette": "0x150",
- "portrait_parts": [[128, 64], [192, 32]]
+ "portrait_parts": [[128, 64], [192, 32]],
+ "_lamps": "the Relics page's lamps, ON then OFF (menu frames 258 and 259): [page, u, v, width, height], 4-bit; drawn with palettes 0x1C8 to 0x1CE as the lamp pulses",
+ "lamps": [["0x1F", 0, "0x70", 47, 15], ["0x1F", "0x30", "0x70", 47, 15]],
+ "lamp_palette": "0x1C8"
 }

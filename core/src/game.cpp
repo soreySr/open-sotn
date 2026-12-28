@@ -3052,6 +3052,7 @@ void Game::reset() {
     const MenuSettings keep = menu_.settings;  // the System settings outlast a restart
     menu_ = PauseMenu{};
     menu_.settings = keep;
+    if (!keep.buttons.complete()) menu_.settings.buttons = {};  // (restarted while he was choosing)
   }
   notice_ = Notice{};
   message_box_ = MessageBox{};
@@ -3285,7 +3286,11 @@ void Game::watch_magic() {
   play_sfx(sfx::UI_MP_FULL);
 }
 
-void Game::step(const InputFrame& input) {
+void Game::step(const InputFrame& pads) {
+  const InputFrame input{uint16_t(pads.held | pads.direct)};
+  // What the buttons make him do, after the button settings (button_setup.h).
+  // Menus, the map, talks and doors go by the buttons themselves.
+  const auto deeds = [&] { return uint16_t(menu_.settings.buttons.apply(pads.held) | pads.direct); };
   // The title screen and the file menu, before a game starts.
   if (front_) {
     step_front_end(input.held);
@@ -3309,20 +3314,22 @@ void Game::step(const InputFrame& input) {
   // The pause menu: while it is open, the game stands still.
   if (menu_.active()) {
     step_menu(input.held);
-    prev_held_ = input.held;
+    prev_held_ = deeds();
     return;
   }
   // The map screen: likewise (castle_map.h).
   if (map_screen_.active()) {
     step_map_screen(uint16_t(input.held & ~raw_prev_), input.held);
-    prev_held_ = raw_prev_ = input.held;
+    raw_prev_ = input.held;
+    prev_held_ = deeds();
     return;
   }
   // Changing rooms: everything waits while the screen fades out and in.
   // Presses made meanwhile are lost, as in the original.
   if (in_room_transition()) {
     step_room_transition();
-    prev_held_ = raw_prev_ = input.held;
+    raw_prev_ = input.held;
+    prev_held_ = deeds();
     ++status_.frames;
     ++frame_;
     return;
@@ -3350,7 +3357,8 @@ void Game::step(const InputFrame& input) {
   if (!announcements_.empty()) {
     step_words();
     step_lights();
-    prev_held_ = raw_prev_ = input.held;
+    raw_prev_ = input.held;
+    prev_held_ = deeds();
     ++status_.frames;
     return;
   }
@@ -3404,12 +3412,12 @@ void Game::step(const InputFrame& input) {
       menu_.finished = save_mark_ != 0;
       menu_.open();
       play_sfx(Mixer::HOLD_LOOPS);
-      prev_held_ = input.held;
+      prev_held_ = deeds();
       return;
     }
     if ((raw_pressed & BTN_SELECT) && can_pause && castle_map_data_ && room_.has_map) {
       open_map_screen();
-      prev_held_ = input.held;
+      prev_held_ = deeds();
       return;
     }
   }
@@ -3439,7 +3447,7 @@ void Game::step(const InputFrame& input) {
                         : red            ? red->pad
                         : coffin_frame_.hold_pad ? coffin_frame_.pad
                         : mechanisms_.pad_active ? mechanisms_.pad
-                                         : input.held;
+                                         : deeds();
   const uint16_t pressed = held & ~prev_held_;
   pad_tapped_ = pressed;
   const bool was_hit = player_.state == PlayerState::Hit;
@@ -5675,6 +5683,7 @@ void Game::step_front_end(uint16_t held) {
       save_icon_ = front_->icon();
       front_.reset();
       relics_ = Relics{};  // he sets out with none, whatever the last game found
+      menu_.settings = {};  // (the System settings belong to a file, as in the original)
       if (!world_.empty()) enter_room(start_room_);
       else reset();
       save_slot_ = slot;
@@ -5722,6 +5731,10 @@ SaveData Game::make_save() const {
   s.opening_done = opening_done_;
   s.cloak_lining = menu_.settings.cloak_lining_reversed;
   s.cloak_colours = menu_.settings.cloak_colours;
+  s.buttons = menu_.settings.buttons;
+  s.window_color = menu_.settings.window_color;
+  s.mono = menu_.settings.mono;
+  s.equip_order = menu_.settings.equip_order;
   return s;  // the place is filled in by a save room (none yet: a new file starts a new game)
 }
 
@@ -5742,6 +5755,10 @@ void Game::take_saved_state(const SaveData& s) {
   opening_done_ = s.opening_done;
   menu_.settings.cloak_lining_reversed = s.cloak_lining;
   menu_.settings.cloak_colours = s.cloak_colours;
+  menu_.settings.buttons = s.buttons;
+  menu_.settings.window_color = s.window_color;
+  menu_.settings.mono = s.mono;
+  menu_.settings.equip_order = s.equip_order;
 }
 
 // Loading a game: entering its room with its state already in place, so
