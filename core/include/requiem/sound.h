@@ -26,15 +26,19 @@
 #include <string>
 #include <vector>
 
+#include "requiem/sequence.h"
+
 namespace rq {
 
 struct SoundBank {
   struct Tone {
     int program = 0, index = 0, sample = 0, centre = 60, fine = 0, key_min = 0, key_max = 127, volume = 127, pan = 64;
     int adsr1 = 0x80FF, adsr2 = 0x5FC0;  // the SPU envelope (0: none given: plays at full level)
+    int bend_down = 0, bend_up = 0;      // how far a sequence may bend it, in semitones
   };
   std::vector<Tone> tones;
   std::map<int, int> program_volume;               // by program
+  std::map<int, int> program_pan;                  // by program (sequences only)
   std::vector<std::vector<int16_t>> samples;       // by sample number - 1, 44100 Hz mono
   std::vector<int> loop_start;                     // by sample number - 1: where it loops back to, -1 none
   int volume = 127;                                // the bank's master volume
@@ -53,6 +57,11 @@ struct SoundLibrary {
   struct Step { int bank = 0, program = 0, note = 60, tone = 0, volume = 127, frames = 0; };
   std::map<int, std::vector<Step>> scripts;
   std::map<std::string, SoundBank> banks;  // by name (SD_COMMON, SD_ZKNO3, ...)
+  // Tunes kept as notes (sequence.h), by music id (0x200 + n): the bank they
+  // are played on, how loud, and whether they end. `reverb` is how much echo
+  // the console gives them; the mixer has none yet.
+  struct Sequence { std::vector<uint8_t> bytes; std::string bank; int volume = 127, reverb = 0; bool once = false; };
+  std::map<int, Sequence> sequences;
   bool empty() const { return effects.empty(); }
   // The bank an effect's bank number means in a stage ("" if none).
   static std::string bank_name(int bank, const std::string& stage);
@@ -92,10 +101,14 @@ class Mixer {
   // Start an effect; false if the library can't play it (unknown, or its
   // bank isn't converted).
   bool play(const SoundLibrary& lib, int effect, const std::string& stage, int volume = 127, int pan = 0);
+  // Play a tune kept as notes, over and over, beside the music and the
+  // effects; asked again for the one it plays, it goes on. Any other id (0:
+  // none) stops it, its last notes dying away. False if nothing plays.
+  bool play_sequence(const SoundLibrary& lib, int id);
   // Fill `frames` stereo frames (interleaved left, right) at 44100 Hz.
   void mix(int16_t* out, int frames);
   int voices() const { return int(voices_.size()); }
-  bool music_paused = false;  // held where it is (the pause menu)
+  bool music_paused = false;  // held where it is (the pause menu), a tune too
   float music_gain = 1.0f;    // the game's music volume (a scene's fade-out), 0-1
   float sfx_gain = 1.0f;      // the sound effects' volume (the front end's option), 0-1
   bool mono = false;          // both channels the same
@@ -111,6 +124,12 @@ class Mixer {
     int phase = 0;            // 0 attack, 1 decay, 2 sustain, 3 release, 4 off
     int level = 0, counter = 0;
     int group = -1;           // the channel group that started it
+    // A tune's: whose note it is, and what it sounds like before the
+    // channel's volume, pan and bend.
+    int channel = 0, program = 0, note = 0;
+    const SoundBank::Tone* tone = nullptr;
+    float struck = 0;
+    double unbent = 1;
   };
   // A channel group: what it plays now (an effect id) and its priority.
   struct Group { int effect = 0, priority = 0; };
@@ -131,6 +150,21 @@ class Mixer {
   MusicTrack music_, music_loop_;
   bool music_first_loops_ = false;
   double music_pos_ = 0;  // in frames of the playing part
+
+  // The tune playing (sequence.cpp).
+  static constexpr int kTuneGroup = 9;  // its voices' group, after groups_
+  struct TuneChannel { int volume = 127, pan = 64; };
+  SequenceReader tune_;
+  int tune_id_ = 0;
+  const SoundBank* tune_bank_ = nullptr;
+  int tune_volume_ = 127;
+  std::map<int, int> tune_programs_;    // the programs' volumes as it sets them
+  std::array<TuneChannel, 16> tune_channels_{};
+  bool tune_pedal_ = false;
+  std::vector<SequenceReader::Event> tune_events_;
+  void strike(int channel, int program, int note, int velocity);
+  void level_tune_voice(Voice& v);
+  void step_sequence();
 
   bool group_busy(int g) const;
   void key_off(int g);                  // release the group's voices

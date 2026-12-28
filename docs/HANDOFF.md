@@ -72,6 +72,61 @@ To run on the Mac (needs the disc; none of it could be run here):
   to be palette 0), the background whole, the zoom not cutting off anything
   that matters, the song playing once to its end before it goes dark.
 
+## Done 2026-12-28: the chapel's stained glass and bells
+
+**Importer version 43: the disc has to be imported again.** Written and tested
+without a disc: the pictures and the tune have never been seen or heard.
+
+- **The halls of stained glass** (`render_chapel_glass.cpp`; objects
+  `stained_glass` and `stained_glass_background`): two rows of windows in
+  perspective, daylight through the right one with its colours on the floor
+  and a haze in the air, ceiling arches sinking into the gloom, the end wall
+  and the path. They turn as the camera passes. Pictures only: not in the
+  state hash. A view wider than the original's gets one more pair of windows
+  nearer the front, ours, where the rows would stop short of its sides.
+- **The confessional's bells**: `Game::tune_id` asks for tune 0x204 in place
+  of the stage's music as the penitent's chair (parameter 0x200) appears;
+  `end_confessional_chime`, in the rooms beside it, stops it and the stage's
+  music starts over.
+- **Sequenced music**, new to the engine (`sequence.h`, `sequence.cpp`,
+  `Mixer::play_sequence`): reads the console's SEQ files and plays them on a
+  sound bank beside the music and the effects. The pause menu holds it and the
+  music volume sets it. While one plays, effects share one channel group, as
+  in the original.
+- New from the disc: `dai.glass_*` tables, `dai_glass`, `dai_glass_arch`,
+  `dai_glass_end`, `audio/sequences.txt`, `audio/seq_204.seq`, and `bend` lines
+  in `SD_ZKDAI/bank.txt`. Tests: `tests/chapel_tests.cpp` (its own program).
+
+To run on the Mac:
+1. `requiem_disc import CUE CACHE`. It should print a line like `audio: tune
+   0x204: N bytes, volume 112, echo 64, round and round`. "left out" gives the
+   reason: the file is `ST/DAI/SEQ_DAI.SEQ`, its settings row DRA.BIN
+   0x800BD1EC (`sounds.json`, "sequence_table").
+2. In the cache's `tables.json`, `dai.glass_turns` should be six times 1024,
+   then six times -1024. Anything else: the block at DAI.BIN 0x2564 to 0x2784
+   isn't where `game_tables.json` says.
+3. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no line
+   should change: no scenario enters the chapel) and both stand-in sweeps.
+4. `grep -l stained_glass CACHE/packs/*/rooms/dai_*` names the rooms with
+   glass, `grep -l end_confessional_chime` those that stop the bells. Look at
+   the first against the original. If the windows, arches or end wall show the
+   wrong picture, page 15 isn't filled by graphics bank 3 (`sprites.json`,
+   dai, `rect_banks` "glass", "glass_arch", "glass_end"); wrong colours,
+   palettes 0xE, 0x204, 0xF or 5.
+5. Listen in the confessional, leave by both sides, open the pause menu there.
+
+Left:
+- **No echo.** The console plays the bells with a lot of it (depth 64 of 127).
+  The mixer has none for any sound, so they sound drier here.
+- The effects' decays and releases (`envelope` in `sound.cpp`) take their
+  shift four times over, against the console's documentation, so tails ring
+  too long. The bells don't. Changing it would alter many effects: listen first.
+- The librarian's tune (0x202, `ST/LIB/SEQ_LIB.SEQ`) could now play too: a line
+  in `sounds.json` and the shop asking for it. Not done.
+- `block` (dai type 25) isn't part of the windows: with the statue it makes
+  (type 26), it bars the short cut to Olrox's Quarters until the statue is
+  broken. Not built.
+
 ## Done 2026-12-28: no test relics, his death, being flung
 
 Engine only: the importer's version stays 42, so no new import. Written and
@@ -507,7 +562,7 @@ past the mist door and spikes: it takes Form of Mist and the Spike Breaker. Mari
 
 Left for later:
 - The trapdoor's camera rebase (func_us_801A9CB8 step 3) and the lifts' bump-from-below dip.
-- Hippogryph scene: camera pan and the Belmont speech icons. Chapel: confessional bell music (SEQ 0x204).
+- Hippogryph scene: camera pan and the Belmont speech icons.
 
 ## The Richter fight (2026-12-28)
 

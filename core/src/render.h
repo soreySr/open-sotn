@@ -264,6 +264,11 @@ void draw_hero(Framebuffer& fb, const Player& p, int x, int y);
 bool cavern_backdrop();  // its cave gaps show the backdrop colour
 void draw_cavern_scenery(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_chapel_sky(Framebuffer& fb, int cam_x);  // render_chapel.cpp
+// The chapel's halls of stained glass (render_chapel_glass.cpp): the grey
+// behind them (else `sky`), and what of them has its priority in [z0, z1).
+// cam_x: the original's camera; alive: the room's live objects (null: all).
+uint32_t chapel_hall_backdrop(const Room& room, const std::vector<int>* alive, uint32_t sky);
+void draw_chapel_halls(Framebuffer& fb, const Room& room, const std::vector<int>* alive, int cam_x, int cam_y, int z0, int z1);
 // A puff of spray 18 px wide from `foot` up to `top` (screen px).
 void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot);
 void set_water_effects(const WaterEffects* fx);

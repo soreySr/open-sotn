@@ -363,10 +363,12 @@ class Game {
   // parameter 1) plays the quiet intro wind until the player gets past
   // x 0x300 there, as the original's lightning object does.
   int music_id() const;
+  // The tune kept as notes that plays beside it (Mixer::play_sequence); 0 none.
+  int tune_id() const;
   // How loud the music stream plays, 0-128 (a scene fading the music out).
   int music_volume() const;
   static constexpr int kSceneFadeFrames = 64;  // TODO(verify): the length of the original's fade
-  enum Music : int { MU_DRACULAS_CASTLE = 0x30F, SE_INTRO_WIND = 0x32A, SE_INTRO_WIND_QUIET = 0x32C };
+  enum Music : int { MU_CONFESSIONAL_BELLS = 0x204, MU_DRACULAS_CASTLE = 0x30F, SE_INTRO_WIND = 0x32A, SE_INTRO_WIND_QUIET = 0x32C };
   // The effects the engine plays, by the decomp's names (sfx_ids.h).
   enum Sfx : int {
     SFX_WEAPON_SWISH = sfx::WEAPON_SWISH_A, SFX_EXPLODE_SMALL = sfx::EXPLODE_SMALL,
@@ -901,6 +903,7 @@ private:
   double screen_shape_ = 0;  // set_screen_shape (0: not told)
   bool settings_read_ = false;
   bool tap_to_start_ = false;
+  bool confession_bells_ = false;  // the chapel's confessional: its bells in place of the stage's music
   bool loaded_quiet_ = false;  // loaded in a save room: no stage music until he leaves  // the options' shape applies (open_front_end)
   void apply_shape();
   uint32_t rng_ = 0x2545F491u;

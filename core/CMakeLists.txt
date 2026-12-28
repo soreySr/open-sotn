@@ -26,6 +26,7 @@ add_library(requiem_core STATIC
   src/lightning_sprites.cpp
   src/pickups.cpp
   src/sound.cpp
+  src/sequence.cpp
   src/sound_io.cpp
   src/xa_audio.cpp
   src/render.cpp
@@ -114,6 +115,7 @@ add_library(requiem_core STATIC
   src/dream_scene.cpp
   src/render_dream.cpp
   src/render_chapel.cpp
+  src/render_chapel_glass.cpp
   src/chapel_enemies.cpp
   src/chapel_works.cpp
   src/keep_works.cpp

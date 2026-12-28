@@ -4388,6 +4388,48 @@
    "type": "s16",
    "count": 6
   },
+  "dai.glass_pane": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9588,
+   "type": "s16",
+   "count": 16
+  },
+  "dai.glass_pool": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9620,
+   "type": "s16",
+   "count": 16
+  },
+  "dai.glass_places": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9652,
+   "type": "s32",
+   "count": 48
+  },
+  "dai.glass_turns": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9844,
+   "type": "s16",
+   "count": 12
+  },
+  "dai.glass_tints": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9868,
+   "type": "u8",
+   "count": 48
+  },
+  "dai.glass_arch": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9924,
+   "type": "s16",
+   "count": 16
+  },
+  "dai.glass_arch_places": {
+   "file": "ST/DAI/DAI.BIN",
+   "offset": 9964,
+   "type": "s32",
+   "count": 36
+  },
   "hip.spit": {
    "file": "BOSS/BO5/BO5.BIN",
    "offset": 2052,

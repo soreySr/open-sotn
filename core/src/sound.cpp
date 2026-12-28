@@ -24,25 +24,29 @@ constexpr int kFramesPerTick = 735;  // 44100 / 60: the driver runs once a frame
 // documented for the PlayStation SPU: each phase moves the level by a step
 // every so many cycles, both set by a shift and a step value; exponential
 // increase slows above 0x6000, exponential decrease scales with the level.
-void envelope(int& phase, int& level, int& counter, int adsr1, int adsr2) {
+// `tune`: as documented to the letter. The effects' decays and releases take
+// their shift four times over, and stop short of silence (TODO(verify) by ear
+// before changing them: every effect with a tail would end sooner).
+void envelope(int& phase, int& level, int& counter, int adsr1, int adsr2, bool tune) {
+  const int over = tune ? 0 : 2;
   bool exp = false, dec = false;
   int shift = 0, step = 0;
   switch (phase) {
     case 0: exp = adsr1 >> 15 & 1; shift = adsr1 >> 10 & 0x1F; step = 7 - (adsr1 >> 8 & 3); break;
-    case 1: exp = dec = true; shift = (adsr1 >> 4 & 0xF) << 2; step = -8; break;
+    case 1: exp = dec = true; shift = (adsr1 >> 4 & 0xF) << over; step = -8; break;
     case 2:
       exp = adsr2 >> 15 & 1;
       dec = adsr2 >> 14 & 1;
       shift = adsr2 >> 8 & 0x1F;
       step = dec ? -8 + (adsr2 >> 6 & 3) : 7 - (adsr2 >> 6 & 3);
       break;
-    case 3: exp = adsr2 >> 5 & 1; dec = true; shift = (adsr2 & 0x1F) << 2; step = -8; break;
+    case 3: exp = adsr2 >> 5 & 1; dec = true; shift = (adsr2 & 0x1F) << over; step = -8; break;
     default: return;
   }
   int cycles = 1 << std::min(30, std::max(0, shift - 11));  // the slowest rates hardly move
   int delta = step * (1 << std::max(0, 11 - shift));
   if (exp && !dec && level > 0x6000) cycles *= 4;
-  if (exp && dec) delta = int(int64_t(delta) * level / 0x8000);
+  if (exp && dec) delta = tune ? delta * level >> 15 : int(int64_t(delta) * level / 0x8000);
   if (--counter > 0) return;
   counter = cycles;
   level = std::clamp(level + delta, 0, 0x7FFF);
@@ -148,6 +152,8 @@ bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, 
   if (e == lib.effects.end()) return false;
   const SoundLibrary::Effect& fx = e->second;
   auto choose = [&](int first, int count) -> int {
+    // A tune takes the other groups' channels: effects share the last one.
+    if (tune_.playing()) { first += count - 1; count = 1; }
     for (int g = first; g < first + count; ++g)
       if (groups_[size_t(g)].effect == effect) { key_off(g); return g; }
     for (int g = first; g < first + count; ++g)
@@ -220,21 +226,22 @@ void Mixer::mix(int16_t* out, int frames) {
       }
     }
     for (Voice& v : voices_) {
-      if (v.phase == 4) continue;
+      const bool tune = v.group == kTuneGroup;
+      if (v.phase == 4 || (tune && music_paused)) continue;
       size_t k = size_t(v.pos);
       if (k + 1 >= v.pcm->size()) {
         if (v.loop < 0 || size_t(v.loop) + 1 >= v.pcm->size()) { v.phase = 4; continue; }
         v.pos = v.loop + (v.pos - double(k));  // back to the loop start
         k = size_t(v.pos);
       }
-      envelope(v.phase, v.level, v.counter, v.adsr1, v.adsr2);
+      envelope(v.phase, v.level, v.counter, v.adsr1, v.adsr2, tune);
       const float f = float(v.pos - double(k));
-      const float s = ((*v.pcm)[k] * (1 - f) + (*v.pcm)[k + 1] * f) * (v.level / 32767.f) * sfx_gain;
+      const float s = ((*v.pcm)[k] * (1 - f) + (*v.pcm)[k + 1] * f) * (v.level / 32767.f) * (tune ? music_gain : sfx_gain);
       l += s * v.left;
       r += s * v.right;
       v.pos += v.step;
     }
-    if (++tick_ >= kFramesPerTick) { tick_ = 0; step_scripts(); }
+    if (++tick_ >= kFramesPerTick) { tick_ = 0; step_scripts(); if (!music_paused) step_sequence(); }
     if (mono) l = r = (l + r) * 0.5f;  // the menu's "Mono" sound setting
     out[2 * i] = int16_t(std::clamp(l, -32768.f, 32767.f));
     out[2 * i + 1] = int16_t(std::clamp(r, -32768.f, 32767.f));

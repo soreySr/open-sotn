@@ -1599,6 +1599,7 @@ void Game::start_room_scenery() {
   wildlife_.clear();
   marble_sky_.clear();
   chapel_sky_ = ChapelSky{};
+  if (room_.stage != "dai") confession_bells_ = false;
   if (room_.stage == "dai" || room_.stage == "bo5")
     for (const Room::Object& o : room_.objects)
       if (o.name == "clouds") {
@@ -1692,6 +1693,7 @@ void Game::spawn_object(int i) {
   if (o.name == "castle_bridge") bridge_ = CastleBridge{true};
   else if (o.name == "push_alucard") { run_ = OpeningRun{}; run_.active = true; }
   else if (o.name == "castle_door_transition") { door_ = DoorPush{}; door_.active = !opening_done_; }
+  else if (o.name == "end_confessional_chime") confession_bells_ = false;  // and the stage's music from its start
   else if (o.name == "room_foreground") {
     RoomForeground fg;
     if (make_room_foreground(i, o.x, o.y, o.params, fg)) room_fgs_.push_back(fg);
@@ -1715,6 +1717,9 @@ void Game::spawn_object(int i) {
     if (o.name == "chair" && room_.stage == "dai" && (o.params & 0x300) && !has_ghost) {
       Enemy g = make_enemy(EnemyKind::ConfessionalGhost, 0, 0);
       const bool left = o.params & 0x100;
+      // The penitent's side brings the bells, which go on in the rooms beside
+      // it until one stops them (end_confessional_chime).
+      if (!left) confession_bells_ = true;
       g.x = fx_from_int(cam_x_ + (left ? 176 : 64));
       g.y = fx_from_int(cam_y_ + 128);
       g.params = (left ? 0 : 1) | ((rand8() & 1) ? 0x100 : 0);
@@ -2584,6 +2589,7 @@ int Game::music_id() const {
   if (dream_.active && dream_.music >= 0 && !scene_quiet()) return dream_.music;  // the Succubus's theme
   if (loaded_quiet_) return 0;  // a game loaded in a save room: quiet until he leaves it
   if (mechanisms_.hush) return 0;  // the clock room stops the music
+  if (confession_bells_) return 0;  // the bells have taken its place (tune_id)
   if (room_.stage != "no3" && room_.stage != "np3") {
     if (scene_quiet()) return music_fade_ > 0 ? fading_music_ : 0;
     const auto sd = stage_data_.find(room_.stage);
@@ -2597,6 +2603,9 @@ int Game::music_id() const {
   if (castle_music_ || room_.stage == "np3") return MU_DRACULAS_CASTLE;
   return quiet_wind_ ? SE_INTRO_WIND_QUIET : SE_INTRO_WIND;
 }
+
+// The confessional's bells, a tune kept as notes (sequence.h).
+int Game::tune_id() const { return confession_bells_ && !front_ ? MU_CONFESSIONAL_BELLS : 0; }
 
 // The relic orb's float and sparkles, and the "Obtained" box's steps
 // (EntityRelicOrb: steps 1, 7-9).
@@ -2902,6 +2911,7 @@ void Game::reset() {
   opening_done_ = false;
   coffin_.reset();
   loaded_quiet_ = false;
+  confession_bells_ = false;
   effects_.clear();
   rng_ = 0x2545F491u;
   armor_lord_beaten_ = false;
