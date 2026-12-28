@@ -532,7 +532,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       m.hit_state = 1;
       m.half_w = 16;
       m.half_h = 4;
-      if (!f.trapdoor && !trapdoor_open) {
+      if (!f.trapdoor && !trapdoor_open && !(trapdoor_for_bat && can_be_bat)) {
         if (p.y < m.y) {  // from above: plain floor, no trapdoor
           room.apply_swap("trap_floor");
           return true;

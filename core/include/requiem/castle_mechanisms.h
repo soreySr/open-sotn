@@ -138,6 +138,7 @@ enum class UpperFlag : uint8_t {
   ChannelName,      // the Northern Channel's name has been shown (an original stage)
   MetMariaDai,      // MET_MARIA_IN_DAI: Maria's talk in the Royal Chapel (chapel_meeting.h)
   ChapelShortcut,   // NO2_TO_DAI_SHORTCUT: the statue between Olrox's Quarters and the chapel is broken (chapel_shortcut.cpp)
+  LaterEntrance,    // he has come back to the Castle Entrance (np3), so its earlier self (no3) is behind him (Game::entrance_now)
 };
 
 struct CastleFlags {
@@ -496,6 +497,11 @@ class Mechanisms {
   // door at the start of a game he comes to rest right on it, and it gives
   // way once he has stepped off.
   bool trapdoor_open = false;
+  // The same, but only once the Soul of Bat is his ("trapdoor_open":
+  // "soul_of_bat"), so that he can always fly out again; until then the
+  // original's rule stands.
+  bool trapdoor_for_bat = false;
+  bool can_be_bat = false;  // the relic is his, switched on or not
   bool shoved_in = false;  // he is being pushed through the castle door
   // The Outer Wall's hidden lift was carrying Alucard on the last frame (kept
   // across the room change, so the next room's lift picks him up).

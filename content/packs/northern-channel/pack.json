@@ -5,7 +5,7 @@
  "after": [
   "disc"
  ],
- "trapdoor_open": true,
+ "trapdoor_open": "soul_of_bat",
  "enemy_defs": "enemies.json",
  "room_edits": [
   {
@@ -52,10 +52,70 @@
    "pictures": [
     "01d201d301d2"
    ]
+  },
+  {
+   "room": "np3_01",
+   "x": 0,
+   "y": 24,
+   "w": 5,
+   "h": 4,
+   "code": 0,
+   "add_objects": [
+    {
+     "name": "red_door",
+     "x": 8,
+     "y": 385,
+     "params": 0
+    }
+   ],
+   "picture": 0,
+   "bg_pictures": [
+    "01dc01e701e101db01dc",
+    "01e601eb01e201e501e6",
+    "01e101f101e801e901ea",
+    "01f001ed01ee01ef01f0"
+   ]
+  },
+  {
+   "room": "np3_01",
+   "x": 0,
+   "y": 23,
+   "w": 5,
+   "h": 1,
+   "code": 3,
+   "pictures": [
+    "01c401c501c401c501c4"
+   ]
+  },
+  {
+   "room": "np3_01",
+   "x": 0,
+   "y": 28,
+   "w": 3,
+   "h": 1,
+   "code": 3,
+   "pictures": [
+    "01d201d301d2"
+   ]
   }
  ],
  "stages": {
   "no3": {
+   "add_teleports": [
+    {
+     "squares": [
+      1,
+      42,
+      1,
+      42
+     ],
+     "room": "nch_12",
+     "x": 244,
+     "y": 167
+    }
+   ]
+  },
+  "np3": {
    "add_teleports": [
     {
      "squares": [

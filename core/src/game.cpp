@@ -262,8 +262,9 @@ void Game::check_room_exit() {
     const int wx = room_.map_x * 256 + (dir_x < 0 ? -1 : dir_x > 0 ? w : px);
     const int wy = room_.map_y * 256 + (dir_y < 0 ? -1 : dir_y > 0 ? h : py);
     if (const StageTeleport* tp = teleport_at(wx, wy)) {
+      const std::string to = entrance_now(tp->room);
       for (size_t k = 0; k < world_.size(); ++k)
-        if (world_[k].id == tp->room) {
+        if (world_[k].id == to) {
           start(int(k), 0, 0, false);
           transition_.teleport = true;
           transition_.tx = tp->x;
@@ -286,6 +287,16 @@ void Game::check_room_exit() {
   if (dir_x > 0) player_.x = fx_from_int(w - 1);
   if (dir_y < 0) player_.y = fx_from_int(4);
   if (dir_y > 0) player_.y = fx_from_int(h - bottom_margin + 19);
+}
+
+// The Castle Entrance is two stages: no3 until he has first gone on from it,
+// np3 whenever he comes back. The original's ways in name the right one. An
+// added stage's names no3's rooms: it leads to the same rooms of the one he
+// came from.
+std::string Game::entrance_now(const std::string& room) const {
+  if (room.compare(0, 4, "no3_") != 0 || room_.stage == "no3" || !castle_flags_.has(UpperFlag::LaterEntrance)) return room;
+  const std::string later = "np3_" + room.substr(4);
+  return std::any_of(world_.begin(), world_.end(), [&](const Room& r) { return r.id == later; }) ? later : room;
 }
 
 const StageTeleport* Game::teleport_at(int wx, int wy, bool boss) const {
@@ -1685,12 +1696,15 @@ void Game::chamber_scene_done() {
   status_.record(GLASSES_EVENT);
 }
 
+constexpr int kSoulOfBat = 0;  // the relic's number
+
 void Game::set_clock_inputs() {
   auto ring = [](int id) { return id == item::GOLD_RING || id == item::SILVER_RING; };
   mechanisms_.play_frames = status_.frames;
   mechanisms_.rings = ring(status_.equipment[slot::OTHER_1]) && ring(status_.equipment[slot::OTHER_2]);
   mechanisms_.time_stopped = subs_.time_stop > 0;
   mechanisms_.merman_statue = relics_.merman_statue;
+  mechanisms_.can_be_bat = relics_.has(kSoulOfBat);
   mechanisms_.cutscene_flags = cutscene_flags_;
   // (The push itself may be set up after the trapdoor: the game not yet begun tells.)
   mechanisms_.shoved_in = !opening_done_ && std::any_of(room_.objects.begin(), room_.objects.end(),
@@ -1731,6 +1745,7 @@ void Game::start_room_scenery() {
   crypt_.enter(room_, castle_flags_.has(UpperFlag::SpikesLit));
   warp_.enter(room_, fx_floor(player_.x));
   castle_flags_.warps |= warp_.opens();
+  if (room_.stage == "np3") castle_flags_.set(UpperFlag::LaterEntrance);
   sky_flashes_.clear();
   wildlife_.clear();
   marble_sky_.clear();

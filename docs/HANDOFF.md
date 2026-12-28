@@ -55,8 +55,19 @@ the game's art and stay on that computer.
   wall that meet rock in the next room, pictures that are in the import but
   empty (some of the Alucard Sword's strike), and the Lesser Demon's arena
   taking the camera at once (the original's lock 6 does).
-  **For the owner:** from the trapdoor's shaft he can't get back up into the
-  Entrance without a relic, so going down it early in a game is a dead end.
+  From the trapdoor's shaft he can't get back up into the Entrance without a
+  relic: see the next entry.
+- **The trapdoor waits for the Soul of Bat** (the owner's rule, Dec 28). The
+  Northern Channel's pack now says `"trapdoor_open": "soul_of_bat"`: from above
+  it is plain floor, as the original's always is, until he has the relic
+  (switched on or not), then open whenever he comes, so he can always fly out.
+  It goes by the relic, so saves need nothing new. (The original opens it only
+  from below, by his touch; that still works.) By then the Entrance is np3, not
+  no3, so the pack also cuts the opening into np3_01 and gives np3 the teleport,
+  and the way back leads to the one he came from (`Game::entrance_now`,
+  `UpperFlag::LaterEntrance`). `tools/test_play.sh` tells whether the disc's two
+  shafts have the same tiles; not seen yet. The test player's route comes back
+  to the trapdoor once he has the relic, and is never put through it before.
   **To do: a third run**, then what it tells, first of all the Entrance's way
   to the Alchemy Laboratory (no3_15's upper left).
 - **Building on a Mac**: a name in `familiar_faerie.cpp` was a macro of

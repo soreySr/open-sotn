@@ -500,6 +500,7 @@ struct Route {
       went.insert(way);
       add_port(" from " + r.id);
     }
+    if (trapdoor_waits(r)) ports[which].left_over = true;  // (its hole may not be in the room's own tiles)
     for (Opening o : openings(r)) {
       const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
       if (leads_on(g, r, o) && Reach::known().trim(port.room, o) && !went.count(way)) ports[which].left_over = true;
@@ -537,6 +538,13 @@ struct Route {
     return t;
   }
 
+  // The entrance's trapdoor while it is still floor: it opens with the Soul of Bat.
+  bool trapdoor_waits(const Room& r) const {
+    const Mechanisms& m = g.mechanisms();
+    return !m.trapdoor_open && !g.castle_flags().trapdoor && !(m.trapdoor_for_bat && g.relics().has(0)) &&
+           std::any_of(r.objects.begin(), r.objects.end(), [](const Room::Object& o) { return o.name == "trapdoor"; });
+  }
+
   // Stuck: over the nearest edge he couldn't get to, into a room he hasn't
   // seen; or failing that, onto a relic he couldn't reach.
   std::set<std::string> helped;
@@ -547,6 +555,7 @@ struct Route {
       for (Opening o : openings(r)) {
         const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
         if (went.count(way) || !leads_on(g, r, o) || !Reach::known().trim(p.room, o) || !helped.insert(way).second) continue;
+        if (o.dir_y > 0 && trapdoor_waits(r)) { helped.erase(way); continue; }  // not a way yet: he is not put through it
         if (!to_port(p)) continue;
         const std::string near = how_near(p.room, o);
         if (!to_port(p)) continue;

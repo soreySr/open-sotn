@@ -67,7 +67,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   std::string palette_fx_file;  // the shared palette effects (import_extras.cpp)
   std::string book_file, book_pictures_file;  // the librarian's enemy list (enemy_book.h)
   std::vector<std::string> more_sprite_sets;
-  bool trapdoor_open = false;
+  bool trapdoor_open = false, trapdoor_for_bat = false;
   PackMedia media;
   std::vector<std::string> names;
   auto find = [&](const std::string& id) {
@@ -172,7 +172,12 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       if (!pack_path(p, j["enemy_defs"], "enemy_defs", file, error) || !read_json_file(file, ej, error)) return 0;
       if (!add_enemy_defs(ej, defs, error)) { error = file + ": " + error; return 0; }
     }
-    if (j.has("trapdoor_open")) trapdoor_open = j["trapdoor_open"].as_bool();
+    if (j.has("trapdoor_open")) {
+      const Json& t = j["trapdoor_open"];
+      if (t.is_string() && t.as_string() != "soul_of_bat") { error = p.id + ": \"trapdoor_open\" must be true, false or \"soul_of_bat\""; return 0; }
+      trapdoor_for_bat = t.is_string();
+      trapdoor_open = !trapdoor_for_bat && t.as_bool();
+    }
     if (j.has("start")) {
       start = j["start"].as_string();
       if (!valid_content_id(start)) { error = p.id + ": \"start\" must be a room id"; return 0; }
@@ -263,6 +268,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
                       items_file);
   enemy_defs_ = std::move(defs);
   mechanisms_.trapdoor_open = trapdoor_open;
+  mechanisms_.trapdoor_for_bat = trapdoor_for_bat;
   loaded_packs_ = std::move(names);
   pack_media_ = std::move(media);
   castle_map_data_.reset();

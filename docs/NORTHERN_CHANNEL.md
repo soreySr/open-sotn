@@ -21,7 +21,12 @@ write a room whose doorway meets a wall, or whose water isn't held in by stone.
 
 ## The way in
 
-The pack makes the Castle Entrance's trapdoor (no3_00) open from the start.
+The pack opens the Castle Entrance's trapdoor (no3_00, np3_00) once Alucard
+has the Soul of Bat (`"trapdoor_open": "soul_of_bat"`, the owner's rule), so
+that he can always fly out of the shaft again. Until then it is floor.
+The entrance is a stage of its own on every later visit (np3), so the pack
+gives np3_01 the same opening, door and teleport as no3_01; the way back
+leads to whichever of the two he came from (`Game::entrance_now`).
 Below it, the trapdoor shaft (no3_01) drops to the unused save room on its
 right. The pack cuts an opening in the shaft's left wall across from it and
 puts a red door there (`"room_edits"`). It leads to the stage's loading room

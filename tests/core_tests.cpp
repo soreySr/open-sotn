@@ -1588,6 +1588,22 @@ static void test_castle_mechanisms() {
     m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
     CHECK(r.code(7, 4) == col::EMPTY && m.list[0].frame == 30, "coming back later, it is open");
   }
+  {  // a pack's trapdoor that waits for the Soul of Bat
+    Room r = make_room("################\n#..............#\n#..............#\n#..............#\n################\n");
+    swap(r, "trap_floor", 7, 4, col::BLOCK);
+    swap(r, "trap_door", 7, 4, col::EMPTY);
+    Player p;
+    p.x = fx_from_int(40);
+    p.y = fx_from_int(40);
+    CastleFlags f;
+    Mechanisms m;
+    m.trapdoor_for_bat = true;
+    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
+    CHECK(m.list.empty() && r.code(7, 4) == col::BLOCK, "without it: floor, no trapdoor");
+    m.can_be_bat = true;
+    m.spawn({"trapdoor", 128, 68, 0}, 0, r, p, 0, f);
+    CHECK(m.list.size() == 1 && m.list[0].frame == 30 && r.code(7, 4) == col::EMPTY, "with it: open");
+  }
   {  // the trapdoor from below, and the rocks (driven directly)
     Room r = make_room("################\n#..............#\n#..............#\n#..............#\n################\n");
     swap(r, "trap_door", 7, 1, col::EMPTY);
@@ -4214,6 +4230,79 @@ static void test_content_packs() {
         "out through the cut doorway into the new stage (%s)", g.room().id.c_str());
   CHECK(g.mechanisms().trapdoor_open, "the pack opens the trapdoor");
   fs::remove_all(dir / "newstage");
+  // The Castle Entrance, first visit (no3) and later ones (np3): its trapdoor
+  // is floor until Alucard has the Soul of Bat, before and after a load. A new
+  // stage's way back leads to the entrance he came from.
+  {
+    const auto as = [](std::string t, const char* stage, const char* more) {
+      t.replace(t.find("\"stage\": \"t\""), 12, std::string("\"stage\": \"") + stage + "\"");
+      t.insert(t.find("\"grid\""), more);
+      return t;
+    };
+    std::string swaps = "\"objects\": [{\"name\": \"trapdoor\", \"x\": 128, \"y\": 196}], \"swaps\": [";
+    for (const char* n : {"trap_floor", "trap_door"})
+      for (int y = 12; y < 16; ++y)
+        for (int x = 7; x < 9; ++x)
+          swaps += std::string(swaps.back() == '[' ? "" : ", ") + "{\"name\": \"" + n + "\", \"x\": " + std::to_string(x) + ", \"y\": " + std::to_string(y) +
+                   ", \"code\": " + std::to_string(n[5] == 'f' ? int(col::BLOCK) : int(col::EMPTY)) + ", \"picture\": 0}";
+    swaps += "], ";
+    write(dir / "gate" / "pack.json",
+          R"({"format": 1, "id": "gate", "after": ["addon"], "trapdoor_open": "soul_of_bat", "stages": {
+              "no3": {"add_teleports": [{"squares": [2, 5, 2, 5], "room": "w_a", "x": 200, "y": 167}]},
+              "np3": {"add_teleports": [{"squares": [2, 5, 2, 5], "room": "w_a", "x": 200, "y": 167}]},
+              "w": {"teleports": [{"squares": [21, 5, 21, 5], "room": "no3_00", "x": 40, "y": 167}]}}})");
+    for (const char* stage : {"no3", "np3"}) {
+      write(dir / "gate" / "rooms" / (std::string(stage) + "_00.json"), as(hall((std::string(stage) + "_00").c_str(), 3, stage, true, false), stage, swaps.c_str()));
+      std::string shaft = as(hall((std::string(stage) + "_01").c_str(), 3, stage, false, false), stage, "");
+      shaft.replace(shaft.find("[3, 5]"), 6, "[3, 6]");
+      const size_t top = shaft.find("################");
+      shaft.replace(top + 7, 2, "..");
+      write(dir / "gate" / "rooms" / (std::string(stage) + "_01.json"), shaft);
+    }
+    write(dir / "gate" / "rooms" / "w_a.json", as(hall("w_a", 20, "W", false, true), "w", ""));
+    Game d;
+    CHECK(d.load_packs({dir.string()}, err) == 8, "eight rooms with the entrance: %s", err.c_str());
+    const auto go = [&](const char* id) { for (int i = 0; i < d.room_count(); ++i) if (d.world_room(i).id == id) d.enter_room(i); };
+    const auto stands = [&] {  // over the trapdoor for two seconds
+      d.place_player(128, 167);
+      const std::string id = d.room().id;
+      for (int k = 0; k < 120; ++k) d.step(InputFrame{});
+      return d.room().id == id;
+    };
+    const auto reload = [&] {
+      SaveData back;
+      CHECK(save_from_text(save_to_text(d.make_save()), back, err), "%s", err.c_str());
+      d.apply_save(back);
+    };
+    for (const char* stage : {"no3", "np3"}) {
+      const std::string room = std::string(stage) + "_00", shaft = std::string(stage) + "_01";
+      d.mutable_relics() = Relics{};
+      go(room.c_str());
+      CHECK(stands(), "%s: the trapdoor is floor in a new game", stage);
+      go(room.c_str());
+      reload();
+      CHECK(d.room().id == room && stands(), "%s: and after a load", stage);
+      d.mutable_relics().obtain(0);
+      go(room.c_str());
+      CHECK(!stands() && d.room().id == shaft, "%s: with the Soul of Bat it is open (%s)", stage, d.room().id.c_str());
+      go(room.c_str());
+      reload();
+      CHECK(!stands(), "%s: and after a load", stage);
+      d.mutable_relics().soul_of_bat = false;  // switched off in the menu: still his
+      go(room.c_str());
+      CHECK(!stands(), "%s: switched off, it stays open", stage);
+      go(room.c_str());
+      d.place_player(30, 167);
+      for (int k = 0; k < 300 && d.room().id != "w_a"; ++k) d.step(InputFrame{BTN_LEFT});
+      CHECK(d.room().id == "w_a", "%s: into the new stage (%s)", stage, d.room().id.c_str());
+      reload();
+      for (int k = 0; k < 400 && d.room().id == "w_a"; ++k) d.step(InputFrame{BTN_RIGHT});
+      CHECK(d.room().id == room, "%s: and back to the entrance he came from (%s)", stage, d.room().id.c_str());
+    }
+    write(dir / "gate" / "pack.json", R"({"format": 1, "id": "gate", "trapdoor_open": "later"})");
+    CHECK(d.load_packs({dir.string()}, err) == 0 && err.find("trapdoor_open") != std::string::npos, "a word it doesn't know is told: %s", err.c_str());
+    fs::remove_all(dir / "gate");
+  }
   // A stage with a map page of its own, and a torch of its own added to its
   // room by a later edit: what it holds comes out without the Cube of Zoe.
   write(dir / "ownmap" / "pack.json",

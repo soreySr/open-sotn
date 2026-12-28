@@ -3,6 +3,8 @@
 // planted for it, and that it works a small castle's route out by itself.
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -302,6 +304,38 @@ static void test_route() {
   }
 }
 
+// A trapdoor that is floor until the Soul of Bat is his: the route comes back
+// for it, and nobody puts him through it before.
+static void test_trapdoor_route() {
+  const auto dir = std::filesystem::temp_directory_path() / "requiem_play_trapdoor";
+  std::filesystem::create_directories(dir / "gate" / "rooms");
+  std::ofstream(dir / "gate" / "pack.json") << R"({"format": 1, "id": "gate", "trapdoor_open": "soul_of_bat"})";
+  std::ofstream(dir / "gate" / "rooms" / "t_00.json") << R"({"id": "t_00", "stage": "t", "grid": ["################", "#..............#", "#..P...........#", "################"]})";
+  for (const bool bat : {true, false}) {
+    Room a = box("no3_80", 2, 1, 0, 0), b = box("no3_81", 1, 1, 2, 0), c = box("no3_82", 1, 1, 1, 1);
+    door_right(a);
+    door_left(b);
+    if (bat) b.objects.push_back(thing("relic_orb", 180, 190, 0));
+    a.objects.push_back(thing("trapdoor", 384, 14 * 16 + 4));
+    for (int y = 14; y < 16; ++y)
+      for (int x = 23; x < 25; ++x) {
+        a.swaps.push_back({"trap_floor", x, y, col::BLOCK, 0});
+        a.swaps.push_back({"trap_door", x, y, 0, 0});
+      }
+    fill(a, 23, 14, 25, 16, 0);
+    fill(c, 7, 0, 9, 1, 0);
+    Game g;
+    std::string error;
+    CHECK(g.load_packs({dir.string()}, error) == 1, "%s", error.c_str());
+    g.set_world({a, b, c}, 0);
+    g.mutable_relics() = Relics{};
+    found.clear();
+    const RouteResult r = play_route(g, Speed{true}, "", keep);
+    CHECK(r.rooms == (bat ? 3 : 2) && r.helps == 0, "%s the bat: %d rooms, %d helps:%s", bat ? "with" : "without", r.rooms, r.helps, all_of_it().c_str());
+  }
+  std::filesystem::remove_all(dir);
+}
+
 // A switch to stand on, a shut door behind it, the Holy Glasses, a boss, and
 // Richter: from the first room to the way up, by himself but for the blows.
 static void test_whole_way() {
@@ -436,6 +470,7 @@ int main() {
   test_swing_off_a_ledge();
   test_things_check();
   test_route();
+  test_trapdoor_route();
   test_whole_way();
   test_report();
   std::printf(g_failures ? "%d FAILED\n" : "play tests OK\n", g_failures);

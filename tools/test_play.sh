@@ -41,6 +41,27 @@ if [ ! -d "$CACHE/packs" ]; then
 fi
 mkdir -p "$OUT"
 
+# The Northern Channel's door is cut into the trapdoor shaft of both visits to
+# the entrance with the same tiles: this says whether the disc's two agree.
+echo "== The trapdoor's rooms, first visit and later"
+python3 - "$CACHE/packs" <<'PY' | tee "$OUT/trapdoor.txt"
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for n in ("00", "01"):
+    a, b = (next(iter(root.glob(f"*/rooms/{s}_{n}.json")), None) for s in ("no3", "np3"))
+    if not (a and b):
+        print(f"room {n}: missing"); continue
+    a, b = json.loads(a.read_text()), json.loads(b.read_text())
+    for key, x, y in (("walls", a.get("codes"), b.get("codes")), ("front tiles", a.get("fg", {}).get("rows"), b.get("fg", {}).get("rows")),
+                      ("back tiles", a.get("bg", {}).get("rows"), b.get("bg", {}).get("rows"))):
+        rows = [i for i, (p, q) in enumerate(zip(x or [], y or [])) if p != q]
+        print(f"room {n}: {key} " + ("the same" if x == y else f"differ in rows {rows}"))
+    for s, r in (("first", a), ("later", b)):
+        names = {t["name"] for t in r.get("swaps", [])}
+        print(f"room {n}, {s}: trapdoor " + ("there" if any(o["name"] == "trapdoor" for o in r.get("objects", [])) else "not placed") +
+              ", its tiles " + ("there" if {"trap_floor", "trap_door"} <= names else "missing"))
+PY
+
 echo "== The tests, with the disc's numbers"
 TABLES=$(ls "$CACHE"/packs/*/tables.json 2>/dev/null | head -1)
 (cd "$BUILD" && REQUIEM_TABLES="$TABLES" ctest -j "${JOBS:-4}" 2>&1 | tail -8) | tee "$OUT/tests.txt"
