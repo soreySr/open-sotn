@@ -69,6 +69,9 @@ FamiliarContext Game::familiar_context() {
   c.margin = view_extra() / 2;
   c.save_or_scene = room_.save_room || !c.calm;
   c.voice = &familiar_voice_;
+  c.song = &familiar_song_;
+  c.may_sing = !c.save_or_scene && !familiar_voice_.active() && !confession_bells_ && !mechanisms_.hush && !loaded_quiet_ &&
+               !room_.loading_room;
   c.random = [this] { return int(next_random() >> 16) & 0x7FFF; };
   c.strike = [this, which = c.whose](int spell) {
     HitStats s = spell_stats(spell);
@@ -86,6 +89,7 @@ void Game::call_familiar(Familiar::Arrival how) {
   familiar_kind_ = relics_.familiar();
   familiar_room_ = room_changes_;
   familiar_holds_ = familiar_busy_ = false;
+  familiar_song_.cut();
   familiar_ = Familiar::make(familiar_kind_);
   if (!familiar_) return;
   if (how == Familiar::CALLED) {
@@ -103,8 +107,10 @@ void Game::settle_familiar() {
 void Game::update_familiar() {
   settle_familiar();
   familiar_voice_.update();
+  familiar_song_.update();
   if (!familiar_ || hands_.holds_world()) return;
   if (familiar_voice_.active() && led_by_scene()) familiar_voice_.stop();
+  if (familiar_song_.active() && led_by_scene()) familiar_song_.stop();
   FamiliarContext c = familiar_context();
   hurt_by_ = 0;
   familiar_->update(c);

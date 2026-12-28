@@ -2585,6 +2585,7 @@ int Game::music_id() const {
   if (over_) return over_->music();
   if (ending_) return ending_->stream;
   if (familiar_voice_.speaking()) return familiar_voice_.line;  // a familiar has something to say
+  if (familiar_song_.sung()) return FamiliarSong::kId;            // or sings to him
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
@@ -2884,6 +2885,8 @@ int Game::music_volume() const {
   if (familiar_voice_.active())
     return familiar_voice_.speaking() ? 128 * level / 10
                                       : 128 * familiar_voice_.fade / FamiliarVoice::kFade * level / 10 / half;
+  if (const FamiliarSong& s = familiar_song_; s.in || s.out)
+    return 128 * (s.in ? s.in : s.out) / FamiliarSong::kFade * level / 10 / half;
   if (music_hushed() && music_fade_ > 0) return 128 * music_fade_ / fade_frames_ * level / 10 / half;
   return 128 * level / 10 / half;
 }
@@ -2937,6 +2940,7 @@ void Game::reset() {
   familiar_.reset();  // (placed again as play goes on)
   familiar_kind_ = Familiar::NONE;
   familiar_voice_.stop();
+  familiar_song_.stop();
   hits_landed_ = 0;
   player_.spawn(room_);
   if (loading_) {

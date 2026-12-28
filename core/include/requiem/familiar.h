@@ -55,6 +55,24 @@ struct FamiliarVoice {
   static constexpr int kFade = 16;
 };
 
+// The faerie's song, "Nocturne", sung to him in a chair: the area's music
+// fades out, she sings it once, the area's music starts again. Cut short,
+// it fades out first.
+struct FamiliarSong {
+  int in = 0, left = 0, out = 0;  // frames still to run of the fade before it, of the song, of its own fade
+  bool active() const { return in || left || out; }
+  bool sung() const { return !in && (left || out); }
+  bool begin();                   // false when the disc has no such song
+  void cut();
+  void stop() { *this = FamiliarSong{}; }
+  void update() {
+    if (in > 0) --in;
+    else if (out > 0) { if (--out == 0) stop(); }
+    else if (left > 0) --left;
+  }
+  static constexpr int kFade = 16, kId = 0x33F;
+};
+
 struct FamiliarSound { int id = 0, volume = 0x7F, pan = 0; };
 
 struct FamiliarContext {
@@ -79,6 +97,8 @@ struct FamiliarContext {
   uint16_t hurt_by = 0;             // the element of a blow that landed on him this frame
   std::vector<FamiliarTarget> targets;
   FamiliarVoice* voice = nullptr;
+  FamiliarSong* song = nullptr;
+  bool may_sing = false;            // the area's own music is on, and nothing is in its way
   std::function<int()> random;      // 0-0x7FFF
   std::function<HitStats(int spell)> strike;  // a familiar's attack at its level
   std::function<bool(int flag)> flag;         // the castle's flags, by the original's number

@@ -8344,6 +8344,7 @@
   "fam.sword.model_b.faces": {"file": "SERVANT/TT_004.BIN", "offset": 3556, "type": "s16", "count": 384},
   "fam.sword.model_b.uv": {"file": "SERVANT/TT_004.BIN", "offset": 4324, "type": "s16", "count": 576},
   "fam.sword.model_b.uv_gold": {"file": "SERVANT/TT_004.BIN", "offset": 5476, "type": "s16", "count": 576},
+  "fam.song": {"file": "DRA.BIN", "offset": 120340, "type": "u32", "count": 4},
   "fam.lines": {"file": "DRA.BIN", "offset": 125252, "type": "u32", "count": 600},
   "fam.events": {"file": "SERVANT/TT_003.BIN", "offset": 8384, "type": "s32", "count": 564}
  }

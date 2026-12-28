@@ -3,7 +3,8 @@
 // and over by the same element, she takes the medicine out of his
 // belongings and uses it on him, the sooner and surer the higher her level.
 // Should he fall, she gives him the Life Apple. Left in peace long enough
-// she sits down on his shoulder, and in some rooms she points at what is
+// she sits down on his shoulder, or beside him in a chair, where she sings
+// to him, and in some rooms she points at what is
 // hidden there.
 // Reference: sotn-decomp src/servant/tt_002/faerie.c (US).
 #include <algorithm>
@@ -43,11 +44,11 @@ const GameTable<std::array<uint8_t, 28>> kDust("fam.faerie.motes", 11);
 
 enum {  // her animations
   FALL = 11, RISE = 12, HOVER_POSE = 14, SPEED_UP = 15, SHRUG_BRIEF = 16, GIVE = 18, RAISE = 19, SHRUG = 20, HAMMER_BLOW = 23,
-  SIT = 24, DOZE = 25, TUMBLE = 27, DESPAIR = 32, GREET_FIRST = 34, POINT = 36, POINT_FAR = 37, GREET = 38, SLOW_DOWN = 41
+  SIT = 24, DOZE = 25, SING = 26, TUMBLE = 27, DESPAIR = 32, GREET_FIRST = 34, POINT = 36, POINT_FAR = 37, GREET = 38, SLOW_DOWN = 41
 };
 constexpr int kAntivenom = 0x90, kUncurse = 0x91, kLifeApple = 0x92, kHammer = 0x93;
 constexpr int kElements[] = {0x8000, 0x4000, 0x2000, 0x1000, 0x800, 0x200};  // as kResists'
-constexpr int kSitAfter = 1800;
+constexpr int kSitAfter = 1800, kSingAfter = 2400;
 
 class FaerieFamiliar final : public Familiar {
   int gap() const override { return 24; }
@@ -66,6 +67,8 @@ class FaerieFamiliar final : public Familiar {
   enum Flight { HOVERING, SIDEWAYS, UP_DOWN } flight_ = HOVERING;
   int idle_ = 0;
   int seat_ = 0, seat_timer_ = 0;     // on his shoulder: awake or dozing
+  enum { NOT_SINGING, WAITING, PRELUDE, SINGING };
+  int singing_ = NOT_SINGING;
   fx his_x_ = 0, his_y_ = 0;
   FamiliarAnim wings_;
 
@@ -397,10 +400,45 @@ class FaerieFamiliar final : public Familiar {
   }
 
   // --- his shoulder ---
-  // (Her program has a song too, "Nocturne", hummed by one who has sat with
-  // him in a chair long enough. It is kept for familiar 6, the Sprite, whose
-  // card only the Japanese release has: the US faerie, number 3, never gets
-  // to it, whatever her level. So there is none here.)
+  // Her song, "Nocturne", is an addition to the US game, asked for by the
+  // project's owner. The code for it is in her program, but only familiar 6
+  // gets to it, the Sprite, whose card the Japanese release alone has; the
+  // faerie never does. The waits and poses here are the Sprite's. The Sprite
+  // also has to be at level 50, and below 90 sings one time in eight: the
+  // faerie sings whenever he sits in a chair long enough.
+
+  void sing(FamiliarContext& c) {
+    switch (singing_) {
+      case WAITING:
+        if (seat_timer_ > 0) --seat_timer_;
+        else if (c.may_sing && c.targets.empty()) {
+          if (!c.song->begin()) { rest(c); break; }
+          anim.play(DOZE);
+          singing_ = PRELUDE;
+          seat_timer_ = 0x421;
+        }
+        break;
+      case PRELUDE:
+        if (--seat_timer_ > 0) break;
+        anim.play(SING);
+        singing_ = SINGING;
+        seat_timer_ = 0x15E1;
+        break;
+      default:
+        if (--seat_timer_ > 0) break;
+        anim.play(DOZE);
+        singing_ = NOT_SINGING;
+        seat_ = 1;
+        seat_timer_ = 0x501;
+        break;
+    }
+  }
+
+  void rest(FamiliarContext& c) {
+    singing_ = NOT_SINGING;
+    seat_ = 0;
+    seat_timer_ = 0x500 + c.random() % 0x800 + 0x400;
+  }
 
   void sit(FamiliarContext& c) {
     const Player& p = *c.player;
@@ -424,8 +462,12 @@ class FaerieFamiliar final : public Familiar {
       if (distance(seat) >= 2) return;
       right = p.facing_left != chair;
       anim.play(SIT);
-      seat_ = 0;
-      seat_timer_ = 0x500 + c.random() % 0x800 + 0x400;
+      if (chair && FamiliarSong{}.begin()) {
+        singing_ = WAITING;
+        seat_timer_ = kSingAfter;
+      } else {
+        rest(c);
+      }
       his_x_ = p.x;
       his_y_ = p.y;
       step = SEATED;
@@ -434,6 +476,7 @@ class FaerieFamiliar final : public Familiar {
       y += p.y - his_y_;
       his_x_ = p.x;
       his_y_ = p.y;
+      if (singing_) return sing(c);
       if (--seat_timer_ > 0) return;
       seat_ = !seat_;
       anim.play(seat_ ? DOZE : SIT);
@@ -477,6 +520,10 @@ class FaerieFamiliar final : public Familiar {
       }
     }
     if (step != APPLE && step != HINT_COMING && step != HINT_SPEAKING && (c.calm || step != HOVER)) look_him_over(c);
+    if (step != SEATED) {  // up from his chair, or she has him to look after
+      singing_ = NOT_SINGING;
+      if (c.song->active()) c.song->cut();
+    }
     if (anim.step(poses()) == FamiliarAnim::ENDED && step == TUMBLING) step = SETTLE;
     draw();
     drift_dust(c);

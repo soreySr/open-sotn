@@ -19,6 +19,7 @@ namespace {
 // volume, what follows. From music id 0x472 on.
 const GameTable<std::array<uint32_t, 4>> kLines("fam.lines", 150);
 constexpr int kFirstLine = 0x472;
+const GameTable<std::array<uint32_t, 4>> kSong("fam.song", 1);  // where it is, its length in frames, channel and volume
 
 // Where a familiar speaks up: -, -, whose (1 bat ... 5 sword), the room on
 // the map, the camera, a flag or relic that rules it out, how long he stays,
@@ -58,6 +59,20 @@ void FamiliarVoice::say(int id) {
   fade = kFade;
   const int n = id - kFirstLine;
   left = n >= 0 && n < int(kLines.size()) ? int(kLines[size_t(n)][1]) : 0;
+}
+
+bool FamiliarSong::begin() {
+  const int length = kSong.loaded() ? int(kSong[0][1]) : 0;
+  if (length <= 0) return false;
+  in = kFade;
+  left = length;
+  out = 0;
+  return true;
+}
+
+void FamiliarSong::cut() {
+  if (in) stop();
+  else if (left) { left = 0; out = kFade; }
 }
 
 int FamiliarContext::level(int which) const { return status ? status->familiars[size_t(which)].level : 1; }

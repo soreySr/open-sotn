@@ -1,7 +1,7 @@
 // Checks of the normal castle's last small details, with made-up rooms,
 // scripts and numbers: the view and the balloons in the talk after the
 // Hippogryph, the bridge in the Clock Tower, the stone he breaks out of,
-// and the stomps and dust of his landings, of Death's robbery and of the castle's door.
+// the stomps and dust of his landings, of Death's robbery and of the castle's door, and the faerie's song.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -530,7 +530,63 @@ static void test_door_dust() {
   fill_effect_tables(false);
 }
 
+// ---- the faerie's song ----
+
+static void test_song() {
+  constexpr int kLength = 900;
+  // Sung in a chair with the disc's table; not standing, nor without it.
+  for (const int kind : {0, 1, 2}) {
+    table("fam.song")->set(kind == 2 ? std::vector<long long>{} : std::vector<long long>{1, kLength, 0, 0});
+    Game g;
+    g.set_view_width(ORIGINAL_SCREEN_W);
+    g.set_room(hall(32, 14, 6));
+    run(g, 30);
+    g.mutable_relics().obtain(Relics::FIRST_CARD + Familiar::FAERIE);
+    g.mutable_relics().call_familiar(Familiar::FAERIE);
+    if (kind != 1) g.mutable_player().sub = sub::CHAIR_SIT;
+    const int own = g.music_id();
+    int began = -1, ended = -1, faded = 0;
+    for (int f = 0; f < 6500; ++f) {
+      run(g, 1);
+      const bool sung = g.music_id() == FamiliarSong::kId;
+      if (sung && began < 0) began = f;
+      if (!sung && began < 0 && g.music_volume() < 128) ++faded;
+      if (!sung && began >= 0 && ended < 0) ended = f;
+      if (sung) CHECK(ended < 0, "only once");
+    }
+    if (kind) { CHECK(began < 0 && !faded, "no song (%d)", kind); continue; }
+    CHECK(began > 1800 + 2400 && began < 1800 + 2400 + 900, "after a long sit (%d)", began);
+    CHECK(ended - began == kLength && faded == FamiliarSong::kFade - 1, "%d frames of it, %d of fade", ended - began, faded);
+    CHECK(g.music_id() == own && g.music_volume() == 128, "then the area's own music");
+  }
+  {  // He gets up in the middle of it.
+    table("fam.song")->set(std::vector<long long>{1, 5000, 0, 0});
+    Game g;
+    g.set_view_width(ORIGINAL_SCREEN_W);
+    g.set_room(hall(32, 14, 6));
+    run(g, 30);
+    g.mutable_relics().obtain(Relics::FIRST_CARD + Familiar::FAERIE);
+    g.mutable_relics().call_familiar(Familiar::FAERIE);
+    g.mutable_player().sub = sub::CHAIR_SIT;
+    for (int f = 0; f < 6000 && g.music_id() != FamiliarSong::kId; ++f) run(g, 1);
+    CHECK(g.music_id() == FamiliarSong::kId && g.music_volume() == 128, "she sings");
+    run(g, 100);
+    int left = 0, last = 128;
+    for (int f = 0; f < 60 && g.music_id() == FamiliarSong::kId; ++f, ++left) {
+      run(g, 1, BTN_RIGHT);
+      if (g.music_id() != FamiliarSong::kId) break;
+      CHECK(g.music_volume() <= last, "it only gets softer");
+      last = g.music_volume();
+    }
+    CHECK(left >= 15 && left <= 20 && last < 16, "faded out in %d frames, from %d", left, last);
+    run(g, 200);
+    CHECK(g.music_id() != FamiliarSong::kId && g.music_volume() == 128, "and gone");
+  }
+  table("fam.song")->set({});
+}
+
 int main() {
+  test_song();
   test_landing_stomps();
   test_robbed_dust();
   test_door_dust();

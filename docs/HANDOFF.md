@@ -43,17 +43,21 @@ Written and tested without a disc.
 - **Was in already:** the piece behind the Clock Tower's bridge. It draws
   nothing itself: it cuts the two outer sections off at the pit's edge, which
   c839300 did. Only the comment in `clock_tower.cpp` still called it missing.
-- **Left out: the faerie's song.** The US faerie never sings. The code is in her
-  program (`tt_002/faerie.c`, `func_800F27F4`), but only for familiar 6, the
-  Sprite, whose card the Japanese release alone has; she is number 3 and is sent
-  past it whatever her level. The demon has none. Were it wanted all the same,
-  as an addition: the Sprite sings to him sitting in a chair, from level 50 (one
-  time in eight below level 90), after 2400 frames; the song fades out, Nocturne
-  (0x33F) plays once, the area's song comes back, and it is cut short when he
-  gets up.
+- **An addition, asked for by the owner: the faerie's song.** The US faerie
+  never sings. The code is in her program (`tt_002/faerie.c`, `func_800F27F4`),
+  but only for familiar 6, the Sprite, whose card the Japanese release alone
+  has. Ours sits down by him in a chair, and 2400 frames later (not in a save
+  room, a scene, or with an enemy about) the area's music fades out over 16
+  frames, Nocturne (0x33F) plays once and the area's music comes back; when he
+  gets up it fades out. The waits and poses are the Sprite's. The Sprite also
+  has to be at level 50, and below 90 sings one time in eight; ours sings
+  every time, at any level. The song's length is the table `fam.song`, the
+  entry for 0x33F in the disc's own song list: were it 0, she would not sing.
+  Written without the disc, so whether the US disc holds the whole song is
+  still to be heard.
 
-All of it but the talk's view and the time he is held there is picture and
-sound, outside the state hash. Tests: `tests/detail_tests.cpp` (its own
+All of it but the talk's view, the time he is held there and how the faerie
+sits in a chair is picture and sound, outside the state hash. Tests: `tests/detail_tests.cpp` (its own
 program).
 
 To run on the Mac:
@@ -73,6 +77,10 @@ To run on the Mac:
    thud together.
 6. A new game: the dust as he is carried in through the castle's door, and as
    Death robs him.
+7. The faerie's song: `fam.song` in `tables.json` has a length above 0 as its
+   second number, and `music.txt` a line for entry 63. With her card on, sit in
+   a chair outside a save room: she joins him after about 30 s, and sings about
+   40 s later. Get up in the middle: it fades out and the area's song returns.
 
 Seen, not done:
 - The original also flashes him red for 6 frames and runs a shimmer over him
@@ -177,8 +185,9 @@ Left:
   the bells do that here.
 - How long the disc is sought at a loop is an estimate, a third of a second
   (`EchoDepth::kSeek`); the original's music is silent for it, ours is not.
-- (The song that `func_800F27F4` starts, which also fades all sound out, is not
-  the faerie's: see "the normal castle's last details". The demon has none.)
+- (The song that `func_800F27F4` starts, which also fades all sound out, is the
+  Sprite's; ours gives it to the faerie: see "the normal castle's last
+  details". The demon has none.)
 
 ## Done 2026-12-28: the statue and block of the chapel's short cut
 

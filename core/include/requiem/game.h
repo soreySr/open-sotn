@@ -672,6 +672,7 @@ private:
   int familiar_kind_ = Familiar::NONE;   // whose it is, and in which room it was placed
   uint32_t familiar_room_ = 0;
   FamiliarVoice familiar_voice_;
+  FamiliarSong familiar_song_;
   bool familiar_holds_ = false;          // it keeps everything else still
   bool familiar_busy_ = false;           // it is speaking to him: no pausing
   PlayerState state_seen_ = PlayerState::Stand;  // his state in the frame before
