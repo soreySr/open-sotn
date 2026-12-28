@@ -214,7 +214,7 @@ bool Game::cast_spell(uint16_t pressed) {
     const int cost = subweapon_table_.spells[size_t(k.spell)].mp;
     if (!k.now || !commands_.ready(k.command) || status_.mp < cost) continue;
     status_.mp -= cost;
-    status_.spells |= 1u << k.spell;  // casting one teaches it
+    status_.learn_spell(k.spell);  // casting one teaches it
     commands_.used(k.command);
     player_.start_spell(k.spell);
     cast_timer_ = 4;

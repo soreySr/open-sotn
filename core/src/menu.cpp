@@ -1,4 +1,5 @@
 #include "requiem/menu.h"
+#include "requiem/subweapons.h"
 
 #include <algorithm>
 
@@ -23,7 +24,8 @@ const GameTable<int> kOpenCurve("menu.open_curve", 16);
 constexpr int kSlotKind[7] = {0, 0, 1, 2, 3, 4, 4};
 constexpr int kEmptyBody[5] = {0, item::EMPTY_HEAD, item::NO_ARMOR, item::NO_CAPE, item::NO_ACCESSORY};
 constexpr int SFX_UI_CONFIRM = sfx::UI_CONFIRM, SFX_UI_MOVE = sfx::UI_MOVE, SFX_UI_ERROR = sfx::UI_ERROR;
-constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E;
+constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E, FONT_RED = 0x15D;
+constexpr int CH_CIRCLE = 0xE8, CH_SQUARE = 0xEA;  // the font's button pictures
 constexpr int OFFSET_X = 12;  // the 360-wide windows centred on the 384-wide screen
 
 bool is_nothing(int kind, int id) {
@@ -312,7 +314,13 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
             describe_slot(s, db);
             next = EQUIP;
             break;
-          case 1: break;  // no spells learnt yet
+          case 1:
+            if (s.spell_order.empty()) break;
+            show(INFO_BAR);
+            show(SPELLS);
+            cursor_spell = std::min(cursor_spell, int(s.spell_order.size()) - 1);
+            next = SPELL;
+            break;
           case 2:
             show(INFO_BAR);
             show(RELICS);
@@ -327,6 +335,11 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
         }
         if (next == OPENED) sounds.push_back(SFX_UI_ERROR);
         else { hide(MAIN); hide(BG); sounds.push_back(SFX_UI_CONFIRM); step_ = next; }
+        if (step_ == SPELL) {
+          const size_t id = size_t(s.spell_order[size_t(cursor_spell)]);
+          info_ = id < db.spells.size() ? db.spells[id].description : "";
+          info_icon_ = -1;
+        }
         if (step_ == RELIC) {
           const auto& r = db.relics;
           info_ = (cursor_relic < int(r.size()) && relics.has(cursor_relic))
@@ -378,6 +391,19 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
     case EQUIP_PICK:
       if (pick(pressed, repeat, s, db, sounds)) step_ = EQUIP;
       break;
+    case SPELL: {
+      cursor_input(cursor_spell, int(s.spell_order.size()), 3, repeat, sounds);
+      const size_t id = size_t(s.spell_order[size_t(cursor_spell)]);
+      info_ = id < db.spells.size() ? db.spells[id].description : "";
+      if (pressed & BTN_BACKDASH) {
+        show(MAIN);
+        show(BG);
+        hide(INFO_BAR);
+        hide(SPELLS);
+        step_ = OPENED;
+      }
+      break;
+    }
     case RELIC: {
       const int before = cursor_relic;
       cursor_input(cursor_relic, 28, 1, repeat, sounds);
@@ -458,7 +484,6 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       }
       break;
     }
-    case SPELL:
     case FAMILIAR:
       step_ = OPENED;
       break;
@@ -723,7 +748,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         const int h = w.h / 5;
         P.rect(cx, cy + cursor_main * h, cw, h, rgb(uint8_t(pulse(0x40, 0x20) * 2), 0, 0));
         P.str(db.menu(92, "Equip"), cx + 18, cy + 4);
-        P.str(db.menu(93, "Spells"), cx + 14, cy + 20, FONT_GREY);  // no spells learnt
+        P.str(db.menu(93, "Spells"), cx + 14, cy + 20, s.spell_order.empty() ? FONT_GREY : FONT_PALETTE);
         P.str(db.menu(94, "Relics"), cx + 14, cy + 36);
         P.str(db.menu(95, "System"), cx + 14, cy + 52);
         P.str(db.menu(96, "Familiars"), cx + 2, cy + 68, FONT_GREY);  // no familiars
@@ -826,6 +851,36 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
           if (!r) continue;  // not found
           if (k < int(db.relics.size())) P.str(db.relics[size_t(k)].name, x + 0x38, y + 4);
           P.str(*r ? "ON" : "OFF", x + 12, y + 4, *r ? FONT_PALETTE : FONT_GREY);
+        }
+        break;
+      }
+      case SPELLS: {
+        // Each spell learnt, first learnt first: its name, what to press and
+        // its MP. The bat's dive starts and ends with a held button, "?".
+        P.str(db.menu(98, "Spell"), ox + 104, 40);
+        const uint8_t glow = uint8_t(pulse(0x60, 0x20));
+        P.rect(ox + 26, cursor_spell * 16 + 0x3B, 300, 17, rgb(glow, glow, 0));
+        for (size_t k = 0; k < s.spell_order.size(); ++k) {
+          const size_t id = size_t(s.spell_order[k]);
+          if (id >= db.spells.size()) continue;
+          const ItemDb::Spell& sp = db.spells[id];
+          const int y = int(k) * 16 + 0x40;
+          int x = ox + 176;
+          auto put = [&](int code) { P.chr(code, x, y); x += 8; };
+          P.str(sp.name, ox + 28, y);
+          const bool dive = id == size_t(spell::WING_SMASH);
+          if (dive) { put('?' - 0x20); put('+' - 0x20); }
+          for (size_t i = 0; i < sp.input.size(); ++i) {
+            const bool kept = i + 2 < sp.input.size() && sp.input[i + 1] == 0xC0 && sp.input[i + 2] == 0xD2;
+            P.chr(sp.input[i], x, y, kept ? FONT_RED : FONT_PALETTE);
+            x += 8;
+            if (kept) i += 2;
+          }
+          put('+' - 0x20);
+          if (dive) put('?' - 0x20);
+          else { put(CH_SQUARE); put('o' - 0x20); put('r' - 0x20); put(CH_CIRCLE); }
+          P.str(db.menu(13, "MP"), ox + 292, y);
+          P.num(sp.mp, ox + 316, y);
         }
         break;
       }

@@ -83,7 +83,7 @@ class PauseMenu {
   void draw_backdrop(Framebuffer& fb) const;
 
   MenuSettings settings;
-  int cursor_main = 0, cursor_equip = 0, cursor_relic = 0, cursor_settings = 0, cursor_buttons = 0;
+  int cursor_main = 0, cursor_equip = 0, cursor_relic = 0, cursor_spell = 0, cursor_settings = 0, cursor_buttons = 0;
   int cursor_window_color = 0, cursor_sort = 0;
   std::array<int, 5> cursor_list{};  // per list kind (hand, head, body, cloak, other)
 

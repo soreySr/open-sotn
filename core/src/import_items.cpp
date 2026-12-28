@@ -202,6 +202,25 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
     }
   }
 
+  // Spells: name, the buttons that cast it (the menu font's codes, up to its
+  // 0xFF end mark; 0xC0 0xD2 after a direction: it is held a while), what it
+  // does and its MP.
+  JsonOut spells = JsonOut::array();
+  for (int j = 0; j < cfg["spell_count"].as_int(); ++j) {
+    const uint32_t r = num(cfg["spells"]) + uint32_t(j) * num(cfg["spell_size"]);
+    if (!dra.has(r, 14) || !dra.has(dra.u32(r)) || !dra.has(dra.u32(r + 4))) break;
+    JsonOut input = JsonOut::array();
+    for (uint32_t p = dra.u32(r + 4); dra.has(p) && dra.u8(p) != 0 && dra.u8(p) != 0xFF; ++p)
+      input.list.push_back(JsonOut::of(int(dra.u8(p))));
+    JsonOut it = JsonOut::record();
+    it.add("id", JsonOut::of(j))
+        .add("name", JsonOut::of(trimmed(described_text(dra, dra.u32(r), sjis))))
+        .add("description", JsonOut::of(described_text(dra, dra.u32(r + 8), sjis)))
+        .add("mp", JsonOut::of(int(dra.u8(r + 12))))
+        .add("input", std::move(input));
+    spells.list.push_back(std::move(it));
+  }
+
   // Experience needed for each level, found by its first values; the HP
   // each level adds, by tens.
   JsonOut exp = JsonOut::array(), level_hp = JsonOut::array();
@@ -224,6 +243,7 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
       .add("body", std::move(body))
       .add("menu_strings", std::move(menu))
       .add("relics", std::move(relics))
+      .add("spells", std::move(spells))
       .add("exp_next", std::move(exp))
       .add("level_hp", std::move(level_hp));
   std::string text;

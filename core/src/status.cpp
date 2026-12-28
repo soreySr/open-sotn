@@ -102,6 +102,12 @@ bool item_db_from_json(const Json& j, ItemDb& out, std::string& error) {
   if (j.has("relics") && j["relics"].is_array())
     for (const Json& o : j["relics"].a)
       db.relics.push_back({str(o, "name"), str(o, "description"), num(o, "icon"), num(o, "icon_palette")});
+  if (j.has("spells") && j["spells"].is_array())
+    for (const Json& o : j["spells"].a) {
+      db.spells.push_back({str(o, "name"), str(o, "description"), num(o, "mp"), {}});
+      if (o.has("input") && o["input"].is_array())
+        for (const Json& b : o["input"].a) db.spells.back().input.push_back(int(b.n));
+    }
   if (j.has("menu_strings") && j["menu_strings"].is_array())
     for (const Json& o : j["menu_strings"].a) db.menu_str.push_back(o.is_string() ? o.s : std::string());
   if (j.has("exp_next") && j["exp_next"].is_array() && j["exp_next"].a.size() == 100) {

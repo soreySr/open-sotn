@@ -6751,6 +6751,24 @@
    "type": "s16",
    "count": 14
   },
+  "weapon.soul_angles": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 6232,
+   "type": "u16",
+   "count": 8
+  },
+  "weapon.soul_pictures": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 6248,
+   "type": "s16",
+   "count": 48
+  },
+  "weapon.soul_poses": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 6344,
+   "type": "u8",
+   "count": 14
+  },
   "weapon.star_frames": {
    "file": "BIN/WEAPON0.BIN",
    "offset": 448184,

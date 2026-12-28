@@ -33,6 +33,8 @@ struct ItemDb {
     int icon = 0, icon_palette = 0, equip_type = 0;  // 0 head, 1 body, 2 cloak, 3 other
   };
   struct Relic { std::string name, description; int icon = 0, icon_palette = 0; };
+  struct Spell { std::string name, description; int mp = 0; std::vector<int> input; };  // input: menu font codes
+  std::vector<Spell> spells;
   std::vector<Hand> hand;
   std::vector<Body> body;
   std::vector<Relic> relics;
@@ -93,6 +95,12 @@ struct Status {
   std::array<uint8_t, item::NUM_BODY> body_count{}, body_order{};
   int subweapon = 0;
   uint32_t spells = 0;  // the spells learnt (bit n: the original's spell n; spellsLearnt)
+  std::vector<int> spell_order;  // the same, first learnt first (the Spells page's lines)
+  void learn_spell(int id) {
+    if (id < 0 || id >= 8 || (spells >> id & 1)) return;
+    spells |= 1u << id;
+    spell_order.push_back(id);
+  }
   // The librarian's lists (librarian_lists.h): the bestiary entries struck
   // (ENEMY_LIST) and their rare drops seen (ENEMY_LIST_RAREDROP), the
   // bosses met (bit per tactics item; the original's D_8003CB00) and the

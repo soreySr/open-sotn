@@ -568,6 +568,7 @@ struct Player {
     int left = 1 << 24;
     uint32_t clock = 0;      // the game's frame count: forms drain by it
     int wing_smash = 0, wolf_charge = 0;  // what the spells cost (the spell table)
+    bool smashed = false, charged = false;  // a wing smash, a wolf's charge began this frame
   } purse;
   // Whether `form` (BTN_BAT, BTN_MIST, BTN_WOLF) can be kept up with the MP
   // left; `drain`: take its toll when due. The bat costs 1 a second, the

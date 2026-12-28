@@ -2947,6 +2947,7 @@ void Game::step(const InputFrame& input) {
   player_.spike_proof = status_.equipment[slot::BODY] == item::SPIKE_BREAKER;
   player_.purse.left = status_.mp;
   player_.purse.clock = uint32_t(frame_);
+  player_.purse.smashed = player_.purse.charged = false;
   if (subweapon_table_.spells_loaded) {
     player_.purse.wing_smash = subweapon_table_.spells[spell::WING_SMASH].mp;
     player_.purse.wolf_charge = subweapon_table_.spells[spell::WOLF_CHARGE].mp;
@@ -2959,6 +2960,8 @@ void Game::step(const InputFrame& input) {
   const bool paired = launch_.pair;  // the shield's button was the joint attack's: no guard
   player_.update(held, cast || paired ? uint16_t(pressed & ~(BTN_ATTACK | BTN_ATTACK2)) : pressed, room_, relics_);
   status_.mp = player_.purse.left;
+  if (player_.purse.smashed) status_.learn_spell(spell::WING_SMASH);  // doing it teaches it
+  if (player_.purse.charged) status_.learn_spell(spell::WOLF_CHARGE);
   break_spikes();
   explore_map();
   if (weapons_) shield_.update(player_, *weapons_);
@@ -3650,7 +3653,7 @@ void Game::take_shop_deal(const ShopDeal& d) {
   } else if (l.id == 0) {
     castle_flags_.bought_map = true;
   } else if (const int spell = LibrarianShop::scroll_spell(l.id); spell >= 0) {
-    status_.spells |= 1u << spell;
+    status_.learn_spell(spell);
   }
 }
 

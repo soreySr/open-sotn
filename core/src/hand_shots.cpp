@@ -858,34 +858,52 @@ void step_soul_steal(HandShot& s, HandShots& all, HandContext& c) {
   }
 }
 
+const GameTable<uint16_t> kSoulAngles("weapon.soul_angles", 8);
+const GameTable<int16_t> kSoulPictures("weapon.soul_pictures", 48);
+const GameTable<uint8_t> kSoulPoses("weapon.soul_poses", 14);
+
 void step_orb(HandShot& s, HandShots& all, HandContext& c) {
-  // A soul drawn out of an enemy: it swells, then homes on Alucard and gives
-  // him 8 HP.
+  // A soul drawn out of an enemy: it flies off away from him, then homes on
+  // him, turning harder and flying faster, and gives him 8 HP.
   const Player& p = *c.player;
+  const int px_ = fx_floor(p.x), py_ = fx_floor(p.y);
   if (s.step == 0) {
-    s.angle = rnd(c, 0x1000);
+    const int away = kSoulAngles.loaded() ? kSoulAngles[size_t(rnd(c, 8))] : 0x820 + rnd(c, 0x1E0);
+    const bool low = py(s) - c.cam_y > 112, behind = px(s) < px_;
+    s.angle = angle_to(s, px_, py_) + (low != behind ? away : -away);
     s.speed = 0x400;
-    s.scale = 0;
     s.step = 1;
+    return;
   }
-  s.scale = std::min(0x100, s.scale + 0x10);
-  s.a = std::min(0x200, s.a + 2);
-  s.speed = std::min(0x800, s.speed + 0x10);
-  s.angle = turn_to(s.angle, angle_to(s, fx_floor(p.x), fx_floor(p.y)), s.a);
-  aim(s, s.angle, fx(s.speed) << 6);
-  move(s);
   ++s.t;
-  const int x = px(s), y = py(s);
-  if (s.t > 16 && std::abs(x - fx_floor(p.x)) < 12 && std::abs(y - fx_floor(p.y)) < 20) {
+  const int x0 = px(s), y0 = py(s);
+  if (s.t > 16 && std::abs(x0 - px_) < 12 && std::abs(y0 - py_) < 24) {
     c.heal += 8;
     s.alive = false;
     return;
   }
   if (s.t > 0x200) { s.alive = false; return; }
-  const int half = 2 + (6 * s.scale >> 8);
-  all.fx.quad(page(0x1C, 0x20, 0, 16, 16, 0x19D), {x - half, x + half, x - half, x + half},
-              {y - half, y - half, y + half, y + half}, grey(0xA0), blend_mode::ADD, 2);
-  all.fx.box(x - half / 3, y - half / 3, half * 2 / 3 + 1, half * 2 / 3 + 1, {255, 64, 64}, blend_mode::ADD, 2);
+  if (s.a < 0x200) s.a += 2;
+  if (s.speed < 0x800) s.speed += 4;
+  s.angle = turn_to(s.angle & 0xFFF, angle_to(s, px_, py_), s.a);
+  aim(s, s.angle, fx(s.speed) << 8);
+  move(s);
+  if (kSoulPoses.loaded()) {
+    if (s.pose_t == 0) s.pose_t = kSoulPoses[size_t(s.pose) * 2];
+    else if (--s.pose_t == 0) {
+      s.pose = (s.pose + 1) % 6;
+      s.pose_t = kSoulPoses[size_t(s.pose) * 2];
+    }
+  }
+  const int x = px(s), y = py(s);
+  const size_t row = kSoulPoses.loaded() ? (size_t(kSoulPoses[size_t(s.pose) * 2 + 1]) - 1) % 6 * 8 : 0;
+  if (kSoulPictures.loaded()) {
+    auto n = [&](size_t i) { return int(kSoulPictures[row + i]); };
+    const int l = x + n(0), t = y + n(1), r = l + n(2), b = t + n(3);
+    all.fx.quad(page(0x18, n(4), n(5), n(6) - n(4), n(7) - n(5), 0x194), {l, r, l, r}, {t, t, b, b}, grey(128), 0, 2);
+  } else {
+    all.fx.box(x - 4, y - 4, 8, 8, {160, 200, 255}, blend_mode::ADD, 2);
+  }
 }
 
 void step_blood(HandShot& s, HandShots& all, HandContext& c) {

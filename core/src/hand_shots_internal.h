@@ -145,14 +145,14 @@ inline FxPrim& shared(HandShots& all, const HandShot& s, const char* set, int fr
   d.rotate = s.turn;
   return all.fx.sprite(set, frame, px(s), py(s), d, layer);
 }
-// The weapon's sheet and the three shared effect pages.
+// The weapon's sheet and the shared effect pages.
 struct Sheet {
   std::string set;
   FxList::Page at(int u, int v, int w, int h, int palette) const { return {set.c_str(), 1, u, v, w, h, palette}; }
 };
 inline Sheet sheet(const HandShot& s, const HandContext& c) { return {weapon_set(s, c, "_page")}; }
 inline FxList::Page page(int number, int u, int v, int w, int h, int palette) {
-  return {"fxpages", number == 0x1A ? 1 : number == 0x1C ? 2 : 3, u, v, w, h, palette};
+  return {"fxpages", number == 0x1A ? 1 : number == 0x1C ? 2 : number == 0x1E ? 3 : 4, u, v, w, h, palette};
 }
 // A fading copy of what was drawn last: its shade falls by `by` a frame from
 // `from` until it is under `end`.

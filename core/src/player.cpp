@@ -877,6 +877,7 @@ void Player::step_bat(uint16_t held, uint16_t pressed, const Relics& relics) {
     if (smash && sub != sub::BAT_ENTER && spend_mp(purse.wing_smash)) {
       set_speed_x(bat::SMASH_SPEED);
       sub = sub::BAT_SMASH;
+      purse.smashed = true;
       smash_timer = bat::SMASH_FRAMES;
     } else if ((pressed & BTN_BACKDASH) && flying && relics.echo_of_bat) {
       sent_sonar = true;  // purely a visual wave; it doesn't change movement
@@ -1307,6 +1308,7 @@ void Player::wolf_try_charge(uint16_t held, const Relics& relics) {
     check_move_direction(held);
     sub = sub::WOLF_MOVE;
     wolf_mode = sub::WOLF_CHARGING;
+    purse.charged = true;
     set_speed_x(wolf::CHARGE_SPEED);
     vy = 0;
     anim.set(Anim::WolfCharge);

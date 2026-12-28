@@ -30,8 +30,8 @@
             ["0x1A", 0, 96, 32, 28, "0x162"], ["0x1A", 240, 0, 16, 16, "0x161"]]
  },
  "effect_pages": {
-  "_about": "Texture pages of F_GAME.BIN kept whole for the effects drawn as quads: 0x1A lights, flames, glows and smoke; 0x1C the axe and trails; 0x1E the bible. Output: sprites/fxpages.isprites (frame n: the nth page).",
-  "pages": ["0x1A", "0x1C", "0x1E"]
+  "_about": "Texture pages of F_GAME.BIN kept whole for the effects drawn as quads: 0x1A lights, flames, glows and smoke; 0x1C the axe and trails; 0x1E the bible; 0x18 the souls. Output: sprites/fxpages.isprites (frame n: the nth page).",
+  "pages": ["0x1A", "0x1C", "0x1E", "0x18"]
  },
  "subweapons": {
   "_about": "Sub-weapon stats (0x14 bytes each) and spell stats (0x1C each; the numbers start 12 bytes in); pictures: the dagger (drawn turned: x along v reversed, y along u), the holy water flames (turned the other way), the stopwatch, and its digits. Output: sprites/subweapons.txt, subweapons.isprites.",
