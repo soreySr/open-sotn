@@ -132,7 +132,14 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);  // rend
 bool draw_mine_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // Granfaloon's fight (render_granfaloon.cpp): true when that is all of it.
 bool draw_granfaloon_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
-// Its parts' glow: their palette 0x201 shows as one of the four after it.
+// Olrox's (render_olrox_fight.cpp), the same way.
+bool draw_olrox_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// The arena's (render_arena.cpp), and Richter in the talk before its fight.
+bool draw_arena_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+struct ArenaScene;
+void set_arena_scene(const ArenaScene* m);
+void draw_arena_scene(Framebuffer& fb, const ArenaScene& m, const SpriteBank* bank, int cam_x, int cam_y);
+// Granfaloon's parts' glow: their palette 0x201 shows as one of the four after it.
 void granfaloon_glow(const Enemy& e, SpriteDraw& d);
 void draw_lair_gate_top(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The fire behind Cerberus's room, among its entities (none: nothing).
@@ -157,6 +164,10 @@ void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (
 // the original's screen `ox` px into the picture; and the talks' white and
 // dark over everything.
 struct DreamScene;
+// A street of such houses (`rows`: x, y, kind; -1 ends) standing the two ways
+// `looks` says: those of priority z.
+void draw_house_row(Framebuffer& fb, const int16_t* rows, size_t count, const int16_t* looks, int cam_x, int cam_y, int ox,
+                    int z);
 void draw_dream_backdrop(Framebuffer& fb, int cam_x, int cam_y, int ox, int z);
 void draw_dream_veil(Framebuffer& fb, const DreamScene& s);
 // One frame of a stage picture (<stage>_<name>) in a palette; null without it.
@@ -179,6 +190,12 @@ void set_catacombs(const CatacombsScenery* c, const Room* room, const Mechanisms
                    const std::vector<Enemy>* others);
 void draw_catacombs(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 bool hero_over_the_dark();
+// Olrox's Quarters' and the Colosseum's moving parts and scenery with
+// priority in [z0, z1), and what lies beyond their rooms (render_olrox.cpp).
+void draw_quarters(Framebuffer& fb, const Mechanisms* mechs, int cam_x, int cam_y, int z0, int z1);
+bool draw_quarters_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);        // all of it: true
+void draw_quarters_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);          // what lies over it
+uint32_t quarters_sky(const Mechanisms* mechs, const Room& room, uint32_t sky);
 bool draw_catacombs_part(Framebuffer& fb, const Mechanism& m, int sx, int sy);
 // Its creatures: true if it was all of e.
 // The Catacombs' larger creatures (render_beasts.cpp).

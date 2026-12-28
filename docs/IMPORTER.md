@@ -57,8 +57,12 @@ the core tests guard the importer's output. A developer cache:
 
 - **The warp rooms (wrp)** are imported: five rooms and five loading corridors,
   the glow's picture (`warp_disc`), the rocks (set 1, bank 1) and where the
-  rooms lie on the map (`wrp.places`). Their ways are in `warp_room.h`. TODO:
-  Olrox's Quarters' side, with no2.
+  rooms lie on the map (`wrp.places`). Their ways are in `warp_room.h`.
+- **Olrox's Quarters (no2), the Colosseum (are), Olrox's hall (bo0) and the
+  arena (bo2).** Imported Dec 28 2026: rooms, sprite sets, prizes, breakables,
+  red door tiles, the tiles their doors and gates put in, bo2's two talks, and
+  names for every object type they place. What is built and what is left is in
+  `docs/HANDOFF.md`.
 - **The Abandoned Mine (chi), the Catacombs (cat), Cerberus's room (bo7) and
   Granfaloon's (bo1).** Imported Dec 27 2026. New in `rooms.json`:
   `tile_states`, a stage's tiles recoloured by its palette programs, written

@@ -114,12 +114,17 @@ void draw_clouds(Framebuffer& fb, int ox) {
 
 void draw_dream_backdrop(Framebuffer& fb, int cam_x, int cam_y, int ox, int z) {
   if (z == kCloudZ) draw_clouds(fb, ox);
-  if (!kHouses.loaded() || !kPoints.loaded()) return;
-  for (size_t i = 0; i + 2 < kHouses.size() && kHouses[i] != -1; i += 3) {
-    const int kind = kHouses[i + 2] & 1;
+  if (kHouses.loaded()) draw_house_row(fb, kHouses.data(), kHouses.size(), kLooks.data(), cam_x, cam_y, ox, z);
+}
+
+void draw_house_row(Framebuffer& fb, const int16_t* rows, size_t count, const int16_t* looks, int cam_x, int cam_y, int ox,
+                    int z) {
+  if (!kPoints.loaded()) return;
+  for (size_t i = 0; i + 2 < count && rows[i] != -1; i += 3) {
+    const int kind = rows[i + 2] & 1;
     if (z != kHouseZ - kind) continue;
-    const int16_t* l = &kLooks[size_t(kind) * 7];
-    House(fb, {l[0], l[1], l[2], l[3], l[4], l[5], l[6]}, kHouses[i] - cam_x, kHouses[i + 1] - cam_y, ox).draw();
+    const int16_t* l = looks + size_t(kind) * 7;
+    House(fb, {l[0], l[1], l[2], l[3], l[4], l[5], l[6]}, rows[i] - cam_x, rows[i + 1] - cam_y, ox).draw();
   }
 }
 

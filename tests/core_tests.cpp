@@ -5581,6 +5581,82 @@ static void test_succubus(bool have_tables) {
   CHECK(g.save_coffin().step() == SaveCoffin::Spent && !g.save_coffin().nightmare(), "the coffin has gone (step %d)", g.save_coffin().step());
 }
 
+// The arena of the Minotaur and the Werewolf (arena_scene.h, arena.cpp): the
+// talk's cues, then the fight without a script, to its end.
+static void test_arena(bool have_tables) {
+  {
+    ArenaScene s;
+    const CutsceneData none;
+    uint32_t cues = 0;
+    int x = 300;  // in from the right: he walks over to the left end
+    s.spawn(ArenaScene::kGuideId, 0, 0);
+    s.spawn(ArenaScene::kRichterId, 0x100, 0x6C);
+    const auto frames = [&](int n) {
+      for (int i = 0; i < n; ++i) {
+        s.update(x, true, 0, uint32_t(i), cues, false, none);
+        if (s.place_x >= 0) x = s.place_x;
+        x += s.pad & BTN_LEFT ? -2 : s.pad & BTN_RIGHT ? 2 : 0;
+      }
+    };
+    frames(200);
+    CHECK(x == ArenaScene::kPlaceX && s.hold && s.shut && (cues & ArenaScene::IN_PLACE) && s.light == 0, "in his place, the gates shut (%d)", x);
+    cues |= ArenaScene::BEGIN;
+    frames(200);
+    CHECK(x >= ArenaScene::kMiddleX && x < ArenaScene::kMiddleX + 4 && s.light == 0x80 && !s.let_go, "in the middle, Richter in the light (%d)", x);
+    cues |= ArenaScene::LOOK_DOWN;
+    frames(3);
+    CHECK(s.let_go && !s.guide && !s.hold, "let go");
+    s.update(x, true, 0, 0, cues, true, none);
+    frames(200);
+    CHECK(!s.here, "and Richter has gone");
+  }
+  std::string grid;
+  for (int y = 0; y < 16; ++y) {
+    std::string a(32, y < 13 ? '.' : '#');
+    if (y < 13) for (int n = 0; n < 5; ++n) a[size_t(n)] = a[size_t(31 - n)] = '#';  // where the gates are
+    if (y == 12) a[16] = 'P';
+    grid += a + "\n";
+  }
+  Room r = make_room(grid.c_str());
+  r.id = "bo2_00";
+  r.stage = "bo2";
+  Room::Object o;
+  o.name = "arena_fight";
+  o.x = 256;
+  o.y = 128;
+  r.objects.push_back(o);
+  Game g;
+  g.set_world({r}, 0);
+  const auto find = [&](EnemyKind k) -> const Enemy* {
+    for (const Enemy& e : g.enemies())
+      if (e.kind == k && !e.gone) return &e;
+    return nullptr;
+  };
+  bool in_bounds = true, axe = false, wave = false, blast = false, breath = false;
+  for (int i = 0; i < 6000; ++i) {
+    g.mutable_status().hp = g.status().hp_max;
+    g.step(InputFrame{0});
+    for (const EnemyKind k : {EnemyKind::Minotaur, EnemyKind::Werewolf})
+      if (const Enemy* e = find(k)) in_bounds &= px(e->x) >= 0x50 && px(e->x) <= 0x1B0 && px(e->y) < 0xD0;
+    if (const Enemy* a = find(EnemyKind::MinotaurAxe)) axe |= a->step > 1;
+    wave |= find(EnemyKind::WerewolfWave) != nullptr;
+    blast |= find(EnemyKind::WerewolfBlast) != nullptr;
+    breath |= find(EnemyKind::MinotaurBreath) != nullptr;
+  }
+  CHECK(find(EnemyKind::Minotaur) && find(EnemyKind::Werewolf) && in_bounds, "both are there and keep to the arena (%d)", in_bounds);
+  if (have_tables) CHECK(axe && wave && blast, "they use their arms (%d %d %d %d)", axe, wave, blast, breath);
+  CHECK(g.music_id() == LairFight::FESTIVAL, "to their music (%x)", g.music_id());
+  bool prize = false;
+  for (int i = 0; i < 2000 && !g.status().recorded(LairFight::ARENA_EVENT); ++i) {
+    g.mutable_status().hp = g.status().hp_max;
+    g.beat_everything();
+    g.step(InputFrame{0});
+  }
+  for (const Enemy& e : g.enemies()) prize |= e.is_drop();
+  run(g, 400, 0);  // the last of them burns down
+  CHECK(g.status().recorded(LairFight::ARENA_EVENT) && prize && !find(EnemyKind::Minotaur) && !find(EnemyKind::Werewolf), "beaten: their prize (%d)", prize);
+}
+
 // Richter's fight and what follows it (richter.h, richter_scene.h), in plain
 // rooms without a script: both endings, and the way to the throne closed.
 static void test_richter(bool have_tables) {
@@ -5895,6 +5971,7 @@ int main() {
   test_scylla(have_tables);
   test_succubus(have_tables);
   test_richter(have_tables);
+  test_arena(have_tables);
   test_hallway_lights();
   test_lightning();
   test_candles();

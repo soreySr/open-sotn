@@ -101,8 +101,12 @@ add_library(requiem_core STATIC
   src/keep_works.cpp
   src/mine_works.cpp
   src/catacombs_works.cpp
+  src/colosseum_enemies.cpp
+  src/colosseum_works.cpp
+  src/olrox_works.cpp
   src/catacombs_scenery.cpp
   src/render_catacombs.cpp
+  src/render_olrox.cpp
   src/catacombs_enemies.cpp
   src/catacombs_beasts.cpp
   src/render_beasts.cpp
@@ -118,6 +122,15 @@ add_library(requiem_core STATIC
   src/cerberus.cpp
   src/granfaloon.cpp
   src/render_granfaloon.cpp
+  src/olrox.cpp
+  src/arena.cpp
+  src/arena_scene.cpp
+  src/minotaur.cpp
+  src/werewolf.cpp
+  src/render_arena.cpp
+  src/olrox_demon.cpp
+  src/olrox_figure.cpp
+  src/render_olrox_fight.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

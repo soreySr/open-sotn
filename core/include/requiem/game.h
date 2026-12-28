@@ -54,6 +54,7 @@
 #include "requiem/cutscene.h"
 #include "requiem/death_encounter.h"
 #include "requiem/clock_meeting.h"
+#include "requiem/arena_scene.h"
 #include "requiem/hip_meeting.h"
 #include "requiem/maria_scene.h"
 #include "requiem/input.h"
@@ -514,6 +515,8 @@ class Game {
   DeathEncounter death_;  // Death taking the gear (death_encounter.h)
   MariaScene maria_;      // the laboratory's meeting (maria_scene.h)
   HipMeeting hip_meeting_;      // Maria after the Hippogryph (hip_meeting.h)
+  ArenaScene arena_scene_;      // Richter before the arena's fight, and after (arena_scene.h)
+  bool arena_talk_heard_ = false;  // he has sent his servants already (forgotten with the game)
   ClockMeeting clock_meeting_;  // the first meeting, in the clock room (clock_meeting.h)
   void update_maria_scene();
   Dialogue dialogue_;     // a cutscene script running (cutscene.h)
@@ -531,6 +534,9 @@ class Game {
   void update_hip_fight();
   LairFight lair_;            // Cerberus's or Granfaloon's fight (lair_fight.h)
   bool place_lair(const Room::Object& o, int i);  // one of its room's objects; false: not one
+  bool place_arena(const Room::Object& o, int i);
+  void update_arena();
+  bool place_olrox(const Room::Object& o, int i);
   void update_lair();
   // Richter's fight (richter.h), and the talks round it and in the throne
   // room (richter_scene.h).

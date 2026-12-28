@@ -1636,6 +1636,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
         draw_sprite(fb, g_sprite_bank->palettes, *chain, 1, sx - 8, top - 32 + (g_mech_cam_y - cam_y), d);
       }
     }
+    if (m.kind >= Mechanism::Kind::OxWall) continue;  // draw_quarters
     if (m.kind == Mechanism::Kind::Lift && 0x6A >= z0 && 0x6A < z1) draw_lift_rope(fb, m, sx, sy, cam_x, cam_y);
     if (m.kind >= Mechanism::Kind::FerryBoat && m.kind < Mechanism::Kind::CvBox) {
       draw_ferry(fb, m, set, cam_x, cam_y, z0, z1);
@@ -1792,6 +1793,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       const uint32_t c = s.kind == DoorSpeck::Dust     ? rgb(0x60, 0x60, 0x20)
                          : s.kind == DoorSpeck::Pebble ? rgb(0x60, 0x80, 0x30)
                          : s.kind == DoorSpeck::Chip   ? rgb(0x40, 0x90, 0x70)
+                         : s.kind == DoorSpeck::Spark  ? rgb(0x80, 0x80, 0xC0)
                                                        : rgb(64, 96, 128);
       fb.fill_rect(fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, s.size, s.kind == DoorSpeck::Chip ? 2 : s.size, c);
     }
@@ -1935,6 +1937,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   if (cavern_backdrop()) sky = rgb(8, 8, 0x10);
   const bool dream = room.stage == dream::STAGE;  // the Succubus's nightmare
   if (dream) sky = rgb(40, 24, 24);
+  sky = quarters_sky(g_mechs, room, sky);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
   // Marble Gallery's view outside (marble_sky.h), by priority; what lies
   // below the background layer's priority is drawn before it.
@@ -1948,6 +1951,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   marble_sky(0, bg_z);
   draw_cavern_scenery(fb, cam_x, cam_y, 0, bg_z);
   draw_catacombs(fb, cam_x, cam_y, 0, bg_z);
+  draw_quarters(fb, g_mechs, cam_x, cam_y, 0, bg_z);
   draw_chapel_sky(fb, cam_x + g_screen_off);
   // The Clock Tower's clouds: priority 0x16, under the background layer.
   if (g_mechs)
@@ -1994,6 +1998,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
     if (z >= bg_z) draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
     if (z >= bg_z) draw_catacombs(fb, cam_x, cam_y, z, z + 1);
+    if (z >= bg_z) draw_quarters(fb, g_mechs, cam_x, cam_y, z, z + 1);
     draw_library_backdrop(fb, room, cam_x, cam_y, alive, z, z + 1);
     if (z >= bg_z) marble_sky(z, z + 1);
     draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);
@@ -2013,6 +2018,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   marble_sky(std::max(kParallaxZ, bg_z), fg_z);
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   draw_catacombs(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
+  draw_quarters(fb, g_mechs, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   draw_behind_tiles(fb, room, cam_x, cam_y);
   draw_warp_glow(fb, cam_x, cam_y);
   if (g_hero_deep) g_hero_deep();
@@ -2024,6 +2030,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   marble_sky(std::max(fg_z, bg_z), kPlayerZ);
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
   draw_catacombs(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
+  draw_quarters(fb, g_mechs, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
   draw_room_foregrounds(fb, cam_x, cam_y, false);  // the pieces behind the player
 }
 
@@ -2049,6 +2056,8 @@ int g_clock_meeting_ox = 0;
 void set_clock_meeting(const ClockMeeting* m, int ox) { g_clock_meeting = m; g_clock_meeting_ox = ox; }
 const HipMeeting* g_hip_meeting = nullptr;
 void set_hip_meeting(const HipMeeting* m) { g_hip_meeting = m; }
+const ArenaScene* g_arena_scene = nullptr;
+void set_arena_scene(const ArenaScene* m) { g_arena_scene = m; }
 const SaveCoffin::Picture* g_coffin = nullptr;
 const SaveCoffinData* g_coffin_data = nullptr;
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data) { g_coffin = pic; g_coffin_data = data; }
@@ -2392,7 +2401,7 @@ void draw_plate_limb(Framebuffer& fb, int palette, int x0, int y0, int x1, int y
 }
 
 void draw_plate_lord_limbs(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
-  constexpr int kSteel = 0x22B, kPlate = 0x22C;
+  const int kSteel = g_sprite_stage == "are" ? 0x226 : 0x22B, kPlate = kSteel + 1;  // his colours, as the stage keeps them
   if (e.kind == EnemyKind::PlateLordFoot) {  // his thigh, then his shin from 4 px over the knee
     const bool near = e.delay != 0;
     const int hip = e.anchor, knee = e.cycle;
@@ -3111,6 +3120,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
   draw_beast_after(fb, e, cam_x, cam_y);
+  draw_quarters_after(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::LairGate) draw_lair_gate_top(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::ConfessionalGhost || e.kind == EnemyKind::Hippogryph) draw_chapel_after(fb, e, cam_x, cam_y);
 }
@@ -3132,6 +3142,9 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
   if (draw_mine_special(fb, e, cam_x, cam_y) || draw_catacombs_special(fb, e, cam_x, cam_y)) return;
   if (draw_granfaloon_special(fb, e, cam_x, cam_y)) return;
+  if (draw_olrox_special(fb, e, cam_x, cam_y)) return;
+  if (draw_arena_special(fb, e, cam_x, cam_y)) return;
+  if (draw_quarters_special(fb, e, cam_x, cam_y)) return;
   if (draw_richter_special(fb, e, cam_x, cam_y)) return;
   if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
@@ -3471,6 +3484,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
     draw_richter_actors(fb, cam_x, cam_y);
     if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y);
+    if (g_arena_scene) draw_arena_scene(fb, *g_arena_scene, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     // The weapon's own picture (priority just below the player's).
@@ -3516,6 +3530,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
       draw_mechanisms(fb, cam_x, cam_y, z, z + 1);
       draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
       draw_catacombs(fb, cam_x, cam_y, z, z + 1);
+      draw_quarters(fb, g_mechs, cam_x, cam_y, z, z + 1);
       if (z == 0xD8 && !hide_player && hero_over_the_dark())
         draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
       if (bridge && room.pages) draw_castle_bridge(fb, *room.pages, *bridge, cam_x, z);
@@ -3523,6 +3538,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     }
     draw_blocks(fb, blocks, stage_sprites, 0x100, 0x10000);
     draw_mechanisms(fb, cam_x, cam_y, 0x100, 0x10000);
+    draw_quarters(fb, g_mechs, cam_x, cam_y, 0x100, 0x10000);
     return;
   }
   if (room.backdrop.empty()) draw_background(fb, cam_x, cam_y);
@@ -3594,8 +3610,9 @@ void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_sealed_door") : nullptr;
   if (!set || !set->has_frame(1)) return;
   const int top = d.y - 31, bottom = d.y + 31;
-  if (d.step == RedDoor::Closed) {
-    if (!set->has_frame(2)) return;
+  // Olrox's Quarters' has a leaf of its own colours and no glow: shut, its edge shows.
+  const bool plain = !set->has_frame(2);
+  if (d.step == RedDoor::Closed && !plain) {
     const SpriteSet::Part& part = set->frames[2][0];
     const int counter = (d.glow * 0x20 + 0x3A0) % 0x740 - 0x3A0;
     const auto* pal = g_sprite_bank->palettes.find(0x233 + std::abs(counter) / 256);
@@ -3613,7 +3630,7 @@ void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
     return;
   }
   const SpriteSet::Part& tex = set->frames[1][0];
-  const LeafTexture lt{0x232, 3, 0x45, 0, 0};
+  const LeafTexture lt{plain ? 0x21B : 0x232, 3, 0x45, 0, 0};
   const int a = d.angle;
   const int c = (icos(a) * 32) >> 12, sn = (isin(a) * 6) >> 12;
   const int turn = (a & 0x3FF) >> 4;

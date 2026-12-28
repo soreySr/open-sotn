@@ -33,9 +33,15 @@
    "75": "grave_keeper",
    "77": "mist_door"
   },
+  "bo2": {
+   "22": "arena_fight",
+   "34": "boss_torch",
+   "35": "boss_doors",
+   "37": "cutscene"
+  },
   "bo0": {
    "42": "furniture",
-   "43": "unk_2b",
+   "43": "olrox",
    "73": "boss_doors",
    "74": "unk_4a",
    "75": "chair"
@@ -317,7 +323,7 @@
    "52": "valhalla_knight",
    "55": "hammer",
    "60": "blade",
-   "62": "spectral_sword"
+   "62": "haunted_armory"
   },
   "no3": {
    "1": "breakable",

@@ -1,6 +1,78 @@
 {
  "_about": "Where each of the engine's game tables (core/include/requiem/game_tables.h) is stored on the US disc: file, byte offset, number type and count. Written from tools/find_game_tables.py; read by importer.cpp.",
  "tables": {
+  "no2.houses": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3316,
+   "type": "s16",
+   "count": 34
+  },
+  "no2.house_looks": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3288,
+   "type": "s16",
+   "count": 14
+  },
+  "no2.chip_throws": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3400,
+   "type": "s32",
+   "count": 32
+  },
+  "no2.chip_spins": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3528,
+   "type": "s16",
+   "count": 18
+  },
+  "no2.prisoner_steps_out": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3652,
+   "type": "u8",
+   "count": 18
+  },
+  "no2.prisoner_rattles": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3672,
+   "type": "u8",
+   "count": 6
+  },
+  "no2.prisoner_turns": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3688,
+   "type": "u8",
+   "count": 18
+  },
+  "no2.prisoner_looks_back": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3708,
+   "type": "u8",
+   "count": 8
+  },
+  "no2.prisoner_gives_up": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3716,
+   "type": "u8",
+   "count": 6
+  },
+  "no2.prisoner_returns": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3724,
+   "type": "u8",
+   "count": 6
+  },
+  "no2.prisoner_steps_back": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 3732,
+   "type": "u8",
+   "count": 18
+  },
+  "are.rubble": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 3900,
+   "type": "u8",
+   "count": 64
+  },
   "wrp.places": {
    "file": "ST/WRP/WRP.BIN",
    "offset": 1628,
@@ -7458,6 +7530,511 @@
    "offset": 707824,
    "type": "u16",
    "count": 4
-  }
+  },
+  "armory.reach": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 13232,
+   "type": "s8",
+   "count": 32
+  },
+  "armory.points": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 13264,
+   "type": "s16",
+   "count": 16
+  },
+  "valhalla.ground": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8232,
+   "type": "s16",
+   "count": 8
+  },
+  "valhalla.ahead": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8248,
+   "type": "s16",
+   "count": 4
+  },
+  "valhalla.run": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8256,
+   "type": "u8",
+   "count": 12
+  },
+  "valhalla.gallop": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8268,
+   "type": "u8",
+   "count": 12
+  },
+  "valhalla.turn": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8280,
+   "type": "u8",
+   "count": 10
+  },
+  "valhalla.settle": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8292,
+   "type": "u8",
+   "count": 16
+  },
+  "valhalla.boxes": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8308,
+   "type": "s8",
+   "count": 12
+  },
+  "valhalla.part_boxes": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8340,
+   "type": "s8",
+   "count": 36
+  },
+  "valhalla.part_box_of": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8376,
+   "type": "u8",
+   "count": 20
+  },
+  "valhalla.lance_boxes": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8396,
+   "type": "s8",
+   "count": 20
+  },
+  "valhalla.lance_box_of": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8416,
+   "type": "u8",
+   "count": 20
+  },
+  "valhalla.blasts": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8436,
+   "type": "s16",
+   "count": 6
+  },
+  "valhalla.pieces": {
+   "file": "ST/NO2/NO2.BIN",
+   "offset": 8448,
+   "type": "s32",
+   "count": 39
+  },
+  "blade_soldier.ground": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7464,
+   "type": "s16",
+   "count": 8
+  },
+  "blade_soldier.ahead": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7480,
+   "type": "s16",
+   "count": 4
+  },
+  "blade_soldier.walk": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7488,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_soldier.back": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7504,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_soldier.crouch": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7520,
+   "type": "u8",
+   "count": 10
+  },
+  "blade_soldier.land": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7532,
+   "type": "u8",
+   "count": 12
+  },
+  "blade_soldier.idle": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7544,
+   "type": "u8",
+   "count": 12
+  },
+  "blade_soldier.stab": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7556,
+   "type": "u8",
+   "count": 42
+  },
+  "blade_soldier.twirl": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7600,
+   "type": "u8",
+   "count": 30
+  },
+  "blade_soldier.finish": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7632,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_soldier.piece_spin": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7648,
+   "type": "s16",
+   "count": 8
+  },
+  "blade_soldier.piece_life": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7664,
+   "type": "u8",
+   "count": 8
+  },
+  "blade_soldier.piece_vx": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7672,
+   "type": "s32",
+   "count": 8
+  },
+  "blade_soldier.piece_vy": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7704,
+   "type": "s32",
+   "count": 8
+  },
+  "blade_soldier.piece_x": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7736,
+   "type": "s16",
+   "count": 8
+  },
+  "blade_soldier.piece_y": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7752,
+   "type": "s16",
+   "count": 8
+  },
+  "blade_soldier.waits": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7768,
+   "type": "u8",
+   "count": 8
+  },
+  "blade_soldier.sides": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7776,
+   "type": "s16",
+   "count": 6
+  },
+  "blade_soldier.box_of": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7788,
+   "type": "s8",
+   "count": 8
+  },
+  "blade_soldier.boxes": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7796,
+   "type": "s8",
+   "count": 20
+  },
+  "blade_master.ground": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 6964,
+   "type": "s16",
+   "count": 8
+  },
+  "blade_master.ahead": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 6980,
+   "type": "s16",
+   "count": 4
+  },
+  "blade_master.walk": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 6988,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_master.back": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7004,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_master.slash": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7020,
+   "type": "u8",
+   "count": 36
+  },
+  "blade_master.charge": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7056,
+   "type": "u8",
+   "count": 50
+  },
+  "blade_master.slide": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7108,
+   "type": "u8",
+   "count": 40
+  },
+  "blade_master.flip": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7148,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_master.land": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7192,
+   "type": "u8",
+   "count": 14
+  },
+  "blade_master.hop": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7208,
+   "type": "u8",
+   "count": 16
+  },
+  "blade_master.dash": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7224,
+   "type": "u8",
+   "count": 8
+  },
+  "blade_master.skid": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7232,
+   "type": "u8",
+   "count": 18
+  },
+  "blade_master.idle": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7252,
+   "type": "u8",
+   "count": 6
+  },
+  "blade_master.boxes": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7260,
+   "type": "s8",
+   "count": 64
+  },
+  "blade_master.box_of": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7324,
+   "type": "u8",
+   "count": 58
+  },
+  "blade_master.charge_boxes": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7384,
+   "type": "s16",
+   "count": 16
+  },
+  "blade_master.slash_boxes": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7416,
+   "type": "s16",
+   "count": 16
+  },
+  "blade_master.pieces": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 7448,
+   "type": "s32",
+   "count": 4
+  },
+  "paranthropus.ground": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10360,
+   "type": "s16",
+   "count": 8
+  },
+  "paranthropus.skull_ground": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10376,
+   "type": "s16",
+   "count": 8
+  },
+  "paranthropus.walk": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10392,
+   "type": "u8",
+   "count": 14
+  },
+  "paranthropus.swing": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10408,
+   "type": "u8",
+   "count": 28
+  },
+  "paranthropus.throw": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10436,
+   "type": "u8",
+   "count": 18
+  },
+  "paranthropus.dive": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10456,
+   "type": "u8",
+   "count": 40
+  },
+  "paranthropus.rise": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10504,
+   "type": "u8",
+   "count": 30
+  },
+  "paranthropus.death": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10536,
+   "type": "u8",
+   "count": 26
+  },
+  "paranthropus.dive_at": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10620,
+   "type": "s16",
+   "count": 10
+  },
+  "paranthropus.dive_size": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10640,
+   "type": "s16",
+   "count": 10
+  },
+  "paranthropus.walk_steps": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10660,
+   "type": "s16",
+   "count": 5
+  },
+  "paranthropus.swing_steps": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10672,
+   "type": "s16",
+   "count": 10
+  },
+  "paranthropus.throw_steps": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10692,
+   "type": "s16",
+   "count": 10
+  },
+  "paranthropus.club_at": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10712,
+   "type": "s16",
+   "count": 66
+  },
+  "paranthropus.club_size": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10844,
+   "type": "s16",
+   "count": 66
+  },
+  "paranthropus.skull_at": {
+   "file": "ST/ARE/ARE.BIN",
+   "offset": 10976,
+   "type": "s16",
+   "count": 68
+  },
+  "arena.moves": {"file": "BOSS/BO2/BO2.BIN", "offset": 2740, "type": "u32", "count": 16},
+  "arena.smoke": {"file": "BOSS/BO2/BO2.BIN", "offset": 2884, "type": "u8", "count": 28},
+  "minotaur.wall": {"file": "BOSS/BO2/BO2.BIN", "offset": 1736, "type": "s16", "count": 4},
+  "minotaur.ground": {"file": "BOSS/BO2/BO2.BIN", "offset": 1744, "type": "s16", "count": 8},
+  "minotaur.walk": {"file": "BOSS/BO2/BO2.BIN", "offset": 1760, "type": "u8", "count": 20},
+  "minotaur.stand": {"file": "BOSS/BO2/BO2.BIN", "offset": 1780, "type": "u8", "count": 16},
+  "minotaur.leap": {"file": "BOSS/BO2/BO2.BIN", "offset": 1796, "type": "u8", "count": 16},
+  "minotaur.fall": {"file": "BOSS/BO2/BO2.BIN", "offset": 1812, "type": "u8", "count": 16},
+  "minotaur.breathe": {"file": "BOSS/BO2/BO2.BIN", "offset": 1828, "type": "u8", "count": 16},
+  "minotaur.lower_horns": {"file": "BOSS/BO2/BO2.BIN", "offset": 1844, "type": "u8", "count": 8},
+  "minotaur.halt": {"file": "BOSS/BO2/BO2.BIN", "offset": 1852, "type": "u8", "count": 20},
+  "minotaur.wind_up": {"file": "BOSS/BO2/BO2.BIN", "offset": 1904, "type": "u8", "count": 12},
+  "minotaur.swing": {"file": "BOSS/BO2/BO2.BIN", "offset": 1916, "type": "u8", "count": 20},
+  "minotaur.guard": {"file": "BOSS/BO2/BO2.BIN", "offset": 1936, "type": "u8", "count": 8},
+  "minotaur.lunge": {"file": "BOSS/BO2/BO2.BIN", "offset": 1944, "type": "u8", "count": 20},
+  "minotaur.toss": {"file": "BOSS/BO2/BO2.BIN", "offset": 2000, "type": "u8", "count": 36},
+  "minotaur.charge": {"file": "BOSS/BO2/BO2.BIN", "offset": 2036, "type": "u8", "count": 8},
+  "minotaur.crouch": {"file": "BOSS/BO2/BO2.BIN", "offset": 2044, "type": "u8", "count": 12},
+  "minotaur.rise": {"file": "BOSS/BO2/BO2.BIN", "offset": 2056, "type": "u8", "count": 8},
+  "minotaur.drop": {"file": "BOSS/BO2/BO2.BIN", "offset": 2064, "type": "u8", "count": 8},
+  "minotaur.catch": {"file": "BOSS/BO2/BO2.BIN", "offset": 2072, "type": "u8", "count": 12},
+  "minotaur.death": {"file": "BOSS/BO2/BO2.BIN", "offset": 2084, "type": "u8", "count": 16},
+  "minotaur.breath": {"file": "BOSS/BO2/BO2.BIN", "offset": 2100, "type": "u8", "count": 28},
+  "minotaur.await": {"file": "BOSS/BO2/BO2.BIN", "offset": 2128, "type": "u8", "count": 8},
+  "minotaur.bat_back": {"file": "BOSS/BO2/BO2.BIN", "offset": 2136, "type": "u8", "count": 12},
+  "minotaur.puff": {"file": "BOSS/BO2/BO2.BIN", "offset": 2148, "type": "u8", "count": 28},
+  "minotaur.boxes": {"file": "BOSS/BO2/BO2.BIN", "offset": 2176, "type": "s8", "count": 136},
+  "minotaur.box_of": {"file": "BOSS/BO2/BO2.BIN", "offset": 2312, "type": "u8", "count": 92},
+  "minotaur.axe_boxes": {"file": "BOSS/BO2/BO2.BIN", "offset": 2404, "type": "s8", "count": 156},
+  "minotaur.axe_box_of": {"file": "BOSS/BO2/BO2.BIN", "offset": 2560, "type": "u8", "count": 92},
+  "werewolf.wall": {"file": "BOSS/BO2/BO2.BIN", "offset": 6224, "type": "s16", "count": 4},
+  "werewolf.ground": {"file": "BOSS/BO2/BO2.BIN", "offset": 6232, "type": "s16", "count": 8},
+  "werewolf.stand": {"file": "BOSS/BO2/BO2.BIN", "offset": 6248, "type": "u8", "count": 12},
+  "werewolf.walk": {"file": "BOSS/BO2/BO2.BIN", "offset": 6260, "type": "u8", "count": 16},
+  "werewolf.punch": {"file": "BOSS/BO2/BO2.BIN", "offset": 6276, "type": "u8", "count": 32},
+  "werewolf.ready": {"file": "BOSS/BO2/BO2.BIN", "offset": 6308, "type": "u8", "count": 8},
+  "werewolf.wave": {"file": "BOSS/BO2/BO2.BIN", "offset": 6316, "type": "u8", "count": 16},
+  "werewolf.slide": {"file": "BOSS/BO2/BO2.BIN", "offset": 6332, "type": "u8", "count": 20},
+  "werewolf.dash": {"file": "BOSS/BO2/BO2.BIN", "offset": 6368, "type": "u8", "count": 12},
+  "werewolf.dash_end": {"file": "BOSS/BO2/BO2.BIN", "offset": 6380, "type": "u8", "count": 16},
+  "werewolf.pain": {"file": "BOSS/BO2/BO2.BIN", "offset": 6396, "type": "u8", "count": 12},
+  "werewolf.melt": {"file": "BOSS/BO2/BO2.BIN", "offset": 6408, "type": "u8", "count": 28},
+  "werewolf.curl": {"file": "BOSS/BO2/BO2.BIN", "offset": 6448, "type": "u8", "count": 12},
+  "werewolf.boxes": {"file": "BOSS/BO2/BO2.BIN", "offset": 6488, "type": "s8", "count": 160},
+  "werewolf.box_of": {"file": "BOSS/BO2/BO2.BIN", "offset": 6648, "type": "u8", "count": 68},
+  "werewolf.reach_boxes": {"file": "BOSS/BO2/BO2.BIN", "offset": 6716, "type": "s8", "count": 76},
+  "werewolf.reach_box_of": {"file": "BOSS/BO2/BO2.BIN", "offset": 6792, "type": "u8", "count": 68},
+  "olrox.spells": {"file": "BOSS/BO0/BO0.BIN", "offset": 2988, "type": "u8", "count": 16},
+  "olrox.ground": {"file": "BOSS/BO0/BO0.BIN", "offset": 3004, "type": "s16", "count": 8},
+  "olrox.walls": {"file": "BOSS/BO0/BO0.BIN", "offset": 3020, "type": "s16", "count": 4},
+  "olrox.bats_from": {"file": "BOSS/BO0/BO0.BIN", "offset": 3028, "type": "s16", "count": 18},
+  "olrox.pillar_waits": {"file": "BOSS/BO0/BO0.BIN", "offset": 3064, "type": "s16", "count": 4},
+  "olrox.rise": {"file": "BOSS/BO0/BO0.BIN", "offset": 3072, "type": "u8", "count": 12},
+  "olrox.stand": {"file": "BOSS/BO0/BO0.BIN", "offset": 3084, "type": "u8", "count": 24},
+  "olrox.bolt": {"file": "BOSS/BO0/BO0.BIN", "offset": 3108, "type": "u8", "count": 28},
+  "olrox.gather": {"file": "BOSS/BO0/BO0.BIN", "offset": 3160, "type": "u8", "count": 20},
+  "olrox.throw": {"file": "BOSS/BO0/BO0.BIN", "offset": 3180, "type": "u8", "count": 20},
+  "olrox.summon": {"file": "BOSS/BO0/BO0.BIN", "offset": 3200, "type": "u8", "count": 44},
+  "olrox.open_rift": {"file": "BOSS/BO0/BO0.BIN", "offset": 3244, "type": "u8", "count": 16},
+  "olrox.shut_rift": {"file": "BOSS/BO0/BO0.BIN", "offset": 3260, "type": "u8", "count": 8},
+  "olrox.fold": {"file": "BOSS/BO0/BO0.BIN", "offset": 3268, "type": "u8", "count": 12},
+  "olrox.unfold": {"file": "BOSS/BO0/BO0.BIN", "offset": 3280, "type": "u8", "count": 12},
+  "olrox.hop_ready": {"file": "BOSS/BO0/BO0.BIN", "offset": 3292, "type": "u8", "count": 16},
+  "olrox.hop_done": {"file": "BOSS/BO0/BO0.BIN", "offset": 3308, "type": "u8", "count": 20},
+  "olrox.leap_ready": {"file": "BOSS/BO0/BO0.BIN", "offset": 3328, "type": "u8", "count": 16},
+  "olrox.leap_done": {"file": "BOSS/BO0/BO0.BIN", "offset": 3344, "type": "u8", "count": 16},
+  "olrox.fall": {"file": "BOSS/BO0/BO0.BIN", "offset": 3372, "type": "u8", "count": 12},
+  "olrox.bat": {"file": "BOSS/BO0/BO0.BIN", "offset": 3384, "type": "u8", "count": 16},
+  "olrox.pillar_spark": {"file": "BOSS/BO0/BO0.BIN", "offset": 3400, "type": "u8", "count": 8},
+  "olrox.pillar_ember": {"file": "BOSS/BO0/BO0.BIN", "offset": 3408, "type": "u8", "count": 24},
+  "olrox.skull_glow": {"file": "BOSS/BO0/BO0.BIN", "offset": 3432, "type": "u8", "count": 12},
+  "olrox.skull": {"file": "BOSS/BO0/BO0.BIN", "offset": 3444, "type": "u8", "count": 8},
+  "olrox.rift": {"file": "BOSS/BO0/BO0.BIN", "offset": 3452, "type": "u8", "count": 24},
+  "olrox.furniture": {"file": "BOSS/BO0/BO0.BIN", "offset": 3476, "type": "s16", "count": 24},
+  "olrox.morph_beats": {"file": "BOSS/BO0/BO0.BIN", "offset": 4476, "type": "s16", "count": 10},
+  "olrox.burst_a": {"file": "BOSS/BO0/BO0.BIN", "offset": 4864, "type": "u8", "count": 28},
+  "olrox.burst_b": {"file": "BOSS/BO0/BO0.BIN", "offset": 4892, "type": "u8", "count": 18},
+  "olrox.burst_c": {"file": "BOSS/BO0/BO0.BIN", "offset": 4912, "type": "u8", "count": 30},
+  "olrox.morph_from": {"file": "BOSS/BO0/BO0.BIN", "offset": 3524, "type": "s16", "count": 142},
+  "olrox.morph_to": {"file": "BOSS/BO0/BO0.BIN", "offset": 3808, "type": "s16", "count": 142},
+  "olrox.morph_man": {"file": "BOSS/BO0/BO0.BIN", "offset": 4092, "type": "u8", "count": 104},
+  "olrox.morph_demon": {"file": "BOSS/BO0/BO0.BIN", "offset": 4284, "type": "u8", "count": 156},
+  "olrox_demon.torso": {"file": "BOSS/BO0/BO0.BIN", "offset": 4500, "type": "s16", "count": 28},
+  "olrox_demon.aim": {"file": "BOSS/BO0/BO0.BIN", "offset": 4556, "type": "s16", "count": 16},
+  "olrox_demon.spray": {"file": "BOSS/BO0/BO0.BIN", "offset": 4588, "type": "s16", "count": 16},
+  "olrox_demon.head_idle": {"file": "BOSS/BO0/BO0.BIN", "offset": 4620, "type": "u8", "count": 20},
+  "olrox_demon.head_hurt": {"file": "BOSS/BO0/BO0.BIN", "offset": 4640, "type": "u8", "count": 20},
+  "olrox_demon.head_roar": {"file": "BOSS/BO0/BO0.BIN", "offset": 4660, "type": "u8", "count": 20},
+  "olrox_demon.tail": {"file": "BOSS/BO0/BO0.BIN", "offset": 4680, "type": "s16", "count": 64},
+  "olrox_demon.fire": {"file": "BOSS/BO0/BO0.BIN", "offset": 4836, "type": "u8", "count": 20},
+  "olrox_demon.fire_speed": {"file": "BOSS/BO0/BO0.BIN", "offset": 4856, "type": "s16", "count": 4}
  }
 }

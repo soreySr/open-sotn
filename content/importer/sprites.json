@@ -16,6 +16,35 @@
  "dra_sets_with": "no3",
  "dra_sets_bank": 6,
  "stages": {
+  "no2": {
+   "_about": "Olrox's Quarters: overlay sets 1 Skelerang, 2 the stage's own objects, 3 the prisoners, 4 Spectral Sword, 5 Valhalla Knight, 6 Hammer, Gurkha and Blade, 7 the breakables, 8 Owl and its knight, 9 Bloody Zombie; the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
+     "backdrop": [[15, 4, 3, 121, 156, "0x46"], [15, 194, 108, 61, 65, "0x46"], [15, 130, 108, 61, 57, "0x45"]],
+     "sealed_door": [[18, 0, 0, 64, 72, "0x21B"]], "shelves": [[15, 128, 0, 72, 104, "0x36"]],
+     "chips": [[15, 168, 200, 16, 16, "0x33"], [15, 184, 200, 16, 16, "0x33"], [15, 128, 240, 23, 15, "0x21"]]},
+   "rect_banks": {"stage_name": 1, "backdrop": 6, "sealed_door": 4, "shelves": 3, "chips": 3},
+   "sets": {"1": [null, "0x48"], "2": [1, "0x0"], "3": [2, "0x49"], "4": [null, "0x50"], "5": [null, "0x4C"], "6": [null, "0x4C"], "7": [null, "0x5B"], "9": [null, "0x4A"]}
+  },
+  "are": {
+   "_about": "Colosseum: overlay sets 1 the stage's own objects, 2 the shutter door and its switch, 3 Blade Master, 4 Blade Soldier, 5 Bone Musket, 6 Owl and its knight, 7 Valhalla Knight, 8 Axe Knight (blue), 9 Armor Lord, 10 Hunting Girl, 11 Paranthropus, 13 Bone Scimitar, 14 Plate Lord, 24 Grave Keeper; the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit); banks left to the first that fills every block.",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
+     "chain": [[14, 224, 16, 8, 96, "0xBD"]], "rubble": [[14, 3, 3, 129, 129, "0x9E"], [15, 0, 3, 255, 129, "0x9E"]],
+     "fountain": [[15, 3, 184, 129, 69, "0xC0"]],
+     "vortex": [[26, 0, 0, 32, 32, "0x170"]], "plate_limbs": [[19, 0, 0, 144, 96, "0x226"]]},
+   "rect_banks": {"vortex": 1, "plate_limbs": 8, "stage_name": 1, "chain": 1, "rubble": 6, "fountain": 9},
+   "sets": {"1": [1, "0x0"], "2": [null, "0x53"], "3": [null, "0x48"], "4": [null, "0x4B"], "5": [null, "0x4C"], "6": [null, "0x49"], "7": [null, "0x4C"], "8": [null, "0x50"], "9": [null, "0x52"], "10": [null, "0x54"], "11": [null, "0x48"], "13": [null, "0x4D"], "14": [null, "0x4C"], "24": [null, "0x4D"]}
+  },
+  "bo0": {
+   "_about": "Olrox's hall: overlay sets 2 the stage's own objects (the gates), 6 Olrox and his furniture, 7 what he turns into, 70 the same as a skeleton (set 7 at the shift its bones are drawn with), 10 to 12 the bursts his shots leave; the page the demon's body is cut from, and his bones'.",
+          "rects": {"pillar": [[19, 0, 64, 48, 31, "0x214"], [18, 208, 129, 48, 31, "0x214"], [18, 208, 159, 48, 31, "0x214"], [18, 208, 190, 48, 31, "0x214"], [18, 208, 221, 48, 31, "0x214"]], "bolt": [[18, 160, 0, 48, 16, "0x212"]], "man": [[19, 96, 64, 32, 48, "0x209"]], "demon": [[20, 0, 0, 256, 256, "0x20B"]], "demon_bones": [[21, 0, 0, 256, 256, "0x219"]], "beam_flame": [[26, 0, 96, 32, 32, "0x194"]], "fire_trail": [[26, 192, 128, 32, 48, "0x16D"]]},
+          "rect_banks": {"pillar": 7, "bolt": 7, "man": 7, "demon": 7, "demon_bones": 7, "beam_flame": 1, "fire_trail": 1},
+          "sets": {"2": [1, "0x0"], "6": [7, "0x48"], "7": [7, "0x50"], "10": [7, "0x4D"], "11": [7, "0x56"], "12": [7, "0x53"], "70": [7, "0x54", 7]}
+  },
+  "bo2": {
+   "_about": "The arena of the Minotaur and the Werewolf: overlay sets 1 the stage's own objects (torches and gates), 2 the Minotaur, 3 the Werewolf, 4 the flames they end in, 5 Richter in the talk before the fight; the fire where the Werewolf comes down.",
+   "rects": {"blast": [[22, 128, 0, 32, 64, "0x211"]]}, "rect_banks": {"blast": 2},
+   "sets": {"1": [1, "0x0"], "2": [2, "0x48"], "3": [2, "0x54"], "4": [2, "0x5C"], "5": [2, "0x5A"]}
+  },
   "wrp": {
    "_about": "Warp rooms (wrp/warp.c): overlay set 1 the small rocks on the dais (frames 1-5); warp_disc, the round glow in the middle, all white: the room's code colours it.",
    "rects": {"warp_disc": [[26, 0, 192, 64, 64, "0x15F"]]},
@@ -596,7 +625,7 @@
    "mar": [[0, 0]],
    "dre": [[0, 0]],
    "no4": [[0, 0]],
-   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]], "chi": [[0, 0]], "cat": [[0, 0]], "bo7": [[0, 0]], "bo1": [[0, 0]], "wrp": [[0, 0]],
+   "bo3": [[0, 0]], "dai": [[0, 0]], "top": [[0, 0]], "bo5": [[0, 0]], "chi": [[0, 0]], "cat": [[0, 0]], "bo7": [[0, 0]], "bo1": [[0, 0]], "no2": [[0, 0]], "are": [[0, 0]], "bo0": [[0, 0]], "bo2": [[0, 0]], "wrp": [[0, 0]],
    "no3": [
     [
      0,

@@ -288,13 +288,41 @@ Done: the normal castle's five warp rooms and their loading corridors (stage wrp
 - The Outer Wall's red door to its warp room (no1_13, parameter bit 0x10) stands a screen inside its room:
   `RedDoor::inner`. It opens the wall's column beside it, he passes behind the scenery, and `Game::inner_exit` ends the
   room there while he is let through. The importer leaves the bit out of the door's tile row.
-- Walked both ways: Castle Entrance (both versions of it, in), Abandoned Mine, Outer Wall, Castle Keep. Probes:
+- Walked both ways: Castle Entrance (both versions of it, in), Abandoned Mine, Outer Wall, Castle Keep, Olrox's Quarters. Probes:
   `~/Documents/Requiem-assets/_probe/warp/` (`probe` with WARPS=bits, `links`, `checks.sh`).
 
 Left for later:
-- Olrox's Quarters' warp room (wrp_01) works, but its way out (wrp_07 to no2_06) leads nowhere until no2 is imported;
-  he is held at the corridor's edge. It can only be reached from no2, so nobody can get stuck there in play.
 - The rooms are silent: the stage table names song 767, which is no song. TODO(verify) against the original.
 - Whether he can start a warp in mid-air in the original isn't known; here he must be on the ground.
 - Not played by a person or listened to yet.
 - The inverted castle's warp rooms (rwrp) wait for that castle.
+
+## Olrox's Quarters and the Colosseum (2026-12-28)
+
+Done: both stages with their bosses, no2 and are with bo0 (Olrox) and bo2 (the Minotaur and the Werewolf). Importer 37.
+
+- Olrox's Quarters: bookcases, balcony, night sky with its houses, the cracked wall and ceiling, prisoners
+  (`olrox_works.cpp`, `render_olrox.cpp`); the magically sealed door.
+- Colosseum: the lift between its floors, the shutter to the Royal Chapel, the cracked ceiling, fountain, torches,
+  gates (`colosseum_works.cpp`, Mechanism kinds Ar*).
+- Enemies of both (`colosseum_enemies.cpp`): Valhalla Knight, Blade Master, Blade Soldier, Paranthropus.
+- Olrox: `olrox.cpp` is the man, his hall and the change; `olrox_demon.cpp` what he turns into, `olrox_figure.cpp` how
+  its body is put together; `render_olrox_fight.cpp` draws both. The demon's code isn't in the decomp: its behaviour was
+  read from a machine-code listing.
+- The arena: `arena.cpp` (the master who orders the two in pairs of moves, the dark columns), `minotaur.cpp`,
+  `werewolf.cpp`, `render_arena.cpp`; `arena_fight.h` explains how they work together. The talks with Richter before it
+  and Alucard's words after are `arena_scene.cpp`. That the first has been heard isn't saved (`Game::arena_talk_heard_`);
+  the second is a castle flag (`UpperFlag::ArenaLastWord`).
+- Both use `lair_fight.h`. Once beaten, the ways in lead to the stage's own plain room.
+- `CastleFlags::upper` is 64 bits now; older saves still load.
+- Every way in and out was walked by a program: Marble Gallery, the Royal Chapel (two ways), the warp room, and each
+  stage to the other. Tests: `test_arena`. Probes: `~/Documents/Requiem-assets/_probe/olrox/` (`probe`, `links`,
+  `showset`, `checks.sh`; BEATEN=event starts with a boss beaten).
+
+Left for later:
+- Coming into the arena from the right for the first time, Alucard walks over to the left end for the talk; the original
+  seems to put him there at once: TODO(verify) in `arena_scene.h`.
+- The smoke in the dark columns burns out to white where it is thickest: TODO(verify) against the original.
+- The flames the Werewolf melts in use the Minotaur's pictures and our own swirl, not the original's own page.
+- Armor Lord's flames and shield are still rough (the rough visuals list).
+- Bosses' fights were watched with scripted buttons, not yet played by a person or listened to: difficulty and feel are unchecked.

@@ -107,8 +107,12 @@ int Game::inner_right(int px, int py) const {
 // of the level. TODO(verify): what the original does with him there.
 bool Game::walled_off(int next, int wx, int wy) const {
   const Room& r = world_[size_t(next)];
-  if (r.stage != "nz1" && r.stage != "no4" && r.stage != "chi" && r.stage != "cat") return false;
+  if (r.stage != "nz1" && r.stage != "no4" && r.stage != "chi" && r.stage != "cat" && r.stage != "no2" &&
+      r.stage != "are")
+    return false;
   const auto open = [&](const Room::Object& o) {
+    if (r.stage == "no2") return castle_flags_.has(UpperFlag::OlroxWall);
+    if (r.stage == "are") return castle_flags_.has(UpperFlag::ColosseumCeiling);
     if (r.stage == "cat")
       return castle_flags_.has(o.name == "secret_wall_left" ? UpperFlag::CryptWall0 : o.params ? UpperFlag::CryptWall2 : UpperFlag::CryptWall1);
     if (r.stage == "chi") return castle_flags_.has(o.name == "breakable_wall" ? UpperFlag::MineWall : UpperFlag::MineSwitch);
@@ -118,7 +122,7 @@ bool Game::walled_off(int next, int wx, int wy) const {
   const int x = wx - r.map_x * 256, y = wy - r.map_y * 256;
   for (const Room::Object& o : r.objects)
     if ((o.name == "breakable_wall" || o.name == "demon_switch_wall" || o.name == "secret_wall_left" ||
-         o.name == "secret_wall") && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 && !open(o))
+         o.name == "secret_wall" || o.name == "breakable_ceiling_secret") && std::abs(x - o.x) <= 24 && std::abs(y - o.y) < 32 && !open(o))
       return true;
   return false;
 }
@@ -750,6 +754,20 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
       if (!o.gone && o.tag == struck.tag && o.kind == EnemyKind::Hippogryph) owner = &o;
     if (!owner || owner->defeated) return 0;
   }
+  // And whatever is hit of the demon Olrox turns into, but for his hands.
+  if (struck.kind == EnemyKind::OlroxDemonPart) {
+    owner = nullptr;
+    for (Enemy& o : enemies_)
+      if (!o.gone && o.tag == struck.tag && o.kind == EnemyKind::OlroxDemon) owner = &o;
+    if (!owner || owner->defeated) return 0;
+  }
+  // And the Valhalla Knight's horse to him.
+  if (struck.kind == EnemyKind::ValhallaPart) {
+    owner = nullptr;
+    for (Enemy& o : enemies_)
+      if (!o.gone && o.tag == struck.tag && o.kind == EnemyKind::ValhallaKnight) owner = &o;
+    if (!owner || owner->defeated) return 0;
+  }
   // So does the wolf's head to Scylla, and any part of a Wyrm to its root.
   if (scylla_part(struck)) {
     owner = nullptr;
@@ -813,6 +831,12 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   if (e.kind == EnemyKind::Hippogryph)
     for (Enemy& p : enemies_)
       if (!p.gone && p.kind == EnemyKind::HipPart && p.tag == e.tag) p.immune_for[size_t(attacker)] = e.immune_for[size_t(attacker)];
+  if (e.kind == EnemyKind::OlroxDemon)
+    for (Enemy& p : enemies_)
+      if (!p.gone && p.kind == EnemyKind::OlroxDemonPart && p.tag == e.tag) p.immune_for[size_t(attacker)] = e.immune_for[size_t(attacker)];
+  if (e.kind == EnemyKind::ValhallaKnight)
+    for (Enemy& p : enemies_)
+      if (!p.gone && p.kind == EnemyKind::ValhallaPart && p.tag == e.tag) p.immune_for[size_t(attacker)] = e.immune_for[size_t(attacker)];
   return 1;
 }
 
@@ -1259,6 +1283,7 @@ void Game::update_entities() {
   std::vector<std::string> tile_swaps;
   c.tile_swaps = &tile_swaps;
   c.dop = dop_.active ? &dop_ : nullptr;
+  c.player_walking = player_.state == PlayerState::Walk;
   c.player_crouching = player_.state == PlayerState::Crouch;
   c.player_bat = player_.state == PlayerState::Bat || player_.state == PlayerState::UnmorphBat;
   c.player_wolf = player_.state == PlayerState::Wolf || player_.state == PlayerState::UnmorphWolf;
@@ -1360,6 +1385,8 @@ static bool upper_name_flag(const std::string& stage, UpperFlag& f) {
   else if (stage == "top") f = UpperFlag::KeepName;
   else if (stage == "chi") f = UpperFlag::MineName;
   else if (stage == "cat") f = UpperFlag::CatacombsName;
+  else if (stage == "no2") f = UpperFlag::OlroxName;
+  else if (stage == "are") f = UpperFlag::ColosseumName;
   else return false;
   return true;
 }
@@ -1487,6 +1514,8 @@ void Game::start_room_scenery() {
   death_ = DeathEncounter{};
   clock_meeting_ = ClockMeeting{};
   hip_meeting_ = HipMeeting{};
+  arena_scene_ = ArenaScene{};
+  mechanisms_.arena_gates = 0;
   maria_ = MariaScene{};
   dialogue_ = Dialogue{};
   cutscene_flags_ = 0;
@@ -1517,6 +1546,8 @@ void Game::start_room_scenery() {
     flags_stage_ = room_.stage;
     scylla_ = ScyllaFight{};
     mechanisms_.ct_gears = mechanisms_.ct_bridge = 0;
+    mechanisms_.arena_lift_stop = 1;
+    mechanisms_.arena_lift_y = 385;
     for (int& t : mechanisms_.ct_gear_turn) t = 0;
     // The Outer Wall's weather is picked again on every change of stage,
     // once it has been seen (dra/game_handlers.c, the stage loading step).
@@ -1674,7 +1705,8 @@ void Game::spawn_object(int i) {
   else if (o.name == "red_door" || o.name == "sealed_door") {
     red_doors_.push_back(RedDoor::make(i, o.x, o.y, o.params, player_));
     red_doors_.back().sealed = o.name == "sealed_door";
-    red_doors_.back().unlocked = !red_doors_.back().sealed || relics_.jewel_of_open;
+    // The one in Olrox's Quarters opens to anybody.
+    red_doors_.back().unlocked = !red_doors_.back().sealed || relics_.jewel_of_open || room_.stage == "no2";
     if (red_doors_.back().sealed && !red_doors_.back().unlocked && red_doors_.back().step != RedDoor::Closed) {
       red_doors_.back().step = RedDoor::Closed;  // arriving through it without the jewel can't happen; keep it shut
       red_doors_.back().angle = RedDoor::kClosedAngle;
@@ -1715,7 +1747,7 @@ void Game::spawn_object(int i) {
       enemies_.push_back(k);
     }
   }
-  else if ((room_.stage == "bo7" || room_.stage == "bo1") && place_lair(o, i)) {}
+  else if ((room_.stage == "bo7" || room_.stage == "bo1" || room_.stage == "bo0" || room_.stage == "bo2") && place_lair(o, i)) {}
   else if (room_.stage == "bo5" && (o.name == "hippogryph" || o.name == "rbo3door")) {
     // The Hippogryph's fight (hippogryph.h): the boss, until it has been
     // beaten, and the gargoyle gates at the gallery's ends, each a tongue
@@ -1943,7 +1975,7 @@ void Game::spawn_object(int i) {
             def->second.behavior == EnemyKind::FishheadPost || def->second.behavior == EnemyKind::FrozenShade ||
             is_giant(def->second.behavior) || is_chapel_enemy(def->second.behavior) ||
             is_keep_enemy(def->second.behavior) || is_mine_enemy(def->second.behavior) ||
-            is_catacombs_enemy(def->second.behavior))) {
+            is_catacombs_enemy(def->second.behavior) || is_colosseum_enemy(def->second.behavior))) {
     // Enemies the room places as objects, at the object's spot. A beaten
     // guard skeleton stays beaten.
     if ((def->second.behavior != EnemyKind::BoneScimitar || !(o.params & beaten_guards_)) &&
@@ -1966,7 +1998,7 @@ void Game::spawn_object(int i) {
       if (e.kind == EnemyKind::SkeletonApe || e.kind == EnemyKind::SwordLord || e.kind == EnemyKind::ArmorLord)
         e.tag = ++tags_;  // its reach (and barrel) find it by this
       if (e.kind == EnemyKind::Toad || e.kind == EnemyKind::FishheadPost || e.kind == EnemyKind::FrozenShade ||
-          is_chapel_enemy(e.kind) || is_mine_enemy(e.kind) || is_catacombs_enemy(e.kind))
+          is_chapel_enemy(e.kind) || is_mine_enemy(e.kind) || is_catacombs_enemy(e.kind) || is_colosseum_enemy(e.kind))
         e.tag = ++tags_;  // its tongue, or its heads, find it by this
       if (is_giant(e.kind)) {
         // A giant brother's limbs share his tag; his feet strike as Blade's
@@ -2694,6 +2726,7 @@ void Game::reset() {
   was_scene_quiet_ = false;
   last_music_ = fading_music_ = music_fade_ = 0;
   robbed_ = false;
+  arena_talk_heard_ = false;
   castle_flags_ = CastleFlags{};
   quiet_wind_ = false;
   hall_fade_ = 0;
@@ -2933,7 +2966,7 @@ void Game::step(const InputFrame& input) {
       if (coffin_frame_.dream) leave_through_black("dre_00", 16, 180);
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
+                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !arena_scene_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
                            !mechanisms_.no_pause && !warp_.holds_player();
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
@@ -2967,6 +3000,7 @@ void Game::step(const InputFrame& input) {
                         : maria_.walker  ? maria_.pad
                         : clock_meeting_.guide ? clock_meeting_.pad
                         : hip_meeting_.hold ? hip_meeting_.pad
+                        : arena_scene_.hold ? arena_scene_.pad
                         : richter_scene_.hold ? richter_scene_.pad
                         : dream_scene_.holding() ? dream_scene_.pad
                         : librarian_.steering() ? librarian_.pad
@@ -3247,6 +3281,8 @@ void Game::step(const InputFrame& input) {
     if (sd != stage_data_.end() && mechanisms_.prizes.size() != sd->second.prize_drops.size())
       mechanisms_.prizes = sd->second.prize_drops;
   }
+  for (Mechanism& m : mechanisms_.list)  // the flames on Olrox's torches go out with them
+    if (m.kind == Mechanism::Kind::OxFlame && m.home_x >= 0) m.open = beaten_[size_t(m.home_x)];
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
   if (mechanisms_.message) open_message_box(mechanisms_.message);
@@ -3279,6 +3315,19 @@ void Game::step(const InputFrame& input) {
     s.effects = fx_bits::FROM_ABOVE | fx_bits::SOLID;
     room_.solids.push_back(s);
   }
+  // A Paranthropus's skull is another, 8 px either side and 10 above its
+  // middle; it gives under him.
+  for (const Enemy& e : enemies_) {
+    int x = 0, y = 0;
+    if (!paranthropus_skull(e, x, y)) continue;
+    const int top = y - 10, feet = fx_floor(player_.y) + sensors::FEET;
+    if (player_.contact.ground && std::abs(feet - top) <= 2 && std::abs(fx_floor(player_.x) - x) <= 8 + 4)
+      player_.y += fx_from_int(2);
+    room_.solids.push_back({x - 8, top, x + 8, y + 10, fx_bits::FROM_ABOVE | fx_bits::SOLID});
+  }
+  // The stone doors of Olrox's hall as they slide.
+  for (const Enemy& e : enemies_)
+    if (Rect r; olrox_gate_box(e, r)) room_.solids.push_back({r.x, r.y, r.x + r.w, r.y + r.h, fx_bits::SOLID});
   // A Fishhead is a solid block Alucard can stand on, 4 px narrower than
   // its hitbox either side (the original pushes him out of it each frame).
   for (const Enemy& e : enemies_) {
@@ -3348,6 +3397,8 @@ void Game::step(const InputFrame& input) {
           clock_meeting_.spawn(sp.id, sp.x, sp.y);
         } else if (room_.stage == "bo5") {
           hip_meeting_.spawn(sp.id, cam_x_ + sp.x, cam_y_ + sp.y);
+        } else if (room_.stage == "bo2") {
+          arena_scene_.spawn(sp.id, sp.x, sp.y);
         } else if (room_.stage == "bo6" || room_.stage == "top") {
           richter_scene_.spawn(sp.id, sp.x, sp.y);  // the script's places are the room's
         } else if (in_dream()) {
@@ -3739,17 +3790,28 @@ void Game::break_spikes() {
   const Room::TileSwap* broken = nullptr;
   for (const Room::TileSwap& t : room_.swaps)
     if (t.name == "spikes_broken") broken = &t;
-  if (!broken) return;
+  // Olrox's Quarters' come in three pictures, each with its own broken one.
+  const bool hanging = room_.stage == "no2";
+  auto broken_like = [&](int picture) -> const Room::TileSwap* {
+    for (const Room::TileSwap& whole : room_.swaps)
+      if (whole.name.rfind("spikes_whole_", 0) == 0 && whole.picture == picture)
+        for (const Room::TileSwap& t : room_.swaps)
+          if (t.name == "spikes_broken_" + whole.name.substr(13)) return &t;
+    return nullptr;
+  };
+  if (!broken && !hanging) return;
   const int tx = fx_floor(player_.x) >> 4, row = fx_floor(player_.y) >> 4;
   for (int ty = row - 1; ty <= row + 1; ++ty) {
     const uint8_t code = room_.code(tx, ty);
     if (code < col::SPIKES || code > col::SPIKES + 3) continue;
     const size_t at = size_t(ty) * size_t(room_.width) + size_t(tx);
+    if (hanging) broken = room_.fg.empty() ? nullptr : broken_like(room_.fg[at]);
+    if (!broken) continue;
     room_.codes[at] = broken->code;
     if (!room_.fg.empty()) room_.fg[at] = broken->picture;
     // Which way it pointed: away from each solid block around it.
-    int way = 0;
-    for (int dy = -1; dy <= 1; ++dy)
+    int way = hanging ? 16 : 0;
+    for (int dy = -1; dy <= 1 && !hanging; ++dy)
       for (int dx = -1; dx <= 1; ++dx) {
         if (room_.code(tx + dx, ty + dy) != 3) continue;
         if (dx < 0) way |= 1;
@@ -3758,13 +3820,14 @@ void Game::break_spikes() {
         if (dy > 0) way |= 8;
       }
     const int cx = tx * 16 + 8, cy = ty * 16 + 8;
-    for (int side = 1; side <= 2; ++side) {
+    for (int side = hanging ? 0 : 1; side <= 2; ++side) {
       Enemy piece;
       piece.kind = EnemyKind::SpikePiece;
       piece.x = fx_from_int(cx);
       piece.y = fx_from_int(cy);
       piece.params = way | side << 8;
       if (room_.stage == "cat") piece.art = 18;
+      if (hanging) piece.art = 0xB;
       piece.hitbox_state = 0;
       piece.half_w = piece.half_h = 0;
       piece.flags = 0;
@@ -3871,9 +3934,98 @@ void Game::update_hip_fight() {
   }
 }
 
-// ---- Cerberus and Granfaloon (lair_fight.h) ----
+// ---- The bosses behind gates (lair_fight.h) ----
+
+// Olrox's hall: its furniture stands whether he is there or not.
+bool Game::place_olrox(const Room::Object& o, int i) {
+  const bool boss = o.name == "olrox", gates = o.name == "boss_doors";
+  if (!boss && !gates && o.name != "furniture") return false;
+  const bool beaten = status_.recorded(LairFight::OLROX_EVENT) && !lair_.active;
+  if (!beaten && !lair_.active) lair_.start(LairFight::OLROX_EVENT, LairFight::DEATH_BALLAD, 0x100, 0x1A0);
+  if (beaten && (boss || gates)) return true;
+  Enemy e;
+  if (boss) {
+    const auto it = enemy_defs_.find(o.name);
+    e = make_enemy(it != enemy_defs_.end() ? it->second : builtin_enemy_defs().at(o.name), o.x, o.y);
+    e.tag = ++tags_;
+  } else {
+    e.kind = gates ? EnemyKind::OlroxGate : EnemyKind::OlroxFurniture;
+    e.params = gates ? 1 : o.params;
+    e.hitbox_state = e.half_w = e.half_h = 0;
+    e.flags = 0;
+  }
+  e.x = fx_from_int(o.x);
+  e.y = fx_from_int(o.y);
+  e.object = i;
+  enemies_.push_back(e);
+  if (gates) {  // the one object is both
+    e.params = 0;
+    enemies_.push_back(e);
+  }
+  return true;
+}
+
+// The arena's master (arena.cpp) and the talk before it, until both are
+// beaten.
+bool Game::place_arena(const Room::Object& o, int i) {
+  if (o.name == "cutscene") return true;  // it starts with the fight
+  if (o.name != "arena_fight") return false;
+  if (lair_.active || status_.recorded(LairFight::ARENA_EVENT)) return true;
+  lair_.start(LairFight::ARENA_EVENT, LairFight::FESTIVAL, 0x100, 0x80);
+  const bool talk = !arena_talk_heard_ && start_scene_talk(0);
+  const auto cs = cutscenes_.find(room_.stage);
+  const bool last_word = !castle_flags_.has(UpperFlag::ArenaLastWord) && cs != cutscenes_.end() && cs->second.scripts.size() > 1;
+  Enemy e;
+  e.kind = EnemyKind::ArenaMaster;
+  e.params = (talk ? 0 : 1) | (last_word ? 0 : 2);
+  e.hitbox_state = e.half_w = e.half_h = 0;
+  e.flags = 0;
+  e.tag = ++tags_;
+  e.x = fx_from_int(o.x);
+  e.y = fx_from_int(o.y);
+  e.object = i;
+  enemies_.push_back(e);
+  return true;
+}
+
+// The talks and the fight trade places here.
+void Game::update_arena() {
+  using S = ArenaScene;
+  if (arena_scene_.active()) {
+    const auto cs = cutscenes_.find("bo2");
+    if (cs == cutscenes_.end()) return;
+    const uint16_t shape = player_.state == PlayerState::Bat ? BTN_BAT : player_.state == PlayerState::Mist ? BTN_MIST
+                           : player_.state == PlayerState::Wolf ? BTN_WOLF : 0;
+    arena_scene_.update(fx_floor(player_.x), player_.contact.ground, shape, uint32_t(frame_), cutscene_flags_, dialogue_.skip, cs->second);
+    if (arena_scene_.place_x >= 0) {
+      player_.x = fx_from_int(arena_scene_.place_x);
+      player_.vx = 0;
+    }
+    player_.held_picture = arena_scene_.picture;
+  }
+  if (arena_scene_.shut) lair_.flags |= LairFight::SHUT;
+  if (dialogue_.active && (cutscene_flags_ & S::CALL)) lair_.flags |= LairFight::CALLED;
+  if (arena_scene_.let_go) {
+    arena_scene_.let_go = false;
+    arena_talk_heard_ = true;
+    lair_.flags |= LairFight::CALLED | LairFight::FIGHT;
+  }
+  if (lair_.has(LairFight::LAST_WORD) && !lair_.has(LairFight::DOWN)) {
+    if (!arena_scene_.guide && !arena_scene_.said) {
+      if (start_scene_talk(1)) arena_scene_.start_last_word();
+      else arena_scene_.said = true;
+    }
+    if (arena_scene_.said) {
+      castle_flags_.set(UpperFlag::ArenaLastWord);
+      lair_.flags |= LairFight::DOWN;
+    }
+  }
+  mechanisms_.arena_gates = lair_.has(LairFight::PRIZE) ? 2 : lair_.has(LairFight::SHUT) ? 1 : 0;
+}
 
 bool Game::place_lair(const Room::Object& o, int i) {
+  if (room_.stage == "bo0") return place_olrox(o, i);
+  if (room_.stage == "bo2") return place_arena(o, i);
   const bool dog = room_.stage == "bo7";
   const bool boss = o.name == (dog ? "cerberus" : "granfaloon"), gate = o.name == (dog ? "cerberus_gate" : "boss_door");
   if (!boss && !gate && !(dog && o.name == "cerberus_fight")) return false;
@@ -3907,6 +4059,7 @@ bool Game::place_lair(const Room::Object& o, int i) {
 
 void Game::update_lair() {
   if (!lair_.active) return;
+  if (lair_.event == LairFight::ARENA_EVENT) update_arena();
   if (lair_.has(LairFight::AWAKE)) status_.bosses_met |= 1u << lair_.event;
   if (lair_.has(LairFight::DOWN) && !lair_.has(LairFight::PRIZE)) {
     lair_.flags |= LairFight::PRIZE;
@@ -4447,6 +4600,15 @@ void Game::render(Framebuffer& fb) const {
     sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
     palette_fx_.apply(sprites_->palettes);              // with the effects' over them
     crypt_.colour(sprites_->palettes);
+    if (mechanisms_.reddened)  // the fountain in Olrox's Quarters: its water turns to blood
+      for (int id : {0x44, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D}) {
+        const auto water = sprites_->palettes.palettes.find(id);
+        if (water == sprites_->palettes.palettes.end()) continue;
+        for (size_t k = 1; k < 16; ++k) {
+          uint16_t& c = water->second[k];
+          c = uint16_t((c & ~31) | std::min(31, (c & 31) + mechanisms_.reddened));
+        }
+      }
   }
   // A stage drawn with another's sets (stage_look_) has no bank copies of its own.
   set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_,
@@ -4476,6 +4638,7 @@ void Game::render(Framebuffer& fb) const {
   set_red_doors(&red_doors_);
   set_clock_meeting(clock_meeting_.here ? &clock_meeting_ : nullptr, cam_x_ - vx);
   set_hip_meeting(hip_meeting_.here ? &hip_meeting_ : nullptr);
+  set_arena_scene(arena_scene_.here ? &arena_scene_ : nullptr);
   set_richter_fight(ric_.active ? &ric_ : nullptr, &richter_scene_, uint32_t(frame_));
   if (room_.save_room) {
     static const SaveCoffinData kBuiltin = builtin_save_coffin();
@@ -4794,7 +4957,7 @@ uint64_t Game::state_hash() const {
   for (const RedDoor& d : red_doors_) { mix(uint32_t(d.object) | uint32_t(d.step) << 16); mix(uint32_t(d.angle)); }
   mix(uint32_t(death_.active) | uint32_t(death_.step) << 1 | uint32_t(death_.death_step) << 8 | uint32_t(robbed_) << 16);
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
-  mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
+  mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); if (arena_scene_.active()) mix(arena_scene_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
   mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);

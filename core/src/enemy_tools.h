@@ -35,6 +35,34 @@ inline Collider ground(const EnemyContext& c, int x, int y) {
 }
 inline bool solid(const Collider& k) { return (k.effects & fx_bits::SOLID) != 0; }
 
+// Walls ahead along chained sensors (the original's UnkCollisionFunc): 2 on
+// one, else 0.
+inline int wall_ahead(const Enemy& e, const EnemyContext& c, const int16_t* s, int count) {
+  if (e.vx == 0) return 0;
+  int x = px(e), y = py(e);
+  for (int i = 0; i < count; ++i) {
+    x += e.vx < 0 ? s[i * 2] : -s[i * 2];
+    y += s[i * 2 + 1];
+    const Collider k = ground(c, x, y);
+    if ((k.effects & fx_bits::SIDE) && (i || !(k.effects & fx_bits::FLOOR_SLOPE))) return 2;
+  }
+  return 0;
+}
+// And pushed back out of one (CheckFieldCollision).
+inline void out_of_wall(Enemy& e, const EnemyContext& c, const int16_t* s, int count) {
+  if (e.vx == 0) return;
+  int x = px(e), y = py(e);
+  for (int i = 0; i < count; ++i) {
+    x += e.vx < 0 ? s[i * 2] : -s[i * 2];
+    y += s[i * 2 + 1];
+    const Collider k = ground(c, x, y);
+    if ((k.effects & fx_bits::SIDE) && (i || !(k.effects & fx_bits::FLOOR_SLOPE))) {
+      e.x += fx_from_int(e.vx < 0 ? k.right : k.left);
+      return;
+    }
+  }
+}
+
 inline void dress(Enemy& e, const EnemyContext& c, int id, int set) {
   const auto* in = c.init_for(id);
   e.anim_set = in ? in->at(0) : OVL | set;

@@ -86,7 +86,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   std::string line;
   bool header = false, center_met = false;
   int dream_name = 0, dream_talk = 0;
-  uint32_t upper = 0;
+  uint64_t upper = 0;
   int warps = 0;
   int line_no = 0;
   while (std::getline(in, line)) {

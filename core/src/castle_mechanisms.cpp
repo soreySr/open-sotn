@@ -88,6 +88,9 @@ Enemy intense_explosion(int x, int y, int params, int z) { return make_intense_e
 
 bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Player& p, int cam_y,
                        const CastleFlags& f) {
+  // Olrox's Quarters and the Colosseum have names in common with the rest.
+  if ((room.stage == "no2" || room.stage == "bo0") && spawn_olrox(o, index, room, f)) return true;
+  if ((room.stage == "are" || room.stage == "bo2") && spawn_colosseum(o, index, room, f)) return true;
   static const struct { const char* name; Kind kind; } kNames[] = {
       {"cavern_door_lever", Kind::Lever}, {"cavern_door", Kind::CavernDoor},
       {"heart_room_switch", Kind::HeartSwitch}, {"heart_room_door", Kind::HeartDoor},
@@ -167,10 +170,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   m.y = fx_from_int(o.y);
   m.prev_x = m.x;
   m.step = 1;
-  auto doors_specks = [&](int z) {
-    m.specks_at = int(specks.size());
-    for (int i = 0; i < kSpecks; ++i) specks.push_back(DoorSpeck{false, 0, 0, 0, 0, z + 0x18});
-  };
+  auto doors_specks = [&](int z) { hold_specks(m, z); };
   m.slot = o.slot;
   if (m.kind == Kind::CtWall && room.stage == "no4") m.kind = Kind::CvWall;
   if (m.kind == Kind::CtWall && room.stage == "chi") m.kind = Kind::MnWall;
@@ -635,6 +635,27 @@ void Mechanisms::write_solids(Room& room) const {
   }
 }
 
+void Mechanisms::hold_specks(Mechanism& m, int z) {
+  m.specks_at = int(specks.size());
+  for (int i = 0; i < kSpecks; ++i) specks.push_back(DoorSpeck{false, 0, 0, 0, 0, z + 0x18});
+}
+
+// The doors' specks: one comes free every other frame while they sink.
+void Mechanisms::throw_speck(const Mechanism& m, int cam_y, const std::function<int()>& random) {
+  if (m.specks_at < 0) return;
+  for (size_t k = size_t(m.specks_at); k < size_t(m.specks_at) + kSpecks && k < specks.size(); ++k) {
+    DoorSpeck& s = specks[k];
+    if (s.alive) continue;
+    const int dx = (random() & 0xF) - 8;
+    s.alive = true;
+    s.x = fx_from_int(fx_floor(m.x) + dx);
+    s.y = fx_from_int(0x9C + cam_y);
+    s.vx = dx > 0 ? random() * 0x40 : -random() * 0x40;
+    s.vy = (random() << 8) - FX(4);
+    return;
+  }
+}
+
 void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32_t frame,
                         const std::function<int()>& random) {
   sounds.clear();
@@ -664,21 +685,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
     const bool hit = m.hit, touched = m.touched;
     m.hit = m.touched = false;
     const int sx = fx_floor(m.x);
-    // The doors' specks: one comes free every other frame while they sink.
-    auto throw_speck = [&]() {
-      if (m.specks_at < 0) return;
-      for (size_t k = size_t(m.specks_at); k < size_t(m.specks_at) + kSpecks && k < specks.size(); ++k) {
-        DoorSpeck& s = specks[k];
-        if (s.alive) continue;
-        const int dx = (random() & 0xF) - 8;
-        s.alive = true;
-        s.x = fx_from_int(sx + dx);
-        s.y = fx_from_int(0x9C + cam_y);
-        s.vx = dx > 0 ? random() * 0x40 : -random() * 0x40;
-        s.vy = (random() << 8) - FX(4);
-        return;
-      }
-    };
+    auto throw_speck = [&]() { this->throw_speck(m, cam_y, random); };
     switch (m.kind) {
       case Kind::Pendulum: {
         // A sine of the game's clock over two seconds: at its ends the clock
@@ -1232,6 +1239,37 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CbLight:
         update_catacombs(m, hit, room, p, cam_y, f, random, made);
         break;
+      case Kind::OxWall:
+      case Kind::OxCeiling:
+      case Kind::OxRubble:
+      case Kind::OxChip:
+      case Kind::OxSlab:
+      case Kind::OxPrisoner:
+      case Kind::OxFountain:
+      case Kind::OxFlame:
+        update_olrox(m, hit, room, p, cam_y, f, random, made);
+        break;
+      case Kind::ArLift:
+      case Kind::ArLiftSwitch:
+      case Kind::ArLiftGate:
+      case Kind::ArShutter:
+      case Kind::ArShutterSwitch:
+      case Kind::ArCeiling:
+      case Kind::ArBlock:
+      case Kind::ArTorch:
+      case Kind::ArGate:
+      case Kind::ArGateGear:
+        update_colosseum(m, hit, room, p, cam_y, f, frame, random);
+        break;
+      case Kind::OxShelves:
+      case Kind::OxBalcony:
+      case Kind::OxNight:
+      case Kind::OxHouses:
+      case Kind::OxMoon:
+      case Kind::ArRubble:
+      case Kind::ArFountain:
+      case Kind::ArGateBase:
+        break;
       case Kind::Chair: {
         // Pressing up (only up) within 4 px of it: he holds up for 10
         // frames and is walked a pixel a frame onto its spot, sitting
@@ -1527,6 +1565,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       if (fx_floor(s.y) - cam_y > 0x140) s.alive = false;
     } else if (s.kind == DoorSpeck::Pebble) {
       if (--s.life == 0 || fx_floor(s.y) > 160) s.alive = false;
+    } else if (s.kind == DoorSpeck::Spark) {
+      s.vy += FX(0.125);
+      if (--s.life == 0) s.alive = false;
     } else if (s.kind == DoorSpeck::Chip) {
       s.vy += FX(0.125);
       if (fx_floor(s.y) - cam_y > 0x140) s.alive = false;

@@ -125,6 +125,14 @@ enum class UpperFlag : uint8_t {
   CryptWall1,       // CAT_RIGHT_SECRET_WALL_OPEN: room 13's, that held the Cat's Eye Circlet,
   CryptWall2,       // SPIKE_BREAKER_SECRET: and room 27's, behind the Spike Breaker
   SpikesLit,        // CAT_SPIKE_ROOM_LIT: the switch has lit the spike room
+  OlroxName,        // NO2's STAGE_FLAG: Olrox's Quarters' name has been shown
+  ColosseumName,    // ARE's STAGE_FLAG: and the Colosseum's
+  OlroxWall,        // NO2_SECRET_WALL_OPEN: the cracked wall at the end of the hall of bookcases
+  OlroxCeiling,     // NO2_SECRET_CEILING_OPEN: the cracked ceiling over the long gallery's spikes
+  ColosseumLift,    // ARE_ELEVATOR_ACTIVATED: the switch by the shaft has woken the lift
+  ColosseumCeiling, // ARE_SECRET_CEILING_OPEN: the blade masters' cracked ceiling
+  ColosseumShutter, // ARE_TO_DAI_SHORTCUT: the shutter door to the Royal Chapel is down
+  ArenaLastWord,    // RICHTER_CS_AFTER_M_AND_W: what Alucard says once the arena's two are beaten (arena_scene.h)
 };
 
 struct CastleFlags {
@@ -177,12 +185,12 @@ struct CastleFlags {
   bool succubus_talk = false;   // SUCCUBUS_CS: the Succubus's last talk has been had (succubus.h)
   // The Royal Chapel's, the Castle Keep's and their bosses' flags, a bit each
   // (UpperFlag), saved as one number.
-  uint32_t upper = 0;
+  uint64_t upper = 0;
   uint8_t warps = 0;  // WRP_UNLOCKS: the warp rooms he has been in, a bit each (warp_room.h)
   bool has(UpperFlag f) const { return (upper >> unsigned(f)) & 1; }
   void set(UpperFlag f, bool on = true) {
-    if (on) upper |= 1u << unsigned(f);
-    else upper &= ~(1u << unsigned(f));
+    if (on) upper |= uint64_t(1) << unsigned(f);
+    else upper &= ~(uint64_t(1) << unsigned(f));
   }
   uint32_t bits() const {
     return uint32_t(cavern) | uint32_t(heart) << 1 | uint32_t(weights) << 2 | uint32_t(jewel_steps) << 3 | uint32_t(lib_demon) << 7 |
@@ -310,6 +318,19 @@ struct Mechanism {
     // of each that take its hits and the bricks they throw, the lifts, the
     // coffins and their pieces, and the switch that lights the spike room.
     CbWall, CbHalf, CbBrick, CbLift, CbCoffin, CbCoffinPiece, CbLight,
+    // Olrox's Quarters' (olrox_works.cpp): the cracked wall and ceiling, the
+    // chips and slabs they throw and those lying beyond the wall, and the
+    // prisoners; and pictures only: the far bookcases, the fountain's
+    // running water, the balcony before the path, the night outside, the street of houses,
+    // the glow of the moon, and the flames on the torches along the path.
+    OxWall, OxCeiling, OxRubble, OxChip, OxSlab, OxPrisoner, OxShelves, OxFountain, OxBalcony, OxNight, OxHouses, OxMoon,
+    OxFlame,
+    // The Colosseum's (colosseum_works.cpp): its lift, the switch that wakes
+    // it and the gates by its shaft, the shutter door to the chapel and its
+    // switch, the cracked ceiling; and pictures only: the background's
+    // blocks, the broken doorways, the fountain, the arena's torches and gates.
+    ArLift, ArLiftSwitch, ArLiftGate, ArShutter, ArShutterSwitch, ArCeiling, ArBlock, ArRubble, ArFountain, ArTorch,
+    ArGate, ArGateGear, ArGateBase,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -393,12 +414,13 @@ struct Mechanism {
 // A blue speck thrown from a door as it sinks (DoorCascadePhysics).
 // The mine's falling rock throws two more kinds: dust, that drifts left as
 // it falls, and pebbles, that drop straight and are soon gone; the
-// Catacombs' walls chips, that fall under half its weight.
+// Catacombs' walls chips, that fall under half its weight; the cracked
+// ceiling of Olrox's Quarters sparks, that live half a second.
 struct DoorSpeck {
   bool alive = false;
   fx x = 0, y = 0, vx = 0, vy = 0;
   int z = 0;
-  enum Kind : uint8_t { Door, Dust, Pebble, Chip } kind = Door;
+  enum Kind : uint8_t { Door, Dust, Pebble, Chip, Spark } kind = Door;
   uint8_t size = 1, life = 0;
 };
 
@@ -440,6 +462,13 @@ class Mechanisms {
   // by parameter; all four open the secret door) and each one's turn.
   int ct_gears = 0;
   int ct_gear_turn[4] = {0, 0, 0, 0};
+  // Where the Colosseum's lift is bound (0 the top, 2 the bottom) and where
+  // it stands (its upper room's px), kept while the stage is.
+  int arena_lift_stop = 1, arena_lift_y = 385;
+  int arena_gates = 0;     // the arena's: 0 up, 1 to be shut, 2 to be opened again
+  // The fountain's water turns to blood once he comes to it: how far (0-31).
+  int reddened = 0;
+  int olrox_dust = 0;  // frames the cracked wall's rubble is still falling (it falls beyond the wall as well)
   int ct_bridge = 0;  // the bridge's sections fallen (bit by section; the original's D_us_80180EDC)
   // The clock room. Set by the game before update: the play time (frames),
   // both accessories a gold or silver ring, the stopwatch holding time.
@@ -528,6 +557,7 @@ class Mechanisms {
   void clear() {
     list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
     keep_lift_y = 0;
+    reddened = 0;
     pad_active = hush = false;
     spyglass = SpyglassView{};
     hide_player = no_pause = false;
@@ -608,6 +638,16 @@ class Mechanisms {
   void update_catacombs(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
                         const std::function<int()>& random, std::vector<Mechanism>& made);
   void chip_wall(const Mechanism& wall);
+  // Olrox's Quarters' and the Colosseum's (olrox_works.cpp, colosseum_works.cpp):
+  // spawn_* take a room object of theirs (true when it was one).
+  bool spawn_olrox(const Room::Object& o, int index, Room& room, const CastleFlags& f);
+  void update_olrox(Mechanism& m, bool hit, Room& room, const Player& p, int cam_y, CastleFlags& f,
+                    const std::function<int()>& random, std::vector<Mechanism>& made);
+  bool spawn_colosseum(const Room::Object& o, int index, Room& room, const CastleFlags& f);
+  void update_colosseum(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f, uint32_t frame,
+                        const std::function<int()>& random);
+  void hold_specks(Mechanism& m, int z);  // a door's own specks, none thrown yet
+  void throw_speck(const Mechanism& m, int cam_y, const std::function<int()>& random);
 };
 
 }  // namespace rq

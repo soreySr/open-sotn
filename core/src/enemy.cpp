@@ -337,6 +337,53 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::GranfaloonFlame: return "granfaloon_flame";
     case EnemyKind::CryptGate: return "crypt_gate";
     case EnemyKind::CryptDust: return "crypt_dust";
+    case EnemyKind::ValhallaKnight: return "valhalla_knight";
+    case EnemyKind::ValhallaPart: return "valhalla_knight_part";
+    case EnemyKind::ValhallaPiece: return "valhalla_knight_piece";
+    case EnemyKind::BladeSoldier: return "blade_soldier";
+    case EnemyKind::BladeSoldierBlade: return "blade_soldier_blade";
+    case EnemyKind::BladeMaster: return "blade_master";
+    case EnemyKind::BladeMasterBlade: return "blade_master_blade";
+    case EnemyKind::BladeMasterPiece: return "blade_master_piece";
+    case EnemyKind::BladeMasterFire: return "blade_master_fire";
+    case EnemyKind::Paranthropus: return "paranthropus";
+    case EnemyKind::ParanthropusClub: return "paranthropus_club";
+    case EnemyKind::ParanthropusBone: return "paranthropus_bone";
+    case EnemyKind::ParanthropusSkull: return "paranthropus_skull";
+    case EnemyKind::Armory: return "haunted_armory";
+    case EnemyKind::ArmoryWeapon: return "poltergeist";
+    case EnemyKind::ArmoryAura: return "haunted_armory_aura";
+    case EnemyKind::Olrox: return "olrox";
+    case EnemyKind::OlroxBat: return "olrox_bat";
+    case EnemyKind::OlroxRift: return "olrox_rift";
+    case EnemyKind::OlroxSkull: return "olrox_skull";
+    case EnemyKind::OlroxBolt: return "olrox_bolt";
+    case EnemyKind::OlroxPillar: return "olrox_pillar";
+    case EnemyKind::OlroxShadow: return "olrox_shadow";
+    case EnemyKind::OlroxBurst: return "olrox_burst";
+    case EnemyKind::OlroxFurniture: return "olrox_furniture";
+    case EnemyKind::OlroxGate: return "olrox_gate";
+    case EnemyKind::OlroxMorph: return "olrox_morph";
+    case EnemyKind::OlroxDemon: return "olrox_demon";
+    case EnemyKind::OlroxDemonPart: return "olrox_demon_part";
+    case EnemyKind::OlroxHand: return "olrox_hand";
+    case EnemyKind::OlroxBeam: return "olrox_beam";
+    case EnemyKind::OlroxFire: return "olrox_fire";
+    case EnemyKind::OlroxDrool: return "olrox_drool";
+    case EnemyKind::ArenaMaster: return "arena_master";
+    case EnemyKind::ArenaPortal: return "arena_portal";
+    case EnemyKind::ArenaSmoke: return "arena_smoke";
+    case EnemyKind::Minotaur: return "minotaur";
+    case EnemyKind::MinotaurAxe: return "minotaur_axe";
+    case EnemyKind::MinotaurBreath: return "minotaur_breath";
+    case EnemyKind::MinotaurPuff: return "minotaur_puff";
+    case EnemyKind::Werewolf: return "werewolf";
+    case EnemyKind::WerewolfReach: return "werewolf_reach";
+    case EnemyKind::WerewolfWave: return "werewolf_wave";
+    case EnemyKind::WerewolfShadow: return "werewolf_shadow";
+    case EnemyKind::WerewolfBlast: return "werewolf_blast";
+    case EnemyKind::WerewolfPyre: return "werewolf_pyre";
+    case EnemyKind::WerewolfFlame: return "werewolf_flame";
     case EnemyKind::Richter: return "richter";
     case EnemyKind::RicArm: return "richter_arm";
     case EnemyKind::RicFx: return "richter_fx";
@@ -402,7 +449,17 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::HellfirePillar,
                                               EnemyKind::Cerberus, EnemyKind::CerberusFire, EnemyKind::CerberusBeam,
                                               EnemyKind::Granfaloon, EnemyKind::GranfaloonShell, EnemyKind::GranfaloonLaser,
-                                              EnemyKind::GranfaloonZombie};
+                                              EnemyKind::GranfaloonZombie, EnemyKind::ValhallaKnight, EnemyKind::ValhallaPart,
+                                              EnemyKind::BladeSoldier, EnemyKind::BladeSoldierBlade, EnemyKind::BladeMaster,
+                                              EnemyKind::BladeMasterBlade, EnemyKind::Paranthropus, EnemyKind::ParanthropusClub,
+                                              EnemyKind::ParanthropusBone, EnemyKind::Armory, EnemyKind::ArmoryWeapon,
+                                              EnemyKind::Olrox, EnemyKind::OlroxBat, EnemyKind::OlroxSkull,
+                                              EnemyKind::OlroxBolt, EnemyKind::OlroxPillar, EnemyKind::OlroxDemon,
+                                              EnemyKind::OlroxDemonPart, EnemyKind::OlroxHand, EnemyKind::OlroxBeam,
+                                              EnemyKind::OlroxFire,
+                                              EnemyKind::Minotaur, EnemyKind::MinotaurAxe, EnemyKind::MinotaurBreath,
+                                              EnemyKind::Werewolf, EnemyKind::WerewolfReach, EnemyKind::WerewolfWave,
+                                              EnemyKind::WerewolfBlast};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -507,6 +564,37 @@ EnemyDefs builtin_enemy_defs() {
   add("wereskeleton_bone", EnemyKind::WereskeletonBone, 1, 15, 4, 4);
   add("grave_keeper", EnemyKind::GraveKeeper, 50, 22, 8, 20);
   add("grave_keeper_blow", EnemyKind::GraveKeeperBlow, 0, 22, 8, 4);
+  add("valhalla_knight", EnemyKind::ValhallaKnight, 150, 15, 17, 20);
+  add("valhalla_knight_horse", EnemyKind::ValhallaPart, 0x7FFF, 20, 10, 11);
+  add("valhalla_knight_lance", EnemyKind::ValhallaPart, 0, 35, 10, 3);
+  add("blade_soldier", EnemyKind::BladeSoldier, 15, 15, 5, 18);
+  add("blade_soldier_blade", EnemyKind::BladeSoldierBlade, 0, 20, 12, 7);
+  add("blade_master", EnemyKind::BladeMaster, 60, 20, 8, 21);
+  add("blade_master_blade", EnemyKind::BladeMasterBlade, 0, 25, 17, 18);
+  add("haunted_armory", EnemyKind::Armory, 100, 15, 8, 16);
+  add("poltergeist", EnemyKind::ArmoryWeapon, 10, 12, 4, 4);
+  add("paranthropus", EnemyKind::Paranthropus, 100, 25, 18, 24);
+  add("paranthropus_club", EnemyKind::ParanthropusClub, 0, 30, 6, 2);
+  add("paranthropus_bone", EnemyKind::ParanthropusBone, 0, 20, 8, 8);
+  add("olrox", EnemyKind::Olrox, 400, 20, 5, 28);
+  add("olrox_bat", EnemyKind::OlroxBat, 1, 18, 4, 4);
+  add("olrox_skull", EnemyKind::OlroxSkull, 1, 18, 4, 4);
+  add("olrox_pillar", EnemyKind::OlroxPillar, 0, 30, 16, 0);
+  add("olrox_bolt", EnemyKind::OlroxBolt, 0, 30, 0, 5);
+  add("olrox_demon", EnemyKind::OlroxDemon, 600, 25, 8, 16);
+  d["olrox_demon"].flags = eflag::COUNTS_KILL;
+  add("olrox_demon_body", EnemyKind::OlroxDemonPart, 1, 25, 8, 8);
+  add("olrox_demon_claw", EnemyKind::OlroxHand, 0, 35, 12, 6);
+  add("olrox_demon_uppercut", EnemyKind::OlroxHand, 0, 40, 12, 6);
+  add("olrox_fire", EnemyKind::OlroxFire, 1, 25, 5, 5);
+  add("olrox_beam", EnemyKind::OlroxBeam, 0, 40, 8, 0x38);
+  add("minotaur", EnemyKind::Minotaur, 300, 20, 12, 28);
+  add("minotaur_axe", EnemyKind::MinotaurAxe, 0, 30, 12, 12);
+  add("minotaur_breath", EnemyKind::MinotaurBreath, 0, 15, 8, 8);
+  add("werewolf", EnemyKind::Werewolf, 260, 20, 10, 18);
+  add("werewolf_reach", EnemyKind::WerewolfReach, 0, 28, 8, 8);
+  add("werewolf_wave", EnemyKind::WerewolfWave, 0, 25, 8, 12);
+  add("werewolf_blast", EnemyKind::WerewolfBlast, 0, 30, 20, 16);
   add("bone_ark", EnemyKind::BoneArk, 50, 20, 8, 8);
   add("bone_ark_skeleton", EnemyKind::BoneArkBearer, 25, 18, 8, 18);
   add("bone_ark_shot", EnemyKind::BoneArkShot, 0, 25, 8, 8);
@@ -12265,7 +12353,7 @@ void restart(Enemy& e, int step_s) { e.step_s = step_s; e.pose = e.pose_timer = 
 // times as fast) and walls, and is gone once a bounce leaves it slower than
 // 0.1875 px a frame or it leaves the screen.
 namespace spike {
-enum : int { RIGHT = 1, LEFT = 2, CEILING = 4, FLOOR = 8 };  // the way the spike pointed
+enum : int { RIGHT = 1, LEFT = 2, CEILING = 4, FLOOR = 8, HANGING = 16 };  // the way the spike pointed
 void throw_off(Enemy& e, EnemyContext& c) {
   const int side = (e.params >> 8) & 0xFF, way = e.params & 0xFF;
   e.anim_set = OVL | 1;
@@ -12282,6 +12370,10 @@ void throw_off(Enemy& e, EnemyContext& c) {
   if (way & RIGHT) { e.vx += FX(0.75); e.rotate += 0x400; spin -= 0x40; }
   if (way & CEILING) { e.vy += FX(0.75); e.rotate -= 0x800; }
   if (way & FLOOR) e.vy -= FX(2.5);
+  if (way & HANGING) {  // Olrox's Quarters' all hang: their pieces drop as they are
+    e.anim_set = OVL | 2;
+    e.vy += FX(0.75);
+  }
   e.vx += fx(c.rnd() & 3) * 0x2000 - FX(0.1875);
   e.vy += fx(c.rnd() & 3) * 0x2000 - FX(0.1875);
   spin += (c.rnd() & 3) * 16 - 24;
@@ -13603,6 +13695,23 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::GranfaloonZombie: case EnemyKind::GranfaloonFaller: case EnemyKind::GranfaloonFlame: case EnemyKind::CryptGate:
     case EnemyKind::CryptDust:
       update_granfaloon_entity(*this, c); break;
+    case EnemyKind::ValhallaKnight: case EnemyKind::ValhallaPart: case EnemyKind::ValhallaPiece: case EnemyKind::BladeSoldier:
+    case EnemyKind::BladeSoldierBlade: case EnemyKind::BladeMaster: case EnemyKind::BladeMasterBlade: case EnemyKind::BladeMasterPiece:
+    case EnemyKind::BladeMasterFire: case EnemyKind::Paranthropus: case EnemyKind::ParanthropusClub: case EnemyKind::ParanthropusBone:
+    case EnemyKind::ParanthropusSkull:
+    case EnemyKind::Armory: case EnemyKind::ArmoryWeapon: case EnemyKind::ArmoryAura:
+      update_colosseum_entity(*this, c); break;
+    case EnemyKind::Olrox: case EnemyKind::OlroxBat: case EnemyKind::OlroxRift: case EnemyKind::OlroxSkull:
+    case EnemyKind::OlroxBolt: case EnemyKind::OlroxPillar: case EnemyKind::OlroxShadow: case EnemyKind::OlroxBurst:
+    case EnemyKind::OlroxFurniture: case EnemyKind::OlroxGate: case EnemyKind::OlroxMorph: case EnemyKind::OlroxDemon:
+    case EnemyKind::OlroxDemonPart: case EnemyKind::OlroxHand: case EnemyKind::OlroxBeam: case EnemyKind::OlroxFire:
+    case EnemyKind::OlroxDrool:
+      update_olrox_entity(*this, c); break;
+    case EnemyKind::ArenaMaster: case EnemyKind::ArenaPortal: case EnemyKind::ArenaSmoke: case EnemyKind::Minotaur:
+    case EnemyKind::MinotaurAxe: case EnemyKind::MinotaurBreath: case EnemyKind::MinotaurPuff: case EnemyKind::Werewolf:
+    case EnemyKind::WerewolfReach: case EnemyKind::WerewolfWave: case EnemyKind::WerewolfShadow:
+    case EnemyKind::WerewolfBlast: case EnemyKind::WerewolfPyre: case EnemyKind::WerewolfFlame:
+      update_arena_entity(*this, c); break;
     case EnemyKind::FleaRider: case EnemyKind::FleaRiderPiece:
       update_keep_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:

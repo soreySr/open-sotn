@@ -358,6 +358,56 @@ enum class EnemyKind : uint16_t {
   GranfaloonFlame,    // params: which of seven kinds
   CryptGate,          // a gate of its room (params 0 the right, 1 the left)
   CryptDust,
+  // The Colosseum's and Olrox's Quarters' (colosseum_enemies.cpp).
+  ValhallaKnight,     // a rider who charges up and down
+  ValhallaPart,       // his horse (params 0) and his lance (1)
+  ValhallaPiece,
+  BladeSoldier,       // paces, then shoots forward behind its blade
+  BladeSoldierBlade,
+  BladeMaster,        // answers what Alucard does
+  BladeMasterBlade,
+  BladeMasterPiece,   // his head (params 0) and body (1)
+  BladeMasterFire,
+  Paranthropus,       // a giant skeleton with a great bone
+  ParanthropusClub,
+  ParanthropusBone,   // the bone, thrown
+  ParanthropusSkull,  // what is left of it
+  Armory,             // Olrox's Spectral Sword: a haunted sword with fifteen weapons
+  ArmoryWeapon,
+  ArmoryAura,
+  // Olrox's (olrox.cpp, olrox_demon.cpp).
+  Olrox,              // the host himself
+  OlroxBat,
+  OlroxRift,          // what lets the skulls out
+  OlroxSkull,
+  OlroxBolt,
+  OlroxPillar,        // of fire
+  OlroxShadow,        // where he was a moment ago
+  OlroxBurst,         // params: which of three, 0x10 the pale kind
+  OlroxFurniture,     // params: what of the table and round it
+  OlroxGate,          // params 1: the right one
+  OlroxMorph,         // the change
+  OlroxDemon,         // what comes of it: the body, that thinks for all of him
+  OlroxDemonPart,     // a box about him
+  OlroxHand,          // params 1: the near one
+  OlroxBeam,
+  OlroxFire,
+  OlroxDrool,
+  // The Colosseum's two champions (arena.cpp).
+  ArenaMaster,        // tells the two what to do next (never seen)
+  ArenaPortal,        // what they come through
+  ArenaSmoke,         // inside it
+  Minotaur,
+  MinotaurAxe,        // its reach, and the axe itself when it is thrown
+  MinotaurBreath,
+  MinotaurPuff,       // what it goes up in
+  Werewolf,
+  WerewolfReach,
+  WerewolfWave,
+  WerewolfShadow,
+  WerewolfBlast,      // where he comes down; params 1: the small ones beside it
+  WerewolfPyre,
+  WerewolfFlame,      // of the pyre
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
@@ -503,6 +553,7 @@ struct EnemyContext {
   bool player_attacking = false;             // his attack is under way (the original's step_s & 0x40)
   bool player_jumping = false;               // he is in the air (Player_Jump)
   fx player_vx = 0;                          // his speed across
+  bool player_walking = false;               // he is walking (the original's Player_Walk)
   bool player_crouching = false;             // Alucard is ducking (the original's PLAYER_STATUS_CROUCH)
   bool player_bat = false, player_wolf = false;  // Alucard is a bat, a wolf (PLAYER_STATUS_BAT_FORM, _WOLF_FORM)
   bool player_sitting = false;               // he sits in a chair
@@ -676,6 +727,11 @@ bool is_catacombs_enemy(EnemyKind k);  // placed by rooms as objects
 // The larger ones (catacombs_beasts.cpp).
 void update_catacombs_beast(Enemy& e, EnemyContext& c);
 bool is_catacombs_beast(EnemyKind k);
+// The Colosseum's and Olrox's Quarters' (colosseum_enemies.cpp).
+void update_colosseum_entity(Enemy& e, EnemyContext& c);
+bool is_colosseum_enemy(EnemyKind k);  // placed by rooms as objects
+// Where a Paranthropus holds its skull, that Alucard can stand on (room px).
+bool paranthropus_skull(const Enemy& e, int& x, int& y);
 struct LightShaft { int turn = 0, height = 0, half = 0; bool sings = false; };
 std::vector<LightShaft> hellfire_shafts(int age);
 // Six flames that burst from a spot and slow as they burn out.

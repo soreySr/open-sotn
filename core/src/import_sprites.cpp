@@ -355,7 +355,8 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
     const uint32_t sets = ovl.u32(kStageBase + sprite_banks_at);
     std::map<std::string, int> set_banks;  // the bank each set was read from, by its number
     for (const auto& [key, s] : scfg["sets"].o) {
-      const uint32_t number = uint32_t(std::stoul(key));
+      // Its number, or the one it names: the same set again with another shift.
+      const uint32_t number = s.a.size() > 2 ? uint32_t(s.a[2].as_int()) : uint32_t(std::stoul(key));
       const uint32_t list = ovl.has(sets + 4 * number, 4) ? ovl.u32(sets + 4 * number) : 0;
       if (!ovl.has(list, 4)) continue;
       const int shift = int(num(s.a[1]));
