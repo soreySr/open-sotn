@@ -90,7 +90,12 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
         }
       } else if (kind == "program") {
         int p, v, pan;
-        if (in >> p >> v >> pan) bank.program_volume[p] = v;
+        if (in >> p >> v >> pan) { bank.program_volume[p] = v; bank.program_pan[p] = pan; }
+      } else if (kind == "bend") {
+        int p, index, down, up;
+        if (in >> p >> index >> down >> up)
+          for (SoundBank::Tone& t : bank.tones)
+            if (t.program == p && t.index == index) { t.bend_down = down; t.bend_up = up; }
       } else if (kind == "sample") {
         int n, loop;
         if (in >> n >> loop && n >= 1 && n < 4096) {
@@ -109,6 +114,21 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
       read_wav(dir.path() / name, bank.samples[size_t(i - 1)]);
     }
     lib.banks[dir.path().filename().string()] = std::move(bank);
+  }
+  // The tunes kept as notes (sequences.txt).
+  std::ifstream tunes(fs::path(audio_dir) / "sequences.txt");
+  while (std::getline(tunes, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::istringstream in(line);
+    int id, once;
+    std::string file;
+    SoundLibrary::Sequence s;
+    if (!(in >> id >> file >> s.bank >> s.volume >> s.reverb >> once)) continue;
+    std::ifstream f(fs::path(audio_dir) / file, std::ios::binary);
+    if (!f) continue;
+    s.bytes.assign(std::istreambuf_iterator<char>(f), {});
+    s.once = once != 0;
+    lib.sequences[id] = std::move(s);
   }
   out = std::move(lib);
   return true;

@@ -2015,6 +2015,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   const bool dream = room.stage == dream::STAGE;  // the Succubus's nightmare
   if (dream) sky = rgb(40, 24, 24);
   sky = quarters_sky(g_mechs, room, sky);
+  sky = chapel_hall_backdrop(room, alive, sky);
   fb.fill_rect(0, 0, fb.width(), fb.height(), sky);
   // Marble Gallery's view outside (marble_sky.h), by priority; what lies
   // below the background layer's priority is drawn before it.
@@ -2030,6 +2031,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   draw_catacombs(fb, cam_x, cam_y, 0, bg_z);
   draw_quarters(fb, g_mechs, cam_x, cam_y, 0, bg_z);
   draw_chapel_sky(fb, cam_x + g_screen_off);
+  draw_chapel_halls(fb, room, alive, cam_x + g_screen_off, cam_y, 0, bg_z);
   // The Clock Tower's clouds: priority 0x16, under the background layer.
   if (g_mechs)
     for (const Mechanism& m : g_mechs->list)
@@ -2076,6 +2078,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     if (z >= bg_z) draw_cavern_scenery(fb, cam_x, cam_y, z, z + 1);
     if (z >= bg_z) draw_catacombs(fb, cam_x, cam_y, z, z + 1);
     if (z >= bg_z) draw_quarters(fb, g_mechs, cam_x, cam_y, z, z + 1);
+    if (z >= bg_z) draw_chapel_halls(fb, room, alive, cam_x + g_screen_off, cam_y, z, z + 1);
     draw_library_backdrop(fb, room, cam_x, cam_y, alive, z, z + 1);
     if (z >= bg_z) marble_sky(z, z + 1);
     draw_pines_at(fb, room, alive, cam_x + g_screen_off, cam_y, lit, z, g_screen_off);

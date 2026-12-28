@@ -81,7 +81,7 @@ Each folder is scanned for subfolders that contain a `pack.json`.
 | `enemy_defs` | A JSON file of enemy definitions (see Enemies below). |
 | `enemy_book` | The librarian's enemy list: `{"entries": [...]}`, one record per entry in the list's order (`{}` for none), each `{"table_id", "name", "level", "hp", "exp", "strong", "immune", "weak", "absorb", "rare_item", "uncommon_item"}` (`core/src/import_enemies.cpp`). A later pack's file replaces the earlier one. |
 | `enemy_pictures` | Each enemy list entry's picture (RQEP: `RQEP`, then width, height and count as 16-bit numbers, then each picture's pixels as 16-bit colours, 0 clear). A later pack's file replaces the earlier one. |
-| `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`core/src/import_sounds.cpp`). Without it, the game is silent. |
+| `sounds` | Folder of sound effects: `sfx.txt`, `scripts.txt` and one folder per sound bank (`core/src/import_sounds.cpp`); `sequences.txt` lists tunes kept as notes (id, a SEQ file, the bank it plays on, volume, echo, 1 to play once: `core/include/requiem/sequence.h`). Without it, the game is silent. |
 | `music` | Folder of songs and voice lines with `music.txt` (entry, file, volume, then). A song file is a WAV (your own) or, as the game's importer writes them, `.rqxa`: the disc's compressed streamed audio, decoded when the song starts (`core/include/requiem/xa_audio.h`). |
 | `menu` | The title screen and file menu's pictures (RQMN, `core/src/import_menus.cpp`). |
 | `tables` | The game's number tables (`core/src/importer.cpp`): `{"id": [numbers...]}`. Each table named replaces what earlier packs set. The ids and lengths are listed in `docs/ASSET_IDS.md`. |

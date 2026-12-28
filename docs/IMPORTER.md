@@ -34,6 +34,7 @@ the core tests guard the importer's output. A developer cache:
 | Cutscenes: scripts, event lists, portraits, speakers, spoken line lengths, actor animations (`import_cutscene.cpp`, `cutscene.json`; no BIOS) | done |
 | pack.json names everything imported (sprite sets, objects, items, menu, map, save coffin, enemies, stage data); the game's import alone plays identically to the Python pack (gameplay hashes and frames, every room with the sweep, idle and tour scripts) | done |
 | Sound effects: every sound bank (WAV + bank.txt), sfx.txt, scripts.txt (`import_sounds.cpp`, `sounds.json`) | done |
+| Tunes kept as notes: the confessional's bells, copied as they are (`audio/seq_204.seq`), with their bank, volume and echo in sequences.txt (`sounds.json`, "sequences"; `sequence.h`). Written without a disc: to check | to check |
 | Music and spoken lines: 562 songs kept compressed (`music/xa_NNN.rqxa`, ~376 MB instead of ~1.4 GB of WAV) and decoded when a song starts; music.txt (`import_music.cpp`, `music.json`, `xa_audio.cpp`). Every song decoded to the same samples as the retired converter's WAV | done |
 | Python converters retired: the importer is the only way assets are extracted; the developer cache, regression scenarios and docs use it | done |
 | no0, Marble Gallery: its 33 rooms, 301 placed objects (their types named in `object_types.json`), room items, breakables, door tiles, 14 animation sets with their banks (a set's bank is its rooms' objGfxId - 1) and its stage set 1 | done |
