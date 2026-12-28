@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "requiem/framebuffer.h"
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
 #include "requiem/map_check.h"
@@ -255,6 +256,92 @@ static void hidden_ways() {
   t->set({});
 }
 
+// The Northern Channel on the castle's own map: its squares join the entrance's
+// shaft (square 2, 42, its left wall), at every width of the screen, whether
+// he is in the channel or back in the castle, and from a save made when the
+// channel still had a page to itself (the file is the same).
+static void joined_map() {
+  const fs::path dir = scratch("joined");
+  {
+    std::vector<char> file(4 + 4 + 0x8000 + 32 + 1024 + 32, 0x55);  // every square floor
+    const char head[8] = {'R', 'Q', 'M', 'P', 1, 0, 0, 0};
+    std::copy(head, head + 8, file.begin());
+    std::ofstream(dir / "castle.rqmap", std::ios::binary).write(file.data(), std::streamsize(file.size()));
+  }
+  std::string err;
+  for (const int view : {256, 320, 384, 426, 560}) {
+    Game g;
+    CHECK(g.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) > 0, "%s", err.c_str());
+    CHECK(g.load_castle_map((dir / "castle.rqmap").string(), err), "%s", err.c_str());
+    g.set_view_width(view);
+    SaveData s = g.make_save();
+    s.opening_done = true;
+    s.map.explore(2, 42);
+    s.map.explore(3, 42);
+    s.map.explore(60, 10);
+    const auto open = [&](const char* room, int px) {
+      for (int i = 0; i < g.room_count(); ++i)
+        if (g.world_room(i).id == room) {
+          s.room = room;
+          s.x = px;
+          s.y = 167;
+        }
+      CHECK(s.room == room, "%s is there", room);
+      g.apply_save(s);
+      run(g, 2);
+      for (int f = 0; f < 200 && !g.map_screen().active(); ++f) press(g, BTN_SELECT);
+      run(g, 10);
+      CHECK(g.map_screen().step == MapScreen::Shown, "the map opens in %s at %d", room, view);
+    };
+    const auto pixel = [&](int x, int y, int dx = 2, int dy = 2) {
+      return int(g.map_picture()[size_t(y * 4 + dy) * size_t(g.map_span().width()) +
+                                 size_t((x - g.map_span().left) * 4 + dx)]);
+    };
+    // Before he has been there, the map is the original's.
+    open("annex_hall", 60);
+    CHECK(!g.map_span().wide() && g.map_picture().size() == 256 * 256 && g.map_at() == (view - 256) / 2, "the castle alone");
+    // Everywhere in the channel.
+    int squares = 0;
+    for (int i = 0; i < g.room_count(); ++i) {
+      const Room& r = g.world_room(i);
+      if (r.stage != "nch") continue;
+      for (int k = 0; k < r.width / 16 * (r.height / 16); ++k)
+        squares += s.map.pages["nch"].insert({r.map_x + k % (r.width / 16), r.map_y + k / (r.width / 16)}).second;
+    }
+    for (const char* room : {"annex_hall", "nch_12", "nch_11", "nch_13"}) {
+      open(room, 60);
+      const MapSpan span = g.map_span();
+      CHECK(span.left == -27 && span.right == 64, "27 squares wider: %d to %d", span.left, span.right);
+      for (const auto& [x, y] : s.map.pages["nch"]) CHECK(pixel(x - 1, y) != 0, "%d,%d is drawn", x, y);
+      CHECK(pixel(60, 10) == 5 && pixel(2, 42) == 5 && pixel(3, 42) == 5, "and the castle's squares with them");
+      CHECK(pixel(1, 42, 4) == 1 && pixel(1, 42, 4, 1) == 14, "a gap in the wall where the red door leads in");
+      CHECK(pixel(-27, 46) != 0 && pixel(-27, 46, 0) == 14, "the far end closed");
+      CHECK(g.status().rooms == 3 + (g.room().id == std::string("annex_hall")), "the channel isn't counted: %d", g.status().rooms);
+      // His own square is on the screen, the whole of it if that fits.
+      const int his = g.map_at() + (g.room().map_x + (g.own_map() ? -1 : 0) - span.left) * 4;
+      CHECK(his >= 0 && his + 4 < view, "%s: his square is on a screen %d wide (%d)", room, view, his);
+      if (span.width() <= view) {
+        CHECK(g.map_at() == (view - span.width()) / 2, "all of it, in the middle");
+      } else {
+        run(g, 200, BTN_LEFT);
+        CHECK(g.map_at() == 0, "left slides to the channel's end (%d)", g.map_at());
+        run(g, 200, BTN_RIGHT);
+        CHECK(g.map_at() == view - span.width(), "right to the castle's (%d)", g.map_at());
+      }
+      Framebuffer fb(view, SCREEN_H);
+      g.render(fb);
+      press(g, BTN_SELECT);
+      run(g, 10);
+      CHECK(!g.map_screen().active(), "and shuts");
+    }
+    CHECK(squares == 60, "%d", squares);
+    std::string text = save_to_text(g.make_save());
+    SaveData back;
+    CHECK(save_from_text(text, back, err) && back.map.pages["nch"].size() == 60, "kept in the save");
+  }
+  fs::remove_all(dir);
+}
+
 // The librarian's map: what it lists is partly seen, counts for nothing, is
 // saved, and a save that only remembers the purchase gets it on loading.
 static void bought_map() {
@@ -313,6 +400,7 @@ static void save_file() {
 int main() {
   every_stage();
   northern_channel();
+  joined_map();
   two_sessions();
   edges();
   hidden_ways();

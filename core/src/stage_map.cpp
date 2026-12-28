@@ -33,24 +33,11 @@ bool edge_open(const Room& r, int x, int y, int dx, int dy) {
   return false;
 }
 
-}  // namespace
-
-StagePage build_stage_page(const std::vector<Room>& world, const std::string& stage,
-                           const std::set<std::pair<int, int>>& seen, const std::vector<StageTeleport>& ways_out,
-                           std::vector<uint8_t>& out) {
-  out.assign(size_t(SIZE) * SIZE, 0);
-  int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
-  for (const Room& r : world) {
-    if (r.stage != stage || !r.has_map) continue;
-    x0 = std::min(x0, r.map_x);
-    y0 = std::min(y0, r.map_y);
-    x1 = std::max(x1, r.map_x + r.width / 16);
-    y1 = std::max(y1, r.map_y + r.height / 16);
-  }
-  if (x0 > x1) return {};
-  const StagePage page{(CastleMap::kSize - (x1 - x0)) / 2 - x0, (CastleMap::kSize - 4 - (y1 - y0)) / 2 - y0};
+// The squares in `seen`, each `page` further on in a picture `width` px wide.
+void draw_stage(const std::vector<Room>& world, const std::string& stage, const std::set<std::pair<int, int>>& seen,
+                const std::vector<StageTeleport>& ways_out, StagePage page, int width, std::vector<uint8_t>& out) {
   const auto put = [&](int x, int y, uint8_t c) {
-    if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) out[size_t(y) * SIZE + size_t(x)] = c;
+    if (x >= 0 && y >= 0 && x < width && y < SIZE) out[size_t(y) * size_t(width) + size_t(x)] = c;
   };
   static constexpr int SIDES[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
   // Rooms first, their walls over them, and the gaps last: neighbours share a wall.
@@ -82,7 +69,56 @@ StagePage build_stage_page(const std::vector<Room>& world, const std::string& st
           put(px + CELL / 2 + dx * CELL / 2, py + CELL / 2 + dy * CELL / 2, colour);
       }
     }
+}
+
+}  // namespace
+
+StagePage build_stage_page(const std::vector<Room>& world, const std::string& stage,
+                           const std::set<std::pair<int, int>>& seen, const std::vector<StageTeleport>& ways_out,
+                           std::vector<uint8_t>& out) {
+  out.assign(size_t(SIZE) * SIZE, 0);
+  int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
+  for (const Room& r : world) {
+    if (r.stage != stage || !r.has_map) continue;
+    x0 = std::min(x0, r.map_x);
+    y0 = std::min(y0, r.map_y);
+    x1 = std::max(x1, r.map_x + r.width / 16);
+    y1 = std::max(y1, r.map_y + r.height / 16);
+  }
+  if (x0 > x1) return {};
+  const StagePage page{(CastleMap::kSize - (x1 - x0)) / 2 - x0, (CastleMap::kSize - 4 - (y1 - y0)) / 2 - y0};
+  draw_stage(world, stage, seen, ways_out, page, SIZE, out);
   return page;
+}
+
+void join_stage(const std::vector<Room>& world, const std::string& stage, const std::set<std::pair<int, int>>& seen,
+                const std::vector<StageTeleport>& ways_out, int dx, int dy, std::vector<uint8_t>& pic, MapSpan& span) {
+  MapSpan wide = span;
+  for (const Room& r : world) {
+    if (r.stage != stage || !r.has_map) continue;
+    wide.left = std::min(wide.left, r.map_x + dx);
+    wide.right = std::max(wide.right, r.map_x + r.width / 16 + dx);
+  }
+  if (wide.width() != span.width()) {
+    std::vector<uint8_t> bigger(size_t(wide.width()) * SIZE, 0);
+    for (int y = 0; y < SIZE; ++y)
+      std::copy_n(pic.begin() + y * span.width(), span.width(),
+                  bigger.begin() + y * wide.width() + (span.left - wide.left) * CELL);
+    pic = std::move(bigger);
+    span = wide;
+  }
+  draw_stage(world, stage, seen, ways_out, {dx - span.left, dy}, span.width(), pic);
+}
+
+int map_place(const MapSpan& span, int view, int at) {
+  if (!span.wide()) return (view - SIZE) / 2;
+  const int room = view - span.width();  // to spare; less than none: it slides
+  if (room >= 0) return room / 2;
+  constexpr int kMargin = 16;
+  int x = std::clamp((view - SIZE) / 2 + span.left * CELL, room, 0);
+  const int his = (at - span.left) * CELL;
+  x = std::clamp(x, kMargin - his, view - kMargin - CELL - his);
+  return std::clamp(x, room, 0);
 }
 
 }  // namespace rq

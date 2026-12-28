@@ -72,8 +72,12 @@ draws the plans running east and turns them round (`mirror`).
 | nch_14 | Northern Channel: Keeper's Loft | tower | End room over the reservoir. Elven cloak |
 | nch_15 | Northern Channel: Drowned Vault | drowned | End room under the water. Coral circlet |
 
-The stage has its own page on the map screen (`"own_map"`), since it lies past
-the castle map's left edge; it counts for nothing in the castle's percentage.
+The stage is drawn on the castle's own map (`"map_shift"`, the owner's word of
+2026-12-28), left of the entrance, once he has been in it. The picture is made
+27 squares wider for that. The shift is one square: the loading room and the
+shaft beside it both stand at x 2, so on the map the channel moves one to the
+left and the two meet at the red door. It still counts for nothing in the
+castle's percentage.
 
 ## Water
 

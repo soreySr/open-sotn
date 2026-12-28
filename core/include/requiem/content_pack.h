@@ -47,6 +47,10 @@ struct StageFiles {
   // A pack's own stage off the edge of the castle's map ("own_map": true) has
   // a map page of its own (stage_map.h).
   bool own_map = false;
+  // Or, with "map_shift": [x, y], it is drawn on the castle's map all the
+  // same, its squares moved by so many.
+  bool joins_map = false;
+  int map_dx = 0, map_dy = 0;
 };
 
 // What pack.json says about a pack.

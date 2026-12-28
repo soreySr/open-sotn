@@ -90,6 +90,16 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
         if (s.has("data") && !pack_path(p, s["data"], "data", f.data, error)) return 0;
         if (s.has("music")) f.music = s["music"].as_int();
         if (s.has("own_map")) f.own_map = s["own_map"].as_bool();
+        if (s.has("map_shift")) {
+          const Json& by = s["map_shift"];
+          if (!by.is_array() || by.a.size() != 2 || std::abs(by.a[0].as_int()) > 64 || std::abs(by.a[1].as_int()) > 64) {
+            error = p.id + ": stage '" + stage + "': \"map_shift\" must be [x, y], up to 64 squares each";
+            return 0;
+          }
+          f.joins_map = f.own_map = true;
+          f.map_dx = by.a[0].as_int();
+          f.map_dy = by.a[1].as_int();
+        }
         if (s.has("sprites_like")) {
           f.look = s["sprites_like"].as_string();
           if (!valid_content_id(f.look)) { error = p.id + ": stage '" + stage + "': bad \"sprites_like\""; return 0; }

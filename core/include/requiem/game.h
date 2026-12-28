@@ -163,6 +163,8 @@ class Game {
   const CastleMap& castle_map() const { return castle_map_; }
   const CastleMapData* castle_map_data() const { return castle_map_data_.get(); }
   const std::vector<uint8_t>& map_picture() const { return map_picture_; }  // as last opened
+  const MapSpan& map_span() const { return map_span_; }
+  int map_at() const { return map_at_; }
   bool own_map() const;  // the room's stage has a map page of its own
   bool off_map() const;  // the room has no square on any map
   void take_shop_deal(const ShopDeal& d);  // a purchase or sale at the librarian's
@@ -204,6 +206,8 @@ class Game {
     int music = 0;
     std::vector<StageTeleport> teleports;
     bool own_map = false;  // its squares are off the castle's map: a page of its own (stage_map.h)
+    bool joins_map = false;  // or drawn on the castle's map, this many squares on
+    int map_dx = 0, map_dy = 0;
     std::vector<std::array<int, 5>> einit;  // the entity set-ups (EnemyContext::einit)
     // Breakable types (the parameter's top four bits), from the stage's table.
     struct BreakableType {
@@ -992,8 +996,12 @@ private:
   CastleMap castle_map_;
   MapScreen map_screen_;
   std::vector<uint8_t> map_picture_;  // rebuilt when the map opens
-  StagePage stage_page_;              // where a stage with a page of its own lies on it
-  void step_map_screen(uint16_t pressed);
+  StagePage stage_page_;              // from the squares of the room he is in to the picture's
+  MapSpan map_span_;                  // what the picture shows
+  int map_at_ = 0;                    // where it stands on the screen: its left edge
+  void open_map_screen();
+  void place_map();
+  void step_map_screen(uint16_t pressed, uint16_t held);
   void draw_map_screen(Framebuffer& fb) const;
   void explore_map();
   EnemyDefs enemy_defs_ = builtin_enemy_defs();

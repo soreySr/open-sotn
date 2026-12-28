@@ -32,8 +32,14 @@ Also mended:
 - The count of squares is taken from the squares when a save is read.
 
 As the original, so left alone: quitting without saving, or a game over, goes
-back to the last save's map. In the Northern Channel, Select shows only that
-stage's page; the castle's squares are kept and show again outside it.
+back to the last save's map.
+
+The Northern Channel is part of the castle's map (asked for the same day):
+`join_stage` and `map_place` in `stage_map.cpp`, `"map_shift"` in its pack. All
+of it fits at 16:9 and wider; at 16:10 too; at 4:3 and the original's width
+Left and Right slide the map. Until he has been in the channel the map is the
+original's. Saves are unchanged. It isn't counted in ROOMS or the percentage,
+which also feed the Walk Armor and spell damage: the owner's to decide.
 
 Tests: `tests/map_tests.cpp`: made-up rooms for all 26 stages, the Channel's
 own rooms (60 squares), two sessions from the title screen, the hidden ways,
@@ -48,7 +54,9 @@ To run on the Mac:
    and "no open space" are notes to look at, not faults.
 3. In the cache's `tables.json`, `map.bought` begins 0, 6, 8, 38 and ends 255.
 4. ctest, `tools/regression.sh` (see `docs/BASELINE.md`) and the stand-in sweep.
-5. Buy the castle map and look at it; open a hidden way and press Select.
+5. From the channel and from the entrance, press Select: the channel should
+   meet the entrance's shaft at the red door, over none of the castle's rooms.
+6. Buy the castle map and look at it; open a hidden way and press Select.
 
 ## Joined 2026-12-28: one version of the day's eleven branches
 
