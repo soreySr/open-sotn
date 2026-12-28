@@ -36,7 +36,9 @@ again, for two small pictures. Written and tested without a disc.
   0x1CE): every place has one, half as bright away from the cursor, pulsing
   over 72 frames under it. It scrolls 120 px over 14 lines, as the US version.
 
-Not done: the shoulder buttons don't jump between the two cards. Our own words stand for the original's messages.
+The four shoulder buttons go to the same block of the other card, wherever the
+cards are shown (asked for by the owner). Our own words stand for the original's
+messages.
 
 Tests: `tests/menu_tests.cpp`.
 

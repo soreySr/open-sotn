@@ -307,6 +307,42 @@ static void test_copy_from_the_menu() {
   CHECK(d.heard(sfx::UI_ERROR) && f.screen() == Screen::Grid, "nor does a new file go over it");
 }
 
+// A shoulder button goes to the other card and back, on every one of its screens.
+static void test_shoulders_on_the_cards() {
+  Desk d("requiem_test_shoulders", {{7, made_up("one", 1)}, {22, made_up("two", 2)}});
+  FrontEnd& f = *d.front;
+  const auto crosses = [&](const char* where) {
+    const int from = f.grid_cursor(), to = (from + 15) % 30;
+    for (uint16_t b : {BTN_MIST, BTN_BAT, BTN_WOLF, BTN_L2}) {
+      d.press(b);
+      CHECK(f.grid_cursor() == to && d.heard(sfx::UI_MP_FULL), "%s: across with %d (%d)", where, b, f.grid_cursor());
+      d.press(b);
+      CHECK(f.grid_cursor() == from, "%s: and back (%d)", where, f.grid_cursor());
+    }
+  };
+  d.choose(FrontEnd::NEW_FILE);
+  crosses("new file");
+  d.press(BTN_BACKDASH);
+  d.choose(FrontEnd::LOAD_FILE);
+  crosses("load file");
+  // Held, it goes across once.
+  for (int k = 0; k < 60; ++k) f.step(BTN_BAT, d.sounds);
+  f.step(0, d.sounds);
+  CHECK(f.grid_cursor() == 22, "once (%d)", f.grid_cursor());
+  d.press(BTN_BACKDASH);
+  d.choose(FrontEnd::ERASE_FILE);
+  crosses("which to erase");
+  const int asked = f.grid_cursor();
+  d.press(BTN_JUMP);
+  d.press(BTN_BAT);
+  CHECK(f.file_step() == FileStep::AskErase && f.grid_cursor() == asked, "not once it has asked");
+  d.press(BTN_BACKDASH);
+  d.press(BTN_BACKDASH);
+  d.choose(FrontEnd::COPY_FILE);
+  d.press(BTN_JUMP);
+  crosses("where the copy goes");
+}
+
 static void test_failed_copy_from_the_menu() {
   Desk d("requiem_test_copy_fails", {{0, made_up("one", 1)}});
   fs::create_directories(d.dir.at / "slot_01.sav.tmp" / "in the way");
@@ -668,6 +704,7 @@ int main() {
   test_store();
   test_rename_from_the_menu();
   test_copy_from_the_menu();
+  test_shoulders_on_the_cards();
   test_failed_copy_from_the_menu();
   test_erase_from_the_menu();
   test_files_drawn();

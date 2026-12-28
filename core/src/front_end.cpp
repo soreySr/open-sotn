@@ -195,7 +195,8 @@ FrontEnd::Action FrontEnd::step_menu(uint16_t pressed, std::vector<int>& sounds)
   return Action::None;
 }
 
-// The cards' cursor: up and down go round a card, left and right across both.
+// The cards' cursor: up and down go round a card, left and right across both,
+// and a shoulder button goes to the same block of the other card.
 void FrontEnd::move_on_cards(uint16_t pressed, std::vector<int>& sounds) {
   const int card = grid_ / kSlotsPerCard, block = grid_ % kSlotsPerCard;
   int col = block % 3, row = block / 3, c = card;
@@ -206,6 +207,10 @@ void FrontEnd::move_on_cards(uint16_t pressed, std::vector<int>& sounds) {
   if (pressed & BTN_LEFT) { if (--col < 0) { col = 2; c ^= 1; } }
   grid_ = c * kSlotsPerCard + row * 3 + col;
   if (grid_ != before) sound(sounds, sfx::UI_MOVE);
+  if (pressed & (BTN_MIST | BTN_BAT | BTN_WOLF | BTN_L2)) {
+    grid_ = (grid_ + kSlotsPerCard) % kSaveSlots;
+    sound(sounds, sfx::UI_MP_FULL);
+  }
 }
 
 FrontEnd::Action FrontEnd::step_grid(uint16_t pressed, std::vector<int>& sounds) {

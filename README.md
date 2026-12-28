@@ -106,7 +106,8 @@ what they show, and each save file has its own settings.
 In the title screen and file menu: Z / Space or Enter (Cross or Start) to
 decide, C / Shift (Triangle) to go back; while naming a file the keyboard's
 letters type the name (Backspace rubs out, Enter finishes), and on a gamepad
-R1 / L1 move along the name. `--skip-menu` starts straight in the game.
+R1 / L1 move along the name (on the cards, a shoulder button goes to the other
+card). `--skip-menu` starts straight in the game.
 A new game has no relics; for trying things out, `--skip-menu --relics` starts
 with those that move Alucard about.
 

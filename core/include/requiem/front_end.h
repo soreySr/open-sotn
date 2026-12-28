@@ -28,7 +28,8 @@
 //
 // Buttons as the original's US release: Cross (BTN_JUMP) or Start decide,
 // Triangle (BTN_BACKDASH) goes back; R1/L1 (BTN_BAT/BTN_MIST) move the name
-// field's cursor. A keyboard can also type the name (type_char).
+// field's cursor; on the cards either of them, L2 or R2 goes to the other
+// card. A keyboard can also type the name (type_char).
 #include <cstdint>
 #include <string>
 #include <vector>
