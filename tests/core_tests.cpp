@@ -1018,6 +1018,28 @@ static void test_clock_meeting() {
   CHECK(s.step == ClockMeeting::Turning, "skipping sends her straight off");
 }
 
+// Where each stage's dialogue tables are (cutscene.json): they lie end to end,
+// padded to 4 bytes, so a place that is off shows without the disc.
+static void test_cutscene_places() {
+  std::ifstream f(std::string(REQUIEM_CONTENT_DIR) + "/importer/cutscene.json", std::ios::binary);
+  const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  Json cfg;
+  std::string err;
+  CHECK(parse_json(text, cfg, err), "cutscene.json: %s", err.c_str());
+  int checked = 0;
+  for (const auto& [stage, t] : cfg["stages"].o) {
+    if (!t.has("names")) continue;
+    const auto at = [&t = t](const char* what) { return std::stoi(t[what].a[0].as_string(), nullptr, 0); };
+    const int portraits = at("portrait_palettes"), texts = at("text_palettes"), sweep = at("sweep"), names = at("names");
+    // Portrait palettes, two 16-bit places in video memory, then as many text palettes.
+    CHECK(sweep - texts == texts - portraits - 4, "%s: the sweep follows the text palettes", stage.c_str());
+    CHECK(names - sweep == 2 * t["sweep"].a[1].as_int(), "%s: the names follow the sweep", stage.c_str());
+    if (t.has("actor_anims")) CHECK(at("actor_anims") >= names + 4 * t["names"].a[1].as_int(), "%s: the poses come after the names", stage.c_str());
+    ++checked;
+  }
+  CHECK(checked >= 11, "every stage with tables (%d)", checked);
+}
+
 // Maria in the Royal Chapel (chapel_meeting.h): the actors by themselves,
 // then the whole scene in a made-up room with a made-up script.
 static CutsceneData made_up_chapel_talk() {
@@ -6778,6 +6800,7 @@ int main() {
   test_doppelganger(have_tables);
   test_maria_scene();
   test_clock_meeting();
+  test_cutscene_places();
   test_chapel_meeting();
   test_center_chamber();
   test_sealed_door();

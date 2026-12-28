@@ -93,9 +93,17 @@ To run on the Mac:
   Maria's feet on the two steps, the ring, out and in again; then once more
   from an older save, pressing Start.
 
-Noticed, not changed: `cutscene.json` "bo5" (Maria after the Hippogryph) has
-its sweep, names and actor_anims 4 bytes later than the same reckoning gives
-(0xB8C, 0xC1C, 0xC24). If Alucard's box there is headed "Maria", that is why.
+Also corrected: `cutscene.json` "bo5" (Maria after the Hippogryph) had its
+sweep, names and actor_anims 4 bytes too far on (now 0xB8C, 0xC1C, 0xC24). Every
+other stage's tables lie end to end, which a core test now checks. Worked out
+without the disc; to confirm on the Mac:
+
+```sh
+python3 -c 'import struct,sys;b=open(sys.argv[1],"rb").read();print(b[0xC24:0xC2A].hex(),[bytes(c+32 for c in b[p-0x80180000:p-0x80180000+7] if c<96) for p in struct.unpack_from("<2I",b,0xC1C)])' DIR/BOSS/BO5/BO5.BIN
+```
+
+It should print `300208030804`, then names starting Alucard and Maria. By hand: his
+box is headed Alucard and hers Maria.
 
 ## Done 2026-12-28: the rough visuals
 
