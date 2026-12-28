@@ -27,9 +27,10 @@
 //
 // Drawn with your disc's menu font (8x8), Alucard's portrait and the item
 // icons (import_items.cpp); without them, the engine's own font and
-// plain boxes. Not done: the 12x16 font the original uses for descriptions
-// and relic names (the 8x8 one stands in), the ATT/DEF labels and the relic
-// switches' pictures, and the button settings' remapping.
+// plain boxes. The original writes ATT, DEF, the descriptions and the relic
+// names in the console's own 12x16 letters, which aren't on the disc; the
+// 8x8 ones stand in. Not done: the relic switches' pictures, and the button
+// settings' remapping.
 #include <array>
 #include <cstdint>
 #include <string>

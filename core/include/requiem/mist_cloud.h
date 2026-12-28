@@ -19,10 +19,10 @@
 //   outline again while the cloud fades out at 16 a frame; 25 frames later
 //   the effect is over and the player may finish changing back.
 //
-// TODO(owner-art): the original also stretches Alucard's own sprite over the
-// ring (16 more pieces, textured from his current frame) as it forms and
-// re-forms, which is what makes him dissolve into the mist. Not drawn here;
-// he simply disappears into, and reappears from, the cloud.
+// - His own picture, as it was when the change began, is stretched over the
+//   ring in the cloud's colours: sixteen pieces from the rim (dark) to the
+//   middle, as bright as the cloud is faint, so that he dissolves into it
+//   and gathers out of it.
 #include <array>
 #include <cstdint>
 
@@ -41,6 +41,7 @@ struct MistCloud {
     fx x = 0, y = 0;                 // room position, 16.16
     int angle1 = 0, angle2 = 0;      // the point's direction from the middle; its sway
     int size = 0;                    // reach
+    int u = 0, v = 0;                // its place on his picture
     int home_x = 0, home_y = 0;      // turning back: its place relative to the player
   };
   int step = OFF, timer = 0;
@@ -56,10 +57,14 @@ struct MistCloud {
   // and, 12 frames into turning back, 0x1D).
   std::array<uint16_t, 16> palette{}, palette_target{};
   int palette_steps = 0, palette_wait = 0;
+  int frame = 0, mid_u = 0, mid_v = 0;  // his picture: which, and its middle
+  bool as_bat = false;
   uint32_t rng = 0x27182818u;
 
   bool active() const { return step != OFF; }
-  void start(const Player& p, const HudLayout& tables, bool gas = false);  // `gas`: in the Gas Cloud's colours
+  // `gas`: in the Gas Cloud's colours. `was`: his picture before the change
+  // (his animation then has none of its own); -1: the one he has.
+  void start(const Player& p, const HudLayout& tables, bool gas = false, int was = -1);
   void disperse(const Player& p, const HudLayout& tables);
   void update(const Player& p, uint32_t game_timer, const HudLayout& tables);
 };

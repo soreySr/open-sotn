@@ -511,6 +511,28 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
       }
       hall = true;
     }
+    // And for a stage that swaps some of its tiles' palettes for others of
+    // its own, each group of tiles by itself ("tile_palettes": the palette,
+    // its group, and the palette it takes in each state).
+    if (cfg.has("tile_palettes")) {
+      const auto& swaps = cfg["tile_palettes"].a;
+      const size_t states = swaps.empty() ? 0 : swaps[0]["looks"].a.size();
+      std::vector<std::pair<size_t, const Json*>> tiles;
+      for (size_t k = 0; k < bank.keys.size(); ++k)
+        for (const Json& s : swaps)
+          if (bank.keys[k].list < 0 && !bank.keys[k].alt && bank.keys[k].palette == int(num(s["palette"]))) tiles.push_back({k, &s});
+      std::ofstream f(art / (stage + ".hall.tiles"), std::ios::binary | std::ios::trunc);
+      f.write("RQHG", 4);
+      put_u32(f, uint32_t(states));
+      put_u32(f, uint32_t(tiles.size()));
+      for (const auto& [k, s] : tiles) {
+        if ((*s)["looks"].a.size() != states) { error = "tile_palettes: every palette needs as many looks"; return false; }
+        put_u32(f, uint32_t(k + 1));
+        put_u32(f, uint32_t((*s)["group"].as_int()));
+        for (const Json& look : (*s)["looks"].a) write_u32s(f, gfx.tile(bank.keys[k].page, bank.keys[k].cell, int(num(look)), false));
+      }
+      hall = true;
+    }
     bool pages = false;
     if (cfg.has("scenery_pages")) {
       struct Pic { int page, palette; bool lit; };

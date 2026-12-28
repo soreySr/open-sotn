@@ -15,13 +15,13 @@ namespace {
 // sees it: the corners and side middles of the frame's picture rectangle,
 // mirrored when facing left. Without your disc's animations: the body's
 // standing box.
-struct Star { int x0[8], y0[8], x1[8], y1[8]; int cx, cy; };
+struct Star { int x0[8], y0[8], x1[8], y1[8]; int cx, cy, side, top, w, h; };
 
-Star frame_star(const Player& p) {
+Star frame_star(const Player& p, int was = -1) {
   int bx = -8, by = -24, w = 16, h = 48;
   if (const PlayerAnimData* d = p.anim.data) {
-    const int f = p.anim.frame();
-    const FrameSet set = frame_set_of(p.anim.anim);
+    const int f = was >= 0 ? was : p.anim.frame();
+    const FrameSet set = was >= 0 ? FrameSet::Alucard : frame_set_of(p.anim.anim);
     const std::vector<PlayerAnimData::Box>* boxes =
         set == FrameSet::Bat ? &d->bat_frames : set == FrameSet::Alucard ? &d->frames : nullptr;
     if (boxes && f > 0 && f < int(boxes->size()) && (*boxes)[size_t(f)].w > 0) {
@@ -41,6 +41,10 @@ Star frame_star(const Player& p) {
   for (int k = 0; k < 8; ++k) { s.x0[k] = xs0[k]; s.y0[k] = ys0[k]; s.x1[k] = xs1[k]; s.y1[k] = ys1[k]; }
   s.cx = X(w / 2);
   s.cy = T + h / 2;
+  s.side = s3;
+  s.top = T;
+  s.w = w;
+  s.h = h;
   return s;
 }
 
@@ -54,6 +58,21 @@ void ring_spot(const Star& s, const HudLayout& t, bool facing_left, int i, int& 
   } else {
     x = (s.x0[k] + s.x1[k]) / 2;
     y = (s.y0[k] + s.y1[k]) / 2;
+  }
+}
+
+// Notes which picture is stretched over the ring, and where on it each point
+// and the middle lie.
+void note_picture(MistCloud& m, const Star& s, const HudLayout& t, const Player& p, int was = -1) {
+  m.frame = was >= 0 ? was : p.anim.data ? p.anim.frame() : 0;
+  m.as_bat = was < 0 && frame_set_of(p.anim.anim) == FrameSet::Bat;
+  m.mid_u = s.w / 2;
+  m.mid_v = s.h / 2;
+  for (int i = 0; i < 16; ++i) {
+    int x, y;
+    ring_spot(s, t, p.facing_left, i, x, y);
+    m.ring[size_t(i)].u = std::abs(x - s.side);
+    m.ring[size_t(i)].v = y - s.top;
   }
 }
 
@@ -71,14 +90,14 @@ uint16_t shade_toward(uint16_t target, uint16_t col) {
 
 }  // namespace
 
-void MistCloud::start(const Player& p, const HudLayout& t, bool gas) {
+void MistCloud::start(const Player& p, const HudLayout& t, bool gas, int was) {
   const uint32_t keep = rng;
   *this = MistCloud{};
   rng = keep;
   auto rnd = [this]() { rng = rng * 1103515245u + 12345u; return int(rng >> 16) & 0xFFF; };
   for (int& ph : phase) ph = rnd();
   level.fill(0xEF);
-  const Star s = frame_star(p);
+  const Star s = frame_star(p, was);
   for (int i = 0; i < 16; ++i) {
     Point& pt = ring[size_t(i)];
     int x, y;
@@ -93,6 +112,7 @@ void MistCloud::start(const Player& p, const HudLayout& t, bool gas) {
   cur_y = s.cy - fx_floor(p.y);
   mid_x = fx_from_int(s.cx);
   mid_y = fx_from_int(s.cy);
+  note_picture(*this, s, t, p, was);
   step = GATHER;
   timer = 0;
   intensity = 0;
@@ -111,6 +131,7 @@ void MistCloud::disperse(const Player& p, const HudLayout& t) {
     ring[size_t(i)].home_x = x - px;
     ring[size_t(i)].home_y = y - py;
   }
+  note_picture(*this, s, t, p);
   target_x = s.cx - px;
   target_y = s.cy - py;
   mid_x = p.x;
@@ -257,6 +278,32 @@ void draw_mist_cloud(Framebuffer& fb, const SpriteBank& bank, const MistCloud& m
   };
   const double cx = fx_floor(p.x) + m.cur_x - cam_x, cy = fx_floor(p.y) + m.cur_y - cam_y;
   const int I = m.intensity;
+  // Himself, stretched over the ring.
+  const PlayerAnimData* d = p.anim.data;
+  const auto* pics = !d ? nullptr : m.as_bat ? &d->bat_pictures : &d->pictures;
+  const double faint = 0xFF - I;
+  if (faint >= 0x10 && pics && m.frame > 0 && m.frame < int(pics->size()) && (*pics)[size_t(m.frame)].w > 0) {
+    const PlayerAnimData::Picture& pic = (*pics)[size_t(m.frame)];
+    const bool indexed = pic.index.size() == pic.pixels.size();
+    auto his = [&](int sx, int sy, double fu, double fv, double grey) {
+      const int u = std::clamp(int(fu), 0, pic.w - 1), v = std::clamp(int(fv), 0, pic.h - 1);
+      const size_t at = size_t(v) * size_t(pic.w) + size_t(u);
+      if (!indexed || !(pic.pixels[at] >> 24)) return;
+      const uint16_t c = (*pal)[pic.index[at] & 15];
+      if (!c) return;
+      const uint32_t t = psx_rgb(c), b = fb.get(sx, sy);
+      auto add = [&](int back, int front) { return uint8_t(std::min(255, back + int(front * grey / 128))); };
+      fb.put(sx, sy, rgb(add(red(b), red(t)), add(green(b), green(t)), add(blue(b), blue(t))));
+    };
+    for (int j = 0; j < 16; ++j) {
+      const MistCloud::Point& a = m.ring[size_t(j)];
+      const MistCloud::Point& b = m.ring[size_t((j + 1) % 16)];
+      shaded_triangle(fb, {double(fx_floor(a.x) - cam_x), double(fx_floor(b.x) - cam_x), cx},
+                      {double(fx_floor(a.y) - cam_y), double(fx_floor(b.y) - cam_y), cy},
+                      {double(a.u), double(b.u), double(m.mid_u)}, {double(a.v), double(b.v), double(m.mid_v)},
+                      {0.0, 0.0, faint}, his);
+    }
+  }
   for (int j = 0; j < 16; ++j) {
     const MistCloud::Point& a = m.ring[size_t(j)];
     const MistCloud::Point& b = m.ring[size_t((j + 1) % 16)];

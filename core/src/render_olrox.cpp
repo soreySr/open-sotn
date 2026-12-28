@@ -162,7 +162,8 @@ void draw_fountain(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y, in
 bool draw_quarters_special(Framebuffer&, const Enemy& e, int, int) {
   switch (e.kind) {  // boxes only
     case EnemyKind::ValhallaPart: case EnemyKind::BladeSoldierBlade: case EnemyKind::BladeMasterBlade:
-    case EnemyKind::ParanthropusClub: case EnemyKind::ArmorLordReach: return true;
+    case EnemyKind::ParanthropusClub: case EnemyKind::ArmorLordBurn: return true;
+    case EnemyKind::ArmorLordReach: return e.frame == 0;  // but for the flash of its swing
     default: return false;
   }
 }

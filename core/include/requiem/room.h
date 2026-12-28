@@ -32,12 +32,19 @@ struct Tileset {
 // Pictures drawn again in other palette states, for the few palettes an
 // object changes over time (the Castle Entrance's first hallway: dark,
 // dark during a flash, then the lights coming on). By picture id; ids not
-// listed look the same in every state.
+// listed look the same in every state. Where parts of a room change by
+// themselves (the Castle Keep's lamps) each picture also has a group, and
+// each group a state of its own.
 struct ShadeTiles {
+  static constexpr int GROUPS = 8;
   int states = 0;
   std::vector<int> slot;          // by picture id: -1, or where its states start
+  std::vector<int> group;         // slot's group (empty: all go together)
   std::vector<uint32_t> pixels;   // slot's states, 256 pixels each
-  const uint32_t* tile(int id, int state) const {
+  // `by_group`: each group's state, for pictures that have groups.
+  const uint32_t* tile(int id, int state, const int* by_group = nullptr) const {
+    if (!group.empty() && by_group && id > 0 && id < int(slot.size()) && slot[size_t(id)] >= 0)
+      state = by_group[group[size_t(slot[size_t(id)])]];
     if (state < 0 || state >= states || id <= 0 || id >= int(slot.size()) || slot[size_t(id)] < 0) return nullptr;
     return pixels.data() + (size_t(slot[size_t(id)]) * size_t(states) + size_t(state)) * 256;
   }

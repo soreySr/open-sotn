@@ -29,6 +29,7 @@ bool has_cloak(const Status& s, int id) { return s.body_count[size_t(id)] || s.e
 constexpr int kEmptyBody[5] = {0, item::EMPTY_HEAD, item::NO_ARMOR, item::NO_CAPE, item::NO_ACCESSORY};
 constexpr int SFX_UI_CONFIRM = sfx::UI_CONFIRM, SFX_UI_MOVE = sfx::UI_MOVE, SFX_UI_ERROR = sfx::UI_ERROR;
 constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E, FONT_RED = 0x15D;
+constexpr int FONT_CIRCLE = 0xC8, FONT_SQUARE = 0xCA;  // the button symbols (letters are numbered from the space)
 constexpr int CH_CIRCLE = 0xE8, CH_SQUARE = 0xEA;  // the font's button pictures
 constexpr int OFFSET_X = 12;  // the 360-wide windows centred on the 384-wide screen
 
@@ -795,12 +796,12 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.digits(s.time_seconds(), ox + 208 + 104, 192, 2);
       }
       const int x = full ? 248 : 232, y = full ? 88 : 80;
-      // TODO: the original draws "ATT" and "DEF" in its 12x16 font, and the
-      // buttons' symbols beside the hands' attack.
+      // The original writes these two in the console's own 12x16 letters,
+      // which aren't on the disc.
       P.str("ATT", ox + x, y + 2);
-      P.str("[]", ox + x + 44, y);
+      P.font ? P.chr(FONT_SQUARE, ox + x + 44, y) : P.str("[]", ox + x + 44, y);
       P.num(s.attack_hands[0], ox + x + 76, y);
-      P.str("()", ox + x + 44, y + 10);
+      P.font ? P.chr(FONT_CIRCLE, ox + x + 44, y + 10) : P.str("()", ox + x + 44, y + 10);
       P.num(s.attack_hands[1], ox + x + 76, y + 10);
       P.str("DEF", ox + x, y + 26);
       P.num(s.defense, ox + x + 76, y + 26);

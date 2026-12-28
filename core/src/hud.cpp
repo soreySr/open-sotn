@@ -68,7 +68,13 @@ int HudState::rand8() {
   return int(rng >> 16) & 0xFF;
 }
 
+int HudState::hp_colours(const Status& s) const {
+  const int shown = display_hp < 0 ? s.hp : display_hp;
+  return shown == s.hp_max ? 2 : shown <= s.hp_max / 4 ? 3 : 1;
+}
+
 void HudState::update(const Status& s, bool has_subweapon) {
+  ++clock;
   // The HP shown catches up with the real HP.
   if (display_hp < 0) display_hp = s.hp;
   const int diff = s.hp - display_hp;
@@ -137,9 +143,12 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   // The frames: HP orb, then the sub-weapon box.
   draw_frame(fb, bank, hud_frame::SPRITE + 4, 0, 0);
   draw_frame(fb, bank, hud_frame::SPRITE + 3, 0, 0);
-  // MP: mp * 50 / mp_max rows of the gauge. TODO: the original swaps in a
-  // glowing palette (PAL_CC_MAGIC_HUD_EFFECT) once the gauge is full.
-  draw_mp_gauge(fb, bank, sp[5], s.mp_max > 0 ? s.mp * 50 / s.mp_max : 0);
+  // MP: mp * 50 / mp_max rows of the gauge, in the glowing palette when full.
+  constexpr int kFull = 50, kGlowing = 0x162;
+  const int rows = s.mp_max > 0 ? s.mp * kFull / s.mp_max : 0;
+  HudLayout::Sprite gauge = sp[5];
+  if (rows >= kFull && bank.palettes.find(kGlowing)) gauge.palette = kGlowing;
+  draw_mp_gauge(fb, bank, gauge, rows);
 
   // The sub-weapon: its icon added in, the sparkle, the corner piece.
   if (subweapon > 0 && subweapon < 10) {
@@ -150,8 +159,7 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   }
 
   // HP: up to four digits, leading zeros hidden; spread out below 100.
-  // TODO: the original animates the digits' palette (bold when full, yellow
-  // under a quarter: func_800EA5E4 1-3); drawn in the normal palette here.
+  // Their colours follow how much is left (HudState::hp_colours).
   const int hp = std::max(0, std::min(9999, state.display_hp < 0 ? s.hp : state.display_hp));
   int x0, spacing, hidden;
   if (hp > 999) { hidden = 0; spacing = 6; x0 = 3; }
@@ -161,9 +169,10 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   for (int k = 0; k < 4; ++k)
     if (k >= hidden || k == 3) draw_frame(fb, bank, hud_frame::HP_DIGIT + hp_digits[k], x0 + spacing * k, sp[6].y);
 
-  // Hearts: four digits 4 px apart, leading zeros hidden. TODO: they flicker
-  // between palettes 0x196 and 0x193 while a sub-weapon's item crash is
-  // possible (func_800FE3C4), once sub-weapons can be used.
+  // Hearts: four digits 4 px apart, leading zeros hidden. They flicker while
+  // there are enough of them for the sub-weapon he carries.
+  constexpr int kFlicker = 0x193;
+  const int heart_palette = state.enough_hearts && !(state.clock & 2) && bank.palettes.find(kFlicker) ? kFlicker : sp[10].palette;
   const int hearts = std::max(0, std::min(9999, s.hearts));
   int hx;
   if (hearts > 999) { hidden = 0; hx = 0x3B; }
@@ -172,7 +181,7 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   const int heart_digits[4] = {hearts / 1000, hearts / 100 % 10, hearts / 10 % 10, hearts % 10};
   for (int k = 0; k < 4; ++k)
     if (k >= hidden || k == 3)
-      draw_frame(fb, bank, hud_frame::HEART_DIGIT + heart_digits[k], hx + 4 * k, sp[10].y, 0x8000 | sp[10].palette);
+      draw_frame(fb, bank, hud_frame::HEART_DIGIT + heart_digits[k], hx + 4 * k, sp[10].y, 0x8000 | heart_palette);
 }
 
 // --- announcements ---------------------------------------------------------

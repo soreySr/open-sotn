@@ -85,11 +85,13 @@ bool Mechanisms::spawn_keep(Mechanism& m, Room& room, const CastleFlags& f) {
     case Kind::KpLampLight:
       m.z = 0x70;
       m.step = f.has(UpperFlag(lamp_bit(m.params))) ? 3 : 1;
+      if (m.step == 1) m.z = 0x5C;  // unlit: a black shape on the wall
       break;
     case Kind::KpSwitch:
       m.half_w = m.half_h = 6;
       if (f.has(UpperFlag::KeepStairs)) {
         m.frame = 4;
+        m.palette = 1;
         m.step = 3;
         room.apply_swap("keep_switch_1");
       } else {
@@ -162,6 +164,22 @@ bool Mechanisms::spawn_keep(Mechanism& m, Room& room, const CastleFlags& f) {
   return true;
 }
 
+std::array<int, 8> Mechanisms::keep_tile_looks(const Room& room, const CastleFlags& f) const {
+  constexpr int LAMPS = 4, REST = 4, LIT = 1, FLICKER = 2, HOLD = 5;
+  std::array<int, 8> looks;
+  looks.fill(-1);
+  if (room.stage != "top") return looks;
+  for (int g = 0; g <= REST; ++g) looks[size_t(g)] = f.has(UpperFlag::KeepLiftLit) ? LIT : -1;
+  for (const Mechanism& m : list) {
+    if (m.kind == Kind::KpLift && m.step == 1 && m.sub >= 3)
+      for (int g = 0; g <= REST; ++g) looks[size_t(g)] = 0;
+    // A burning lamp: three looks in turn, the last held twice as long.
+    if (m.kind == Kind::KpLampLight && m.step == 3 && m.params >= 0 && m.params < LAMPS && m.count >= HOLD)
+      looks[size_t(m.params)] = FLICKER + std::min((m.count / HOLD + 3) % 4, 2);
+  }
+  return looks;
+}
+
 void Mechanisms::update_keep(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
                              std::vector<Mechanism>& made) {
   const int x = fx_floor(m.x), y = fx_floor(m.y);
@@ -188,10 +206,12 @@ void Mechanisms::update_keep(Mechanism& m, bool hit, Room& room, Player& p, int 
       break;
     }
     case Kind::KpLift: {
+      // Its colours run through nine palettes, faster under his feet.
+      if (++m.pose % (standing_on(p, m) ? 6 : 8) == 0) m.palette = (m.palette + 1) % 9;
       if (m.step == 1) {
-        // Asleep: his first step on it wakes the lamps' glow (three steps,
+        // Asleep: his first step on it wakes the lamps' glow (two steps,
         // six frames each), then it sets off up.
-        if (m.sub == 0 && standing_on(p, m)) m.sub = 1;
+        if (m.sub == 0 && standing_on(p, m)) { m.sub = 1; m.pose_timer = 4; }
         if (m.sub > 0 && ++m.pose_timer >= 6) {
           m.pose_timer = 0;
           if (++m.sub > 3) {
@@ -242,6 +262,7 @@ void Mechanisms::update_keep(Mechanism& m, bool hit, Room& room, Player& p, int 
       }
       if (m.step == 3) {
         m.frame = 0xB;
+        m.z = 0x70;
         m.blend = 0x30;  // added
         m.shade = 0x80;
         m.palette = (m.count++ & 2) ? 0 : 1;

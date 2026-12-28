@@ -31,8 +31,7 @@
 // crouching; whether the vial itself hits enemies (it does here, without
 // breaking); where the four flames stand (12 px apart in front here) and
 // which of the eight flame pictures each shows (cycling every 4 frames
-// here); the stopwatch's digit pictures (digit n at u 8n assumed); the
-// rebound-stone sparks a dagger makes on a wall (not drawn).
+// here); the stopwatch's digit pictures (digit n at u 8n assumed).
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -96,6 +95,8 @@ class Subweapons {
  public:
   std::vector<SubShot> shots;
   int time_stop = 0;           // frames the stopwatch still holds time (0: running)
+  struct Spark { int maker = 0, kind = 0; fx x = 0, y = 0; };
+  std::vector<Spark> sparks;   // what flew off them this frame (hero_effects.h; drawing only)
   std::vector<int> sounds;     // effects started this frame
 
   void clear() { shots.clear(); time_stop = 0; sounds.clear(); }

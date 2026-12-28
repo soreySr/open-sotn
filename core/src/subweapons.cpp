@@ -118,6 +118,7 @@ bool Subweapons::throw_from(int weapon, const Player& p, uint32_t& next_id) {
 void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y, int view_w,
                         const std::function<int()>& random, uint32_t& next_id) {
   sounds.clear();
+  sparks.clear();
   std::vector<SubShot> made;
   for (SubShot& s : shots) {
     if (!s.alive) continue;
@@ -135,6 +136,7 @@ void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y,
               s.timer = 64;
               s.step = 2;
               s.can_hit = false;
+              sparks.push_back({maker::SPARKS, 0, fx_from_int(ahead), s.y});
               sounds.push_back(sfx::UI_SUBWEAPON_TINK);
               break;
             }
@@ -263,7 +265,7 @@ void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y,
             if (++s.timer >= 4) { s.shade = 255; sounds.push_back(sfx::UI_SUBWEAPON_TINK); s.step = 6; s.timer = 0; }
             break;
           case 6:
-            if (++s.timer > 14) s.step = 7;
+            if (++s.timer > 14) { s.step = 7; sparks.push_back({maker::SPLASH, 14, s.x, s.y}); }
             break;
           case 7:
             time_stop = 0;

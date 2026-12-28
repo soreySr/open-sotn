@@ -28,6 +28,8 @@
 #include "requiem/collision.h"
 #include "requiem/font.h"
 #include "requiem/trig.h"
+#include "render_quad.h"
+#include "requiem/after_images.h"
 #include "requiem/hero_lights.h"
 #include "requiem/transform_fx.h"
 #include "requiem/water_effects.h"
@@ -467,6 +469,8 @@ bool g_player_hidden = false;  // set per frame by Game::render (set_player_hidd
 
 // The player's picture as it stands this frame, without the transformation
 // effect.
+const AfterImages* g_after_images = nullptr;  // behind him (set_after_images)
+const HeroEffects* g_hero_effects = nullptr;  // what flies off him (set_hero_effects)
 const HeroLights* g_hero_lights = nullptr;  // the light on him (set_hero_lights)
 const TransformFx* g_transform_fx = nullptr;  // set per frame by Game::render (set_transform_fx)
 
@@ -690,12 +694,15 @@ void blit_tile(Framebuffer& fb, const uint32_t* px, int sx, int sy, int flags) {
     }
 }
 
+// Each tile group's palette state (ShadeTiles::group; -1: the ordinary pictures).
+int g_group_shades[ShadeTiles::GROUPS] = {-1, -1, -1, -1, -1, -1, -1, -1};
+
 // Draw a tile layer of w x h tiles scrolled to (scroll_x, scroll_y), the way
 // the original walks its layers: tiles before the layer's start or past its
 // end are simply not drawn, unless the layer wraps every 16 tiles.
 void draw_layer(Framebuffer& fb, const Tileset& ts, const std::vector<uint16_t>& ids, int w, int h,
                 int scroll_x, int scroll_y, int flags, const ShadeTiles* shade = nullptr, int state = -1) {
-  if (state < 0) shade = nullptr;
+  if (state < 0 && (!shade || shade->group.empty())) shade = nullptr;
   const bool wrap = flags & layer::WRAP_BG;
   const int sub_x = scroll_x & 15, sub_y = scroll_y & 15;
   int start_tx = scroll_x >> 4, start_ty = scroll_y >> 4;
@@ -711,7 +718,7 @@ void draw_layer(Framebuffer& fb, const Tileset& ts, const std::vector<uint16_t>&
       if (tx < 0) continue;
       if (tx >= w) break;
       const int id = ids[size_t(ty) * w + tx];
-      const uint32_t* px = shade ? shade->tile(id, state) : nullptr;
+      const uint32_t* px = shade ? shade->tile(id, state, g_group_shades) : nullptr;
       if (!px) px = ts.tile(id);
       if (px) blit_tile(fb, px, x0, y0, flags);
     }
@@ -1286,7 +1293,7 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
   switch (m.kind) {
     case K::OwLift: {
       const int top = std::max(0x300 - cam_y, -16);
-      if (sy - 0x22 > top) fb.fill_rect(sx - 4, top, 2, sy - 0x22 - top, rgb(120, 100, 80));  // TODO(verify): the rope's look
+      if (sy - 0x22 > top) draw_lift_rope(fb, sx - 4, top, sy - 0x22);
       if (set1 && set1->has_frame(m.frame)) draw_sprite(fb, g_sprite_bank->palettes, *set1, m.frame, sx, sy, d);
       else draw_standin(fb, sx - 20, sy - 36, 40, 56, Standin::Platform, "lift");
       break;
@@ -1316,7 +1323,7 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
         for (int k = 0; k <= 32; ++k)  // a bar out to where it is struck
           fb.fill_rect(sx - (isin(m.rotate) * k >> 12) - 2, sy + (icos(m.rotate) * k >> 12) - 2, 4, 4, rgb(150, 150, 160));
       }
-      if (m.timer > 0) draw_standin(fb, fb.width() / 2 - 48, 0x30, 96, 16, Standin::Effect, "lift on");  // TODO(verify): the notice's place
+      if (m.timer > 0) draw_lift_notice(fb, m.timer, g_screen_off);
       break;
     default:
       break;
@@ -1325,7 +1332,7 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
 
 // The cracked wall (the stage's set 1: its cracks over the tiles), the lift
 // behind it (set 1, added over what is behind), and the chips and stones
-// (small squares; TODO(verify): their pictures). Without the pictures: a
+// (render_outer_wall.cpp). Without the pictures: a
 // box per crack, a platform.
 const Framebuffer* stage_picture(const char* name, int palette, int frame = 1);
 
@@ -1421,6 +1428,7 @@ void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
     return;
   }
   if (w.kind == 2) {  // veils of fog, a 4 x 9 grid swaying, half see-through
+    if (draw_outer_wall_fog(fb, *g_mechs, off)) return;
     int px = -(g_mechs->cam_x * 5) / 4, py = -(w.cam_y * 5) / 4;
     while (px < -0x90) px += 0x90;
     while (py < -0x14A) py += 0x14A;
@@ -1526,72 +1534,12 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
       break;
     case K::OwChip:
     case K::OwStone: {
-      const int s = std::max(2, m.count);
-      fb.fill_rect(sx - s / 2, sy - s / 2, s, s, rgb(130, 120, 110));
+      draw_wall_stone(fb, sx, sy, m.kind == K::OwChip ? 4 : std::max(2, m.count), m.rotate);
       break;
     }
     default:
       break;
   }
-}
-
-// The view through the Outer Wall's spyglass, over everything: the screen
-// whitening, then black with the eyepiece's window on the sea (simple
-// shapes for now), the fish leaping in it, the window shutting and the
-// black parting again.
-void spyglass_view(Framebuffer& fb) {
-  if (!g_mechs || !g_mechs->spyglass.phase) return;
-  const Mechanisms::SpyglassView& v = g_mechs->spyglass;
-  const int ox = g_screen_off, w = fb.width(), h = fb.height();
-  if (v.phase == 1) {
-    for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x) {
-        const uint32_t c = fb.get(x, y);
-        auto up = [&](int k) { return uint8_t(std::min(255, k + v.white)); };
-        fb.put(x, y, rgb(up(red(c)), up(green(c)), up(blue(c))));
-      }
-    return;
-  }
-  if (v.phase == 4) {  // the black halves drawing apart
-    const int top = 0x80 - v.part, bottom = 0x80 + v.part;
-    if (top > 0) fb.fill_rect(0, 0, w, top, rgb(0, 0, 0));
-    if (bottom < h) fb.fill_rect(0, bottom, w, h - bottom, rgb(0, 0, 0));
-    return;
-  }
-  fb.fill_rect(0, 0, w, h, rgb(0, 0, 0));
-  const int x0 = ox + 0x40, side = 0x80;
-  const int y0 = 0x40 + v.shut, y1 = 0xC0 - v.shut;
-  if (y1 <= y0) return;
-  const int bright = std::min(0x20, v.lens) * 8;  // 0..256
-  auto shade = [&](int r, int g, int b) {
-    return rgb(uint8_t(r * bright >> 8), uint8_t(g * bright >> 8), uint8_t(b * bright >> 8));
-  };
-  const int horizon = 0x80;
-  for (int y = y0; y < y1; ++y)
-    fb.fill_rect(x0, y, side, 1, y < horizon ? (v.clear ? shade(110, 150, 220) : shade(70, 80, 100))
-                                             : (v.clear ? shade(30, 70, 150) : shade(30, 45, 70)));
-  auto clip_rect = [&](int x, int y, int rw, int rh, uint32_t c) {
-    const int ya = std::max(y, y0), yb = std::min(y + rh, y1);
-    const int xa = std::max(x, x0), xb = std::min(x + rw, x0 + side);
-    if (xb > xa && yb > ya) fb.fill_rect(xa, ya, xb - xa, yb - ya, c);
-  };
-  if (v.ship && v.distance > 0) {  // the ship on the horizon, nearer as it zooms
-    const int sw = std::max(2, 40 * 0x380 / v.distance), sh = std::max(2, 24 * 0x380 / v.distance);
-    clip_rect(ox + 0x80 - sw / 2, horizon - sh, sw, sh, shade(60, 50, 40));
-    if (v.clear) clip_rect(ox + 0x80 - sw / 2, horizon, sw, sh / 2, shade(25, 50, 110));
-  }
-  for (const Mechanism& m : g_mechs->list)
-    if (m.kind == Mechanism::Kind::OwFish && !m.gone && m.frame) {
-      const int s = std::max(2, 8 * m.scale / 0x100);
-      clip_rect(ox + fx_floor(m.x) - s / 2, fx_floor(m.y) - s / 2, s, s, shade(220, 220, 230));
-    }
-  // The eyepiece's rim.
-  const int rim = std::min(0x30, v.rim) * 5;
-  const uint32_t rc = rgb(uint8_t(rim), uint8_t(rim), uint8_t(rim));
-  fb.fill_rect(x0, y0, side, 1, rc);
-  fb.fill_rect(x0, y1 - 1, side, 1, rc);
-  fb.fill_rect(x0, y0, 1, y1 - y0, rc);
-  fb.fill_rect(x0 + side - 1, y0, 1, y1 - y0, rc);
 }
 
 // One of the ferry's pictures cut from its texture page (<stage>_ferry,
@@ -1825,8 +1773,8 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       }
       continue;
     }
-    if (m.kind == Mechanism::Kind::CvLeak || m.kind == Mechanism::Kind::CvGlint || m.kind == Mechanism::Kind::KpLampLight ||
-        m.kind == Mechanism::Kind::KpLamp) {
+    if (m.kind >= Mechanism::Kind::KpLift && m.kind <= Mechanism::Kind::KpWall && draw_keep_part(fb, m, sx, sy, cam_y)) continue;
+    if (m.kind == Mechanism::Kind::CvLeak || m.kind == Mechanism::Kind::CvGlint) {
       // The caverns' leak in its own colours, and the glint off broken ice added in.
       const SpriteSet* own = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_ovl1") : nullptr;
       if (!m.frame || !own || !own->has_frame(m.frame)) continue;
@@ -2132,7 +2080,9 @@ void draw_room_fg_front(Framebuffer& fb, const Room& room, int cam_x, int cam_y,
 
 }  // namespace
 
-void draw_spyglass_view(Framebuffer& fb) { spyglass_view(fb); }
+void draw_spyglass_view(Framebuffer& fb) {
+  if (g_mechs) draw_spyglass_scene(fb, *g_mechs, g_screen_off);
+}
 
 const SpriteBank* g_sprite_bank = nullptr;
 const ItemDb* g_item_db = nullptr;
@@ -2240,6 +2190,7 @@ void set_hand_fx(const FxList* list, int screen_x) { g_hand_fx = list; g_hand_fx
 void set_shield_picture(const WeaponPicture* w, bool flying) { g_shield = w; g_shield_flying = flying; }
 void draw_hero(Framebuffer& fb, const Player& p, int x, int y) { draw_player(fb, p, x, y); }
 void set_hall_shade(int state) { g_hall_shade = state; }
+void set_group_shades(const std::array<int, 8>& states) { std::copy(states.begin(), states.end(), g_group_shades); }
 void set_background_effects(int sky_angle, int glare) { g_sky_angle = sky_angle; g_glare = glare; }
 const TwinBossFight* g_twin = nullptr;
 void set_twin_fight(const TwinBossFight* t) { g_twin = t; }
@@ -2255,6 +2206,61 @@ void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
 void set_player_shadow(const Player::Shadow* shadow) { g_player_shadow = shadow; }
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
 void set_hero_lights(const HeroLights* lights) { g_hero_lights = lights; }
+void set_after_images(const AfterImages* images) { g_after_images = images; }
+void set_hero_effects(const HeroEffects* effects) { g_hero_effects = effects; }
+
+// Darkened and turned blue as they age; the darkest are mixed half and half
+// with what lies behind (those of their colours that can be).
+void draw_after_images(Framebuffer& fb, const AfterImages& images, const Player& who, int palette, int cam_x, int cam_y) {
+  if (!who.anim.data) return;
+  for (int i = 0; i < int(images.images.size()); ++i) {
+    if (!images.shows(i)) continue;
+    const AfterImages::Image& im = images.images[size_t(i)];
+    const auto* pics = frame_pictures(*who.anim.data, im.set);
+    const auto* boxes = frame_boxes(*who.anim.data, im.set);
+    if (!pics || !boxes || im.frame >= int(pics->size()) || (*pics)[size_t(im.frame)].w <= 0) continue;
+    const PlayerAnimData::Picture& pic = (*pics)[size_t(im.frame)];
+    const PlayerAnimData::Box box = (*boxes)[size_t(im.frame)];
+    const auto* colours = g_sprite_bank && pic.index.size() == pic.pixels.size()
+                              ? g_sprite_bank->palettes.find(im.palette ? im.palette : palette) : nullptr;
+    const int left = im.x - cam_x + (im.left ? 1 - box.x - box.w : box.x), top = im.y - cam_y + box.y;
+    const auto lit = [](int v, int light) { return uint8_t(std::min(255, v * light / 128)); };
+    for (int y = 0; y < pic.h; ++y)
+      for (int x = 0; x < pic.w; ++x) {
+        const size_t at = size_t(y) * size_t(pic.w) + size_t(im.left ? pic.w - 1 - x : x);
+        const uint16_t own = colours ? (*colours)[pic.index[at]] : 0x8000;
+        const uint32_t c = colours ? psx_rgb(own) : pic.pixels[at];
+        if (!(pic.pixels[at] >> 24) || !(c >> 24)) continue;
+        const uint32_t shade = rgb(lit(red(c), im.light), lit(green(c), im.light), lit(blue(c), im.blue));
+        const int px = left + x, py = top + y;
+        fb.put(px, py, im.sheer && (own & 0x8000) ? blend(fb.get(px, py), shade, 0x00) : shade);
+      }
+  }
+}
+
+void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y) {
+  if (!who.anim.data || frame_set_of(who.anim.anim) != FrameSet::Bat || at.scale <= 0) return;
+  const size_t frame = size_t(who.anim.frame());
+  const auto &pics = who.anim.data->bat_pictures;
+  const auto &boxes = who.anim.data->bat_frames;
+  if (frame >= pics.size() || frame >= boxes.size() || pics[frame].w <= 0) return;
+  const PlayerAnimData::Picture& pic = pics[frame];
+  const PlayerAnimData::Box box = boxes[frame];
+  const auto* colours = g_sprite_bank && pic.index.size() == pic.pixels.size() ? g_sprite_bank->palettes.find(palette) : nullptr;
+  const int cx = fx_floor(at.x) - cam_x, cy = fx_floor(at.y) - cam_y;
+  const auto lit = [&](int v) { return uint8_t(std::min(255, v * at.light / 128)); };
+  constexpr int REACH = 48;
+  for (int y = -REACH; y <= REACH; ++y)
+    for (int x = -REACH; x <= REACH; ++x) {
+      const auto back = [&](int v) { return int(std::floor(v * 256.0 / at.scale)); };
+      const int px = (at.left ? -back(x) : back(x)) - box.x, py = back(y) - box.y;
+      if (px < 0 || py < 0 || px >= pic.w || py >= pic.h) continue;
+      const size_t i = size_t(py) * size_t(pic.w) + size_t(px);
+      if (!(pic.pixels[i] >> 24)) continue;
+      const uint32_t c = colours ? psx_rgb((*colours)[pic.index[i]]) : rgb(40, 60, 160);
+      if (c >> 24) fb.put(cx + x, cy + y, blend(fb.get(cx + x, cy + y), rgb(lit(red(c)), lit(green(c)), lit(blue(c))), 0x20));
+    }
+}
 void set_water_effects(const WaterEffects* fx) { g_water_fx = fx; }
 std::string g_sprite_stage = "no3";
 int g_sprite_gfx_bank = -1;
@@ -3002,24 +3008,6 @@ void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
 }
 
-// The Armor Lord's fire (stand-ins: the original draws these from the
-// effects pages). A fire wave column: an orange box from its back edge to
-// its leading edge, `alpha` px up from its floor. The shield: a pale blue
-// pane before it while it is up. The burn it fades into: an orange column
-// sinking where it stood.
-void draw_armor_fire(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
-  const int x = fx_floor(e.x), y = fx_floor(e.y);
-  if (e.kind == EnemyKind::ArmorLordFlame) {
-    const int a = std::min(e.death_x, x), b = std::max(e.death_x, x);
-    fb.fill_rect(a - cam_x, y - e.alpha - cam_y, b - a, e.alpha, e.step == 2 ? rgb(200, 90, 30) : rgb(255, 140, 40));
-  } else if (e.step == 7 && e.step_s >= 1 && e.pose > 1) {  // the shield
-    fb.fill_rect(x + (e.flip ? 0x16 : -0x16) - 3 - cam_x, y - 4 - 24 - cam_y, 6, 48, rgb(150, 200, 255));
-  } else if (e.step == 9 && e.opacity <= 0) {  // burning away
-    const int h = std::max(0, 0x50 - e.timer2 / 4);
-    fb.fill_rect(x - 12 - cam_x, y + 40 - h - cam_y, 24, h, rgb(255, 120, 40));
-  }
-}
-
 // The Fishhead's leftovers (stand-ins; the original draws them as
 // primitives): a bubble is one blue pixel fading with its alpha, and the
 // embers a spent flame leaves are dimming orange pixels in its path.
@@ -3088,13 +3076,15 @@ void draw_shade_melt(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   const bool lib_fight_entity = e.kind >= EnemyKind::LesserDemon && e.kind <= EnemyKind::MudmanPiece;
   if (lib_fight_entity && !e.gone) draw_lib_fight_extras(fb, e, cam_x, cam_y, false);
+  draw_enemy_wake(fb, e, cam_x, cam_y);
   draw_enemy_body(fb, e, cam_x, cam_y);
   if (e.gone) return;
+  if (e.kind == EnemyKind::DiploFireball) draw_fireball_trail(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FishheadBubble || e.kind == EnemyKind::FishheadFlame) draw_fishhead_extras(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FrozenShade || e.kind == EnemyKind::FrozenShadeIcicle) draw_shade_polygons(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FrozenShade) draw_shade_melt(fb, e, cam_x, cam_y);
   if (lib_fight_entity) draw_lib_fight_extras(fb, e, cam_x, cam_y, true);
-  if (e.kind == EnemyKind::ArmorLord || e.kind == EnemyKind::ArmorLordFlame) draw_armor_fire(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::ArmorLord || e.kind == EnemyKind::ArmorLordFlame) draw_armor_lord_fire(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::PrizeDrop && e.step == 7 && e.alpha) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::AxeKnightBlue && e.spin) draw_knight_glow(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::SwordLord && e.step == 6 && e.step_s && e.timer2 < 5) draw_knight_glow(fb, e, cam_x, cam_y);
@@ -3117,6 +3107,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     return;
   }
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
+  if (draw_enemy_shape(fb, e, cam_x, cam_y)) return;
   if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
   if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
   if (draw_mine_special(fb, e, cam_x, cam_y) || draw_catacombs_special(fb, e, cam_x, cam_y)) return;
@@ -3161,11 +3152,18 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       e.step != 0)
     draw_plate_lord_limbs(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FlailGuardFlail && e.path.size() == 4) {
-    // Its chain: three links out from the guard's hand toward the ball.
-    // TODO(verify): the original draws them as 3 px squares of a texture
-    // on page 0x1A, darkened (0x30); a dark grey square stands in.
+    // Its chain: three links out from the guard's hand toward the ball,
+    // each a small round light shrunk to 3 px and darkened.
+    const Framebuffer* link = effect_picture_piece(13);
     const int x = e.path[0], y = e.path[1], dx = e.path[2] / 4, dy = e.path[3] / 4;
-    for (int k = 1; k <= 3; ++k) fb.fill_rect(x + dx * k - 3 - cam_x, y + dy * k - 3 - cam_y, 3, 3, rgb(0x50, 0x50, 0x58));
+    for (int k = 1; k <= 3; ++k) {
+      const int lx = x + dx * k - 3 - cam_x, ly = y + dy * k - 3 - cam_y;
+      constexpr int DARK = 0x30;
+      const Corner q[4] = {{double(lx), double(ly), 0, 0, DARK, DARK, DARK}, {lx + 3.0, double(ly), 32, 0, DARK, DARK, DARK},
+                           {double(lx), ly + 3.0, 0, 32, DARK, DARK, DARK}, {lx + 3.0, ly + 3.0, 32, 32, DARK, DARK, DARK}};
+      if (link) shade_quad(fb, link, q, QUAD_OVER);
+      else fb.fill_rect(lx, ly, 3, 3, rgb(0x50, 0x50, 0x58));
+    }
   }
   if (e.kind == EnemyKind::SkullLordEye && e.step == 1 && e.frame > 0) {
     // The red spot it looks with (page 0x13 in the red effect palette;
@@ -3287,7 +3285,10 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     return;
   }
   const SpriteSet* set = enemy_set(e);
-  if (!set) { draw_enemy_placeholder(fb, e, cam_x, cam_y); return; }
+  if (!set) {  // (just made and not dressed yet: nothing, as in the original)
+    if (e.age > 0) draw_enemy_placeholder(fb, e, cam_x, cam_y);
+    return;
+  }
   SpriteDraw d;
   d.flip = e.flip;
   d.blend = e.blend;
@@ -3316,7 +3317,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     frame = icon;
     d.palette = 0x8000 | (0x1000 + pal);
     d.flip = false;
-    if (e.timer > 0 && (e.timer & 4)) { d.opacity = 0xC0; }
+    if (e.timer > 0) d.opacity = (e.timer & 2) ? 0xFF : 0x80;  // glints as it lies there
   } else {
     if (frame <= 0) return;
     d.palette = e.palette;
@@ -3466,6 +3467,8 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_arena_scene) draw_arena_scene(fb, *g_arena_scene, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    if (g_hero_effects && !hide_player) draw_hero_effects(fb, *g_hero_effects, player, false, cam_x, cam_y);
+    if (g_after_images && !hide_player && !g_player_hidden) draw_after_images(fb, *g_after_images, player, 0x100, cam_x, cam_y);
     // The weapon's own picture (priority just below the player's).
     const bool weapon = g_weapon && g_weapon->set && g_sprite_bank && !hide_player;
     if (weapon)
@@ -3482,6 +3485,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_hand_fx) draw_fx(fb, *g_hand_fx, g_sprite_bank, -1, -1, cam_x, cam_y, g_hand_fx_x);
     if (!hide_player) draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
     if (!hide_player) draw_player_shadow(fb, player, cam_x, cam_y);
+    if (g_hero_effects && !hide_player) draw_hero_effects(fb, *g_hero_effects, player, true, cam_x, cam_y);
     draw_save_coffin(fb, true, cam_x, cam_y);  // its near side, in front of him
     if (weapon && g_weapon->front)
       draw_sprite(fb, g_sprite_bank->palettes, *g_weapon->front, g_weapon->frame, g_weapon->x - cam_x,
@@ -3752,7 +3756,7 @@ void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int
   draw_water_sheet(fb, effect_picture::WATER_SHEET, {x, x + 18, top, top, foot, foot, 0, 30, lit_top, lit_foot, 0x161, true});
 }
 
-bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy) {
+bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy, const HeroLights* lights) {
   if (!pl.anim.data || pl.anim.data->pictures.empty()) return false;
   const TransformFx* const own = g_transform_fx;
   g_transform_fx = change;
@@ -3762,11 +3766,30 @@ bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* chan
     draw_with_transform_fx(fb, scratch, *change, [&](Framebuffer& canvas) { draw_player_plain(canvas, pl, cx, cy); });
   else
     draw_player_plain(fb, pl, cx, cy);
+  if (lights && !(change && change->rippling())) {
+    const HeroLights* const his = g_hero_lights;
+    g_hero_lights = lights;
+    draw_hero_lights(fb, pl, cx, cy);
+    g_hero_lights = his;
+  }
   g_transform_fx = own;
   g_hero_palette = 0x100;
   return true;
 }
 
+const Framebuffer* effect_picture_piece(int piece) {
+  static std::map<std::pair<const SpriteSet*, int>, Framebuffer> made;
+  const SpriteSet* set = effect_pictures(piece);
+  if (!set) return nullptr;
+  auto [it, fresh] = made.try_emplace({set, piece}, Framebuffer(1, 1));
+  if (fresh) {
+    const SpriteSet::Part& part = set->frames[size_t(piece)].front();
+    it->second.resize(part.w, part.h);
+    it->second.clear(0);
+    draw_sprite(it->second, g_sprite_bank->palettes, *set, piece, part.w / 2, part.h / 2, SpriteDraw{});
+  }
+  return &it->second;
+}
 const Framebuffer* stage_picture_piece(const char* name, int palette, int piece) {
   return stage_picture(name, palette, piece);
 }

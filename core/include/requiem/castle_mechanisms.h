@@ -523,20 +523,23 @@ class Mechanisms {
   std::vector<int> prizes;
   // The Keep's lamp shaft lift's room y: the lamp lights catch as it passes
   // (0 once it rests at the top; 0 in rooms without it).
+  // The palette state of each group of the lamp shaft's tiles (ShadeTiles::group; -1: their own).
+  std::array<int, 8> keep_tile_looks(const Room& room, const CastleFlags& f) const;
   int keep_lift_y = 0;
 
   // Looking through the Outer Wall's spyglass: the view, drawn over the
   // screen (render.cpp), and Alucard hidden and the pause menu shut while
   // it is up.
   struct SpyglassView {
-    int phase = 0;        // 0 none; 1 whitening; 2 the view; 3 shutting; 4 parting
-    int white = 0;        // the screen whitening (0-0xF4)
+    int phase = 0;        // 0 none; 1 darkening; 2 the view; 3 shutting; 4 parting
+    int dark = 0;         // the screen darkening (0-0xF4)
     int rim = 0, lens = 0;  // the eyepiece's rim and lens brightening (0-0x30, 0-0x20)
     int distance = 0;     // how far off the sea is (0xB80 down to 0x380)
     int shut = 0;         // the eyepiece closing (0-0x40)
     int part = 0;         // the black halves drawing apart (0-0x88)
-    bool ship = false;    // the ship on the sea
-    bool clear = false;   // clear weather (the sea's colours, the ship's reflection)
+    int ticks = 0, drift = 0;  // frames the view has been up; the boat's way left, px
+    bool ship = false;    // the ferryman's boat on the sea
+    bool clear = false;   // clear weather (the view's colours)
   } spyglass;
   bool hide_player = false, no_pause = false;
   // The Outer Wall's weather (one per room, whichever object comes first):

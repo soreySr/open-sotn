@@ -5,6 +5,7 @@
 
 #include "requiem/game_tables.h"
 #include "requiem/player.h"
+#include "requiem/status.h"
 #include "requiem/trig.h"
 
 namespace rq {
@@ -38,6 +39,26 @@ void HeroLights::shimmer(int code) {
   s.code = code;
   for (size_t i = 0; i < s.angle.size(); ++i) s.angle[i] = int(i) * 0x200;
   shimmers.push_back(s);
+}
+
+void HeroLights::struck(int element, bool dead, bool as_double) {
+  using namespace hero_light;
+  // Fire, thunder and ice show alone; the rest together.
+  constexpr int LOUD = ELEMENT_FIRE | ELEMENT_THUNDER | ELEMENT_ICE;
+  if (dead) {
+    shimmer(element & ELEMENT_FIRE ? DEATH_FIRE : element & ELEMENT_THUNDER ? DEATH_THUNDER : element & ELEMENT_ICE ? DEATH_ICE : DEATH_PLAIN);
+    return;
+  }
+  if (element & (ELEMENT_CURSE | ELEMENT_POISON)) return;  // (they have lights of their own as long as they last)
+  if (element & LOUD) {
+    if (element & ELEMENT_FIRE) shimmer(BURNING);
+    else if (element & ELEMENT_THUNDER) shimmer(SHOCKED);
+    return;
+  }
+  if (element & ELEMENT_HOLY) shimmer(as_double ? BLESSED_DOUBLE : BLESSED);
+  if (element & ELEMENT_DARK) shimmer(DARKENED);
+  if (element & ELEMENT_CUT) { if (!as_double) { shimmer(CUT_OPEN); return; } }
+  if (!(element & (ELEMENT_HOLY | ELEMENT_DARK | ELEMENT_STONE))) shimmer(DODGE);
 }
 
 void HeroLights::outline(int look) {

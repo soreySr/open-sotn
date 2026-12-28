@@ -12,6 +12,7 @@
 #include "requiem/room.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/trig.h"
+#include "requiem/status.h"
 #include "requiem/weapons.h"
 
 namespace rq {
@@ -705,6 +706,7 @@ void update_knife(Enemy& e, EnemyContext& c) {
       e.step = 2;
       e.frame = 2;
       c.sfx(sfx::UI_SUBWEAPON_TINK);
+      if (c.dop) c.dop->effects.at(maker::SPARKS, 0, e.x + fx_from_int(ahead), e.y);
       return;
     }
     if (e.hit_flags & 0x80) {  // it struck Alucard
@@ -737,12 +739,14 @@ void start_dying(DopFight& f, Enemy& e, EnemyContext& c) {
   f.die_vy = FX(-3.25);
   f.die_vx = b.facing_left ? FX(1.25) : FX(-1.25);  // thrown back
   c.sfx(sfx::VO_DOP_DEATH);
+  f.effects.struck(b, e.struck_element, false, true);
   // Himself again, whatever he was.
   b.state = PlayerState::Hit;
   b.swing.active = false;
   b.tint = 0;
   b.anim.set(kFalling);
   f.change.stop();
+  f.images.stop(4);
   f.cloud.step = MistCloud::OFF;
   f.tint = f.tint_left = 0;
   e.spin = 0;
@@ -779,6 +783,11 @@ void update_dying(DopFight& f, Enemy& e, const EnemyContext& c) {
   }
   e.x = f.die_x;
   e.y = f.die_y;
+  Player there = f.body;
+  there.x = f.die_x;
+  there.y = f.die_y;
+  there.effect_cues = 0;
+  f.effects.update(there, true);
   e.hitbox_state = 0;
   e.reach = Rect{};
   e.frame = f.dissolved ? dop::P_NONE : f.dissolving ? dop::P_DISSOLVING : dop::P_DYING;
@@ -841,6 +850,8 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
     const bool other = c.random() & 1;
     c.sfx(hard ? (other ? sfx::VO_DOP_PAIN_C : sfx::VO_DOP_PAIN_D) : (other ? sfx::VO_DOP_PAIN_A : sfx::VO_DOP_PAIN_B));
     colour_hit(f, e.flash_kind);
+    f.effects.struck(b, e.struck_element & ~(ELEMENT_CUT | ELEMENT_HOLY), false, false);
+    f.lights.struck(e.struck_element, false, true);
   }
   f.hp_seen = e.hp;
 
@@ -858,6 +869,7 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
   // attack button.
   if (!f.weapons && (pad & BTN_ATTACK2)) pad = uint16_t((pad & ~BTN_ATTACK2) | BTN_ATTACK);
   const uint16_t pressed = pad & ~f.prev_pad;
+  const bool buttons = pad != f.prev_pad;
   f.prev_pad = pad;
   // Up and either attack throws a knife.
   b.throw_request = 0;
@@ -872,6 +884,10 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
   const int frame_was = b.anim.frame();
   b.update(pad, pressed, *c.room, f.relics);
   show_changes(f, c, was, set_was, frame_was);
+  if (was != PlayerState::Mist && was != PlayerState::UnmorphMist) f.frame_before = set_was == FrameSet::Alucard ? frame_was : -1;
+  f.images.update(b, buttons, leaves_after_images(b));
+  f.effects.update(b);
+  f.lights.update(b, 0, 0);
   if (b.threw) throw_knife(f, c, e.z);
 
   body_to_entity(b, e);

@@ -143,7 +143,9 @@ void draw_him(Framebuffer& fb, const DopFight& f, const Enemy& e, int cam_x, int
   if (e.frame == dop::P_NONE) return;
   const int sx = fx_floor(e.x) - cam_x, sy = fx_floor(e.y) - cam_y;
   if (e.frame != dop::P_BODY) {
+    draw_hero_effects(fb, f.effects, f.body, false, cam_x, cam_y);
     if (!draw_beaten(fb, f, sx, sy)) draw_box(fb, f, e, cam_x, cam_y);
+    draw_hero_effects(fb, f.effects, f.body, true, cam_x, cam_y);
     return;
   }
   // The cloud stands in for him while he is mist.
@@ -151,8 +153,11 @@ void draw_him(Framebuffer& fb, const DopFight& f, const Enemy& e, int cam_x, int
     draw_mist_cloud(fb, *g_sprite_bank, f.cloud, f.body, cam_x, cam_y);
     return;
   }
+  draw_hero_effects(fb, f.effects, f.body, false, cam_x, cam_y);
+  draw_after_images(fb, f.images, f.body, OWN_COLOURS, cam_x, cam_y);
   draw_blade(fb, f.body, sx, sy);
-  if (!draw_hero_double(fb, f.body, &f.change, f.tint ? f.tint : OWN_COLOURS, sx, sy)) draw_box(fb, f, e, cam_x, cam_y);
+  if (!draw_hero_double(fb, f.body, &f.change, f.tint ? f.tint : OWN_COLOURS, sx, sy, &f.lights)) draw_box(fb, f, e, cam_x, cam_y);
+  draw_hero_effects(fb, f.effects, f.body, true, cam_x, cam_y);
 }
 
 void draw_knife(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {

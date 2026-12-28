@@ -165,7 +165,7 @@ void draw_mound(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 
 // See render_quad.h.
 void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], int blend, uint32_t flat) {
-  auto tri = [&](int a, int b, int c) {
+  auto tri = [&](int a, int b, int c, bool seam) {  // seam: the edge a-c is another triangle's already
     const double area = (q[b].x - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (q[b].y - q[a].y);
     if (area == 0) return;
     const int x0 = std::max(0, int(std::floor(std::min({q[a].x, q[b].x, q[c].x}))));
@@ -178,7 +178,7 @@ void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], i
         const double wb = ((cx - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (cy - q[a].y)) / area;
         const double wc = ((q[b].x - q[a].x) * (cy - q[a].y) - (cx - q[a].x) * (q[b].y - q[a].y)) / area;
         const double wa = 1 - wb - wc;
-        if (wa < 0 || wb < 0 || wc < 0) continue;
+        if (wa < 0 || wb < 0 || wc < 0 || (seam && wb == 0)) continue;
         const int sr = int(wa * q[a].r + wb * q[b].r + wc * q[c].r);
         const int sg = int(wa * q[a].g + wb * q[b].g + wc * q[c].g);
         const int sb = int(wa * q[a].b + wb * q[b].b + wc * q[c].b);
@@ -210,8 +210,8 @@ void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], i
         }
       }
   };
-  tri(0, 1, 2);
-  tri(1, 3, 2);
+  tri(0, 1, 2, false);
+  tri(1, 3, 2, true);
 }
 
 

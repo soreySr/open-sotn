@@ -17,18 +17,14 @@
 //   5. Keep jumping right (4.5 extra); the first frame the player falls,
 //      right is let go for that one frame.
 //
-// Not done: the after-images the original forces on during the run (they draw
-// copies of the player's own sprite), the shout and the sounds.
+// The game leaves fading copies behind him all through it (after_images.h)
+// and gives the shout as he leaps.
 #include <cstdint>
 
 namespace rq {
 
 struct Player;
 
-// TODO(owner-art): during the run the original forces Alucard's after-images
-// on (ForceAfterImageOn; the E_AFTERIMAGE objects copy his current sprite and
-// leave fading copies behind him). Those are new renderings of the character,
-// left for you to add; the run's timing and movement don't depend on them.
 struct OpeningRun {
   bool active = false;
   int step = 0;

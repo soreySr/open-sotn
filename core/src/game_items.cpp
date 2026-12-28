@@ -90,7 +90,7 @@ void Game::eat_and_drink() {
 
 // What he wears that works by itself, and the red of a blow he shrugged off.
 void Game::step_equipment() {
-  if (red_tint_ > 0) player_.tint = --red_tint_ > 0 ? kRedColours : 0;
+  if (red_tint_ > 0) player_.tint = --red_tint_ > 0 ? struck_colours_ : 0;
   step_armor();
   // The Healing Mail: a point of health for every 128 frames he walks.
   if (status_.worn(item::HEALING_MAIL) && player_.state == PlayerState::Walk) {

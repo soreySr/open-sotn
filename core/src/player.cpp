@@ -264,9 +264,16 @@ void Player::start_stand(fx keep_vx) {
   anim.set(kStandAnims[pick + (contact.at_ledge ? 1 : 0)]);
 }
 
+// Something flies off him: `dx` is forward. Kept until the next update.
+void Player::cue_effect(int maker, int kind, int dx, int dy) {
+  if (size_t(effect_cues) >= effect_cue.size()) return;
+  effect_cue[size_t(effect_cues++)] = {uint8_t(maker), uint8_t(kind), int8_t(facing_left ? -dx : dx), int8_t(dy)};
+}
+
 void Player::start_walk() {
   set_speed_x(phys::WALK_SPEED);
   vy = 0;
+  cue_effect(maker::STEPS, 5);
   const PlayerState from = state;
   set_state(PlayerState::Walk, 0);
   anim.set(Anim::WalkStart);
@@ -329,6 +336,7 @@ void Player::start_backdash() {
   set_speed_x(-phys::BACKDASH_SPEED);
   vy = 0;
   anim.set(Anim::Backdash);
+  cue_effect(maker::BURST);
 }
 
 // The second jump keeps the current state (a double jump out of a ledge drop
@@ -643,6 +651,7 @@ void Player::step_high_jump() {
   // sooner just a bump. While slowing it simply sticks there.
   const bool rising = sub == sub::HJ_LAUNCH || sub == sub::HJ_SLOWING;
   if (rising && contact.ceiling) {
+    cue_effect(maker::SPLASH, 1, 3, sensors::HEAD);
     if (sub == sub::HJ_LAUNCH && t <= 4) {
       sub = sub::HJ_LOW_HIT;
     } else {
@@ -726,6 +735,7 @@ void Player::start_hit() {
     anim.set(Anim::HitAir);
   } else if (crouching) {
     vy = 0;
+    cue_effect(maker::BURST);
     vx = away * phys::HIT_GROUND_KNOCKBACK;
     sub = sub::HIT_CROUCH;
     anim.set(Anim::DiveLand);
@@ -738,6 +748,7 @@ void Player::start_hit() {
     anim.set(Anim::HitThrown);
   } else if (grounded) {
     vy = 0;
+    cue_effect(maker::BURST, 6);
     vx = away * phys::HIT_GROUND_KNOCKBACK;
     sub = sub::HIT_GROUND;
     anim.set(Anim::HitGround);
@@ -974,9 +985,14 @@ void Player::step_bat(uint16_t held, uint16_t pressed, const Relics& relics) {
       const bool hit_wall = facing_left ? contact.wall_left : contact.wall_right;
       if (hit_wall || --smash_timer == 0) {
         finish();
-        if (hit_wall) { vx = 0; land_sound = sfx::WALL_DEBRIS_B; }
+        if (hit_wall) { vx = 0; land_sound = sfx::WALL_DEBRIS_B; cue_effect(maker::SPLASH, 9); }
         input_lock_timer = 32;  // the original takes the controls away briefly
         return;
+      }
+      if (effect_clock % 3 == 0) {
+        cue_effect(maker::SMASH_SHAPE);
+        if (contact.ground) cue_effect(maker::PUFF, 9);
+        if (contact.ceiling) cue_effect(maker::SPLASH, 1, 3, -8);
       }
       if (dirs & BTN_UP) vy -= bat::SMASH_STEER;
       if (dirs & BTN_DOWN) vy += bat::SMASH_STEER;
@@ -1343,6 +1359,7 @@ bool Player::wall_upper_contact(const Room& room) const {
 void Player::wolf_crash(bool thrown_out, const Room& room) {
   vx = 0;
   land_sound = sfx::WALL_DEBRIS_B;
+  cue_effect(maker::SPLASH, 9);
   input_lock_timer = 32;
   if (thrown_out) { finish_wolf(); return; }
   const bool clear_above = !wall_upper_contact(room);
@@ -1454,6 +1471,7 @@ void Player::step_wolf(uint16_t held, uint16_t pressed, const Relics& relics, co
           break;
         case sub::WOLF_RUNNING: {
           if (charge && abs_fx(vx) < wolf::CHARGE_MAX_ENTRY) { wolf_try_charge(held, relics); break; }
+          if (effect_clock % 6 == 0) cue_effect(maker::PUFF, 1);
           if (vx > 0) {
             vx += wolf::RUN_ACCEL;
             if (vx > max_run) vx = max_run;
@@ -1487,6 +1505,7 @@ void Player::step_wolf(uint16_t held, uint16_t pressed, const Relics& relics, co
           break;
         case sub::WOLF_CHARGING:
           decel(vx, wolf::CHARGE_DECEL);
+          if (effect_clock % 2 == 0) cue_effect(maker::PUFF, 1);
           if (anim.timer >= 0) break;
           if (fwd_held) {
             wolf_mode = sub::WOLF_RUNNING;
@@ -1541,14 +1560,14 @@ void Player::step_wolf(uint16_t held, uint16_t pressed, const Relics& relics, co
       if (!fwd_held) decel(vx, wolf::JUMP_DECEL);
       if (contact.ground) {
         if (wolf_mode == 2) { sub = sub::WOLF_MOVE; wolf_mode = sub::WOLF_RUNNING; anim.set(Anim::WolfRun); }
-        else if (vy > phys::HARD_LANDING || wolf_mode == 3) { sub = sub::WOLF_CROUCH; wolf_mode = 3; anim.set(Anim::WolfLand); }
+        else if (vy > phys::HARD_LANDING || wolf_mode == 3) { sub = sub::WOLF_CROUCH; wolf_mode = 3; anim.set(Anim::WolfLand); cue_effect(maker::BURST); }
         else if (wolf_mode == 0) wolf_idle();
         else if (wolf_mode == 1) wolf_start_moving(held);
         vy = 0;
         break;
       }
       if (vy < -phys::JUMP_CUT_SPEED && contact.ceiling) {
-        if (vy < -wolf::BONK_SPEED) { vx = vy = 0; wolf_fall(); break; }
+        if (vy < -wolf::BONK_SPEED) { cue_effect(maker::SPLASH, 1, 3); vx = vy = 0; wolf_fall(); break; }
         vy = 0;
       }
       switch (wolf_mode) {
@@ -1608,7 +1627,7 @@ void Player::step_wolf(uint16_t held, uint16_t pressed, const Relics& relics, co
       }
       if (contact.ground) {
         if (sub == sub::WOLF_FALL && wolf_mode == 1) { sub = sub::WOLF_MOVE; wolf_mode = sub::WOLF_RUNNING; anim.set(Anim::WolfRun); }
-        else if (vy > phys::HARD_LANDING) { sub = sub::WOLF_CROUCH; wolf_mode = 3; anim.set(Anim::WolfLand); }
+        else if (vy > phys::HARD_LANDING) { sub = sub::WOLF_CROUCH; wolf_mode = 3; anim.set(Anim::WolfLand); cue_effect(maker::BURST); }
         else wolf_idle();
         vy = 0;
         break;
@@ -1634,8 +1653,8 @@ void Player::step_wolf(uint16_t held, uint16_t pressed, const Relics& relics, co
       if (dirs & (BTN_LEFT | BTN_RIGHT)) { wolf_start_moving(held); break; }
       // TODO(verify): the original settles back into idling on a collision
       // flag (unk04 & 0x40) not identified yet; Requiem does so once ground
-      // is back under the hind legs. It also puffs a dust effect every six
-      // frames while sliding (not drawn yet).
+      // is back under the hind legs.
+      if (effect_clock % 6 == 0) cue_effect(maker::PUFF, 1);
       if (!wolf_hind_unsupported(room)) wolf_idle();
       break;
   }
@@ -1703,6 +1722,22 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   sound = 0;
   land_sound = 0;
   nodded = false;
+  effect_cues = 0;
+  ++effect_clock;
+  // Breath under water: from his mouth, deeper while he is upright; the
+  // wolf's from his muzzle, more often.
+  if (bubble_wait > 0) {
+    --bubble_wait;
+  } else if (state == PlayerState::Wolf && water_depth > 0x18) {
+    cue_effect(maker::SPLASH, 13, 16, 2);
+    bubble_wait = 0x40;
+  } else if (state == PlayerState::Crouch && water_depth > 0x18) {
+    cue_effect(maker::SPLASH, 13, 12, 2);
+    bubble_wait = 0x60;
+  } else if (state == PlayerState::Stand && water_depth > 0x30) {
+    cue_effect(maker::SPLASH, 13, 4, -16);
+    bubble_wait = 0x60;
+  }
 
   swing_sound = 0;
   if (swing.active && (hit_pending || !can_swing())) swing.active = false;
@@ -2868,6 +2903,7 @@ void Player::step_stone(uint16_t pressed) {
       land_sound = sfx::WALL_DEBRIS_B;
       stone_thud = true;
       static constexpr Anim kLooks[3] = {Anim::StoneA, Anim::StoneB, Anim::StoneCrouched};
+      cue_effect(stone_look == 2 ? maker::LOW_CLOUD : maker::CLOUD, stone_look == 2 ? 7 : 3);
       anim.set(kLooks[stone_look]);
       tint = 0x19E + (stone_look == 1 ? 1 : 0);
       sub = STONE_STILL;
@@ -2892,6 +2928,7 @@ void Player::step_stone(uint16_t pressed) {
         stone_shake = 0x10;
         sound = sfx::STONE_MOVE_B;
         if (stone_wriggles <= 0) {
+          cue_effect(stone_look == 2 ? maker::LOW_BURST : maker::CLOUD, stone_look == 2 ? 0 : 3);
           anim.set(Anim::StoneBreak);
           sound = sfx::VO_ALU_PAIN_A;
           tint = 0;
@@ -2900,6 +2937,8 @@ void Player::step_stone(uint16_t pressed) {
           vx = 0;
           return;
         }
+        cue_effect(maker::RUBBLE, stone_look == 2 ? 8 : 3);
+        cue_effect(stone_look == 2 ? maker::LOW_DUST : maker::WALL_DUST, stone_look == 2 ? 7 : 3);
         keep_safe(0x1C);
         sub = STONE_ROCK;
       }

@@ -30,6 +30,7 @@
 #include "requiem/save_coffin.h"
 #include "requiem/hud.h"
 #include "requiem/mist_cloud.h"
+#include "requiem/after_images.h"
 #include "requiem/hero_lights.h"
 #include "requiem/library_card.h"
 #include "requiem/transform_fx.h"
@@ -668,6 +669,7 @@ private:
   void update_cloak_colours();
   std::vector<int> cloak_shown_;  // the cloak, lining and colours his palette was last given
   static constexpr int kRedColours = 0x166;  // the palette of a blow that didn't move him
+  int struck_colours_ = kRedColours;         // the palette he is in while red_tint_ lasts
   int red_tint_ = 0;             // frames of it left
   LibraryCard card_;             // carrying him off to the library
   bool use_library_card();
@@ -769,6 +771,8 @@ private:
   std::vector<Announcement> announcements_;
   MistCloud mist_;  // the mist form's cloud (drawing only)
   HeroLights hero_lights_;    // coloured light on him (drawing only)
+  AfterImages after_images_;  // the fading copies behind him (drawing only)
+  HeroEffects hero_effects_;  // dust, blood, flames... that fly off him (drawing only)
   TransformFx transform_fx_;  // the ripple and flash between forms (drawing only)
   uint16_t raw_prev_ = 0;               // the pad as it was last frame (menu presses)
   uint16_t pressed_now_ = 0;            // buttons pressed this frame (input, not state)
@@ -822,6 +826,7 @@ private:
   void spread_hit(const Enemy& body, const Enemy& struck, int attacker);
   void collect_drop(Enemy& d);
   void update_entities();
+  void show_struck(int element, bool dead);
   void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);
   void update_water();
   void splash_water(std::vector<WaterMark>& marks);  // others' splashes; empties the list

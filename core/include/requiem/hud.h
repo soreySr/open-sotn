@@ -12,6 +12,9 @@
 //   the digits spread out (7 px apart instead of 6).
 // - The MP gauge is an 8 x 56 strip lying on its side: its first
 //   mp * 50 / mp_max rows show, filling from the left.
+//   Full, it glows (palette 0x162).
+// - The HP digits stand out when full and turn yellow at a quarter or less;
+//   the hearts flicker while there are enough for the sub-weapon.
 // - The sparkle runs through fourteen pictures at random moments, a few
 //   times in a row.
 // - An announcement is fourteen 8 px strips of its text picture, bent along
@@ -62,6 +65,12 @@ struct HudState {
   int sparkle = 0;      // 0: none; 1-14: the picture shown
   int sparkle_wait = 0, sparkle_runs = 0;
   uint32_t rng = 0x31415926u;
+  uint32_t clock = 0;
+  bool enough_hearts = false;  // for the sub-weapon he carries
+  int colours = 0;             // the colour program last started for the HP
+  // The colour program (palette_anims.h) for the HP digits: 1 as usual,
+  // 2 full, 3 at a quarter or less.
+  int hp_colours(const Status& s) const;
   int rand8();
   void update(const Status& s, bool has_subweapon);
 };

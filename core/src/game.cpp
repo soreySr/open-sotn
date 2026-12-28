@@ -14,6 +14,7 @@
 #include <sstream>
 
 #include "render.h"
+#include "render_quad.h"
 #include "requiem/collision.h"
 #include "requiem/font.h"
 #include "requiem/menu.h"
@@ -57,6 +58,8 @@ void Game::enter_room(int index) {
   room_index_ = index;
   room_ = world_[size_t(index)];
   ++room_changes_;
+  after_images_.clear();
+  hero_effects_.clear();
   reset();
 }
 
@@ -830,6 +833,7 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
     if (!e.hit_effect && !e.flash) e.hit_effect = e.palette;
   }
   e.flash_kind = flash_kind;
+  e.struck_element = element;
   e.flash = enemy_tuning::FLASH_FRAMES;
   if (is_giant(e.kind) || scylla_body(e)) spread_hit(e, struck, attacker);
   // The Hippogryph and its second box wait out the same attacker together.
@@ -1015,6 +1019,27 @@ void Game::break_prop(Prop& p) {
   enemies_.push_back(make_drop(item, p.x, p.y, false, false));
 }
 
+// How a blow shows on him: the colour he turns, the light that runs over him
+// and what flies off, by its element.
+void Game::show_struck(int element, bool dead) {
+  struct Look { int element, colours, frames; };
+  static constexpr Look kLooks[] = {
+      {ELEMENT_CURSE, 0x165, 6},    {ELEMENT_POISON, 0x164, 6}, {ELEMENT_FIRE, 0x160, 16}, {ELEMENT_THUNDER, 0x102, 24},
+      {ELEMENT_ICE, 0x169, 12},     {ELEMENT_CUT, 0x166, 16},   {ELEMENT_DARK, 0x164, 16}, {ELEMENT_HOLY, 0x168, 8},
+  };
+  const bool strong = element & ELEMENT_STRONG;
+  red_tint_ = 6;
+  struck_colours_ = kRedColours;
+  for (const Look& l : kLooks)
+    if (element & l.element) {
+      struck_colours_ = l.colours;
+      red_tint_ = strong && (l.element & (ELEMENT_FIRE | ELEMENT_CUT)) ? 10 : l.frames;
+      break;
+    }
+  hero_lights_.struck(element, dead);
+  hero_effects_.struck(player_, element, strong, dead);
+}
+
 // The player's hit: its damage by Alucard's defence and resistances
 // (HandleDamage), how hard it hits, his voice; at 0 HP, death.
 void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
@@ -1036,6 +1061,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (d.dodged && !player_.armored()) {
     hero_lights_.shimmer(hero_light::DODGE);
     red_tint_ = 6;
+    struck_colours_ = kRedColours;
     untouchable(12);
     return;
   }
@@ -1057,6 +1083,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   }
   if (d.shrugged && !d.dead && !knocked) {
     red_tint_ = 6;
+    struck_colours_ = kRedColours;
     untouchable(12);
     play_sfx(VO_PAIN_A);
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
@@ -1069,6 +1096,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     play_sfx(sfx::VO_ALU_WHAT);
   }
   player_.hit(from_right, d.kind);
+  show_struck(element, d.dead);
   // The original: a hit while guarding knocks the shield out of his hand.
   if (shield_.up()) shield_.knock_away(player_);
   damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
@@ -2306,7 +2334,7 @@ void Game::update_dop_fight() {
     const Player& b = dop_.body;
     const bool turning_back = b.state == PlayerState::UnmorphMist;
     if (b.state != PlayerState::Mist && !turning_back) m.step = MistCloud::OFF;
-    else if (!turning_back && !m.active()) m.start(b, hud_layout_);
+    else if (!turning_back && !m.active()) m.start(b, hud_layout_, false, dop_.frame_before);
     else if (turning_back && b.mist_grown && (m.step == MistCloud::GATHER || m.step == MistCloud::STEADY)) m.disperse(b, hud_layout_);
     m.update(b, frame_, hud_layout_);
   }
@@ -2749,6 +2777,7 @@ int Game::music_volume() const {
   const int level = front_settings_.music;  // the options' music volume, 0-10
   if (front_) return 128 * level / 10;
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
+  if (subs_.time_stop > 0) return 0;  // it plays on unheard while the stopwatch holds time
   // A save room and the map screen: the music at half its volume.
   const int half = (room_.save_room || map_screen_.active()) ? 2 : 1;
   if (familiar_voice_.active())
@@ -3002,6 +3031,8 @@ void Game::step(const InputFrame& input) {
   if (notice_.timer && !--notice_.timer) notice_.text.clear();
   // The HUD's own animation and the announcements on show.
   hud_.update(status_, status_.subweapon != 0);
+  hud_.enough_hearts = status_.subweapon && status_.hearts >= heart_cost(status_.subweapon);
+  if (const int code = hud_.hp_colours(status_); code != hud_.colours && palette_fx_.start(code)) hud_.colours = code;
   for (Announcement& a : announcements_) a.update();
   announcements_.erase(std::remove_if(announcements_.begin(), announcements_.end(),
                                       [](const Announcement& a) { return a.done; }),
@@ -3177,7 +3208,7 @@ void Game::step(const InputFrame& input) {
     const bool in_mist = player_.state == PlayerState::Mist;
     const bool unmisting = player_.state == PlayerState::UnmorphMist;
     if (!in_mist && !unmisting) mist_.step = MistCloud::OFF;
-    else if (in_mist && !mist_.active()) mist_.start(player_, hud_layout_, relics_.gas_cloud);
+    else if (in_mist && !mist_.active()) mist_.start(player_, hud_layout_, relics_.gas_cloud, set_before == FrameSet::Alucard ? frame_before : -1);
     else if (unmisting && player_.mist_grown && (mist_.step == MistCloud::GATHER || mist_.step == MistCloud::STEADY))
       mist_.disperse(player_, hud_layout_);
     mist_.update(player_, frame_, hud_layout_);
@@ -3196,6 +3227,13 @@ void Game::step(const InputFrame& input) {
   }
   transform_fx_.update(player_);
   hero_lights_.update(player_, status_.poison, status_.curse);
+  hero_effects_.update(player_, dying_ > 0);
+  {
+    const uint16_t changed = (held ^ prev_held_) & ~(BTN_START | BTN_SELECT);
+    const bool can = leaves_after_images(player_) && !status_.poison && !status_.curse && !player_.water_depth &&
+                     !subs_.time_stop && !dying_ && !run_.hide_player && !mechanisms_.hide_player && !card_.hides_him();
+    after_images_.update(player_, changed != 0, can, run_.active);
+  }
   prev_held_ = held;
   if (player_.stone_thud) shake_ = 16;  // TODO(verify): the original's small shake (SHAKE_Y_SMALL) may be shorter
   if (player_.stone_crumbled && !dying_) { player_.stone_crumbled = false; dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); }
@@ -3293,6 +3331,7 @@ void Game::step(const InputFrame& input) {
   // The stopwatch holds time: enemies and their spawners stand still.
   subs_.update(room_, player_, cam_x_, cam_y_, view_w_, [this] { return rand8(); }, shot_ids_);
   for (int id : subs_.sounds) play_sfx(id);
+  for (const Subweapons::Spark& s : subs_.sparks) hero_effects_.at(s.maker, s.kind, s.x, s.y);
   if (!subs_.time_stop && !hands_.holds_world() && !familiar_holds_) {
     update_zombie_spawner();
     update_merman_spawner();
@@ -4692,6 +4731,7 @@ void Game::render(Framebuffer& fb) const {
   set_weapon_picture(weapon_picture(weapon) ? &weapon : nullptr);
   WeaponPicture shield;
   set_shield_picture(shield_picture(shield) ? &shield : nullptr, shield_.flying());
+  set_group_shades(mechanisms_.keep_tile_looks(room_, castle_flags_));
   set_hall_shade(crypt_.here() ? crypt_.tile_state() : hall_shade_);
   // While the cloud stands in for him (mist, and turning back until it has
   // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
@@ -4701,6 +4741,8 @@ void Game::render(Framebuffer& fb) const {
   set_player_shadow(dashing ? &player_.shadow : nullptr);
   set_transform_fx(&transform_fx_);
   set_hero_lights(&hero_lights_);
+  set_after_images(&after_images_);
+  set_hero_effects(&hero_effects_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
   set_warp_room(&warp_);
@@ -4853,20 +4895,16 @@ void Game::render(Framebuffer& fb) const {
         fb.put(x, y, rgb(sub(red(c)), sub(green(c)), sub(blue(c))));
       }
   }
-  // The relic orbs' sparkles: small soft glints, fading out.
-  // TODO(verify): the original's sparkle picture (12 x 12 from page 0x1A
-  // with its own palette); a soft added glint stands in.
+  // The relic orbs' sparkles, rising, shrinking and fading over 17 frames.
   for (const RelicSparkle& k : relic_sparkles_) {
-    const int g = (0x80 - 6 * (17 - k.life)) / 2, sx = k.x - vx, sy = k.y - cam_y_;
-    for (int dy = -3; dy <= 3; ++dy)
-      for (int dx = -3; dx <= 3; ++dx) {
-        const int d = std::abs(dx) + std::abs(dy);
-        if (d > 3 || sx + dx < 0 || sy + dy < 0 || sx + dx >= fb.width() || sy + dy >= fb.height()) continue;
-        const int a = g * (4 - d) / 4;
-        const uint32_t c = fb.get(sx + dx, sy + dy);
-        fb.put(sx + dx, sy + dy, rgb(uint8_t(std::min(255, red(c) + a)), uint8_t(std::min(255, green(c) + a)),
-                                     uint8_t(std::min(255, blue(c) + a))));
-      }
+    const int age = 17 - k.life, shrunk = (age + 3) / 4, risen = age - shrunk, level = 0x80 - 6 * age;
+    const double x = k.x - vx, half = 6 - shrunk, top = k.y - cam_y_ - 6 - risen, bottom = top + 12 - 2 * shrunk;
+    if (half <= 0 || bottom <= top) continue;
+    const Framebuffer* pic = effect_picture_piece(37);
+    const int g = pic ? level : level / 2;
+    const Corner q[4] = {{x - half, top, 0, 0, g, g, g}, {x + half, top, 16, 0, g, g, g},
+                         {x - half, bottom, 0, 16, g, g, g}, {x + half, bottom, 16, 16, g, g, g}};
+    shade_quad(fb, pic, q, QUAD_ADD);
   }
   draw_notice(fb);
   draw_relic_message(fb);
@@ -4955,7 +4993,6 @@ void Game::render(Framebuffer& fb) const {
 // The bottom-corner box (BottomCornerText): money and items picked up. A
 // translucent box from x 7, blue at the top fading to black, the text in the
 // menu font (8 px a letter, 4 a space) from 16 px in; 304 frames.
-// TODO: the box's end pieces (tpage 0x1F, palette 0x197).
 void Game::draw_notice(Framebuffer& fb) const {
   if (notice_.text.empty() || !notice_.timer) return;
   int width = 4;
@@ -4972,6 +5009,18 @@ void Game::draw_notice(Framebuffer& fb) const {
                        uint8_t((blue(c) + (enemy ? 0 : top)) / 2)));
     }
   }
+  // Its frame: an ornament at each end and a rail along the top and bottom.
+  const auto lay = [&](int piece, int left, int top, int right, int bottom) {
+    const Framebuffer* pic = effect_picture_piece(piece);
+    if (!pic) return;
+    const int w = pic->width(), h = pic->height();
+    const Corner q[4] = {{double(left), double(top), 0, 0}, {double(right), double(top), w, 0},
+                         {double(left), double(bottom), 0, h}, {double(right), double(bottom), w, h}};
+    shade_quad(fb, pic, q, QUAD_OVER);
+  };
+  lay(40, x0 + 0xA, 0xCD, x1 - 8, 0xE1);
+  lay(38, x0 - 6, 0xCB, x0 + 10, 0xE3);
+  lay(39, x1 - 10, 0xCB, x1 + 6, 0xE3);
   const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
   int x = x0 + 0x10;
   for (char ch : notice_.text) {
@@ -5246,6 +5295,7 @@ bool Game::load_palette_effects(const std::string& path, std::string& error) {
   palette_programs_ = std::move(programs);
   palette_fx_ = PaletteEffects{};
   cloak_shown_.clear();
+  hud_.colours = 0;
   palette_fx_.set_programs(&palette_programs_);
   // The ones the original starts when play begins (func_800EAD0C): the
   // shared colour cycles and glows, and Alucard's own glow.

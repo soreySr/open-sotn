@@ -7225,6 +7225,90 @@
    "type": "u8",
    "count": 48
   },
+  "hero.effect_makers": {
+   "file": "DRA.BIN",
+   "offset": 53716,
+   "type": "u8",
+   "count": 720
+  },
+  "hero.smoke_aside": {
+   "file": "DRA.BIN",
+   "offset": 54604,
+   "type": "s16",
+   "count": 6
+  },
+  "hero.smoke_rise": {
+   "file": "DRA.BIN",
+   "offset": 54616,
+   "type": "s32",
+   "count": 6
+  },
+  "hero.smoke_size": {
+   "file": "DRA.BIN",
+   "offset": 54640,
+   "type": "s16",
+   "count": 6
+  },
+  "hero.smoke_walls": {
+   "file": "DRA.BIN",
+   "offset": 54752,
+   "type": "u8",
+   "count": 14
+  },
+  "hero.smoke_low_walls": {
+   "file": "DRA.BIN",
+   "offset": 54768,
+   "type": "u8",
+   "count": 10
+  },
+  "hero.dots": {
+   "file": "DRA.BIN",
+   "offset": 55976,
+   "type": "u8",
+   "count": 240
+  },
+  "hero.flame_poses": {
+   "file": "DRA.BIN",
+   "offset": 56276,
+   "type": "u16",
+   "count": 30
+  },
+  "hero.flare_poses": {
+   "file": "DRA.BIN",
+   "offset": 56336,
+   "type": "u16",
+   "count": 26
+  },
+  "hero.ice_points": {
+   "file": "DRA.BIN",
+   "offset": 56448,
+   "type": "s16",
+   "count": 36
+  },
+  "hero.ice_shards": {
+   "file": "DRA.BIN",
+   "offset": 56520,
+   "type": "u32",
+   "count": 72
+  },
+  "hero.after_frames": {
+   "file": "DRA.BIN",
+   "offset": 53016,
+   "type": "u8",
+   "count": 20
+  },
+  "hero.after_dims": {
+   "file": "DRA.BIN",
+   "offset": 53036,
+   "type": "u8",
+   "count": 16
+  },
+  "hero.after_gone": {
+   "file": "DRA.BIN",
+   "offset": 53052,
+   "type": "u8",
+   "count": 16
+  },
   "hero.lights": {
    "file": "DRA.BIN",
    "offset": 54896,

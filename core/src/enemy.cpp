@@ -4730,9 +4730,9 @@ void update_stone_rose(Enemy& e, EnemyContext& c) {
           e.gone = true;
           return;
         }
-        // The root: the first batch of its burst, and a flash.
-        // TODO(verify): the original also draws a white square growing
-        // 4 px a frame and fading over these 24 frames.
+        // The root: the first batch of its burst, and a flash (path: its
+        // reach and brightness, for drawing).
+        e.path = {0, 0x80};
         e.cycle = 0;
         burst(e, c);
         e.frame = 0;
@@ -4743,6 +4743,10 @@ void update_stone_rose(Enemy& e, EnemyContext& c) {
     case LAST_BLAST: {
       const auto& v = kRoseVolleys[2];
       const int every = v[3] & 0x7F;
+      if (e.path.size() == 2) {
+        e.path[0] += 4;
+        if (e.path[1] > 8) e.path[1] -= 6;
+      }
       if (--e.timer == 0) {
         e.gone = true;
       } else if (e.cycle < (v[1] & 0xFF) && every && (24 - e.timer) % every == 0) {
@@ -4774,7 +4778,6 @@ void update_stone_rose(Enemy& e, EnemyContext& c) {
 // The flower's seed: thrown 40 px out at 1.75 px a frame, it falls, bounces
 // twice (at half its speed across), turns back at walls, and breaks on its
 // third landing. It points the way it flies.
-// TODO(verify): the original makes it blink once it has bounced.
 void update_rose_seed(Enemy& e, EnemyContext& c) {
   if (e.defeated) {
     c.sfx_at(sfx::SMALL_FLAME_IGNITE, px(e) - c.cam_x, py(e) - c.cam_y);
@@ -5165,7 +5168,7 @@ void update_ctulhu(Enemy& e, EnemyContext& c) {
 }
 
 // Ctulhu's fireball: 3 px a frame along its angle, turned to face its way.
-// TODO(verify): the original also draws a blinking glow around it.
+// (A blinking glow round it: render_enemy_lights.cpp.)
 void update_ctulhu_fireball(Enemy& e, EnemyContext& c) {
   if (e.step == 0) {
     const auto* in = c.init_for(0xEA);
@@ -5187,8 +5190,8 @@ void update_ctulhu_fireball(Enemy& e, EnemyContext& c) {
 }
 
 // The ice wave: 4 px a frame along the floor, flickering, until it leaves
-// the screen well behind.
-// TODO(verify): the original trails ice rising behind it and a shimmer.
+// the screen well behind. Ice stands up in its wake (render_enemy_lights.cpp).
+// Broken, it slows, dims and stretches upward for 16 frames.
 void update_ctulhu_shockwave(Enemy& e, EnemyContext& c) {
   const auto* in = c.init_for(0xEB);
   const int pal = in ? in->at(3) : 0;
@@ -5199,9 +5202,24 @@ void update_ctulhu_shockwave(Enemy& e, EnemyContext& c) {
     e.blend = blend_mode::ADD;
     e.step = 1;
   }
+  if (e.step == 2) {
+    move(e);
+    e.opacity -= 8;
+    e.scale_y += 24;
+    e.vx -= e.vx / 8;
+    e.frame = c.timer & 1 ? 0 : 44;
+    if (e.opacity <= 0) e.gone = true;
+    return;
+  }
+  ++e.timer;
   e.vx = e.flip ? FX(4) : -FX(4);
   move(e);
   e.scale_y = (c.timer & 1) ? 264 : 248;
+  if (e.defeated) {
+    e.opacity = 0x80;
+    e.hitbox_state = 0;
+    e.step = 2;
+  }
   const int sx = px(e) - c.cam_x;
   if (e.vx > 0 ? sx > 384 : sx < -128) e.gone = true;
 }
@@ -5848,7 +5866,8 @@ void update_diplo_tail(Enemy& e, EnemyContext& c) {
 // an eighth a frame (moving twice), then turns toward Alucard (16 a frame)
 // gathering speed up to 3 px a frame and flies on. Struck, it slows to half
 // and puffs out, rising.
-// TODO(verify): the original also leaves a trail of glowing squares.
+// A spot of light is left behind every other frame (in path, room px, the
+// newest last), going out in 13.
 void update_diplo_fireball(Enemy& e, EnemyContext& c) {
   using namespace diplo;
   if (e.defeated && e.step < 4) {
@@ -5903,6 +5922,7 @@ void update_diplo_fireball(Enemy& e, EnemyContext& c) {
         e.vy >>= 1;
         e.scale_x = e.scale_y = 0x100;
         e.rotate = 0;
+        e.path.clear();
         e.palette = 0x8000 | 0x2C0;
         e.step_s = 1;
       }
@@ -5910,6 +5930,11 @@ void update_diplo_fireball(Enemy& e, EnemyContext& c) {
       e.y -= FX(1);
       if (!animate(e, kDiploFireballOut)) e.gone = true;
       break;
+  }
+  if (e.step < 4 && ++e.cycle & 1) {
+    constexpr size_t SPOTS = 7;
+    e.path.insert(e.path.end(), {px(e), py(e)});
+    if (e.path.size() > SPOTS * 2) e.path.erase(e.path.begin(), e.path.begin() + 2);
   }
 }
 
@@ -8713,12 +8738,18 @@ void die(Enemy& e, EnemyContext& c) {
     }
     return;
   }
-  // TODO: the original then redraws it as a white silhouette that fades a
-  // second time (an off-screen render); here it is gone after the first.
+  // It darkens until it is a black shape; the shape then thins to nothing
+  // over as many frames again (step_s 2, drawn by render_enemy_lights.cpp).
   animate(e, kWargDie);
   e.opacity -= 2;
-  if (e.opacity == 0x40) c.sfx(sfx::WARG_DEATH_HOWL);
-  if (e.opacity <= 0) e.gone = true;
+  if (e.step_s == 1 && e.opacity == 0x40) c.sfx(sfx::WARG_DEATH_HOWL);
+  if (e.opacity > 0) return;
+  if (e.step_s == 2) {
+    e.gone = true;
+    return;
+  }
+  e.opacity = 0x80;
+  e.step_s = 2;
 }
 
 // The hit box and jaws follow the picture shown.
@@ -9140,8 +9171,9 @@ void update_merman2(Enemy& e, EnemyContext& c) {
     case JUMP:
       switch (e.step_s) {
         case 0:
-          // TODO: the original draws the leap as a stretched column of water
-          // (a textured quad from texture page 0x12) until it starts to fall.
+          // Until it starts to fall it is drawn tinted blue, staying where the
+          // leap began (path) while under water (render_enemy_lights.cpp).
+          e.path = {px(e), py(e)};
           e.vx = 0;
           e.vy = FX(-8.5);
           e.frame = 17;
@@ -9352,7 +9384,8 @@ void update_water_blast(Enemy& e, EnemyContext& c) {
 }
 
 void update_flame_spit(Enemy& e) {
-  // TODO: the first flame's glow (a textured quad with a fading colour).
+  // (The first flame's light is drawn from its start: path, room px.)
+  if (e.step == 0 && e.params) e.path = {px(e), py(e)};
   if (e.step == 0) {
     e.anim_set = OVL | 3;
     e.palette = 0x28C;
@@ -11248,7 +11281,7 @@ bool finish(Enemy& e, EnemyContext& c) {
         e.timer2 = 0;
         c.sfx_at(sfx::FAST_STUTTER_EXPLODE, sx, sy);
         e.step_s = GLOW_FADE;
-        e.spin = 2;  // TODO(verify): the original switches the glow's blend (draw mode 0x40) here
+        e.spin = 2;  // now laid on at a quarter of its strength
         e.alpha = 8;
         e.pal2 = 0x40;
       }
@@ -12182,13 +12215,13 @@ void update_armor_lord(Enemy& e, EnemyContext& c) {
       }
       break;
     case FADE:
-      // It fades out, then burns away where it stood (only pictures: the
-      // original's flame ring and sparks).
-      // TODO(verify): the burn is a stand-in of fixed length (~5 s).
+      // It fades out, then burns away where it stood: a ring of flame turns
+      // about a light that narrows to a line and shoots up, then leaves
+      // sparks (render_armor_lord.cpp draws it all from timer2).
       if (e.opacity > 0) {
         e.opacity -= 2;
         if (!e.opacity) { e.frame = 0; c.sfx_at(sfx::FIREBALL_SHOT_A, sx, sy); }
-      } else if (++e.timer2 > 0x130) {
+      } else if (++e.timer2 > ARMOR_BURN_LENGTH) {
         e.gone = true;
         return;
       }
@@ -12203,7 +12236,28 @@ void update_armor_lord(Enemy& e, EnemyContext& c) {
 void update_armor_reach(Enemy& e, EnemyContext& c) {
   const Enemy* lord = partner(c, e, EnemyKind::ArmorLord);
   if (!lord || lord->step >= armor::DIE) { e.gone = true; return; }
-  e.step = 1;
+  // The blue flash of its swing (pictures only): as the thrust along the
+  // floor or the overhead slash lands, near twice its size, gone in 3 frames.
+  constexpr int THRUST = 0x10, SLASHED = 0x15;
+  e.anim_set = lord->anim_set;
+  e.palette = lord->palette;
+  if (e.step > 1) {  // lit for the picture it holds in delay
+    e.opacity -= 0x20;
+    if (!--e.timer) e.frame = 0;
+    if (lord->frame != e.delay) e.step = 1;
+  } else {
+    e.step = 1;
+    if ((lord->frame == THRUST && lord->step == armor::FIRE) || lord->frame == SLASHED) {
+      const bool thrust = lord->frame == THRUST;
+      e.step = 2;
+      e.delay = lord->frame;
+      e.frame = thrust ? 0x20 : 0x21;
+      e.scale_x = e.scale_y = thrust ? 0x1C8 : 0x1B8;
+      e.blend = blend_mode::ADD;
+      e.opacity = 0x60;
+      e.timer = 3;
+    }
+  }
   e.flip = lord->flip;
   e.x = lord->x;
   e.y = lord->y;
@@ -12223,7 +12277,8 @@ void update_armor_reach(Enemy& e, EnemyContext& c) {
 // more to come) 8 px back from its edge; at 46 it dies down a px a frame.
 // Off the floor's end it dies down at once and lights no more. While
 // Alucard is within 16 px behind its edge it burns him (a short-lived box,
-// then a pause of 6 frames before the next).
+// then a pause of 6 frames before the next). A column that reached its full
+// height leaves an ember (spin; cycle: which picture) that dims out after it.
 void update_armor_flame(Enemy& e, EnemyContext& c) {
   const int dir = e.flip ? 1 : -1;
   const int floor_y = py(e);
@@ -12247,12 +12302,21 @@ void update_armor_flame(Enemy& e, EnemyContext& c) {
         n.params = e.params - 1;
         spawn(c, n);
       }
-      if (e.alpha >= 46) e.step = 2;  // (an ember rises from it: pictures only)
+      if (e.alpha >= 46) {
+        e.step = 2;
+        e.spin = 1;
+        e.cycle = c.rnd() & 1;
+      }
       break;
     }
     case 2:
-      if (--e.alpha < 2) { e.gone = true; return; }
-      break;
+      ++e.timer2;
+      if (--e.alpha >= 2) break;
+      e.step = 3;
+      [[fallthrough]];
+    case 3:  // only its ember is left
+      if (!e.spin || ++e.timer2 > ARMOR_EMBER_LENGTH) e.gone = true;
+      return;
   }
   const int dx = (c.player_x - px(e)) * -dir;
   if (dx > 0 && dx < 0x10 && !e.timer) {

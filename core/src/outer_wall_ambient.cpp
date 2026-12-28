@@ -11,7 +11,7 @@
 // two birds that sit by the nest and then fly away themselves, and the
 // cycle starts again.
 //
-// The spyglass: standing at it and pressing up, the screen whitens and
+// The spyglass: standing at it and pressing up, the screen darkens and
 // Alucard looks out to sea through it; the view draws closer, a few fish
 // leap, and it closes again. Once each time the room is entered.
 //
@@ -511,9 +511,9 @@ void Mechanisms::update_spyglass(Mechanism& m, bool touched, const Player& p, co
       v.distance = kSeaFar;
       ++m.step;
       break;
-    case 4:  // the screen whitens; at its whitest the view is up
-      v.white += 4;
-      if (v.white > 0xF0) {
+    case 4:  // the screen darkens; once it is black the view is up
+      v.dark += 4;
+      if (v.dark > 0xF0) {
         v.phase = 2;
         hide_player = true;
         m.frame = 0;
@@ -522,6 +522,7 @@ void Mechanisms::update_spyglass(Mechanism& m, bool touched, const Player& p, co
       }
       break;
     case 5:  // the eyepiece brightens, the sea draws near, the fish leap
+      ++v.ticks;
       switch (m.sub) {
         case 0:
           ++m.sub;
@@ -556,6 +557,7 @@ void Mechanisms::update_spyglass(Mechanism& m, bool touched, const Player& p, co
           }
           break;
         case 4:
+          v.drift = (kLookWait - m.timer + 1) / 16;
           if (--m.timer == 0) {
             sounds.push_back(sfx::TELESCOPE_SHUTTER_CLICK);
             m.sub = 0;

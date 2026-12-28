@@ -273,12 +273,15 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     return nullptr;
   };
   // The first hallway's palette states (RQHT: u32 states, u32 count, then
-  // per picture a u32 id and its pixels in every state).
+  // per picture a u32 id and its pixels in every state; RQHG: the same with
+  // the picture's group, a u32, after its id).
   auto load_shade = [&](const std::string& path, int max_id) -> const ShadeTiles* {
     std::ifstream f(path, std::ios::binary);
     char magic[4];
     uint32_t states = 0, count = 0;
-    if (!f || !f.read(magic, 4) || std::string(magic, 4) != "RQHT" || !f.read(reinterpret_cast<char*>(&states), 4) ||
+    if (!f || !f.read(magic, 4)) return nullptr;
+    const bool grouped = std::string(magic, 4) == "RQHG";
+    if ((!grouped && std::string(magic, 4) != "RQHT") || !f.read(reinterpret_cast<char*>(&states), 4) ||
         !f.read(reinterpret_cast<char*>(&count), 4) || states == 0 || states > 64 || count > uint32_t(max_id))
       return nullptr;
     auto st = std::make_unique<ShadeTiles>();
@@ -289,6 +292,11 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
       uint32_t id = 0;
       if (!f.read(reinterpret_cast<char*>(&id), 4) || id == 0 || id > uint32_t(max_id)) return nullptr;
       st->slot[id] = int(i);
+      if (grouped) {
+        uint32_t group = 0;
+        if (!f.read(reinterpret_cast<char*>(&group), 4) || group >= ShadeTiles::GROUPS) return nullptr;
+        st->group.push_back(int(group));
+      }
       if (!f.read(reinterpret_cast<char*>(st->pixels.data() + size_t(i) * states * 256), std::streamsize(states * 256 * 4)))
         return nullptr;
     }

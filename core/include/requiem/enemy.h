@@ -584,6 +584,10 @@ struct EnemyContext {
   }
 };
 
+// How long an Armor Lord burns once it has faded, and the ember its fire
+// wave's columns leave dims, in frames.
+constexpr int ARMOR_BURN_LENGTH = 246, ARMOR_EMBER_LENGTH = 72;
+
 struct Enemy {
   EnemyKind kind = EnemyKind::Dummy;
   std::string def_name;   // which definition it came from (drops, experience)
@@ -599,6 +603,7 @@ struct Enemy {
   int off_back = 0, off_y = 0;
   int hitbox_state = 3;   // 1 touches the player, 2 takes hits; 0 none
   int flash = 0;          // the original's hit flash (flags & 0xF)
+  int struck_element = 0;  // what the last blow was made of (drawing only)
   int flash_kind = 0;     // which palettes it flickers between (by element)
   int hit_effect = 0;     // palette to go back to
   int stun = 0;           // frames frozen by the weapon that hit it

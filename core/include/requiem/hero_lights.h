@@ -25,6 +25,9 @@ struct Player;
 
 namespace hero_light {  // shimmers by code, as the drinks' cues name them
 constexpr int HEAL_A = 0x44, HEAL_B = 0x48, GUARD_A = 0x43, GUARD_B = 0x51, DODGE = 0x58, POISON = 0x16, CURSE = 0x17;
+// The blow that struck him, and the one that killed him.
+constexpr int CUT_OPEN = 0x42, BURNING = 0x45, SHOCKED = 0x46, DARKENED = 0x62, BLESSED = 0x68, BLESSED_DOUBLE = 0x63, DEATH_FIRE = 0x4F,
+              DEATH_THUNDER = 0x59, DEATH_ICE = 0x5A, DEATH_PLAIN = 0x53;
 }
 
 struct HeroLights {
@@ -45,6 +48,9 @@ struct HeroLights {
   void clear() { shimmers.clear(); outlines.clear(); }
   void shimmer(int code);  // nothing if the same one is on him already
   void outline(int look);
+  // A blow of this element (status.h) landed on him, or killed him; his
+  // double takes a holy one otherwise.
+  void struck(int element, bool dead, bool as_double = false);
   // One frame, after his own. `poison`, `curse`: frames of them left.
   void update(const Player& p, int poison, int curse);
 };

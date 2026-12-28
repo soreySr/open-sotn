@@ -244,6 +244,8 @@ struct PlayerDamage {
   int healed = 0;
 };
 constexpr int ELEMENT_POISON = 0x80, ELEMENT_CURSE = 0x100, ELEMENT_STONE = 0x200;
+constexpr int ELEMENT_CUT = 0x40, ELEMENT_DARK = 0x800, ELEMENT_HOLY = 0x1000, ELEMENT_ICE = 0x2000, ELEMENT_THUNDER = 0x4000,
+              ELEMENT_FIRE = 0x8000, ELEMENT_STRONG = 0x10000;
 // `roll`: 0-511, against his luck, for the Talisman.
 PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone = false, int roll = 0x7FFFFFFF);
 

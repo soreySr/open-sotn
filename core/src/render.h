@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <map>
 #include <vector>
 #include "requiem/bg_blocks.h"
@@ -67,6 +68,7 @@ void set_shield_picture(const WeaponPicture* w, bool flying);
 // The first hallway's palette state for the frames drawn next (ShadeTiles;
 // -1: the ordinary pictures).
 void set_hall_shade(int state);
+void set_group_shades(const std::array<int, 8>& states);  // the same by tile group
 // Death's room: the swirling sky's turn (-1: none; it then replaces
 // background layer 0), and the glare added at priority 0x50 (0-240).
 void set_background_effects(int sky_angle, int glare);
@@ -80,6 +82,17 @@ void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset
 // The view through the Outer Wall's spyglass, over the finished picture
 // (after render_world, which places the original's screen in it).
 void draw_spyglass_view(Framebuffer& fb);
+// The Outer Wall's own polygons (render_outer_wall.cpp); `ox`: the original
+// screen's left edge in the picture.
+void draw_spyglass_scene(Framebuffer& fb, const Mechanisms& ms, int ox);
+bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox);  // false without its picture
+void draw_lift_rope(Framebuffer& fb, int x, int top, int bottom);
+// The Castle Keep's lifts, lamps and switch (render_keep.cpp); false: nothing
+// of its own, draw its frame the ordinary way.
+struct Mechanism;
+bool draw_keep_part(Framebuffer& fb, const Mechanism& m, int sx, int sy, int cam_y);
+void draw_lift_notice(Framebuffer& fb, int frames_left, int ox);
+void draw_wall_stone(Framebuffer& fb, int x, int y, int size, int turn);
 // Marble Gallery room 8's view outside (marble_sky.h), drawn by priority.
 class MarbleSky;
 void set_marble_sky(const MarbleSky* sky);
@@ -100,7 +113,9 @@ void draw_dop(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);       // h
 // Alucard's double: `pl` in Alucard's pictures and a palette of its own, seen
 // through its own change of form. False (nothing drawn) without the pictures.
 struct TransformFx;
-bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy);
+struct HeroLights;
+struct HeroEffects;
+bool draw_hero_double(Framebuffer& fb, const Player& pl, const TransformFx* change, int palette, int cx, int cy, const HeroLights* lights = nullptr);
 // Thrown sub-weapons (subweapons.h), over the world.
 class Subweapons;
 void draw_subweapons(Framebuffer& fb, const Subweapons& subs, const SpriteBank& bank, int cam_x, int cam_y);
@@ -122,9 +137,19 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front);
 // The transformation effect to draw the player through, for the frame being
 // drawn (null: none).
 struct TransformFx;
-struct HeroLights;
+struct AfterImages;
 void set_transform_fx(const TransformFx* fx);
 void set_hero_lights(const HeroLights* lights);
+// The copies he leaves behind him (after_images.h), and drawing a set of
+// them: `who` has the pictures, `palette` the colours of one with none of its own.
+void set_after_images(const AfterImages* images);
+void set_hero_effects(const HeroEffects* effects);
+// The bat's picture as it is now at a shape he left behind in a wing smash,
+// lit and shrunk, added in.
+void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y);
+// What flies off him (hero_effects.h): the part behind him, or in front.
+void draw_hero_effects(Framebuffer& fb, const HeroEffects& fx, const Player& who, bool front, int cam_x, int cam_y);
+void draw_after_images(Framebuffer& fb, const AfterImages& images, const Player& who, int palette, int cam_x, int cam_y);
 class WaterEffects;
 // The Underground Caverns' water scenery (cavern_scenery.h, drawn in
 // render_caverns.cpp), by priority in [z0, z1).
@@ -180,6 +205,17 @@ void draw_dream_backdrop(Framebuffer& fb, int cam_x, int cam_y, int ox, int z);
 void draw_dream_veil(Framebuffer& fb, const DreamScene& s);
 // One frame of a stage picture (<stage>_<name>) in a palette; null without it.
 const Framebuffer* stage_picture_piece(const char* name, int palette, int piece);
+// One of the shared effect pictures (extras.json, "effects"); null without it.
+const Framebuffer* effect_picture_piece(int piece);
+// The Armor Lord's fire wave, its shield, and the fire it ends in
+// (render_armor_lord.cpp).
+// The small lights and shapes some enemies are drawn with as polygons
+// (render_enemy_lights.cpp): what lies behind the enemy, the trail over it,
+// and what is drawn in place of its picture (false: draw that as usual).
+void draw_enemy_wake(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+void draw_fireball_trail(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+bool draw_enemy_shape(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+void draw_armor_lord_fire(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The warp rooms (warp_room.h, render_warp.cpp): the glow and the light over
 // it behind the room's tiles, the rocks before them, the white over it all;
 // and whether he stands behind the tiles, between glow and light.

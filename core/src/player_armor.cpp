@@ -113,7 +113,10 @@ void Player::step_armor(uint16_t held, uint16_t pressed, uint32_t clock) {
       return;
     }
     if (leaps) { armor_leaps(held); return; }
-    if (!(clock & 7)) land_sound = sfx::STOMP_SOFT_A;
+    if (!(clock & 7)) {
+      land_sound = sfx::STOMP_SOFT_A;
+      cue_effect(maker::PUFF, 1);
+    }
     return;
   }
 
@@ -159,6 +162,7 @@ void Player::step_armor(uint16_t held, uint16_t pressed, uint32_t clock) {
       armor_down = kLiesFor;
       vy = 0;
       land_sound = sfx::STOMP_SOFT_A;
+      cue_effect(maker::BURST);
     }
   } else {
     if (!contact.ground) { armor_tilt = 0; falls(); return; }

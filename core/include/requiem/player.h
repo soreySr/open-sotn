@@ -5,6 +5,7 @@
 #include "requiem/collision.h"
 #include "requiem/combat.h"
 #include "requiem/fixed.h"
+#include "requiem/hero_effects.h"
 #include "requiem/input.h"
 #include "requiem/room.h"
 #include "requiem/weapons.h"
@@ -451,6 +452,13 @@ struct Player {
   int held_picture = 0;  // a scene shows this picture of him instead of his own (0: his own)
   bool cursed = false;   // every swing fumbles (set by the game from Status::curse)
   int tint = 0;
+  // What flies off him this frame (hero_effects.h draws it): asked for as he
+  // moves, for the game to pick up. Drawing only.
+  std::array<EffectCue, 8> effect_cue{};
+  int effect_cues = 0;
+  uint32_t effect_clock = 0;
+  int bubble_wait = 0;
+  void cue_effect(int maker, int kind = 0, int dx = 0, int dy = 0);
   // How tall he is drawn (256 as he is; the Secret Boots make him taller),
   // stretched from 24 px below his centre.
   static constexpr int STRETCH_PIVOT = 0x18;

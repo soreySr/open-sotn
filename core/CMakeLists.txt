@@ -32,6 +32,8 @@ add_library(requiem_core STATIC
   src/hud.cpp
   src/mist_cloud.cpp
   src/transform_fx.cpp
+  src/after_images.cpp
+  src/hero_effects.cpp
   src/hero_lights.cpp
   src/library_card.cpp
   src/game_items.cpp
@@ -130,6 +132,7 @@ add_library(requiem_core STATIC
   src/render_richter.cpp
   src/keep_enemies.cpp
   src/mine_enemies.cpp
+  src/render_keep.cpp
   src/render_mine.cpp
   src/cerberus.cpp
   src/granfaloon.cpp
@@ -143,6 +146,10 @@ add_library(requiem_core STATIC
   src/olrox_demon.cpp
   src/olrox_figure.cpp
   src/render_olrox_fight.cpp
+  src/render_armor_lord.cpp
+  src/render_outer_wall.cpp
+  src/render_enemy_lights.cpp
+  src/render_hero_effects.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

@@ -3,6 +3,49 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the rough visuals
+
+Importer version 42. Pictures only, but for what is named under "Behaviour".
+
+- `after_images.h` / `.cpp`: the fading copies behind Alucard (and behind the
+  Doppelganger); forced on during the opening run.
+- `hero_effects.h` / `.cpp`, `render_hero_effects.cpp`: dust, smoke, sparks,
+  blood, fire, lightning, ice, holy and dark marks. The player asks for them
+  with `Player::cue_effect`; `HeroEffects::struck` is a hit by element. The
+  makers' numbers are the `hero.*` game tables. It has its own random numbers
+  and stays out of the state hash.
+- His body takes the colour of what struck him (`Game::show_struck`).
+- The mist: his own picture dissolves into the cloud and gathers out of it.
+- The HUD's colours; the pickup notice's frame; the relics' sparkle; the
+  buttons' symbols in the menu.
+- `render_armor_lord.cpp`, `render_outer_wall.cpp`, `render_enemy_lights.cpp`,
+  `render_keep.cpp`: Armor Lord; spyglass view, fog, rope, lift notice, wall
+  stones; the stone rose, Ctulhu, Diplocephalus, mermen, wargs; the Keep's
+  lifts, lamps and switch.
+- Tiles can now change palette by group (`ShadeTiles::group`, `tile_palettes`
+  in rooms.json, file kind RQHG): the lamp shaft wakes and each lamp flickers.
+
+Behaviour: the music falls silent while the stopwatch holds time; the Keep's
+lift sets off 13 frames after his first step on it, as in the original (it
+was 18).
+
+Left:
+- A heavy blow that flings Alucard into a wall or ceiling isn't there (it is
+  gameplay), nor its dust; nor the dust of two of his swings, nor of sliding
+  back down a slope.
+- Alucard's own death is still a plain fade. The original reddens, tips and
+  dissolves him, as the Doppelganger's does here; in the Axe Lord armor there
+  is a burst of light too.
+- ATT, DEF and some long names are in the 8x8 font: the original's 12x16
+  letters are the console's own, not on the disc.
+- Ctulhu's burning end is close, not exact.
+- Bubbles under water, the dust off a ceiling, and the sparks of a glancing
+  knife and of the vanishing stopwatch are written but weren't seen on screen.
+- Only the owner can compare the look with the original game.
+
+Probes: `~/Documents/Requiem-assets/_probe/rough/` (`mv.sh NAME COLS SCRIPT`,
+`imp.sh`, `checks.sh CACHE`).
+
 ## Done 2026-12-28: the Doppelganger
 
 Importer version 41. `doppelganger.cpp` (his mind, blades, death, the room's
@@ -17,8 +60,6 @@ steps) and `render_doppelganger.cpp` (all of his drawing and his room's).
 - The original has attack shouts for him that nothing plays; nor do we.
 
 Left:
-- The after-images behind him, the wing smash's trail, and the sparks and
-  smoke of a hit or a glancing knife (Alucard has no after-images here either).
 - The door's pieces stop being drawn once 64 px out, behind the wall; one of
   each of the original's pairs goes on flying out of sight.
 - Only the owner can check the swirl and the light against the original game.
@@ -51,9 +92,8 @@ piece of armour, cloak and accessory does, Secret Boots, the relics of Vlad's
 numbers; all cloaks; the Axe Lord armor.
 
 Left:
-- The music should fall silent while the stopwatch holds time (rough visuals).
 - Dying in the Axe Lord armor ends in the ordinary fade, without the
-  original's burst of light; it raises no dust as it walks.
+  original's burst of light.
 - The Talisman, Blood Cloak, Fury Plate, Cat-eye Circlet and Ballroom Mask are
   checked by tests, not seen in play.
 
@@ -294,8 +334,6 @@ switch, cracked walls (keep_works.cpp, rooms.json per_stage.top tile_sets). The 
 past the mist door and spikes, so it stays out of reach until Form of Mist and the Spike Breaker exist.
 
 Left for later:
-- Keep pictures: lamp glow palette cycling (g_ClutIds remap, no engine support), unlit lamp silhouettes, the
-  triangle lifts' ropes and glow, the switch's palette change, the lift's palette cycle.
 - The trapdoor's camera rebase (func_us_801A9CB8 step 3) and the lifts' bump-from-below dip.
 - Hippogryph scene: camera pan and the Belmont speech icons. Chapel: confessional bell music (SEQ 0x204).
 
@@ -398,7 +436,6 @@ Left for later:
   seems to put him there at once: TODO(verify) in `arena_scene.h`.
 - The smoke in the dark columns burns out to white where it is thickest: TODO(verify) against the original.
 - The flames the Werewolf melts in use the Minotaur's pictures and our own swirl, not the original's own page.
-- Armor Lord's flames and shield are still rough (the rough visuals list).
 - Bosses' fights were watched with scripted buttons, not yet played by a person or listened to: difficulty and feel are unchecked.
 
 ## The Castle Center's last pieces (2026-12-28)
@@ -421,4 +458,3 @@ The Center itself was finished 2026-12-27. Done now (importer 38, only `tables.j
 Left for later:
 - Not played by a person or listened to.
 - The Center's moving car (type 28) is in the original's code but no room places it: left out.
-- The original mutes the music while the stopwatch holds time; ours plays on.

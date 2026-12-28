@@ -68,7 +68,8 @@ the core tests guard the importer's output. A developer cache:
 - **The Abandoned Mine (chi), the Catacombs (cat), Cerberus's room (bo7) and
   Granfaloon's (bo1).** Imported Dec 27 2026. New in `rooms.json`:
   `tile_states`, a stage's tiles recoloured by its palette programs, written
-  as `<stage>.hall.tiles` (cat: 0-3 the lava's flicker, 4 the spike room
+  as `<stage>.hall.tiles`, and `tile_palettes`, the same with each group of
+  tiles going by itself (top's lamps) (cat: 0-3 the lava's flicker, 4 the spike room
   dark, 5 lit). What is built and what is left is in `docs/HANDOFF.md`.
 - **The Royal Chapel (dai), the Castle Keep (top), the Hippogryph's room
   (bo5) and Richter's (bo6).** Imported Dec 27 2026: rooms, sprite sets,
@@ -156,7 +157,7 @@ the core tests guard the importer's output. A developer cache:
     cut off and shaded along the rising line, where the original breaks it
     into strips of polygons), and `player_dead` taken from hp <= 0;
     Diplocephalus's ride (Alucard can be knocked off its back by its own
-    touch boxes), the fireball's glowing trail (not drawn), the camera
+    touch boxes), the camera
     shake its stomps and bursts use (ours is the long one), and its feet
     left hanging mid-step when it dies (as the original's code reads);
     the Plate Lord's legs, forearm and chain links (textured quads in the
@@ -393,9 +394,7 @@ the core tests guard the importer's output. A developer cache:
     charges with a swing and a slice; below or above him it lobs its axe
     in an arc. It loses its helm under 8 HP. Its axe in hand is a hitbox
     following its picture. Beaten, it either falls to pieces or goes up in
-    a flash of fire and a glow. TODO(verify): the glow's picture (page
-    0x1A, palette 0x19D) isn't cut yet, a soft disc stands in, and the
-    original's change of the glow's blend at its last stage isn't copied.
+    a flash of fire and a glow.
   - The Skeleton Ape (kinds SkeletonApe, ApePunch, ApeBarrel, BarrelPiece;
     `skeleton_ape.*` tables from NO1.BIN): walks at Alucard, punches ahead
     or kicks behind; with a barrel (params 1) it carries it until he is
@@ -406,7 +405,7 @@ the core tests guard the importer's output. A developer cache:
     `sword_lord.*` tables from NO1.BIN): paces 64 to 96 px off, then
     sweeps or lunges and stabs, raising dust; its sword is a hitbox of
     its own. Beaten, it reels, kneels and comes apart in six pieces amid a
-    swelling glow (the same stand-in disc as the axe knight's).
+    swelling glow (the axe knight's).
   - The Armor Lord (kinds ArmorLord, ArmorLordReach, ArmorLordFlame,
     ArmorLordBurn; `armor_lord.*` tables from NO1.BIN): paces 80 to 112
     px off, then slashes overhead with a lunge, thrusts a wave of six fire
@@ -414,8 +413,8 @@ the core tests guard the importer's output. A developer cache:
     fireballs; as Alucard starts an attack it may raise a shield that
     nothing gets through. Its sword and fireballs are a hitbox of their
     own. It never steps past x 144 of its room and, once beaten, stays
-    beaten until a restart. Its fire, shield and final burn are stand-in
-    boxes; the burn's length is a guess (TODO(verify)).
+    beaten until a restart. Its fire, shield and final burn are drawn in
+    `render_armor_lord.cpp`.
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
   - The Wereskeleton's code is in NO1.BIN, but no Outer Wall room on the
@@ -474,13 +473,13 @@ the core tests guard the importer's output. A developer cache:
     castle flag `no1_birds`.
   - The spyglass (`ow_spyglass`) and the fish seen through it
     (`no1.spyglass_fish`, `no1.fish_delays`, `no1.fish_leaps`). Its view
-    of the sea is drawn with simple shapes for now.
+    is drawn in `render_outer_wall.cpp`.
   - The sky and weather (`ow_sky`, `ow_weather`): where the open sky
     shows comes from `no1.sky_spans`; the rain's slant and length from
     `no1.rain_angles` and `no1.rain_lengths`. The weather (castle flag
     `no1_weather`: rain, clear or fog) is picked again from
     `game.no1_weathers` on every change of stage once it has been seen.
-    Drawn with simple shapes for now; the rain and fog use their own
+    Drawn from the disc's pictures; the rain and fog use their own
     random numbers, so they never touch the game's.
 - **More stages.** The stage reader handles all 46 stages and boss areas;
   each stage added needs its entry in `content/importer/rooms.json`.

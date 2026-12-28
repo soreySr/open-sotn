@@ -111,13 +111,18 @@ a build of the commit before, for packs_disc).
 The Doppelganger's look, blades, death and room (Dec 28 2026, importer 41):
 every line is unchanged (none of the scenarios goes into his room).
 
+The rough visuals (Dec 28 2026, importer 42): every state hash is unchanged.
+The frame hashes of the four scenarios with the disc's Alucard change: the
+copies fading behind him, the dust at his feet and the HUD's colours (from what was changed; the
+pictures were not compared pixel by pixel this time).
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
-packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
+packs_repo: hash c912051ca8c7ce5a frames:bab9095fe510494e n=22
 no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
-packs_disc: hash 014e903dd66998c3 frames:12ece80cc91746ee n=22
-packs_disc_r5: hash 062b20b0fc3e7412 frames:db659bb0c6f86d9b n=22
+packs_disc: hash 014e903dd66998c3 frames:9b285b4f8430e745 n=22
+packs_disc_r5: hash 062b20b0fc3e7412 frames:52d7ae14d03629e6 n=22
 front: hash fb1389fd6a05d5e9 frames:627bb6b0489b9a9c n=22
-layered: hash 0a0b4ff4e4f78c25 frames:768680016c527ff3 n=22
+layered: hash 0a0b4ff4e4f78c25 frames:46a2b8a47a147240 n=22
 default_layers: hash fb1389fd6a05d5e9 frames:627bb6b0489b9a9c n=22
 ```

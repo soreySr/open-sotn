@@ -23,11 +23,16 @@
   "shut_set": 7, "shut_frame": 1
  },
  "effects": {
-  "_about": "Shared effect pictures cut from F_GAME.BIN's texture pages: [page, u, v, width, height, palette], drawn centred. 1-4 a blood splatter's small cloud, 5-10 its big one, 11 a spurt's drop, 12 a soft round glow, 13 a small light, 14 a sheet of splashed water, 15 a puff of spray. Output: sprites/effects.isprites.",
+  "_about": "Shared effect pictures cut from F_GAME.BIN's texture pages: [page, u, v, width, height, palette], drawn centred. 1-4 a blood splatter's small cloud, 5-10 its big one, 11 a spurt's drop, 12 a soft round glow, 13 a small light, 14 a sheet of splashed water, 15 a puff of spray, 16-17 an ember, 18 the Armor Lord's shield, 19-25 a light going out (a fireball's trail), 26 a frosty shimmer, 27 a flame's light, 28 a white disc, 29-30 lightning, 31-36 a holy sparkle, 37 a relic's sparkle, 38-40 the notice box's left end, right end and middle. Output: sprites/effects.isprites.",
   "rects": [["0x1A", 64, 32, 16, 16, "0x1B7"], ["0x1A", 80, 32, 16, 16, "0x1B7"], ["0x1A", 96, 32, 16, 16, "0x1B7"], ["0x1A", 112, 32, 16, 16, "0x1B7"],
             ["0x1A", 32, 0, 32, 32, "0x1B7"], ["0x1A", 64, 0, 32, 32, "0x1B7"], ["0x1A", 96, 0, 32, 32, "0x1B7"], ["0x1A", 0, 32, 32, 32, "0x1B7"], ["0x1A", 32, 32, 32, 16, "0x1B7"], ["0x1A", 32, 48, 32, 16, "0x1B7"],
             ["0x12", 80, 239, 16, 16, "0x16D"], ["0x1A", 0, 192, 64, 64, "0x19D"], ["0x1A", 0, 0, 32, 32, "0x170"],
-            ["0x1A", 0, 96, 32, 28, "0x162"], ["0x1A", 240, 0, 16, 16, "0x161"]]
+            ["0x1A", 0, 96, 32, 28, "0x162"], ["0x1A", 240, 0, 16, 16, "0x161"], ["0x1A", 240, 40, 16, 16, "0x160"], ["0x1A", 240, 0, 16, 16, "0x160"], ["0x1A", 20, 192, 24, 63, "0x161"],
+            ["0x1A", 0, 0, 31, 31, "0x170"], ["0x1A", 32, 0, 31, 31, "0x170"], ["0x1A", 64, 0, 31, 31, "0x170"], ["0x1A", 96, 0, 31, 31, "0x170"], ["0x1A", 0, 32, 31, 31, "0x170"], ["0x1A", 32, 32, 31, 15, "0x170"], ["0x1A", 32, 48, 31, 15, "0x170"],
+            ["0x1A", 4, 96, 24, 24, "0x1F5"], ["0x1A", 0, 0, 32, 32, "0x1FF"], ["0x1A", 0, 192, 63, 63, "0x15F"],
+            ["0x1A", 144, 192, 96, 16, "0x194"], ["0x1A", 144, 192, 96, 16, "0x199"],
+            ["0x1A", 0, 80, 16, 16, "0x1B2"], ["0x1A", 16, 80, 16, 16, "0x1B2"], ["0x1A", 112, 64, 16, 16, "0x1B2"], ["0x1A", 112, 48, 8, 8, "0x1B2"], ["0x1A", 120, 48, 8, 8, "0x1B2"], ["0x1A", 112, 56, 8, 8, "0x1B2"],
+            ["0x1A", 0, 80, 16, 16, "0x1B1"], ["0x1F", 128, 0, 16, 24, "0x197"], ["0x1F", 168, 0, 16, 24, "0x197"], ["0x1F", 152, 2, 4, 20, "0x197"]]
  },
  "effect_pages": {
   "_about": "Texture pages of F_GAME.BIN kept whole for the effects drawn as quads: 0x1A lights, flames, glows and smoke; 0x1C the axe and trails; 0x1E the bible; 0x18 the souls. Output: sprites/fxpages.isprites (frame n: the nth page).",

@@ -32,6 +32,8 @@
 #include <string>
 #include <vector>
 #include "requiem/fixed.h"
+#include "requiem/after_images.h"
+#include "requiem/hero_lights.h"
 #include "requiem/mist_cloud.h"
 #include "requiem/player.h"
 #include "requiem/transform_fx.h"
@@ -126,7 +128,11 @@ struct DopFight {
   // the mist's cloud (each his own, as Alucard has).
   int tint = 0, tint_left = 0;  // palette (0: his own) and frames left of it
   TransformFx change;
+  HeroLights lights;            // the light a blow sends over him
+  HeroEffects effects;          // dust, blood, flames... as Alucard's
+  AfterImages images;           // the copies he leaves behind him
   MistCloud cloud;
+  int frame_before = -1;        // his picture as he last was himself, for the cloud
   // Beaten: thrown back, drawn into the middle, dissolving.
   int dying = 0;           // 0 alive; else frames since
   fx die_x = 0, die_y = 0, die_vx = 0, die_vy = 0;
