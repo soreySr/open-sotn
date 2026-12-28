@@ -2452,7 +2452,7 @@ void Game::spawn_object(int i) {
     return true;
   }()) props_.push_back(p);
   else if (make_prop(room_, i, p)) props_.push_back(p);
-  else bg_blocks_.spawn(room_, i, scenery_x(), cam_y_);
+  else if (!bg_blocks_.spawn(room_, i, scenery_x(), cam_y_)) unknown_objects_.insert(room_.id + ":" + o.name);
 }
 
 // Sets up the room's twin boss fight: the blocks wait in the walls, the two

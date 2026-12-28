@@ -447,6 +447,9 @@ class Game {
   // come back when scrolled to again.
   bool object_alive(int i) const { return i >= 0 && size_t(i) < object_slot_.size() && object_slot_[size_t(i)] >= 0; }
   const std::vector<int>& object_slots() const { return object_slot_; }
+  // "room:name" of every object met so far that nothing here brings to life
+  // (for the checks: play_check, docs/HANDOFF.md).
+  const std::set<std::string>& unknown_objects() const { return unknown_objects_; }
   void set_candle_sprites(std::unique_ptr<ObjectSprites> s) { candle_sprites_ = std::move(s); }
   // Background blocks and the objects that place them (see bg_blocks.h).
   const BgBlocks& bg_blocks() const { return bg_blocks_; }
@@ -591,6 +594,7 @@ class Game {
   std::vector<Prop> props_;
   std::vector<int> slot_owner_;    // by slot: the object living there, or -1
   std::vector<int> object_slot_;   // by object: its slot while alive, or -1
+  std::set<std::string> unknown_objects_;
   std::vector<uint8_t> in_view_;   // by object: inside the spawn window last frame
   std::unique_ptr<ObjectSprites> candle_sprites_;
   std::map<int, ObjectSprites> shared_sets_;   // DRA animation sets 6 and 12 (room foregrounds)

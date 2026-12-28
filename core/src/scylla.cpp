@@ -963,6 +963,10 @@ void update_debris(Enemy& e, EnemyContext& c) {
   e.rotate = (e.rotate + 0x20) & 0xFFF;
   e.vy += FX(0.125);
   if (!c.room) return;
+  if (py(e) > c.room->pixel_height() + 64) {  // it missed the floor, or there was none
+    e.gone = true;
+    return;
+  }
   const Collider under = classify(*c.room, px(e), py(e) + 6);
   if (!(under.effects & fx_bits::SOLID)) return;
   e.y += fx_from_int(under.top);

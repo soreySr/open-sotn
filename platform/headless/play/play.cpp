@@ -1,0 +1,223 @@
+// See play.h.
+#include "play.h"
+
+#include <algorithm>
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+
+#if defined(__unix__) || defined(__APPLE__)
+#define REQUIEM_PLAY_FORKS 1
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+#include "../png_writer.h"
+#include "route.h"
+
+namespace rq::play {
+
+namespace fs = std::filesystem;
+
+std::string area_name(const std::string& s) {
+  static const std::map<std::string, std::string> names{
+      {"no3", "Castle Entrance"}, {"np3", "Castle Entrance, second visit"}, {"nz0", "Alchemy Laboratory"},
+      {"no0", "Marble Gallery"}, {"no1", "Outer Wall"}, {"lib", "Long Library"}, {"nz1", "Clock Tower"},
+      {"no2", "Olrox's Quarters"}, {"are", "Colosseum"}, {"dai", "Royal Chapel"}, {"top", "Castle Keep"},
+      {"chi", "Abandoned Mine"}, {"cat", "Catacombs"}, {"no4", "Underground Caverns"}, {"cen", "Castle Center"},
+      {"wrp", "Warp rooms"}, {"dre", "Nightmare"}, {"mar", "Clock room (first meeting)"}, {"nch", "Northern Channel"},
+      {"bo0", "Olrox's room"}, {"bo1", "Granfaloon's room"}, {"bo2", "The Colosseum's arena"}, {"bo3", "Scylla's rooms"},
+      {"bo4", "The Doppelganger's room"}, {"bo5", "The Hippogryph's gallery"}, {"bo6", "Throne room fight"}, {"bo7", "Cerberus's room"}};
+  const auto it = names.find(s);
+  return it != names.end() ? it->second : s.empty() ? "Everywhere" : s;
+}
+
+namespace {
+
+std::string stage_of(const std::string& room) {
+  const size_t u = room.find('_');
+  return u == std::string::npos ? room : room.substr(0, u);
+}
+
+}  // namespace
+
+std::string report(const std::vector<Finding>& all, const std::string& headline) {
+  std::map<std::string, std::vector<const Finding*>> by;  // area
+  std::vector<const Finding*> story;
+  std::map<Finding::Kind, int> sum;
+  std::set<std::string> seen;
+  for (const Finding& f : all) {
+    if (f.kind == Finding::Story) { story.push_back(&f); continue; }
+    if (f.kind != Finding::Done) {
+      // (The same found twice, from two pictures' shapes or two tries.)
+      std::string t = f.text;
+      if (const size_t p = t.rfind(" ("); f.what == "camera" && p != std::string::npos) t.resize(p);
+      if (!seen.insert(f.what + f.room + std::to_string(f.x / 64) + "," + std::to_string(f.y / 64) + t).second) continue;
+      sum[f.kind] += 1;
+    }
+    by[f.what == "route" ? "" : stage_of(f.room)].push_back(&f);
+  }
+  std::string out = headline + "\n\n";
+  out += std::to_string(sum[Finding::Fault]) + " faults, " + std::to_string(sum[Finding::Look]) + " things to look at, " +
+         std::to_string(sum[Finding::Missed]) + " things the test player couldn't check.\n";
+  if (!story.empty()) {
+    out += "\nTHE ROUTE\n";
+    for (const Finding* f : story) out += "  " + f->text + "\n";
+  }
+  for (const auto& [stage, list] : by) {
+    out += "\n" + area_name(stage) + (stage.empty() || area_name(stage) == stage ? "" : " (" + stage + ")") + "\n";
+    std::map<std::string, std::pair<int, std::set<std::string>>> done;
+    for (const Finding* f : list)
+      if (f->kind == Finding::Done) { done[f->what].first += f->count; done[f->what].second.insert(f->room); }
+    std::string right;
+    for (const auto& [what, n] : done)
+      right += (right.empty() ? "" : ", ") + what + " " + std::to_string(n.first) + (n.second.size() > 1 ? " (in " + std::to_string(n.second.size()) + " rooms)" : "");
+    if (!right.empty()) out += "  Right: " + right + "\n";
+    for (const auto& [kind, title] : {std::pair{Finding::Fault, "FAULT"}, std::pair{Finding::Look, "Look at"}, std::pair{Finding::Missed, "Not checked"}})
+      for (const Finding* f : list) {
+        if (f->kind != kind) continue;
+        out += std::string("  ") + title + ": " + f->what + ": " + f->text;
+        if (!f->room.empty()) out += "  [" + f->room + (f->x || f->y ? " at " + std::to_string(f->x) + "," + std::to_string(f->y) : "") + "]";
+        out += "\n";
+      }
+  }
+  return out;
+}
+
+int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::string& error) {
+  std::error_code ec;
+  const fs::path out = fs::weakly_canonical(fs::absolute(o.out), ec), source = fs::weakly_canonical(fs::path(REQUIEM_CONTENT_DIR).parent_path(), ec);
+  if (std::mismatch(source.begin(), source.end(), out.begin(), out.end()).first == source.end()) {
+    error = "the report's folder must be outside the source folder (its pictures can show the game's art)";
+    return -1;
+  }
+  fs::create_directories(out / "pictures", ec);
+  fs::create_directories(out / "work", ec);
+  for (const auto& f : fs::directory_iterator(out / "work", ec))
+    if (f.path().extension() == ".part") fs::remove(f.path(), ec);
+  for (const auto& f : fs::directory_iterator(out / "pictures", ec))
+    if (f.path().extension() == ".png" && f.path().filename().string().rfind("fault_", 0) == 0) fs::remove(f.path(), ec);
+
+  Game g;
+  if (!load(g)) { error = "the content couldn't be loaded"; return -1; }
+  static SpriteMisses misses;
+  misses = {};
+  SpriteMisses::noting = &misses;
+  asked() = {};
+
+  struct Job { int check, room; };  // check -1: the route
+  std::vector<Job> jobs;
+  if (o.route) jobs.push_back({-1, 0});
+  if (o.rooms)
+    for (int check = 0; check < 5; ++check)
+      for (int k = 0; k < g.room_count(); ++k) {
+        const Room& r = g.world_room(k);
+        if (!o.only.empty() && r.id != o.only && r.stage != o.only) continue;
+        jobs.push_back({check, k});
+      }
+  static const char* const kChecks[] = {"camera", "doors", "things", "same twice", "traps"};
+  const auto name = [&](const Job& j) { return j.check < 0 ? std::string("the route") : std::string(kChecks[j.check]); };
+
+  std::vector<Finding> all;
+  const auto t0 = std::chrono::steady_clock::now();
+  const auto run = [&](Game& game, const Job& j, const Tell& tell) {
+    if (j.check < 0) { play_route(game, o.speed, (out / "route").string(), tell); return; }
+    if (j.check == 0) return check_camera(game, j.room, o.speed, tell);
+    if (j.check == 1) return check_doors(game, j.room, o.speed, tell);
+    if (j.check == 4) return check_traps(game, j.room, o.speed, tell);
+    if (j.check == 2) return check_things(game, j.room, o.speed, tell);
+    check_same_twice(game, j.room, tell);
+  };
+  Finding f;
+  check_content(g, [&](const Finding& x) { all.push_back(x); });
+
+#ifdef REQUIEM_PLAY_FORKS
+  // A process each, taking turns at the list, so that a crash costs one job.
+  // The route, which is long, has one to itself.
+  const int hands = std::clamp(o.workers > 0 ? o.workers : int(std::thread::hardware_concurrency()), 1, 64), workers = hands + 1;
+  std::vector<std::vector<int>> share{size_t(workers)};
+  int turn = 0;
+  for (size_t k = 0; k < jobs.size(); ++k) share[size_t(jobs[k].check < 0 ? hands : turn++ % hands)].push_back(int(k));
+  std::vector<size_t> from(size_t(workers), 0);
+  std::vector<int> tries(size_t(workers), 0);
+  std::map<pid_t, int> busy;
+  const auto part = [&](int w, int t) { return out / "work" / ("part_" + std::to_string(w) + "_" + std::to_string(t) + ".part"); };
+  const auto start = [&](int w) {
+    std::fflush(nullptr);
+    const pid_t pid = fork();
+    if (pid) { if (pid > 0) busy[pid] = w; return pid > 0; }
+    FILE* to = std::fopen(part(w, tries[size_t(w)]).string().c_str(), "w");
+    if (!to) _exit(3);
+    int shot = 0;
+    for (size_t k = from[size_t(w)]; k < share[size_t(w)].size(); ++k) {
+      const int at = share[size_t(w)][k];
+      const Job& j = jobs[size_t(at)];
+      std::fprintf(to, "@%zu\n", k);
+      std::fflush(to);
+      alarm(j.check < 0 ? 3000 : 240);
+      run(g, j, [&](const Finding& x) {
+        std::fprintf(to, "%s\n", to_line(x).c_str());
+        std::fflush(to);
+        if (x.kind == Finding::Fault && shot < 40) {
+          Framebuffer fb(g.view_width(), SCREEN_H);
+          g.render(fb);
+          std::string n = "fault_" + (x.room.empty() ? "castle" : x.room) + "_" + x.what + "_" + std::to_string(w) + "_" + std::to_string(shot++) + ".png";
+          std::replace(n.begin(), n.end(), ' ', '-');
+          write_png((out / "pictures" / n).string(), fb, 2);
+        }
+      });
+    }
+    alarm(0);
+    check_asked(g, asked(), [&](const Finding& x) { std::fprintf(to, "%s\n", to_line(x).c_str()); });
+    std::fprintf(to, "@end\n");
+    std::fclose(to);
+    _exit(0);
+  };
+  for (int w = 0; w < workers; ++w)
+    if (!share[size_t(w)].empty() && !start(w)) { error = "no process could be started"; return -1; }
+  while (!busy.empty()) {
+    int status = 0;
+    const pid_t pid = wait(&status);
+    if (pid < 0) break;
+    const auto it = busy.find(pid);
+    if (it == busy.end()) continue;
+    const int w = it->second;
+    busy.erase(it);
+    std::ifstream in(part(w, tries[size_t(w)]));
+    std::string line;
+    size_t last = from[size_t(w)];
+    bool end = false;
+    while (std::getline(in, line)) {
+      if (line == "@end") end = true;
+      else if (!line.empty() && line[0] == '@') last = size_t(std::atoi(line.c_str() + 1));
+      else if (from_line(line, f)) all.push_back(f);
+    }
+    if (end) continue;
+    const Job& j = jobs[size_t(share[size_t(w)][last])];
+    const bool slow = WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM;
+    all.push_back({slow ? Finding::Missed : Finding::Fault, name(j), j.check < 0 ? "" : g.world_room(j.room).id, 0, 0, 1,
+                   slow ? "took too long and was stopped" : "the game crashes here"});
+    from[size_t(w)] = last + 1;
+    ++tries[size_t(w)];
+    start(w);  // (also with nothing left: what was asked for is told at the end)
+  }
+#else
+  for (const Job& j : jobs) run(g, j, [&](const Finding& x) { all.push_back(x); });
+  check_asked(g, asked(), [&](const Finding& x) { all.push_back(x); });
+#endif
+  SpriteMisses::noting = nullptr;
+
+  int faults = 0;
+  for (const Finding& x : all) faults += x.kind == Finding::Fault;
+  const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  char head[200];
+  std::snprintf(head, sizeof head, "Requiem test play%s: %d rooms, %.0f seconds.", o.speed.quick ? " (first, shorter pass)" : "", g.room_count(), s);
+  std::ofstream(out / "report.txt") << report(all, head);
+  return faults;
+}
+
+}  // namespace rq::play

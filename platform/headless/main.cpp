@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "input_script.h"
+#include "play/play.h"
 #include "png_writer.h"
 #include "requiem/game_tables.h"
 #include "requiem/font.h"
@@ -41,6 +42,7 @@ struct Options {
   bool check_determinism = false;
   std::string check_map;  // a folder for its save file
   bool list_breakables = false;
+  play::PlayOptions play;          // --play: the test player
   bool trace = false;
   std::string csv;        // optional per-frame trace in raw 16.16 units
   std::string world;      // optional folder of joined .room files
@@ -91,6 +93,12 @@ void usage() {
       "  --csv FILE            write a per-frame trace (raw 16.16 values) for comparison\n"
       "  --aspect W:H          picture shape (default 16:9); 'original' for 256 x 240\n"
       "  --check-map DIR       stand Alucard in every map square of every room, save, load everywhere (DIR: for the save)\n"
+      "  --play DIR            the test player: every room, everything in it and the route from a\n"
+      "                        new game; the report goes to DIR (outside the source folder)\n"
+      "  --play-quick DIR      the same, shorter: fewer places, one picture shape\n"
+      "  --play-only NAME      (with --play) just this stage or room, without the route\n"
+      "  --play-route          (with --play) just the route\n"
+      "  --workers N           (with --play) how many processes (default: one for each processor)\n"
       "  --list-breakables     list the breakables of every room that are more than a candle, and what each gives\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
@@ -146,6 +154,11 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--tables") o.tables = next();
     else if (a == "--check-determinism") o.check_determinism = true;
     else if (a == "--check-map") o.check_map = next();
+    else if (a == "--play") o.play.out = next();
+    else if (a == "--play-quick") { o.play.out = next(); o.play.speed.quick = true; }
+    else if (a == "--play-only") { o.play.only = next(); o.play.route = false; }
+    else if (a == "--play-route") o.play.rooms = false;
+    else if (a == "--workers") o.play.workers = std::atoi(next());
     else if (a == "--list-breakables") o.list_breakables = true;
     else if (a == "--front-end") o.front_end = next();
     else if (a == "--tap-to-start") o.tap = true;
@@ -223,6 +236,12 @@ int main(int argc, char** argv) {
     if (!o.ending.empty()) game.start_ending(o.ending == "bad" ? Ending::Kind::Bad : o.ending == "freed" ? Ending::Kind::Freed : Ending::Kind::Worst);
     return true;
   };
+  if (!o.play.out.empty()) {
+    const int faults = play::play(setup, o.play, err);
+    if (faults < 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return 1; }
+    std::printf("%d faults; the report is %s\n", faults, (fs::path(o.play.out) / "report.txt").string().c_str());
+    return faults ? 1 : 0;
+  }
   Game game;
   if (!setup(game)) return 1;
 

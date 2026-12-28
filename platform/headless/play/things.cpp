@@ -1,0 +1,320 @@
+// Everything a room holds (check.h): every enemy its list names comes, moves,
+// can be struck and beaten; every item, relic, candle and other breakable can
+// be had, and stays had once saved and loaded; the save rooms' coffin, the
+// warp rooms and the librarian do their work. Pictures asked for and not
+// there are noted as it is all drawn.
+#include <algorithm>
+#include <cstdlib>
+#include <utility>
+
+#include "check.h"
+#include "planner.h"
+#include "requiem/collision.h"
+#include "requiem/pickups.h"
+#include "requiem/save.h"
+
+namespace rq::play {
+
+namespace {
+
+// The place nearest to x, y (at least `gap` px beside it) where he fits; on
+// a floor if there is one close.
+bool place_by(const Room& r, int x, int y, int gap, int& bx, int& by) {
+  int how = 1 << 30;
+  for (int cy = 24; cy < r.pixel_height() - 24; cy += 8)
+    for (int cx = 16; cx < r.pixel_width() - 16; cx += 8) {
+      const int dx = std::abs(cx - x), dy = std::abs(cy - y);
+      if (dx > 200 || dy > 200) continue;
+      int d = dx + dy * 2 + (dx < gap ? (gap - dx) * 4 : 0);
+      if (d >= how) continue;
+      if (!body_fits(r, cx, cy)) continue;
+      if (!(classify(r, cx, cy + 28).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE))) d += 60;
+      if (d < how) { how = d; bx = cx; by = cy; }
+    }
+  return how < (1 << 30);
+}
+
+struct Things {
+  Game& g;
+  const Tell& tell;
+  int room;
+  const Room& r;
+  Framebuffer fb;
+  int drawn = 0;
+
+  void say(Finding::Kind k, const char* what, const Room::Object& o, const std::string& text) {
+    tell({k, what, r.id, o.x, o.y, 1, text});
+  }
+  void step(uint16_t held = 0) {
+    keep_alive(g);
+    g.step(InputFrame{held});
+    note_sounds(g);
+    if (++drawn % 8 == 0) g.render(fb);
+  }
+  const Enemy* of(int i) const {
+    for (const Enemy& e : g.enemies())
+      if (e.object == i && !e.gone && !e.is_effect()) return &e;
+    return nullptr;
+  }
+  const Prop* prop(int i) const {
+    for (const Prop& p : g.props())
+      if (p.object == i) return &p;
+    return nullptr;
+  }
+  // By the object, with everything else as at the start of a game.
+  bool go(int i, int gap, bool all_open = false) {
+    const Room::Object& o = r.objects[size_t(i)];
+    int x = 0, y = 0;
+    if (!place_by(r, o.x, o.y, gap, x, y)) { x = std::clamp(o.x, 16, r.pixel_width() - 16); y = std::clamp(o.y, 24, r.pixel_height() - 24); }
+    set_down(g, room, x, y, all_open);
+    if (!wait_free(g)) return false;
+    return g.room_index() == room;
+  }
+  // Whether another object has the place in the original's list that i needs.
+  bool waits(int i) const {
+    const Room::Object& o = r.objects[size_t(i)];
+    if (o.slot < 0) return false;
+    for (size_t k = 0; k < r.objects.size(); ++k)
+      if (int(k) != i && r.objects[k].slot == o.slot && g.object_alive(int(k))) return true;
+    return false;
+  }
+
+  void enemy(int i, std::set<std::string>& struck, int& good) {
+    const Room::Object& o = r.objects[size_t(i)];
+    if (!go(i, 72)) { say(Finding::Missed, "enemies", o, o.name + ": a scene kept the test player from it"); return; }
+    for (int k = 0; k < 60 && !of(i); ++k) step();
+    if (!of(i)) {
+      if (waits(i)) return;  // (it takes turns with another)
+      say(g.object_alive(i) ? Finding::Look : Finding::Fault, "enemies", o, o.name + " doesn't appear");
+      return;
+    }
+    const auto look = [&] {
+      long long v = 0;
+      for (const Enemy& e : g.enemies())
+        if (e.object == i || (of(i) && e.tag && e.tag == of(i)->tag)) v = v * 31 + e.x + e.y * 7 + e.frame * 13 + e.step + e.rotate;
+      return v;
+    };
+    const long long first = look();
+    bool moved = false;
+    for (int k = 0; k < 240 && of(i); ++k) { step(); moved |= look() != first; }
+    if (!moved) say(Finding::Look, "enemies", o, o.name + " never moves");
+    const Enemy* e = of(i);
+    if (e && e->max_hp > 0 && e->max_hp < 0x7FFF && struck.insert(o.name).second) {
+      // With his own weapon.
+      const uint32_t before = g.hits_landed();
+      bool hit = false;
+      for (int n = 0; n < 40 && !hit && of(i); ++n) {
+        e = of(i);
+        const int side = n % 2 ? 1 : -1;
+        const int x = std::clamp(fx_floor(e->x) + side * (20 + n % 5 * 4), 8, r.pixel_width() - 8);
+        const int y = std::clamp(fx_floor(e->y) + (n / 2 % 5 - 2) * 10, 24, r.pixel_height() - 30);
+        g.place_player(x, y);
+        g.mutable_player().facing_left = side > 0;
+        g.mutable_player().invincible_timer = 40;
+        step(BTN_ATTACK);
+        for (int k = 0; k < 22 && !hit; ++k) { step(); hit = g.hits_landed() != before || !of(i); }
+      }
+      if (!hit) say(Finding::Look, "enemies", o, o.name + " can't be struck with the sword");
+    }
+    bool beatable = false;
+    for (int k = 0; k < 1500 && of(i); ++k) {
+      beatable |= of(i)->max_hp > 0 && of(i)->max_hp < 0x7FFF;
+      if (k % 40 == 0) g.beat_everything();
+      if (k > 120 && !beatable) break;
+      step();
+    }
+    if (of(i) && beatable) say(Finding::Look, "enemies", o, o.name + " is still there after a killing blow");
+    ++good;
+  }
+
+  void item(int i, int& good) {
+    const Room::Object& o = r.objects[size_t(i)];
+    const bool relic = o.name == "relic_orb";
+    const char* what = relic ? "relics" : "items";
+    const std::string name = relic && o.params >= 0 && size_t(o.params) < g.items().relics.size() ? g.items().relics[size_t(o.params)].name
+                             : relic ? "relic " + std::to_string(o.params) : "an item (" + std::to_string(o.params) + ")";
+    if (!go(i, 40)) { say(Finding::Missed, what, o, name + ": a scene kept the test player from it"); return; }
+    if (relic) g.set_relics(Relics{});
+    for (int k = 0; k < 60 && !of(i); ++k) step();
+    if (!of(i)) {
+      if (relic || !waits(i)) say(g.object_alive(i) ? Finding::Fault : Finding::Look, what, o, name + " doesn't appear");
+      return;
+    }
+    for (int k = 0; k < 240 && of(i); ++k) {
+      g.place_player(fx_floor(of(i)->x), fx_floor(of(i)->y) - 4);
+      step();
+    }
+    if (of(i)) { say(Finding::Fault, what, o, name + " can't be picked up"); return; }
+    if (relic && !g.relics().has(o.params)) { say(Finding::Fault, what, o, name + " isn't his after he took it"); return; }
+    if (stays_gone(i)) ++good;
+    else say(Finding::Fault, what, o, name + " is back after saving and loading");
+  }
+
+  bool stays_gone(int i) {
+    SaveData s = g.make_save(), back;
+    s.room = r.id;
+    s.x = px(g);
+    s.y = std::clamp(py(g), 24, r.pixel_height() - 40);
+    std::string error;
+    if (!save_from_text(save_to_text(s), back, error)) return false;
+    g.apply_save(back);
+    for (int k = 0; k < 40; ++k) step();
+    const Enemy* e = of(i);
+    return !e || (!e->is_drop() && e->def_name != "relic_orb");
+  }
+
+  void breakable(int i, int& good) {
+    const Room::Object& o = r.objects[size_t(i)];
+    if (o.name == "candle_table" && (o.params & 0x600)) return;  // a picture only
+    if (!go(i, 32)) { say(Finding::Missed, "breakables", o, "a scene kept the test player from it"); return; }
+    Relics cube = g.relics();
+    cube.obtain(10);
+    g.set_relics(cube);
+    for (int k = 0; k < 40 && !prop(i); ++k) step();
+    if (!prop(i)) { if (!waits(i)) say(Finding::Fault, "breakables", o, o.name + " doesn't appear"); return; }
+    const int prize = g.prize_of(r.stage, o);
+    bool broken = false, gave = false;
+    for (int n = 0; n < 24 && !broken; ++n) {
+      const Rect box = prop(i) ? prop(i)->hitbox() : Rect{};
+      if (!prop(i)) break;
+      const int side = n % 2 ? 1 : -1;
+      const int x = std::clamp(o.x + side * (24 + n % 3 * 6), 6, r.pixel_width() - 6);
+      const int y = std::clamp(box.y + box.h / 2 + (n / 2 % 6 - 2) * 9, 24, r.pixel_height() - 30);
+      g.clear_enemies();
+      g.place_player(x, y);
+      g.mutable_player().facing_left = side > 0;
+      step(BTN_ATTACK);
+      for (int k = 0; k < 24 && !broken; ++k) { step(); broken = !prop(i) || prop(i)->broken; }
+      if (g.room_index() != room) break;
+    }
+    if (!broken) { say(Finding::Fault, "breakables", o, o.name + " can't be broken with the sword"); return; }
+    for (const Enemy& e : g.enemies()) gave |= e.is_drop();
+    if (prize >= 0 || (o.name == "breakable" && (o.params >> 12) == 0 && (o.params & 0xFFF) != prize::DUMMY)) {
+      if (!gave) { say(Finding::Look, "breakables", o, o.name + " gives nothing, though it should hold something"); return; }
+      if (prize >= 0) {
+        for (int k = 0; k < 200 && of(i); ++k) { g.place_player(fx_floor(of(i)->x), fx_floor(of(i)->y) - 4); step(); }
+        if (of(i)) { say(Finding::Fault, "breakables", o, "what it held can't be picked up"); return; }
+        // Broken again after a load: nothing the second time.
+        stays_gone(i);
+        if (!g.prize_given(prize)) { say(Finding::Fault, "breakables", o, "what it held is there again after saving and loading"); return; }
+      }
+    }
+    ++good;
+  }
+
+  void save_room() {
+    set_down(g, room, SaveCoffin::kCentreX, SaveCoffin::kRoomY, false);
+    for (int k = 0; k < 400 && !(g.player().contact.ground && g.player().state == PlayerState::Stand); ++k) step();
+    if (g.save_coffin().nightmare()) return;
+    bool started = false, over = false;
+    for (int k = 0; k < 1500 && !over; ++k) {
+      step(k % 30 >= 3 ? 0 : !started ? BTN_UP : g.save_coffin().step() == SaveCoffin::Result ? BTN_JUMP : 0);
+      started |= g.save_coffin().step() > SaveCoffin::WalkIn && g.save_coffin().step() < SaveCoffin::Spent;
+      // (With no file to save in it says so, and lets him go another way.)
+      over = started && (g.save_coffin().step() == SaveCoffin::Spent || g.save_coffin().step() == SaveCoffin::Idle);
+    }
+    if (over) tell({Finding::Done, "save rooms", r.id, 0, 0, 1, ""});
+    else tell({Finding::Fault, "save rooms", r.id, 128, 152, 1, started ? "the coffin never lets him go" : "nothing happens when he presses up in the middle"});
+  }
+
+  void warp_room(const Room::Object& o) {
+    set_down(g, room, 128, std::clamp(o.y, 40, r.pixel_height() - 60), true);
+    for (int k = 0; k < 400; ++k) step();
+    const uint32_t before = g.room_changes();
+    for (int k = 0; k < 900 && g.room_changes() == before; ++k) step(k % 60 < 3 ? BTN_UP : 0);
+    if (g.room_changes() == before) say(Finding::Fault, "warp rooms", o, "pressing up on the dais doesn't take him to the next one");
+    else if (g.room().stage != r.stage) say(Finding::Fault, "warp rooms", o, "the dais takes him to " + g.room().id);
+    else tell({Finding::Done, "warp rooms", r.id, 0, 0, 1, ""});
+  }
+
+  void library(const Room::Object& o) {
+    // From the far side of the room up to the desk, and buy: until gold is spent.
+    set_down(g, room, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, true);
+    g.mutable_status().gold = 900000;
+    bool open = false;
+    for (int k = 0; k < 6000 && g.status().gold == 900000 && g.room_index() == room; ++k) {
+      open |= g.librarian().shop.step() != LibrarianShop::S_NONE;
+      const bool talk = held(g) || g.librarian().locked || g.librarian().menu || g.librarian().guide;
+      step(talk ? (k % 24 < 2 ? BTN_JUMP : 0) : px(g) < o.x ? BTN_RIGHT : BTN_LEFT);
+    }
+    if (g.status().gold < 900000) tell({Finding::Done, "shop", r.id, 0, 0, 1, ""});
+    else say(open ? Finding::Look : Finding::Missed, "shop", o, open ? "the shop opened, but the test player bought nothing" : "the test player couldn't get the shop to open");
+  }
+};
+
+}  // namespace
+
+void check_things(Game& g, int room, const Speed& speed, const Tell& tell) {
+  g.set_debug_overlay(false);
+  const Room r = g.world_room(room);
+  Things t{g, tell, room, r, Framebuffer(g.view_width(), SCREEN_H)};
+  std::set<std::string> struck;
+  int enemies = 0, items = 0, relics = 0, breakables = 0, plain = 0;
+  for (size_t k = 0; k < r.objects.size(); ++k) {
+    const Room::Object& o = r.objects[k];
+    if (o.mode == 0x8000) continue;
+    const int i = int(k);
+    if (o.name == "relic_orb") t.item(i, relics);
+    else if (o.name == "persistent_item_drop") t.item(i, items);
+    else if (o.name == "breakable" || o.name == "candle_table") {
+      // (Candles are all alike: in the first pass every fourth.)
+      if (speed.quick && (o.params >> 12) == 0 && plain++ % 4) continue;
+      t.breakable(i, breakables);
+    } else if (g.enemy_defs().count(o.name)) t.enemy(i, struck, enemies);
+    else if (o.name == "warp") t.warp_room(o);
+    else if (o.name == "librarian_chair") t.library(o);
+    else {
+      // Everything else only has to be known: unknown_objects() tells.
+      t.go(i, 24);
+      for (int n = 0; n < 60; ++n) t.step();
+    }
+  }
+  // Enemies a pack puts in by hand.
+  for (const Room::EnemySpawn& e : r.enemies) {
+    const Room::Object at{e.kind, e.x, e.y, e.params, -1, 0};
+    int x = e.x, y = e.y;
+    place_by(r, e.x, e.y, 72, x, y);
+    set_down(g, room, x, y, false);
+    const auto find = [&]() -> const Enemy* {
+      for (const Enemy& n : g.enemies())
+        if (!n.gone && (n.def_name == e.kind || n.def_name.empty()) && std::abs(fx_floor(n.x) - e.x) < 200 && !n.is_effect() && !n.is_drop()) return &n;
+      return nullptr;
+    };
+    for (int k = 0; k < 20 && !find(); ++k) t.step();
+    if (!find()) { t.say(Finding::Fault, "enemies", at, e.kind + " doesn't appear"); continue; }
+    for (int k = 0; k < 120; ++k) t.step();
+    const bool beatable = find() && find()->max_hp > 0 && find()->max_hp < 0x7FFF;
+    for (int k = 0; k < 900 && beatable && find(); ++k) {
+      if (k % 40 == 0) g.beat_everything();
+      t.step();
+    }
+    if (beatable && find()) t.say(Finding::Look, "enemies", at, e.kind + " is still there after a killing blow");
+    ++enemies;
+  }
+  if (r.save_room) t.save_room();
+  if (enemies) tell({Finding::Done, "enemies", r.id, 0, 0, enemies, ""});
+  if (items) tell({Finding::Done, "items", r.id, 0, 0, items, ""});
+  if (relics) tell({Finding::Done, "relics", r.id, 0, 0, relics, ""});
+  if (breakables) tell({Finding::Done, "breakables", r.id, 0, 0, breakables, ""});
+}
+
+void check_same_twice(Game& g, int room, const Tell& tell) {
+  uint64_t end[2] = {};
+  for (uint64_t& e : end) {
+    g.enter_room(room);
+    uint32_t dice = 77;
+    uint16_t held = 0;
+    for (int k = 0; k < 400; ++k) {
+      if (k % 12 == 0) {
+        dice = dice * 1664525u + 1013904223u;
+        held = uint16_t((dice >> 16) & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN | BTN_JUMP | BTN_ATTACK));
+      }
+      g.step(InputFrame{held});
+      e = e * 1099511628211ull ^ g.state_hash();
+    }
+  }
+  if (end[0] == end[1]) tell({Finding::Done, "same twice", g.world_room(room).id, 0, 0, 1, ""});
+  else tell({Finding::Fault, "same twice", g.world_room(room).id, 0, 0, 1, "the same buttons played twice don't give the same game"});
+}
+
+}  // namespace rq::play

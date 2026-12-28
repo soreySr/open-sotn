@@ -51,6 +51,9 @@ target_link_libraries(requiem_menu_tests PRIVATE requiem_core)
 add_test(NAME menu_tests COMMAND requiem_menu_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
+  add_executable(requiem_play_tests play_tests.cpp)
+  target_link_libraries(requiem_play_tests PRIVATE requiem_play)
+  add_test(NAME play_tests COMMAND requiem_play_tests)
   add_test(NAME determinism_tour
     COMMAND requiem_headless --content ${REQUIEM_CONTENT_DIR}
             --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/tour.txt --check-determinism)

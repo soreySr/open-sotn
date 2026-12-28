@@ -1,0 +1,284 @@
+// Checks of the test player itself (platform/headless/play), in made-up
+// rooms: that it finds nothing wrong where nothing is, and catches faults
+// planted for it, and that it works a small castle's route out by itself.
+#include <algorithm>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "check.h"
+#include "planner.h"
+#include "play.h"
+#include "requiem/collision.h"
+#include "requiem/framebuffer.h"
+#include "requiem/game.h"
+#include "requiem/game_tables.h"
+#include "route.h"
+
+using namespace rq;
+using namespace rq::play;
+
+static int g_failures = 0;
+#define CHECK(cond, ...)                                          \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      ++g_failures;                                               \
+      std::printf("FAIL %s:%d: %s  ", __FILE__, __LINE__, #cond); \
+      std::printf(__VA_ARGS__);                                   \
+      std::printf("\n");                                          \
+    }                                                             \
+  } while (0)
+
+using Kind = Finding::Kind;
+
+// A room of `w` x `h` screens: walls all round, a floor two tiles thick.
+static Room box(const std::string& id, int w, int h, int mx, int my) {
+  Room r;
+  r.id = id;
+  r.name = id;
+  r.stage = id.substr(0, id.find('_'));
+  r.width = w * 16;
+  r.height = h * 16;
+  r.codes.assign(size_t(r.width * r.height), 0);
+  for (int y = 0; y < r.height; ++y)
+    for (int x = 0; x < r.width; ++x)
+      if (!x || !y || x == r.width - 1 || y >= r.height - 2) r.codes[size_t(y * r.width + x)] = col::BLOCK;
+  r.has_map = true;
+  r.map_x = mx;
+  r.map_y = my;
+  r.spawn_tx = 4;
+  r.spawn_ty = r.height - 4;
+  return r;
+}
+static void fill(Room& r, int x0, int y0, int x1, int y1, uint8_t code) {
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) r.codes[size_t(y * r.width + x)] = code;
+}
+static Room::Object thing(const char* name, int x, int y, int params = 0) { return {name, x, y, params, -1, 0}; }
+static void door_right(Room& r) { fill(r, r.width - 1, r.height - 6, r.width, r.height - 2, 0); }
+static void door_left(Room& r) { fill(r, 0, r.height - 6, 1, r.height - 2, 0); }
+
+static std::vector<Finding> found;
+static const Tell keep = [](const Finding& f) { found.push_back(f); };
+static int count(Kind k, const std::string& text) {
+  return int(std::count_if(found.begin(), found.end(), [&](const Finding& f) { return f.kind == k && f.text.find(text) != std::string::npos; }));
+}
+static int faults() { return int(std::count_if(found.begin(), found.end(), [](const Finding& f) { return f.kind == Finding::Fault; })); }
+static std::string all_of_it() {
+  std::string s;
+  for (const Finding& f : found) if (f.kind != Finding::Done) s += "\n    " + to_line(f);
+  return s;
+}
+
+static void table(const char* id, const std::vector<long long>& v) {
+  for (GameTableBase* t : game_tables())
+    if (std::string(t->id()) == id) {
+      std::vector<long long> all = v;
+      all.resize(t->ints(), 0);
+      CHECK(t->set(all), "%s takes %zu numbers", id, t->ints());
+      return;
+    }
+  CHECK(false, "no table %s", id);
+}
+
+// Under a ceiling too low to stand up he can shuffle along and out; a pit
+// with walls too high for any of it is told of.
+static void test_traps_check() {
+  for (const bool pit : {false, true}) {
+    Room a = box("t_00", 2, 2, 0, 0), b = box("t_01", 1, 2, 2, 0);
+    door_right(a);
+    door_left(b);
+    if (pit) {
+      // The way in high up on a shelf, the pit's walls to the roof.
+      fill(a, a.width - 1, a.height - 6, a.width, a.height - 2, col::BLOCK);
+      fill(a, a.width - 1, 6, a.width, 10, 0);
+      fill(a, a.width - 6, 10, a.width, 30, col::BLOCK);
+    } else fill(a, 10, 27, 22, 28, col::BLOCK);
+    Game g;
+    g.set_world({a, b}, 0);
+    found.clear();
+    check_traps(g, 0, {}, keep);
+    if (pit) CHECK(count(Finding::Look, "without a relic") > 0 && faults() == 0, "a pit he needs a relic to leave:%s", all_of_it().c_str());
+    else {
+      CHECK(faults() == 0 && count(Finding::Look, "") == 0, "nothing to be caught in:%s", all_of_it().c_str());
+      // In the gap itself, as a blow can leave him.
+      Player p = g.player();
+      p.x = fx_from_int(16 * 16);
+      p.y = fx_from_int(29 * 16 + 7);
+      p.state = PlayerState::Crouch;
+      p.sub = 0;
+      const Search s(g.room(), Relics{}, p, {}, [](const Player& q) { return fx_floor(q.x) > 24 * 16; });
+      CHECK(s.goal() > 0, "he shuffles out of a low gap (%d places)", s.places());
+    }
+  }
+}
+
+static void test_planner() {
+  // A step he can jump, one he needs the second jump for, one for wings only.
+  struct Case { int tiles; bool plain, twice; };
+  for (const Case& c : {Case{3, true, true}, Case{6, false, true}, Case{12, false, false}}) {
+    Room r = box("t_00", 2, 2, 0, 0);
+    fill(r, 16, 30 - c.tiles, 31, 30, col::BLOCK);
+    Game g;
+    g.set_world({r}, 0);
+    for (int k = 0; k < 40; ++k) g.step(InputFrame{});
+    const int top = (30 - c.tiles) * 16 - 25;
+    for (int with = 0; with < 3; ++with) {
+      Relics rel;
+      if (with == 1) rel.obtain(13);
+      if (with == 2) rel.obtain(0);
+      const Search s(g.room(), rel, g.player(), {});
+      const bool there = s.near(24 * 16, top, 60, 12, true) >= 0;
+      CHECK(there == (with == 0 ? c.plain : with == 1 ? c.twice : true), "a step of %d tiles with %d (%d)", c.tiles, with, int(there));
+      if (!there || with) continue;
+      // The buttons do in the game what they did in the plan.
+      const int end = s.near(24 * 16, top, 60, 12, true);
+      const auto path = s.path(end);
+      for (uint16_t b : s.pads(end)) g.step(InputFrame{b});
+      CHECK(std::abs(px(g) - path.back().first) < 3 && std::abs(py(g) - path.back().second) < 3, "played out, he is where the plan has him (%d,%d for %d,%d)", px(g), py(g), path.back().first, path.back().second);
+    }
+  }
+}
+
+static void test_camera_check() {
+  Speed quick{true};
+  {
+    Game g;
+    g.set_world({box("t_00", 3, 2, 0, 0)}, 0);
+    found.clear();
+    check_camera(g, 0, Speed{}, keep);
+    CHECK(faults() == 0 && !found.empty(), "nothing wrong in a plain room:%s", all_of_it().c_str());
+  }
+  // A lock between a passage one screen high and a hall two high. Planted: a
+  // hall whose area is the passage's, so the view never goes down with him.
+  for (const bool planted : {false, true}) {
+    table("camera_lock.nz1_heights", {32, 32, 0, 0});
+    table("camera_lock.nz1_bounds", {0, 0, 1024, planted ? 256 : 512, 0, 0, 1024, 256});
+    Room r = box("nz1_90", 4, 2, 0, 0);
+    fill(r, 0, 14, 25, 30, col::BLOCK);
+    r.objects.push_back(thing("lock_camera", 400, 200, 0));
+    r.spawn_ty = 12;
+    Game g;
+    g.set_world({r}, 0);
+    found.clear();
+    check_camera(g, 0, planted ? quick : Speed{}, keep);
+    if (planted) CHECK(count(Finding::Fault, "camera doesn't come after him") > 0, "a view that stays behind is caught:%s", all_of_it().c_str());
+    else CHECK(faults() == 0, "a proper lock is no fault:%s", all_of_it().c_str());
+  }
+}
+
+static void test_doors_check() {
+  Room a = box("t_00", 2, 1, 0, 0), b = box("t_01", 1, 1, 2, 0);
+  door_right(a);
+  door_left(b);
+  {
+    Game g;
+    g.set_world({a, b}, 0);
+    found.clear();
+    check_doors(g, 0, {}, keep);
+    check_doors(g, 1, {}, keep);
+    CHECK(faults() == 0, "two rooms joined as they should be:%s", all_of_it().c_str());
+  }
+  {
+    Room walled = box("t_01", 1, 1, 2, 0);  // no opening on its side
+    Game g;
+    g.set_world({a, walled}, 0);
+    found.clear();
+    check_doors(g, 0, {}, keep);
+    CHECK(count(Finding::Fault, "inside a wall") == 1, "a door into a wall is caught:%s", all_of_it().c_str());
+  }
+  {
+    Room hole = box("t_00", 1, 1, 0, 0);
+    fill(hole, 6, 14, 9, 16, 0);
+    Game g;
+    g.set_world({hole}, 0);
+    found.clear();
+    check_doors(g, 0, {}, keep);
+    CHECK(count(Finding::Fault, "leads nowhere") == 1, "so is a hole in the floor over nothing:%s", all_of_it().c_str());
+  }
+}
+
+static void test_things_check() {
+  Room r = box("t_00", 2, 1, 0, 0);
+  r.objects.push_back(thing("walker", 200, 200));
+  r.objects.push_back(thing("breakable", 300, 190, 1));
+  r.objects.push_back(thing("relic_orb", 420, 180, 13));
+  {
+    Game g;
+    EnemyDefs defs = builtin_enemy_defs();
+    CHECK(defs.count("bat"), "the stand-in numbers have a bat");
+    r.objects[0].name = "bat";
+    g.set_world({r}, 0);
+    found.clear();
+    check_things(g, 0, {}, keep);
+    CHECK(faults() == 0 && count(Finding::Done, "") >= 3, "an enemy, a candle and a relic, all right:%s", all_of_it().c_str());
+  }
+  {
+    // One that never comes, and one nobody has heard of.
+    Room bad = r;
+    bad.objects.push_back(thing("persistent_item_drop", 100, 180, 99));
+    bad.objects.push_back(thing("type_77", 250, 180));
+    Game g;
+    g.set_world({bad}, 0);
+    found.clear();
+    check_things(g, 0, {}, keep);
+    check_asked(g, Asked{}, keep);
+    CHECK(count(Finding::Fault, "type_77") == 1, "an unknown object is told:%s", all_of_it().c_str());
+    CHECK(count(Finding::Fault, "doesn't appear") + count(Finding::Look, "doesn't appear") == 1, "a missing item is told:%s", all_of_it().c_str());
+  }
+}
+
+// Three rooms: the relic for the second jump behind one door, and past a high
+// step, the way on. `relic`: whether it is there.
+static std::vector<Room> small_castle(bool relic) {
+  Room a = box("t_00", 2, 1, 0, 0), b = box("t_01", 1, 1, 2, 0), c = box("t_02", 1, 1, -1, 0);
+  door_right(a);
+  door_left(b);
+  if (relic) b.objects.push_back(thing("relic_orb", 180, 190, 13));
+  // Behind a wall of six tiles on the left.
+  fill(a, 8, 8, 9, 14, col::BLOCK);
+  door_left(a);
+  a.spawn_tx = 20;
+  door_right(c);
+  return {a, b, c};
+}
+
+static void test_route() {
+  for (const bool relic : {true, false}) {
+    Game g;
+    g.set_world(small_castle(relic), 0);
+    found.clear();
+    const RouteResult r = play_route(g, Speed{true}, "", keep);
+    CHECK(r.rooms == 3, "every room is seen (%d):%s", r.rooms, all_of_it().c_str());
+    if (relic) CHECK(r.helps == 0 && g.relics().leap_stone, "with the relic he needs no help (%d):%s", r.helps, all_of_it().c_str());
+    else CHECK(r.helps == 1 && count(Finding::Look, "no way of its own") == 1, "without it he does, and says so (%d):%s", r.helps, all_of_it().c_str());
+  }
+}
+
+static void test_report() {
+  std::vector<Finding> f{{Finding::Fault, "camera", "no0_12", 100, 200, 1, "Alucard is out of the picture (wide picture)"},
+                         {Finding::Fault, "camera", "no0_12", 100, 200, 1, "Alucard is out of the picture (4:3 picture)"},
+                         {Finding::Done, "enemies", "no0_12", 0, 0, 7, ""},
+                         {Finding::Done, "enemies", "no0_13", 0, 0, 3, ""},
+                         {Finding::Story, "route", "", 0, 0, 1, "A new game"}};
+  for (const Finding& x : f) {
+    Finding back;
+    CHECK(from_line(to_line(x), back) && back.text == x.text && back.room == x.room && back.count == x.count && back.kind == x.kind, "a finding as a line and back");
+  }
+  const std::string t = report(f, "Head");
+  CHECK(t.find("1 faults") != std::string::npos && t.find("Marble Gallery (no0)") != std::string::npos &&
+            t.find("enemies 10 (in 2 rooms)") != std::string::npos && t.find("[no0_12 at 100,200]") != std::string::npos,
+        "the report:\n%s", t.c_str());
+}
+
+int main() {
+  test_planner();
+  test_traps_check();
+  test_camera_check();
+  test_doors_check();
+  test_things_check();
+  test_route();
+  test_report();
+  std::printf(g_failures ? "%d FAILED\n" : "play tests OK\n", g_failures);
+  return g_failures ? 1 : 0;
+}

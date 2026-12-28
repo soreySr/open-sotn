@@ -1,0 +1,536 @@
+// See route.h.
+#include "route.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <deque>
+#include <fstream>
+#include <utility>
+
+#include "planner.h"
+#include "requiem/collision.h"
+#include "requiem/pickups.h"
+#include "requiem/save.h"
+
+namespace rq::play {
+
+namespace {
+
+// The rooms' own objects that start a fight which must be won to go on.
+const std::set<std::string>& bosses() {
+  static const std::set<std::string> b{"boss_fight_manager", "slogra", "lib_id_41", "boss_door_trigger", "dop_arena", "hippogryph",
+                                       "richter", "succubus", "cerberus_fight", "olrox", "scylla", "scylla_wyrm", "rbo3door",
+                                       "granfaloon", "minotaur", "werewolf"};
+  return b;
+}
+
+// Everything that opens a way, as one string: to see that something changed.
+std::string signature(const Game& g) {
+  const CastleFlags& f = g.castle_flags();
+  std::string s = std::to_string(g.relics().found) + "|";
+  for (const int v : {int(f.cavern), int(f.heart), int(f.weights), f.jewel_steps, int(f.jewel_open), int(f.stairway), int(f.trapdoor),
+                      int(f.lab_wall), int(f.lab_floor), int(f.lab_cannon), int(f.lab_twins), int(f.np3_twins), int(f.no4_open),
+                      int(f.cen_open), int(f.no1_lift), int(f.no1_wall), int(f.lib_shelf), int(f.lib_demon), int(f.nz1_lower_wall),
+                      int(f.nz1_upper_wall), int(f.nz1_statue_walls), int(f.nz1_karasuman), int(f.ferry_gate), f.no4_water,
+                      int(f.no4_floor), int(f.no4_wall), int(f.scylla), int(f.scylla_wyrm), f.no4_bridge, int(f.met_maria_cen),
+                      int(f.inverted_open)})
+    s += std::to_string(v) + ",";
+  s += std::to_string(f.upper) + "|" + std::to_string(f.warps) + "|";
+  for (int e = 0; e < 32; ++e) s += g.status().recorded(e) ? '1' : '0';
+  s += "|";
+  for (const int e : g.status().equipment) s += std::to_string(e) + ",";
+  return s + (g.robbed() ? "r" : "");
+}
+
+struct Port {
+  int room = 0, x = 0, y = 0;
+  std::string tried;          // the signature it was last looked at under
+  bool left_over = true;      // something there he couldn't get to
+  int times = 0;
+};
+
+struct Route {
+  Game& g;
+  const Speed& speed;
+  const Tell& tell;
+  std::ofstream notes;
+  RouteResult done;
+  std::vector<Port> ports;
+  std::set<int> rooms;
+  std::set<std::string> poked, went;   // things tried, ways taken
+  std::set<std::string> given;         // items and relics had
+  std::set<int> events;
+  std::chrono::steady_clock::time_point end;
+  int most_places;
+
+  void story(const std::string& t) {
+    const uint32_t s = done.frames / 60;
+    char at[32];
+    std::snprintf(at, sizeof at, "%3u:%02u  ", s / 60, s % 60);
+    tell({Finding::Story, "route", g.room().id, px(g), py(g), 1, at + t});
+    if (notes) notes << at << t << "\n" << std::flush;
+  }
+  void note(const std::string& t) { if (notes) notes << "        " << t << "\n" << std::flush; }
+  bool time_up() const { return std::chrono::steady_clock::now() > end; }
+  bool over() const { return done.finished || time_up(); }
+
+  std::string relic_name(int n) const {
+    return n >= 0 && size_t(n) < g.items().relics.size() && !g.items().relics[size_t(n)].name.empty() ? g.items().relics[size_t(n)].name : "relic " + std::to_string(n);
+  }
+  std::string where() const { return area_of(g.room().stage) + " " + g.room().id; }
+  static std::string area_of(const std::string& s);
+
+  void step(uint16_t held = 0) {
+    keep_alive(g);
+    g.step(InputFrame{held});
+    note_sounds(g);
+    ++done.frames;
+    look();
+  }
+  // What has changed: relics had, bosses beaten.
+  uint32_t seen_relics = 0;
+  void look() {
+    if (g.castle_flags().inverted_open && !done.finished) { done.finished = true; story("The way into the reversed castle is open."); }
+    if (const uint32_t now = g.relics().found & ~seen_relics) {
+      seen_relics = g.relics().found;
+      for (int n = 0; n < 32; ++n)
+        if (now >> n & 1) { ++done.relics; story("Took the " + relic_name(n) + " in " + where()); }
+    }
+    for (int e = 0; e < 32; ++e)
+      if (g.status().recorded(e) && events.insert(e).second) story("Event " + std::to_string(e) + " of the time attack is behind him, in " + where());
+    wear();
+  }
+  // What opens ways when worn, put on as soon as it is his.
+  void wear() {
+    Status& s = g.mutable_status();
+    const auto put = [&](int item, int to) {
+      if (!s.body_count[size_t(item)] || s.equipment[size_t(to)] == item) return;
+      const int off = s.equipment[size_t(to)];
+      --s.body_count[size_t(item)];
+      s.equipment[size_t(to)] = item;
+      if (off != item::NO_ARMOR && off != item::EMPTY_HEAD && off != item::NO_ACCESSORY) ++s.body_count[size_t(off)];
+      s.make_all(g.items());
+      story("Puts on the " + (g.items().body_item(item).name.empty() ? "item " + std::to_string(item) : g.items().body_item(item).name));
+    };
+    put(item::SPIKE_BREAKER, slot::BODY);
+    put(item::HOLY_GLASSES, slot::HEAD);
+    put(item::GOLD_RING, slot::OTHER_1);
+    put(item::SILVER_RING, slot::OTHER_2);
+  }
+
+  bool settle(int most = 3000) {
+    int free = 0;
+    for (int k = 0; k < most && free < 4; ++k) {
+      step(uint16_t(g.dialogue().active && k % 40 > 36 ? BTN_START : 0));
+      if (g.ending() || g.game_over() || g.front_end_active()) return false;
+      free = held(g) ? 0 : free + 1;
+    }
+    return free >= 4;
+  }
+
+  SearchOptions options() const {
+    SearchOptions o;
+    o.most = most_places;
+    return o;
+  }
+
+  // Closest that shoots back; a while of plain sword work.
+  void fight(int frames) {
+    for (int k = 0; k < frames && !held(g); ++k) {
+      const Enemy* near = nullptr;
+      int how = 200;
+      for (const Enemy& e : g.enemies()) {
+        if (e.gone || e.max_hp <= 0 || e.max_hp >= 0x7FFF || e.is_drop() || !e.can_be_hit()) continue;
+        const int d = std::abs(fx_floor(e.x) - px(g)) + std::abs(fx_floor(e.y) - py(g));
+        if (d < how) { how = d; near = &e; }
+      }
+      if (!near) return;
+      const int dx = fx_floor(near->x) - px(g), dy = fx_floor(near->y) - py(g);
+      uint16_t b = 0;
+      if (std::abs(dx) > 26) b = dx < 0 ? BTN_LEFT : BTN_RIGHT;
+      else if (g.player().facing_left != (dx < 0)) b = dx < 0 ? BTN_LEFT : BTN_RIGHT;
+      else if (k % 14 < 3) b = BTN_ATTACK;
+      if (dy < -40 && k % 50 < 20) b |= BTN_JUMP;
+      if (dy > 24 && k % 14 < 3) b |= BTN_DOWN;
+      step(b);
+    }
+  }
+
+  // To a place, with real buttons. He starts from wherever he stands; put off
+  // his way (an enemy, a lift, a door) he thinks again.
+  enum class Got { There, Away, No };
+  Got go(const Search::Goal& goal, int tries = 40) {
+    const int room = g.room_index();
+    const uint32_t changes = g.room_changes();
+    int lost = 0;  // plans in a row that found nothing
+    const auto himself = [&] {
+      const PlayerState s = g.player().state;
+      return s == PlayerState::Stand || s == PlayerState::Walk || s == PlayerState::Crouch || s == PlayerState::Jump ||
+             s == PlayerState::Fall || s == PlayerState::Bat || s == PlayerState::Mist;
+    };
+    for (int n = 0; n < tries && !time_up(); ++n) {
+      if (held(g) && !settle()) return Got::No;
+      if (!himself()) {  // struck: back on his feet, and at whoever did it
+        for (int k = 0; k < 300 && !himself(); ++k) step(k % 8 < 4 ? BTN_LEFT : BTN_RIGHT);
+        fight(120);
+        if (held(g)) continue;
+      }
+      for (int k = 0; k < 40 && himself() && (g.player().swing.active || g.player().hit_pending || g.player().state == PlayerState::Crouch); ++k) step();
+      if (!himself()) continue;
+      if (g.room_changes() != changes || g.room_index() != room) return Got::Away;
+      if (goal(g.player())) return Got::There;
+      Search s(g.room(), g.relics(), g.player(), options(), goal);
+      if (s.goal() < 0) {
+        SearchOptions closer = options();
+        closer.fine = true;
+        s = Search(g.room(), g.relics(), g.player(), closer, goal);
+      }
+      if (s.goal() < 0) {
+        if (getenv("DBG")) note("  no plan from " + std::to_string(px(g)) + "," + std::to_string(py(g)) + " " + player_state_name(g.player().state) + " " + std::to_string(g.player().sub) + " places " + std::to_string(s.places()));
+        if (++lost > 2) return Got::No;
+        for (int k = 0; k < 40; ++k) step();  // (something may be passing)
+        continue;
+      }
+      lost = 0;
+      const std::vector<uint16_t> pads = s.pads(s.goal());
+      const std::vector<std::pair<int, int>> path = s.path(s.goal());
+      bool off = false;
+      for (size_t k = 0; k < pads.size() && !off; ++k) {
+        step(pads[k]);
+        if (g.room_changes() != changes || g.in_room_transition()) { settle(); return Got::Away; }
+        if (held(g)) off = true;
+        off |= std::abs(path[k].first - px(g)) > 5 || std::abs(path[k].second - py(g)) > 5;
+        if (off && getenv("DBG")) note("  off at " + std::to_string(k) + "/" + std::to_string(pads.size()) + ": " + std::to_string(px(g)) + "," + std::to_string(py(g)) + " meant " + std::to_string(path[k].first) + "," + std::to_string(path[k].second) + " " + player_state_name(g.player().state) + " held " + std::to_string(held(g)));
+      }
+      if (!off) {
+        if (goal(g.player())) return Got::There;
+      }
+      if (n % 3 == 2) fight(150);
+      if (n % 12 == 11) { g.beat_everything(); ++done.blows; }
+      for (int k = 0; k < 30 && !(g.player().contact.ground || g.player().state == PlayerState::Bat); ++k) step();
+    }
+    return Got::No;
+  }
+  static Search::Goal at(int x, int y, int rx, int ry, bool feet = false) {
+    return [=](const Player& p) {
+      return std::abs(fx_floor(p.x) - x) <= rx && std::abs(fx_floor(p.y) - y) <= ry &&
+             (!feet || (p.contact.ground && (p.state == PlayerState::Stand || p.state == PlayerState::Walk)));
+    };
+  }
+
+  bool to_port(const Port& p) {
+    put_in(g, p.room, p.x, p.y);
+    if (!settle()) return false;
+    return g.room_index() == p.room;
+  }
+
+  int add_port(const std::string& how) {
+    const int room = g.room_index(), x = px(g), y = py(g);
+    if (rooms.insert(room).second) note("into " + where() + how);
+    for (size_t k = 0; k < ports.size(); ++k)
+      if (ports[k].room == room && std::abs(ports[k].x - x) < 56 && std::abs(ports[k].y - y) < 56) return int(k);
+    ports.push_back({room, x, y});
+    return int(ports.size()) - 1;
+  }
+
+  bool boss_here() const {
+    for (const Room::Object& o : g.room().objects)
+      if (bosses().count(o.name)) return true;
+    return false;
+  }
+  void boss() {
+    const std::string before = signature(g);
+    const auto alive = [&] {
+      return std::any_of(g.enemies().begin(), g.enemies().end(), [](const Enemy& e) {
+        return !e.gone && !e.defeated && e.max_hp >= 100 && e.max_hp < 0x7FFF && !e.is_drop();
+      });
+    };
+    for (int k = 0; k < 200 && !alive(); ++k) step(k < 100 ? BTN_RIGHT : 0);
+    if (!alive()) return;
+    const bool richter = g.room().stage == "bo6";
+    story("Meets the boss of " + where());
+    if (!richter)
+      for (int k = 0; k < 24 && alive() && signature(g) == before; ++k) { fight(150); step(); settle(600); }
+    if (richter) {
+      // Not him: the orb over him, that only the glasses show.
+      for (int k = 0; k < 6000 && g.richter().end == RichterFight::End::None; ++k) {
+        for (const Enemy& e : g.enemies()) {
+          Enemy& m = const_cast<Enemy&>(e);
+          if (k == 1500 && e.kind == EnemyKind::Richter) m.hp = m.max_hp / 2;
+          if (k == 3000 && e.kind == EnemyKind::ShaftOrb && e.params == 0) { m.hp = 0; ++done.blows; }
+        }
+        step(uint16_t(g.dialogue().active && k % 40 > 36 ? BTN_START : 0));
+      }
+      story("Richter's fight: the test player gave the orb its killing blow");
+    } else if (alive() && signature(g) == before) {
+      story("The boss was not beaten in a minute of plain sword work: the test player gave the killing blow");
+      for (int k = 0; k < 3000 && alive(); ++k) {
+        if (k % 50 == 0) { g.beat_everything(); ++done.blows; }
+        step();
+      }
+    } else story("Beat the boss with the sword");
+    settle(6000);
+  }
+
+  // Everything one can do to a thing: stand by it, strike it, press up and
+  // down, push it. True: the castle has changed by it.
+  bool poke(const Room::Object& o, const std::string& key) {
+    if (!poked.insert(key).second) return false;
+    const std::string before = signature(g);
+    const int room = g.room_index();
+    const auto changed = [&] { return signature(g) != before || g.room_index() != room; };
+    if (go(at(o.x, o.y, 14, 30, true), 4) != Got::There && go(at(o.x, o.y, 28, 48), 4) != Got::There) return changed();
+    int x0 = px(g), y0 = py(g);
+    const auto carried = [&] { return std::abs(px(g) - x0) + std::abs(py(g) - y0) > 24; };
+    const auto ride = [&](uint16_t b) {
+      for (int k = 0; k < 1800 && carried() && !changed(); ++k) {
+        const int x = px(g), y = py(g);
+        for (int n = 0; n < 8; ++n) step(b);
+        if (x == px(g) && y == py(g)) break;
+      }
+    };
+    for (int k = 0; k < 60 && !changed(); ++k) step();
+    ride(0);
+    for (const uint16_t b : {uint16_t(BTN_UP), uint16_t(BTN_DOWN)}) {
+      for (int k = 0; k < 50 && !changed(); ++k) step(b);
+      ride(b);
+    }
+    for (int k = 0; k < 6 && !changed(); ++k) {
+      const uint16_t face = o.x < px(g) ? BTN_LEFT : BTN_RIGHT;
+      step(face);
+      for (int n = 0; n < 24 && !changed(); ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | (k > 3 ? BTN_DOWN : 0)));
+    }
+    for (int k = 0; k < 120 && !changed(); ++k) step(o.x < px(g) ? BTN_LEFT : BTN_RIGHT);
+    for (int k = 0; k < 60 && !changed(); ++k) step();
+    settle(4000);
+    if (carried() && g.room_index() == room) add_port(" (carried there)");
+    if (g.room_index() != room) add_port(" (by the " + o.name + ")");
+    if (signature(g) != before) { story("Something changed by the \"" + o.name + "\" in " + where()); return true; }
+    return false;
+  }
+
+  void library() {
+    int desk = 0;
+    for (const Room::Object& o : g.room().objects) if (o.name == "librarian_chair") desk = o.x;
+    const int had = g.status().gold;
+    g.mutable_status().gold = std::max(had, 200000);
+    for (int k = 0; k < 5000 && g.librarian().shop.lines().empty(); ++k) {
+      const bool talk = held(g) || g.librarian().locked || g.librarian().menu || g.librarian().guide;
+      step(talk ? (k % 24 < 2 ? BTN_JUMP : 0) : px(g) < desk ? BTN_RIGHT : BTN_LEFT);
+    }
+    int bought = 0;
+    for (const ShopLine& l : std::vector<ShopLine>(g.librarian().shop.lines()))
+      if (l.category == shop::RELIC && !g.relics().has(LibrarianShop::relic_of(l.id))) {
+        g.take_shop_deal({l, 1, false});
+        ++bought;
+      }
+    g.mutable_status().gold = had;
+    if (bought) { ++done.helps; story("HELP: bought the librarian's relic with gold the test player was given"); }
+    else note("the librarian's shop gave no relic");
+  }
+
+  void explore(size_t which) {
+    const Port port = ports[which];
+    ports[which].tried = signature(g);
+    ++ports[which].times;
+    ports[which].left_over = false;
+    if (!to_port(port)) { if (g.room_index() != port.room) add_port(" (taken there)"); return; }
+    if (boss_here()) { boss(); if (g.room_index() != port.room) { add_port(" (after the fight)"); return; } }
+    const Room r = g.world_room(port.room);
+    const std::string start = signature(g);
+    for (const Room::Object& o : r.objects)
+      if (o.name == "librarian_chair" && poked.insert(r.id + ":shop").second) { library(); if (!to_port(port)) return; break; }
+    Search all(g.room(), g.relics(), g.player(), options());
+
+    // What lies there.
+    for (size_t i = 0; i < r.objects.size() && !over(); ++i) {
+      const Room::Object& o = r.objects[i];
+      const std::string key = r.id + ":" + std::to_string(i);
+      const bool relic = o.name == "relic_orb", item = o.name == "persistent_item_drop";
+      const bool holds = (o.name == "breakable" || o.name == "candle_table") && g.prize_of(r.stage, o) >= 0;
+      if (!(relic || item || holds) || given.count(key) || (relic && g.relics().has(o.params))) continue;
+      if (all.near(o.x, o.y, holds ? 30 : 16, holds ? 40 : 60) < 0) { ports[which].left_over = true; continue; }
+      if (g.room_index() != port.room && !to_port(port)) return;
+      if (holds) {
+        if (go(at(o.x, o.y, 26, 24)) == Got::There || go(at(o.x, o.y, 30, 40)) == Got::There)
+          for (int k = 0; k < 5; ++k) {
+            step(o.x < px(g) ? BTN_LEFT : BTN_RIGHT);
+            for (int n = 0; n < 26; ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | (k % 2 ? BTN_DOWN : 0)));
+          }
+      }
+      const auto mine = [&] { return relic ? g.relics().has(o.params) : g.make_save().taken.count(key) != 0; };
+      for (int n = 0; n < 4 && !mine() && g.room_index() == port.room; ++n) {
+        int x = o.x, y = o.y;
+        for (const Enemy& e : g.enemies()) if (e.object == int(i) && !e.gone) { x = fx_floor(e.x); y = fx_floor(e.y); }
+        if (go(at(x, y - 8, 8, 20), 6) != Got::There) break;
+        for (int k = 0; k < 30 && !mine(); ++k) step();
+        settle();
+      }
+      if (mine()) {
+        given.insert(key);
+        if (!relic) note("took what lies in " + r.id + " at " + std::to_string(o.x) + "," + std::to_string(o.y));
+      } else ports[which].left_over = true;
+      if (g.room_index() != port.room) { add_port(""); if (!to_port(port)) return; }
+    }
+
+    // What can be worked. Once for each set of relics he comes with.
+    const auto workable = [](const Room::Object& o) {
+      static const std::set<std::string> not_these{"breakable", "relic_orb", "persistent_item_drop", "lock_camera", "stage_name_popup", "red_door",
+                                                   "clouds", "bg_lightning", "sky_strip", "background_block", "room_foreground", "marble_bg_block",
+                                                   "librarian_chair", "alucard_water_effect", "alu_water_effect"};
+      return !not_these.count(o.name) && !bosses().count(o.name) && o.name.find("spawner") == std::string::npos &&
+             o.name.compare(0, 3, "bg_") != 0 && o.name.compare(0, 4, "back") != 0;
+    };
+    for (size_t i = 0; i < r.objects.size() && !over(); ++i) {
+      const Room::Object& o = r.objects[i];
+      if (o.mode == 0x8000 || !workable(o) || g.enemy_defs().count(o.name)) continue;
+      if (all.near(o.x, o.y, 30, 50) < 0) continue;
+      const std::string key = r.id + ":" + std::to_string(i) + "/" + std::to_string(g.relics().found);
+      if (poked.count(key)) continue;
+      if (!to_port(port)) return;
+      if (poke(o, key)) ports[which].left_over = true;  // and look again
+    }
+    if (r.save_room && poked.insert(r.id + ":coffin").second && to_port(port)) {
+      if (go(at(SaveCoffin::kCentreX, SaveCoffin::kRoomY, 12, 30, true)) == Got::There) {
+        for (int k = 0; k < 1200 && g.room_index() == port.room; ++k) step(k % 40 < 3 && g.save_coffin().step() == SaveCoffin::Idle ? BTN_UP : 0);
+        settle();
+        if (g.room_index() != port.room) { story("The coffin in " + r.id + " takes him to " + where()); add_port(""); }
+      }
+    }
+    if (signature(g) != start) {
+      ports[which].left_over = true;
+      if (!to_port(port)) return;
+      all = Search(g.room(), g.relics(), g.player(), options());
+    }
+
+    // The ways out.
+    note("from " + r.id + " " + std::to_string(port.x) + "," + std::to_string(port.y) + ": " + std::to_string(all.places()) + " places, " + std::to_string(all.exits().size()) + " ways out" + (all.cut_short() ? " (search cut short)" : ""));
+    for (const Exit& e : all.exits()) {
+      if (over()) return;
+      Opening o{e.dir_x, e.dir_y, 0, 0};
+      const int along = e.dir_x ? e.y : e.x;
+      o.from = o.to = along;
+      const std::string way = r.id + (e.dir_x < 0 ? "L" : e.dir_x > 0 ? "R" : e.dir_y < 0 ? "T" : "B") + std::to_string(along / 256);
+      if (!leads_on(g, r, o) || went.count(way)) continue;
+      if (!to_port(port)) return;
+      const Exit want = e;
+      const int w = r.pixel_width(), h = r.pixel_height();
+      const Got got = go([=](const Player& p) {
+        const int x = fx_floor(p.x), y = fx_floor(p.y);
+        if (want.dir_x < 0) return x < 0 && y / 256 == along / 256;
+        if (want.dir_x > 0) return x >= w && y / 256 == along / 256;
+        if (want.dir_y < 0) return y < 4 && x / 256 == along / 256;
+        return y >= h - 28 && x / 256 == along / 256;
+      });
+      const uint32_t changes = g.room_changes();
+      if (got == Got::There)  // over the edge: the next frame sees it
+        for (int k = 0; k < 30 && !g.in_room_transition() && g.room_changes() == changes; ++k)
+          step(want.dir_x < 0 ? BTN_LEFT : want.dir_x > 0 ? BTN_RIGHT : 0);
+      if (got == Got::There) settle();
+      if (got == Got::No || g.room_index() == port.room) note("could not get out of " + way + " (" + (got == Got::No ? "no way" : got == Got::There ? "at the edge" : "away") + ") from " + std::to_string(port.x) + "," + std::to_string(port.y) + ", is at " + std::to_string(px(g)) + "," + std::to_string(py(g)));
+      if (got == Got::No || g.room_index() == port.room) { ports[which].left_over = true; continue; }
+      went.insert(way);
+      add_port(" from " + r.id);
+    }
+    for (const Opening& o : openings(r)) {
+      const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
+      if (leads_on(g, r, o) && !went.count(way)) ports[which].left_over = true;
+    }
+  }
+
+  // Stuck: over the nearest edge he couldn't get to, into a room he hasn't
+  // seen; or failing that, onto a relic he couldn't reach.
+  std::set<std::string> helped;
+  bool help() {
+    if (done.helps >= 60) return false;
+    for (const Port& p : std::vector<Port>(ports)) {
+      const Room r = g.world_room(p.room);
+      for (const Opening& o : openings(r)) {
+        const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
+        if (went.count(way) || !leads_on(g, r, o) || !helped.insert(way).second) continue;
+        if (!to_port(p)) continue;
+        const int along = o.dir_x ? std::min(o.to - 24, o.from + 200) : (o.from + o.to) / 2;
+        const uint32_t changes = g.room_changes();
+        for (int k = 0; k < 60 && g.room_changes() == changes && !g.in_room_transition(); ++k) {
+          if (o.dir_x) g.place_player(o.dir_x < 0 ? 24 - k * 2 : r.pixel_width() - 24 + k * 2, along);
+          else g.place_player(along, o.dir_y < 0 ? 20 - k : r.pixel_height() - 56 + k * 2);
+          step(o.dir_x < 0 ? BTN_LEFT : o.dir_x > 0 ? BTN_RIGHT : 0);
+        }
+        settle();
+        if (g.room_index() == p.room || rooms.count(g.room_index())) continue;
+        const std::string side = o.dir_x < 0 ? "left" : o.dir_x > 0 ? "right" : o.dir_y < 0 ? "top" : "bottom";
+        ++done.helps;
+        story("HELP: found no way by himself out of " + r.id + " at the " + side + "; set down in " + where());
+        tell({Finding::Look, "route", r.id, o.dir_x < 0 ? 4 : o.dir_x > 0 ? r.pixel_width() - 4 : along, o.dir_x ? along : o.dir_y < 0 ? 4 : r.pixel_height() - 4, 1,
+              "the test player found no way of its own out at the " + side + " with the relics it had"});
+        add_port(" (helped)");
+        return true;
+      }
+    }
+    for (const Port& p : std::vector<Port>(ports)) {
+      const Room r = g.world_room(p.room);
+      for (size_t i = 0; i < r.objects.size(); ++i) {
+        const Room::Object& o = r.objects[i];
+        const std::string key = r.id + ":" + std::to_string(i);
+        if (!(o.name == "relic_orb" ? !g.relics().has(o.params) : o.name == "persistent_item_drop" && !given.count(key)) || !helped.insert(key).second) continue;
+        if (!to_port(p)) continue;
+        const uint32_t before = g.relics().found;
+        g.place_player(o.x, o.y - 8);
+        for (int k = 0; k < 60; ++k) {
+          for (const Enemy& e : g.enemies()) if (e.object == int(i) && !e.gone) g.place_player(fx_floor(e.x), fx_floor(e.y) - 4);
+          step();
+        }
+        settle();
+        if (g.make_save().taken.count(key)) given.insert(key);
+        if (o.name != "relic_orb") continue;  // (an item: nothing hangs on it by itself)
+        if (g.relics().found == before) continue;
+        ++done.helps;
+        story("HELP: could not reach the " + relic_name(o.params) + " in " + r.id + "; it was put into his hands");
+        tell({Finding::Look, "route", r.id, o.x, o.y, 1, "the test player could not reach the " + relic_name(o.params) + " with the relics it had"});
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void run(int from) {
+    if (from >= 0) g.enter_room(from);
+    seen_relics = g.relics().found;
+    settle(6000);
+    add_port(" (the start)");
+    story("A new game, in " + where());
+    while (!over()) {
+      int next = -1;
+      const std::string now = signature(g);
+      for (size_t k = 0; k < ports.size() && next < 0; ++k) if (!ports[k].times) next = int(k);
+      for (size_t k = 0; k < ports.size() && next < 0; ++k)
+        if (ports[k].left_over && ports[k].tried != now && ports[k].times < 40) next = int(k);
+      if (next < 0) {
+        if (!help()) break;
+        continue;
+      }
+      explore(size_t(next));
+    }
+    done.rooms = int(rooms.size());
+  }
+};
+
+std::string Route::area_of(const std::string& s) { return s.empty() ? "room" : area_name(s); }
+
+}  // namespace
+
+RouteResult play_route(Game& g, const Speed& s, const std::string& notes, const Tell& tell, int from_room) {
+  Route r{g, s, tell, {}, {}, {}, {}, {}, {}, {}, {}, {}, s.quick ? 15000 : 40000};
+  if (!notes.empty()) r.notes.open(notes + ".txt");
+  r.end = std::chrono::steady_clock::now() + std::chrono::minutes(s.quick ? 8 : 40);
+  r.run(from_room >= 0 ? from_room : g.room_index());
+  const RouteResult& d = r.done;
+  const uint32_t sec = d.frames / 60;
+  r.story((d.finished ? "Reached the way into the reversed castle: " : r.time_up() ? "Time was up before the end: " : "Did not reach the way into the reversed castle: ") +
+          std::to_string(d.rooms) + " rooms, " + std::to_string(d.relics) + " relics, " + std::to_string(d.helps) + " times helped, " +
+          std::to_string(d.blows) + " killing blows given, " + std::to_string(sec / 60) + " minutes of play. His health never ran out: the test player kept it full.");
+  return d;
+}
+
+}  // namespace rq::play

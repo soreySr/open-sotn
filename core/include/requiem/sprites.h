@@ -23,12 +23,22 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "requiem/framebuffer.h"
 
 namespace rq {
+
+// For the checks (requiem_headless --play): what was asked for and isn't
+// there, noted while `noting` points at one.
+struct SpriteMisses {
+  std::set<std::string> sets;                             // sets by name
+  std::set<std::pair<const void*, int>> frames;           // a set there is, without that frame
+  static inline SpriteMisses* noting = nullptr;
+};
 
 // Global palettes by number: 16 PlayStation colours each (0x0000 see-through,
 // bit 15 the blend bit).
@@ -73,6 +83,7 @@ struct SpriteBank {
   std::map<std::string, SpriteSet> sets;
   const SpriteSet* find(const std::string& name) const {
     const auto it = sets.find(name);
+    if (it == sets.end() && SpriteMisses::noting) SpriteMisses::noting->sets.insert(name);
     return it == sets.end() ? nullptr : &it->second;
   }
   bool empty() const { return sets.empty(); }

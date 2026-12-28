@@ -133,7 +133,10 @@ void plot(Framebuffer& fb, int x, int y, uint16_t c, const SpriteDraw& d) {
 
 void draw_sprite(Framebuffer& fb, const PaletteTable& pals, const SpriteSet& set, int frame, int sx, int sy,
                  const SpriteDraw& d) {
-  if (!set.has_frame(frame)) return;
+  if (!set.has_frame(frame)) {
+    if (frame > 0 && SpriteMisses::noting) SpriteMisses::noting->frames.insert({&set, frame});
+    return;
+  }
   const bool scaled = d.scale_x != 0x100 || d.scale_y != 0x100;
   const bool rotated = (d.rotate & 0xFFF) != 0;
   const int px = sx + (d.flip ? -d.pivot_x : d.pivot_x), py = sy + d.pivot_y;

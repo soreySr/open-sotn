@@ -64,6 +64,7 @@ const int* frames_of(Anim a) {
     case Anim::CrouchHold:  return kCrouchHold;
     case Anim::CrouchTurn:  return kCrouchTurn;
     case Anim::StandUp:     return kStandUp;
+    case Anim::StuckRise:   return kStandUp;  // STAND-IN timing: without an end he would stay stuck under a low ceiling
     case Anim::HardLand:    return kHardLand;
     case Anim::DiveLand:    return kDiveLand;
     case Anim::Backdash:    return kBackdash;
