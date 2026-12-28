@@ -136,6 +136,7 @@ enum class UpperFlag : uint8_t {
   SwordGiven,       // SWORD_FAMILIAR past 0: the sword familiar has given him the weapon (familiar_sword.cpp)
   SwordBack,        // and 4: it has been called again since
   ChannelName,      // the Northern Channel's name has been shown (an original stage)
+  MetMariaDai,      // MET_MARIA_IN_DAI: Maria's talk in the Royal Chapel (chapel_meeting.h)
 };
 
 struct CastleFlags {

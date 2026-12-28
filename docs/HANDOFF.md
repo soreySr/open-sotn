@@ -50,6 +50,53 @@ Left:
   confirm with the disc's blueprint table, then draw.
 - The dust of two of his swings, and of sliding back down a slope.
 
+## Done 2026-12-28: Maria in the Royal Chapel
+
+Importer version 44 (`cutscene.json` "dai"), so the game imports the disc
+again. (The game over branch took 43: keep the higher number when merging, and
+raise it once more if either was imported on its own.) Written and tested
+without a disc.
+
+- `chapel_meeting.h` / `.cpp`: in the Silver Ring's room Alucard is turned
+  back into himself and walked to room x 368, the view slides over to take in
+  both, they talk, and Maria runs past him, up two steps and out. He is let go
+  once she is past. Start skips the talk from its first box on, not her run.
+- Once only: `UpperFlag::MetMariaDai` (MET_MARIA_IN_DAI), set as the script
+  ends and saved in the "upper" number. Older saves load with it unset. It is
+  the last `UpperFlag`: a branch that adds another must put it after, never
+  before, or saves read the wrong one.
+- It starts where the original's 256-wide screen would start it, however wide
+  the picture, so he isn't turned back too early among the spikes.
+- Tested here: the actors, and the whole scene in a made-up room with a
+  made-up script (walking in as mist, both with and without a skip, out, back
+  in, saved); the importer on a made-up disc laid out as below.
+
+To run on the Mac:
+- **The places in DAI.BIN.** They come from the decompilation's file map: its
+  dialogue tables start at 0xEE0 and its script at 0x3A94, and the tables'
+  sizes fill the space up to the next file (0x1050) exactly. The import's log
+  should read `dai_cutscene.bin: 1 script(s), 2 segments, 2 portraits, ...,
+  3 actor animations`. Then, with the disc's files extracted outside this
+  folder (`requiem_disc extract CUE DIR`):
+
+  ```sh
+  python3 -c 'import struct,sys;b=open(sys.argv[1],"rb").read();u=lambda o,n:[hex(x) for x in struct.unpack_from("<%dH"%n,b,o)];print(u(0xEE8,2),u(0xEF4,2),b[0x1024:0x102E].hex(),[bytes(c+32 for c in b[p-0x80180000:p-0x80180000+7] if c<96) for p in struct.unpack_from("<2I",b,0xF8C)])' DIR/ST/DAI/DAI.BIN
+  ```
+
+  It should print 0x258 and 0x260, 0x1a1 twice, `041c041d041e041fff00`, then
+  names starting Alucard and Maria. Anything else: the places in
+  `cutscene.json` "dai" are off.
+- The core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no line should
+  change) and both stand-in sweeps.
+- By hand, with Form of Mist and the Spike Breaker: into the ring's room as
+  mist (does he turn back clear of the grille and the spikes?), the talk,
+  Maria's feet on the two steps, the ring, out and in again; then once more
+  from an older save, pressing Start.
+
+Noticed, not changed: `cutscene.json` "bo5" (Maria after the Hippogryph) has
+its sweep, names and actor_anims 4 bytes later than the same reckoning gives
+(0xB8C, 0xC1C, 0xC24). If Alucard's box there is headed "Maria", that is why.
+
 ## Done 2026-12-28: the rough visuals
 
 Importer version 42. Pictures only, but for what is named under "Behaviour".
@@ -372,7 +419,7 @@ Done and committed: chapel enemies and works (chapel_enemies.cpp, chapel_works.c
 (hippogryph.cpp) with Maria's talk after it (hip_meeting.cpp, cutscene.json "bo5"); the Keep's Flea Riders
 (keep_enemies.cpp), camera locks (camera_lock.top_*), lamp shaft lift, riding lifts, lion lamps, hidden stairway and
 switch, cracked walls (keep_works.cpp, rooms.json per_stage.top tile_sets). The Silver Ring (dai prize 2, dai_00) sits
-past the mist door and spikes, so it stays out of reach until Form of Mist and the Spike Breaker exist.
+past the mist door and spikes: it takes Form of Mist and the Spike Breaker. Maria's talk there has its own section above.
 
 Left for later:
 - The trapdoor's camera rebase (func_us_801A9CB8 step 3) and the lifts' bump-from-below dip.

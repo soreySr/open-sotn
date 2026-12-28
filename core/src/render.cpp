@@ -2135,6 +2135,8 @@ int g_clock_meeting_ox = 0;
 void set_clock_meeting(const ClockMeeting* m, int ox) { g_clock_meeting = m; g_clock_meeting_ox = ox; }
 const HipMeeting* g_hip_meeting = nullptr;
 void set_hip_meeting(const HipMeeting* m) { g_hip_meeting = m; }
+const ChapelMeeting* g_chapel_meeting = nullptr;
+void set_chapel_meeting(const ChapelMeeting* m) { g_chapel_meeting = m; }
 const ArenaScene* g_arena_scene = nullptr;
 void set_arena_scene(const ArenaScene* m) { g_arena_scene = m; }
 const SaveCoffin::Picture* g_coffin = nullptr;
@@ -3516,6 +3518,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
     draw_richter_actors(fb, cam_x, cam_y);
     if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y);
+    if (g_chapel_meeting) draw_chapel_meeting(fb, *g_chapel_meeting, g_sprite_bank, cam_x, cam_y);
     if (g_arena_scene) draw_arena_scene(fb, *g_arena_scene, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);

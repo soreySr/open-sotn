@@ -60,6 +60,7 @@
 #include "requiem/death_encounter.h"
 #include "requiem/clock_meeting.h"
 #include "requiem/arena_scene.h"
+#include "requiem/chapel_meeting.h"
 #include "requiem/hip_meeting.h"
 #include "requiem/maria_scene.h"
 #include "requiem/input.h"
@@ -260,6 +261,7 @@ class Game {
   // The Alchemy Laboratory's meeting (maria_scene.h).
   const MariaScene& maria_scene() const { return maria_; }
   const ClockMeeting& clock_meeting() const { return clock_meeting_; }
+  const ChapelMeeting& chapel_meeting() const { return chapel_meeting_; }
   // The cutscene script running (cutscene.h), and the flags it shares with the scene.
   const Dialogue& dialogue() const { return dialogue_; }
   // The castle's doors, switches, weights and breakable rocks (castle_mechanisms.h),
@@ -295,6 +297,7 @@ class Game {
   bool lightning_idle() const { return lightning_idle_; }
   // The stages' converted cutscene scripts (<stage>_cutscene.bin beside the sprite sets).
   bool has_cutscenes(const std::string& stage) const { return cutscenes_.count(stage) != 0; }
+  void set_cutscene(const std::string& stage, CutsceneData d) { cutscenes_[stage] = std::move(d); }  // tests
   const std::vector<RoomForeground>& room_foregrounds() const { return room_fgs_; }
   bool robbed() const { return robbed_; }
   // An announcement on show: the game stands still until it has gone.
@@ -526,6 +529,8 @@ class Game {
   DeathEncounter death_;  // Death taking the gear (death_encounter.h)
   MariaScene maria_;      // the laboratory's meeting (maria_scene.h)
   HipMeeting hip_meeting_;      // Maria after the Hippogryph (hip_meeting.h)
+  ChapelMeeting chapel_meeting_;  // Maria in the Silver Ring's room (chapel_meeting.h)
+  void update_chapel_meeting();
   ArenaScene arena_scene_;      // Richter before the arena's fight, and after (arena_scene.h)
   bool arena_talk_heard_ = false;  // he has sent his servants already (forgotten with the game)
   ClockMeeting clock_meeting_;  // the first meeting, in the clock room (clock_meeting.h)

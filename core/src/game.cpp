@@ -1413,7 +1413,7 @@ void Game::update_entities() {
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
     // The stopwatch, or the Ferryman's talk (the original's pauseEnemies).
-    if ((subs_.time_stop || hands_.holds_world() || familiar_holds_ || mechanisms_.hold_enemies || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
+    if ((subs_.time_stop || hands_.holds_world() || familiar_holds_ || mechanisms_.hold_enemies || chapel_meeting_.holding() || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
       const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
@@ -1615,6 +1615,7 @@ void Game::start_room_scenery() {
   death_ = DeathEncounter{};
   clock_meeting_ = ClockMeeting{};
   hip_meeting_ = HipMeeting{};
+  chapel_meeting_ = ChapelMeeting{};
   arena_scene_ = ArenaScene{};
   mechanisms_.arena_gates = 0;
   maria_ = MariaScene{};
@@ -1779,6 +1780,17 @@ void Game::spawn_object(int i) {
     e.blend = 0x30;
     e.frame = 47;
     enemies_.push_back(e);
+  }
+  else if (o.name == "cutscene_dialogue" && room_.stage == "dai") {
+    // Maria in the Silver Ring's room (chapel_meeting.h), once. Without the
+    // converted script there is no scene, and nothing is remembered.
+    const auto cs = cutscenes_.find("dai");
+    if (!castle_flags_.has(UpperFlag::MetMariaDai) && !dialogue_.active && cs != cutscenes_.end() && !cs->second.empty()) {
+      chapel_meeting_ = ChapelMeeting{};
+      chapel_meeting_.due = true;
+      chapel_meeting_.due_x = o.x;
+      chapel_meeting_.due_y = o.y;
+    }
   }
   else if (o.name == "cutscene" && room_.stage == "cen") {}  // Maria's talk: her chamber's platform starts it
   else if (o.name == "cutscene" && room_.stage == "top") {
@@ -2519,6 +2531,28 @@ void Game::update_maria_scene() {
   for (int id : maria_.sounds) play_sfx(id, MariaScene::kDoorSfxVolume, MariaScene::kDoorSfxPan);
 }
 
+// Maria in the Silver Ring's room: her actors after the script, and Alucard
+// set down where the guide wants him.
+void Game::update_chapel_meeting() {
+  const auto cs = cutscenes_.find("dai");
+  if (room_.stage != "dai" || cs == cutscenes_.end()) return;
+  chapel_meeting_.may_skip |= dialogue_.box != 0;
+  ChapelMeeting::View v;
+  v.player_x = fx_floor(player_.x);
+  v.form_button = player_.state == PlayerState::Bat    ? BTN_BAT
+                  : player_.state == PlayerState::Mist ? BTN_MIST
+                  : player_.state == PlayerState::Wolf ? BTN_WOLF
+                                                       : 0;
+  v.cam_x = cam_x_;
+  v.clock = uint32_t(frame_);
+  chapel_meeting_.update(v, cutscene_flags_, cs->second);
+  if (chapel_meeting_.place_x >= 0) {
+    player_.x = fx_from_int(chapel_meeting_.place_x);
+    player_.vx = 0;
+  }
+  for (const ChapelMeeting::Sound& s : chapel_meeting_.sounds) play_sfx(s.id, s.volume, s.pan);
+}
+
 // The Castle Entrance's sound, as the original: the stage starts with the
 // intro wind (DRA's RunMainEngine plays SE_INTRO_WIND for NO3 entered from
 // the prologue), the first hallway's lightning (bg_lightning, parameter 1)
@@ -3128,7 +3162,7 @@ void Game::step(const InputFrame& input) {
       if (coffin_frame_.dream) leave_through_black("dre_00", 16, 180);
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
-                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !arena_scene_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
+                           !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !chapel_meeting_.holding() && !arena_scene_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
                            !mechanisms_.no_pause && !warp_.holds_player() && !familiar_busy_ && !card_.active();
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
@@ -3168,6 +3202,7 @@ void Game::step(const InputFrame& input) {
                         : maria_.walker  ? maria_.pad
                         : clock_meeting_.guide ? clock_meeting_.pad
                         : hip_meeting_.hold ? hip_meeting_.pad
+                        : chapel_meeting_.holding() ? chapel_meeting_.pad
                         : arena_scene_.hold ? arena_scene_.pad
                         : richter_scene_.hold ? richter_scene_.pad
                         : dream_scene_.holding() ? dream_scene_.pad
@@ -3534,13 +3569,18 @@ void Game::step(const InputFrame& input) {
     if (d.notice) show_notice("Magically sealed.");
   }
   if (sky_swirl_) sky_angle_ = (sky_angle_ - 32) & 0xFFF;  // a turn every 128 frames
+  if (ChapelMeeting& m = chapel_meeting_; m.due && m.due_x >= cam_x_ - 0x40 && m.due_x <= cam_x_ + 0x140 &&
+                                          m.due_y >= cam_y_ - 0x40 && m.due_y <= cam_y_ + 0x120) {
+    m.due = false;
+    start_scene_talk(0);
+  }
   // The cutscene script, then the actors it has brought in (in the
   // original's slot order: the script's entity comes first).
   if (dialogue_.active) {
     const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
     if (cs != cutscenes_.end()) {
       dialogue_.glyphs = &glyphs_;
-      dialogue_.update(cs->second, cutscene_flags_, start_tap_);
+      dialogue_.update(cs->second, cutscene_flags_, start_tap_ && (room_.stage != "dai" || chapel_meeting_.may_skip));
       for (int id : dialogue_.sfx) play_sfx(id);
       for (const CutsceneSpawn& sp : dialogue_.spawns) {
         // The Castle Entrance's actors (no3.h: E_DEATH_SCENE_MGR, E_DEATH).
@@ -3554,6 +3594,8 @@ void Game::step(const InputFrame& input) {
           clock_meeting_.spawn(sp.id, sp.x, sp.y);
         } else if (room_.stage == "bo5") {
           hip_meeting_.spawn(sp.id, cam_x_ + sp.x, cam_y_ + sp.y);
+        } else if (room_.stage == "dai") {
+          chapel_meeting_.spawn(sp.id, sp.x, sp.y);  // the script's places are the room's
         } else if (room_.stage == "bo2") {
           arena_scene_.spawn(sp.id, sp.x, sp.y);
         } else if (room_.stage == "bo6" || room_.stage == "top") {
@@ -3574,6 +3616,7 @@ void Game::step(const InputFrame& input) {
       castle_flags_.set(UpperFlag::MetMariaHip);
       castle_flags_.met_maria = true;
     }
+    if (!dialogue_.active && room_.stage == "dai") castle_flags_.set(UpperFlag::MetMariaDai);
     if (!dialogue_.active && room_.stage == "top") {  // the way to the inverted castle would open here
       castle_flags_.inverted_open = true;
       castle_flags_.set(UpperFlag::InvertedOpen);
@@ -3600,6 +3643,7 @@ void Game::step(const InputFrame& input) {
       player_.vx = 0;
     }
   }
+  if (chapel_meeting_.active() || dialogue_.active) update_chapel_meeting();
   if (death_.active) {
     const int before = death_.step;
     death_.update(player_, cam_x_, cam_y_, status_, cutscene_flags_);
@@ -4589,7 +4633,7 @@ void Game::update_camera(bool snap) {
   const int max_x = right - ORIGINAL_SCREEN_W > left ? right - ORIGINAL_SCREEN_W : left;
   const int max_y = bottom - 252 > top + 4 ? bottom - 252 : top + 4;
 
-  const int lead = run_.active ? run_.lead : dream_.active ? dream_scene_.lead : 128;  // the opening run moves the player's place on screen
+  const int lead = run_.active ? run_.lead : dream_.active ? dream_scene_.lead : chapel_meeting_.lead;  // the opening run moves the player's place on screen
   if (px < left + lead) cam_x_ = left;
   else if (px - lead > max_x) cam_x_ = max_x;
   else cam_x_ = px - lead;
@@ -4810,6 +4854,7 @@ void Game::render(Framebuffer& fb) const {
   set_red_doors(&red_doors_);
   set_clock_meeting(clock_meeting_.here ? &clock_meeting_ : nullptr, cam_x_ - vx);
   set_hip_meeting(hip_meeting_.here ? &hip_meeting_ : nullptr);
+  set_chapel_meeting(chapel_meeting_.here() ? &chapel_meeting_ : nullptr);
   set_arena_scene(arena_scene_.here ? &arena_scene_ : nullptr);
   set_richter_fight(ric_.active ? &ric_ : nullptr, &richter_scene_, uint32_t(frame_));
   if (room_.save_room) {
@@ -5145,7 +5190,7 @@ uint64_t Game::state_hash() const {
   for (const RedDoor& d : red_doors_) { mix(uint32_t(d.object) | uint32_t(d.step) << 16); mix(uint32_t(d.angle)); }
   mix(uint32_t(death_.active) | uint32_t(death_.step) << 1 | uint32_t(death_.death_step) << 8 | uint32_t(robbed_) << 16);
   mix(death_.flags); mix(uint32_t(death_.dx)); mix(uint32_t(death_.dy)); mix(uint32_t(death_.anim.frame));
-  mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); if (arena_scene_.active()) mix(arena_scene_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
+  mix(cutscene_flags_); mix(maria_.hash()); if (clock_meeting_.active()) mix(clock_meeting_.hash()); if (hip_meeting_.active()) mix(hip_meeting_.hash()); if (chapel_meeting_.active() || chapel_meeting_.due) mix(chapel_meeting_.hash()); if (arena_scene_.active()) mix(arena_scene_.hash()); mix(dialogue_.pc); mix(uint32_t(dialogue_.step) | uint32_t(dialogue_.char_timer) << 8);
   mix(uint32_t(dialogue_.voice_left)); mix(uint32_t(sky_swirl_) | uint32_t(sky_angle_) << 1 | uint32_t(lightning_idle_) << 16);
   mix(castle_flags_.bits()); mix(mechanisms_.hash()); mix(subs_.hash()); mix(hand_items_.hash()); mix(shield_.hash()); mix(castle_map_.hash()); mix(uint32_t(relic_msg_.step) | uint32_t(relic_msg_.timer) << 8); if (message_box_.step) mix(uint32_t(message_box_.step) | uint32_t(message_box_.timer) << 8 | 0x4D000000u); mix(uint32_t(stage_name_.step) | uint32_t(stage_name_.timer) << 8 | uint32_t(stage_name_.fill) << 16); mix(uint32_t(shake_)); mix(twin_.hash()); mix(lib_demon_.hash()); mix(kara_.hash()); if (hip_.active) mix(hip_.hash()); if (scylla_stage()) mix(scylla_.hash()); if (librarian_.here) mix(librarian_.hash() ^ uint32_t(castle_flags_.librarian_drops) << 24 ^ uint32_t(castle_flags_.met_librarian) << 30); mix(uint32_t(relic_sparkles_.size())); mix(uint32_t(map_screen_.step) | uint32_t(map_screen_.opacity) << 8); mix(uint32_t(music_fade_) | uint32_t(fading_music_) << 8 | uint32_t(was_scene_quiet_) << 24); mix(blocks_); mix(player_.guarding | player_.guard_hand << 1); mix(uint32_t(dialogue_.next_char_x) | uint32_t(dialogue_.line) << 16);
   mix(uint32_t(status_.hp) | uint32_t(status_.mp) << 10 | uint32_t(status_.hearts) << 20); mix(castle_music_);

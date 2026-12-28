@@ -325,6 +325,9 @@ void draw_richter_veil(Framebuffer& fb);
 struct HipMeeting;
 void set_hip_meeting(const HipMeeting* m);
 void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);
+struct ChapelMeeting;
+void set_chapel_meeting(const ChapelMeeting* m);
+void draw_chapel_meeting(Framebuffer& fb, const ChapelMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);
 // The save coffin's picture this frame (save_coffin.h), or null.
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data);
 // The sword swing's arc while it can hit: a generic streak of light along

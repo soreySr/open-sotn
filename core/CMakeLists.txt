@@ -128,6 +128,7 @@ add_library(requiem_core STATIC
   src/catacombs_beasts.cpp
   src/render_beasts.cpp
   src/hip_meeting.cpp
+  src/chapel_meeting.cpp
   src/hippogryph.cpp
   src/richter.cpp
   src/richter_weapons.cpp
