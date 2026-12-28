@@ -231,7 +231,32 @@ void draw_clock_meeting(Framebuffer& fb, const ClockMeeting& m, const SpriteBank
   draw_sprite(fb, bank->palettes, *set, m.frame, fx_floor(m.x) + ox, fx_floor(m.y), sd);
 }
 
-void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y) {
+namespace {
+
+// A Belmont's balloon (HipMeeting::Balloon). The set has the two dots
+// and the puff, which both balloons share, then Richter's picture and Trevor's.
+void draw_balloon(Framebuffer& fb, const HipMeeting& m, int whose, const SpriteBank* bank, int ox) {
+  const SpriteSet* set = bank ? bank->find("bo5_balloons") : nullptr;
+  for (int n = 0; n < HipMeeting::Balloon::kPieces; ++n) {
+    const HipMeeting::Balloon::Size s = m.balloons[size_t(whose)].piece(n);
+    int x = 0, y = 0;
+    if (!s.w || !HipMeeting::balloon_place(whose, n, x, y)) continue;
+    x += ox;
+    const int frame = 1 + n + (n == 3 ? whose : 0);
+    if (set && set->has_frame(frame)) {
+      const SpriteSet::Part& part = set->frames[size_t(frame)][0];
+      draw_quad(fb, bank->palettes, part, 0, 0, part.w, part.h, part.palette, x - s.w, y - s.h, x + s.w, y + s.h, false);
+    } else {
+      fb.fill_rect(x - s.w, y - s.h, 2 * s.w, 2 * s.h, rgb(200, 200, 215));
+    }
+  }
+}
+
+}  // namespace
+
+void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y, int ox) {
+  for (const int whose : {HipMeeting::Richter, HipMeeting::Trevor}) draw_balloon(fb, m, whose, bank, ox);
+  if (!m.here) return;
   const SpriteSet* set = bank ? bank->find("bo5_ovl" + std::to_string(HipMeeting::kSet)) : nullptr;
   const int sx = fx_floor(m.x) - cam_x, sy = m.y - cam_y;
   if (!set) {

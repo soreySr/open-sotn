@@ -4711,7 +4711,7 @@ void Game::update_camera(bool snap) {
   const int max_x = right - ORIGINAL_SCREEN_W > left ? right - ORIGINAL_SCREEN_W : left;
   const int max_y = bottom - 252 > top + 4 ? bottom - 252 : top + 4;
 
-  const int lead = run_.active ? run_.lead : dream_.active ? dream_scene_.lead : chapel_meeting_.lead;  // the opening run moves the player's place on screen
+  const int lead = run_.active ? run_.lead : dream_.active ? dream_scene_.lead : hip_meeting_.guide ? hip_meeting_.lead : chapel_meeting_.lead;  // the opening run moves the player's place on screen
   if (px < left + lead) cam_x_ = left;
   else if (px - lead > max_x) cam_x_ = max_x;
   else cam_x_ = px - lead;
@@ -4943,7 +4943,7 @@ void Game::render(Framebuffer& fb) const {
   set_dop_fight(&dop_, vx, cam_y_);
   set_red_doors(&red_doors_);
   set_clock_meeting(clock_meeting_.here ? &clock_meeting_ : nullptr, cam_x_ - vx);
-  set_hip_meeting(hip_meeting_.here ? &hip_meeting_ : nullptr);
+  set_hip_meeting(hip_meeting_.visible() ? &hip_meeting_ : nullptr);
   set_chapel_meeting(chapel_meeting_.here() ? &chapel_meeting_ : nullptr);
   set_arena_scene(arena_scene_.here ? &arena_scene_ : nullptr);
   set_richter_fight(ric_.active ? &ric_ : nullptr, &richter_scene_, uint32_t(frame_));

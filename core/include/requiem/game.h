@@ -264,6 +264,7 @@ class Game {
   // The Alchemy Laboratory's meeting (maria_scene.h).
   const MariaScene& maria_scene() const { return maria_; }
   const ClockMeeting& clock_meeting() const { return clock_meeting_; }
+  const HipMeeting& hip_meeting() const { return hip_meeting_; }
   const ChapelMeeting& chapel_meeting() const { return chapel_meeting_; }
   // The cutscene script running (cutscene.h), and the flags it shares with the scene.
   const Dialogue& dialogue() const { return dialogue_; }

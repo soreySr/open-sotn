@@ -3569,7 +3569,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
         if (!d.inner || !room.has_art() || show_collision) draw_red_door(fb, d, cam_x, cam_y);
     if (g_clock_meeting) draw_clock_meeting(fb, *g_clock_meeting, g_sprite_bank, g_clock_meeting_ox);
     draw_richter_actors(fb, cam_x, cam_y);
-    if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y);
+    if (g_hip_meeting) draw_hip_meeting(fb, *g_hip_meeting, g_sprite_bank, cam_x, cam_y, g_screen_off);
     if (g_chapel_meeting) draw_chapel_meeting(fb, *g_chapel_meeting, g_sprite_bank, cam_x, cam_y);
     if (g_arena_scene) draw_arena_scene(fb, *g_arena_scene, g_sprite_bank, cam_x, cam_y);
     draw_save_coffin(fb, false, cam_x, cam_y);  // its far side, behind Alucard

@@ -4478,6 +4478,12 @@
    "type": "s32",
    "count": 12
   },
+  "bo5.balloon_places": {
+   "file": "BOSS/BO5/BO5.BIN",
+   "offset": 3312,
+   "type": "s16",
+   "count": 16
+  },
   "hip.spit": {
    "file": "BOSS/BO5/BO5.BIN",
    "offset": 2052,

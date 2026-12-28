@@ -341,7 +341,8 @@ void draw_richter_actors(Framebuffer& fb, int cam_x, int cam_y);
 void draw_richter_veil(Framebuffer& fb);
 struct HipMeeting;
 void set_hip_meeting(const HipMeeting* m);
-void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);
+// (ox: where the original's screen starts in the picture.)
+void draw_hip_meeting(Framebuffer& fb, const HipMeeting& m, const SpriteBank* bank, int cam_x, int cam_y, int ox);
 struct ChapelMeeting;
 void set_chapel_meeting(const ChapelMeeting* m);
 void draw_chapel_meeting(Framebuffer& fb, const ChapelMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);

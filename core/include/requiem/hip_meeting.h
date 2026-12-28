@@ -22,9 +22,17 @@
 // gone 272 px across the screen. Start (the script's skip) sends her
 // straight to the walk. Her pictures are the stage's animation set 4 in
 // palette 0x220.
-// TODO(verify): the original also pans the camera toward him as he walks
-// (CutsceneCameraPan) and shows the Belmonts' speech icons (entities 0x2D
-// and 0x2E); neither is drawn here yet.
+//
+// The view leads him in: from room x 256 on it goes that much ahead of him,
+// a pixel a frame at most, until he stands at 64 px across the original's
+// screen rather than 128, with Maria in the picture. Once she is gone it
+// comes back, and only then is he let go.
+//
+// The script also brings in the Belmonts' balloons (0x2D Richter's, 0x2E
+// Trevor's), fixed to the screen: two dots, a puff and the picture open one
+// after another, stay, and close the other way round. Skipping the talk takes
+// them away. They are pictures only, left out of the hash.
+#include <array>
 #include <cstdint>
 
 #include "requiem/fixed.h"
@@ -34,11 +42,12 @@ namespace rq {
 struct CutsceneData;
 
 struct HipMeeting {
-  static constexpr int kGuideId = 0x2B, kMariaId = 0x2C;
+  static constexpr int kGuideId = 0x2B, kMariaId = 0x2C, kBalloonId = 0x2D;
   static constexpr int kSet = 4, kPalette = 0x220;
   static constexpr int kStartX = 448;                  // room px
   static constexpr int kInsideX = 288, kStopX = 320;   // Alucard, room px
   static constexpr int kGoneX = 272;                   // Maria, screen px
+  static constexpr int kLeadAlone = 128, kLeadFromX = 256;  // his place across the screen; where the view starts to lead
   static constexpr fx kWalkSpeed = FX_ONE * 3 / 4;
 
   enum : uint32_t { F_INSIDE = 1, F_RELEASE = 2, F_FIRST_POSE = 4, F_PRIZE_TAKEN = 0x8000 };
@@ -49,13 +58,28 @@ struct HipMeeting {
   uint16_t pad = 0;   // the buttons it holds for Alucard
   bool hold = false;  // whether it holds them this frame
   int stop_x = -1;    // where to put Alucard this frame (room px; -1 nowhere)
+  int lead = kLeadAlone;  // his place across the screen, for the camera
   bool here = false;
   int step = 0;
   fx x = 0;           // room px
   int y = 0;          // room px
   int pose = 0, pose_timer = 0, frame = 0;
 
+  // A thought balloon's four pieces: dot, dot, puff, picture.
+  struct Balloon {
+    static constexpr int kPieces = 4, kStep = 8, kStay = 192, kGone = 2 * kPieces * kStep + kStay;
+    int age = -1;  // frames since it was made; -1 there is none
+    bool shown() const { return age >= 0; }
+    struct Size { int w = 0, h = 0; };  // from its middle to its edges
+    Size piece(int n) const;
+  };
+  enum Belmont : int { Richter, Trevor };
+  std::array<Balloon, 2> balloons;
+  // Where the middle of a piece is on the original's screen; false without the disc's table.
+  static bool balloon_place(int whose, int piece, int& sx, int& sy);
+
   bool active() const { return guide || here; }
+  bool visible() const { return here || balloons[0].shown() || balloons[1].shown(); }
   void spawn(int id, int room_x, int room_y);
   // One frame, after the script: Alucard's room x, whether the Life Max Up
   // is still lying there, the camera's x.
@@ -63,6 +87,7 @@ struct HipMeeting {
   uint32_t hash() const;
 
  private:
+  void lead_to(int player_x);
   void set_step(int s) { step = s; pose = pose_timer = 0; }
   bool animate(const CutsceneData& data, int which);  // false once it has ended
 };

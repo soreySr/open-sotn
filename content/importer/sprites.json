@@ -97,7 +97,9 @@
    "sets": {"1": [null, "0x0"], "3": [null, "0x4B"], "4": [null, "0x46"], "5": [null, "0x48"], "6": [null, "0x5B"], "7": [null, "0x50"]}
   },
   "bo5": {
-   "_about": "The Hippogryph's room: overlay sets 1 the stage's own objects, 3 the Hippogryph and its eggs, 4 the scene's actor.",
+   "_about": "The Hippogryph's room: overlay sets 1 the stage's own objects, 3 the Hippogryph and its eggs, 4 the scene's actor. balloons: the Belmonts' balloons in the talk, dot, dot, puff, Richter and Trevor, from her own bank.",
+   "rects": {"balloons": [[20, 88, 64, 8, 8, "0x222"], [20, 80, 64, 8, 8, "0x222"], [20, 80, 48, 16, 16, "0x222"], [20, 96, 88, 32, 40, "0x221"], [20, 96, 48, 32, 40, "0x222"]]},
+   "rect_banks": {"balloons": "set 4"},
    "sets": {"1": [1, "0x0"], "3": [null, "0x48"], "4": [null, "0x50"]}
   },
   "bo4": {
