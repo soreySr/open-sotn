@@ -14,9 +14,40 @@ sections below name, so the disc is imported again. The steps "To run on the
 Mac" in each section still stand; one import does for all.
 
 Still missing from the normal castle, found by going through the original's
-object lists: nothing big. The librarian's tune (the echo's section, "Left"),
-and four small things in the landing dust's section. Nobody has played it
-through from a new file yet: that is the check that every relic can be reached.
+object lists: nothing big, only four small things in the landing dust's section.
+The librarian's tune has been added since (next section, importer 48). Nobody
+has played it through from a new file yet: that is the check that every relic
+can be reached.
+
+## Done 2026-12-28: the librarian's tune
+
+Branch `librarian-tune`, on top of `main-castle`. **Importer version 48**: the
+disc is imported again. Written and tested without a disc: nobody has heard it.
+
+- His room plays its own tune (0x202), kept as notes and played as the bells
+  are. It starts as the guide comes in, on the first visit and every later
+  one, with the stage's song silent under it, and ends as he walks out. The
+  sound test stops it, and it starts over as that shuts (`LibrarianScene::tune`,
+  `Game::tune_id`; decomp: st/lib/e_shop.c).
+- It plays on the shared effects bank (SD_COMMON), by the tune table's own row.
+  That row also says it ends rather than going round; the notes themselves may
+  hold a repeat, which the player follows. Unheard, so to check.
+- **The echo**: it brings depth 48, which stays after it. So from the first
+  visit to him on, marked effects echo wherever an area's song has gone round
+  once, as in the original (the echo's section).
+- The sound test's song now stops as he backs out, as in the original, and not
+  when the window has shut. No tune plays under the game over screen.
+
+To run on the Mac:
+1. `requiem_disc import CUE CACHE`. It should print `audio: tune 0x202: N bytes,
+   volume 98, echo 48, once`. "left out" gives the reason: the file is
+   `ST/LIB/SEQ_LIB.SEQ`, its row DRA.BIN 0x800BD1E6 (`sounds.json`).
+2. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no line
+   should change).
+3. Visit the librarian: the tune should start as the talk does, go on through
+   the shop's screens, and give way to the library's song outside. (The menu
+   offers no sound test in a new game.) Stay a few minutes: it should go round, not run out. Then hit
+   things in the library: a light echo.
 
 ## Done 2026-12-28: what stands behind the Castle Keep
 
@@ -108,10 +139,6 @@ moment. To judge by ear, with and without: the waterfall as he leaves it, the
 sword, the candles, the menu. If it sounds wrong, `git revert` that commit.
 
 Left:
-- **The librarian's tune** (0x202, not played yet: see the bells' section)
-  brings depth 48. In the original it plays on every visit to him, and from
-  then on effects echo wherever a song has gone round. Until it is built only
-  the bells do that here.
 - How long the disc is sought at a loop is an estimate, a third of a second
   (`EchoDepth::kSeek`); the original's music is silent for it, ours is not.
 - The faerie's and the demon's song (`func_800F27F4`) also fades all sound out;
@@ -275,8 +302,6 @@ To run on the Mac:
 5. Listen in the confessional, leave by both sides, open the pause menu there.
 
 Left:
-- The librarian's tune (0x202, `ST/LIB/SEQ_LIB.SEQ`) could now play too: a line
-  in `sounds.json` and the shop asking for it. Not done.
 - `block` (dai type 25) isn't part of the windows: it bars the short cut to
   Olrox's Quarters (built since, section "the statue and block" above).
 

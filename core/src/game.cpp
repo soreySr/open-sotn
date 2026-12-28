@@ -2594,6 +2594,7 @@ int Game::music_id() const {
   if (scylla_stage() && !room_.loading_room) return scylla_.music;
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
   if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
+  if (librarian_.here && librarian_.tune) return 0;  // his own tune has taken its place (tune_id)
   // A cutscene's spoken line has the stream; once the scene has stopped the
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
@@ -2617,8 +2618,13 @@ int Game::music_id() const {
   return quiet_wind_ ? SE_INTRO_WIND_QUIET : SE_INTRO_WIND;
 }
 
-// The confessional's bells, a tune kept as notes (sequence.h).
-int Game::tune_id() const { return confession_bells_ && !front_ ? MU_CONFESSIONAL_BELLS : 0; }
+// The tunes kept as notes (sequence.h): the confessional's bells and the
+// librarian's.
+int Game::tune_id() const {
+  if (front_ || over_) return 0;
+  if (librarian_.here && librarian_.tune) return MU_LIBRARIAN;
+  return confession_bells_ ? MU_CONFESSIONAL_BELLS : 0;
+}
 
 // The relic orb's float and sparkles, and the "Obtained" box's steps
 // (EntityRelicOrb: steps 1, 7-9).

@@ -82,6 +82,7 @@ void LibrarianScene::place_chair(int room_x, int room_y, bool alucard) {
 void LibrarianScene::spawn(int id, bool met) {
   if (id == librarian::GUIDE_ID && !guide) {
     guide = true;
+    tune = true;
     g_step = met ? G_REVISIT : G_SETUP;
     g_sub = 0;
   } else if (id == librarian::MENU_ID && !menu) {
@@ -116,6 +117,8 @@ LibrarianScene::Asks LibrarianScene::update(const View& p, uint32_t& flags, uint
     a.sounds.insert(a.sounds.end(), io.sounds.begin(), io.sounds.end());
     if (io.stop_music) music = 0;
     if (io.play_song >= 0) music = io.play_song;
+    if (io.sound_test) tune = false;
+    if (io.sound_test_over) tune = true;
     if (!lists.active()) music = -1;  // the stage's music again once the screen has shut
   }
   return a;
@@ -183,6 +186,7 @@ void LibrarianScene::update_guide(const View& p, uint32_t& flags, Asks& a) {
     case G_WATCH:
       if (p.x > kGoneX) {  // gone: the room's music back
         a.stop_music = true;
+        tune = false;
         guide = false;
         locked = false;
         return;

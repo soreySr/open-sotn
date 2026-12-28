@@ -188,7 +188,7 @@ void LibrarianLists::update(uint32_t& flags, uint16_t tapped, uint16_t repeat, I
       step_open(true);
       if (t_ == lists::kOpenFrames) {
         step_ = S_CHOOSE;
-        if (screen_ == SOUNDS) io.stop_music = true;  // the sound test starts in silence
+        if (screen_ == SOUNDS) io.stop_music = io.sound_test = true;  // the sound test starts in silence
       }
       break;
     case S_CHOOSE:
@@ -200,6 +200,7 @@ void LibrarianLists::update(uint32_t& flags, uint16_t tapped, uint16_t repeat, I
       if (!(flags & librarian::F_MENU)) {
         flags |= librarian::F_MENU;
         step_ = S_CLOSE;
+        io.sound_test_over = screen_ == SOUNDS;
       }
       break;
     case S_CLOSE:
@@ -310,6 +311,7 @@ void LibrarianLists::choose_song(uint16_t tapped, uint16_t repeat, Io& io) {
     io.sounds.push_back(sfx::UI_CONFIRM);
     io.play_song = song_id(scroll_ + row_);
   } else if (tapped & BTN_BACKDASH) {
+    io.stop_music = true;
     step_ = S_LEAVE;
   }
 }

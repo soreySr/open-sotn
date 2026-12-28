@@ -369,7 +369,7 @@ class Game {
   // How loud the music stream plays, 0-128 (a scene fading the music out).
   int music_volume() const;
   static constexpr int kSceneFadeFrames = 64;  // TODO(verify): the length of the original's fade
-  enum Music : int { MU_CONFESSIONAL_BELLS = 0x204, MU_DRACULAS_CASTLE = 0x30F, SE_INTRO_WIND = 0x32A, SE_INTRO_WIND_QUIET = 0x32C };
+  enum Music : int { MU_LIBRARIAN = 0x202, MU_CONFESSIONAL_BELLS = 0x204, MU_DRACULAS_CASTLE = 0x30F, SE_INTRO_WIND = 0x32A, SE_INTRO_WIND_QUIET = 0x32C };
   // The effects the engine plays, by the decomp's names (sfx_ids.h).
   enum Sfx : int {
     SFX_WEAPON_SWISH = sfx::WEAPON_SWISH_A, SFX_EXPLODE_SMALL = sfx::EXPLODE_SMALL,

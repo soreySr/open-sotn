@@ -42,7 +42,11 @@
 // Tactics, Enemy list and Sound test fold the card the same way and open
 // their screens (librarian_lists.h). Tactics is left out of the menu for
 // now (owner's decision, Dec 28 2026): there is no player for its fights.
-// The librarian's music and voice lines (no sound work yet).
+//
+// His room has its own tune, kept as notes (Game::tune_id): it starts as the
+// guide comes in, with the talk or on a return visit, and the stage's song
+// is silent under it. The sound test stops it and starts it over as it shuts.
+// It ends as he walks out past the guide's mark.
 // The menu's letters use the menu font; the original types them with the
 // BIOS font into a texture (func_us_801B0FBC).
 #include <cstdint>
@@ -130,6 +134,7 @@ struct LibrarianScene {
   LibrarianLists lists;
   Status* lists_status = nullptr;
   int music = -1;
+  bool tune = false;              // the librarian's own tune plays
 
   void place_chair(int room_x, int room_y, bool alucard);
   void spawn(int id, bool met);  // an actor the script brings in

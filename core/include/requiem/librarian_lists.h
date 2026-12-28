@@ -62,6 +62,7 @@ class LibrarianLists {
     std::vector<int> sounds;
     bool stop_music = false;
     int play_song = -1;  // a sound test song's music id
+    bool sound_test = false, sound_test_over = false;  // it opens; it shuts
   };
   void update(uint32_t& flags, uint16_t tapped, uint16_t repeat, Io& io);
   uint32_t hash() const;
