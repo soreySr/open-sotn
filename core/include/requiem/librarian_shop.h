@@ -68,6 +68,14 @@ struct ShopHoldings {
   int unlock_level = 0;
 };
 
+// How much of his stock he offers: one more for each milestone behind Alucard
+// (Maria after the Hippogryph, his last word in the Colosseum, the Soul of Bat,
+// Maria in the Center, the inverted castle), and everything with a finished
+// file. The original's other two, Death's scene and Galamoth, belong to the
+// inverted castle.
+struct CastleFlags;
+int stock_level(const CastleFlags& castle, bool soul_of_bat, bool finished);
+
 // A purchase or sale for the game to carry out.
 struct ShopDeal {
   ShopLine line;
