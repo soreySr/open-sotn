@@ -18,7 +18,7 @@ namespace {
 // at once (its low six bits), frames between, where from, frames before.
 struct MakerRow { int what, amount, at_once, pause, from; int delay; };
 const GameTable<uint8_t> kMakers("hero.effect_makers", 120 * 6);
-enum What { SMOKE = 2, DOTS = 5, FIRE = 16, DARKNESS = 54, THUNDER = 30, STONE_SHELL = 32, FROST = 33, SMASH = 35, GHOST = 46, HOLINESS = 47 };
+enum What { SMOKE = 2, DOTS = 5, FIRE = 16, DARKNESS = 54, THUNDER = 30, STONE_SHELL = 32, FROST = 33, SMASH = 35, WORDS = 37, GHOST = 46, HOLINESS = 47 };
 enum From { HERE = 1, WITH_HIM = 2, WHILE_WALKING = 4, WHILE_STRUCK = 7 };
 
 MakerRow row_of(int row) {
@@ -413,6 +413,7 @@ void HeroEffects::make(const Player& p, Maker& m, int step, bool dying) {
       break;
     }
     case GHOST: make_ghost(p, m.kind + step == 0); break;
+    case WORDS: words.push_back(m.kind + step); break;
     case SMASH: shapes.push_back({p.x, p.y, 0x80, 0x100, p.facing_left}); break;
     case HOLINESS: {
       const Rect body = p.hurtbox();
@@ -584,6 +585,7 @@ bool HeroEffects::step_statue(const Player& p, Statue& s) {
 }
 
 void HeroEffects::update(const Player& p, bool dying) {
+  words.clear();
   if (!kMakers.loaded() || !kSmokeSize.loaded()) return;
   // What is out moves first, so that what is made now shows as it is made.
   std::vector<Puff> old;

@@ -18,6 +18,68 @@ object lists: nothing big. The librarian's tune (the echo's section, "Left").
 Nobody has played it through from a new file yet: that is the check that every
 relic can be reached.
 
+## Done 2026-12-28: the small words by him
+
+Branch `status-words`, on top of `last-details` (b7256b5). **Importer version
+51**: the disc is imported again. Written and tested without a disc, so nobody
+has seen the words yet.
+
+`status_words.h` (the original's maker 47, `EntityGuardText`). Pictures and one
+sound only, outside the state hash. Each word's place on texture page 0x1A
+(already in the cache whole, `fxpages`), its palette and layout come from
+`hero.words`; which one a buff gets from `hero.buff_words`.
+
+| Cause | Word |
+|---|---|
+| A blow he is immune to (nothing when it heals him) | GUARD |
+| A blow that poisons him, or the Toadstool | POISON |
+| A blow that curses him (with both, only this one) | CURSE |
+| Turned to stone, also when that kills him | STONE |
+| Shield, Attack, Luck, Smart, Str. potion | DEF, ATTACK, LCK, INT, STR, each with "up" after it |
+| Resist Fire, Ice, Thunder, Holy, Stone, Dark | the element, with "resist" before it |
+| Shield Rod: defence, attack, INT, fire then thunder, dark | as the potion of the same buff |
+| The faerie giving him a resist potion | as the potion |
+
+Buff 8 (half the hurt of curses) has a word too, but no drink gives it. Potions
+that heal or cure have none. Rows 4 and 7 of the table are never asked for.
+The causes are the original's code. How the words are spelled is worked out
+from them, from the pictures' widths, and from CURSE and STONE being used
+twice: it has to be looked at.
+
+- **How one goes:** it waits for the ground, opens 32 px below his middle, holds
+  56 frames, thins into a line and shoots off to the right. GUARD ends there.
+  The others come back along the top, dropping specks, stop with a clink
+  (`GUARD_TINK`) near the middle, stay 96 frames and leave to the left.
+- A wider picture keeps the original's 256 px in the middle; a word turns back
+  that much further out, so it isn't seen to jump.
+- A word goes on over "LEVEL UP" and through a door, not into another stage.
+- With `--standins`: boxes of the same size with a short label. Without the
+  disc's tables there are none, as with all that flies off him.
+- **Play changes in one place:** the faerie's resist potion now has the potion's
+  own show, as in the original, so he can't drink until it is over. The potion
+  itself works from the same frame as before.
+
+Tests: `tests/word_tests.cpp` (its own program): every cause, the course frame
+by frame, the drawing, the hash with and without.
+
+To run on the Mac:
+1. `requiem_disc import CUE CACHE`. In the cache's `tables.json`, `hero.words`
+   begins 67, 74, 89, 82, 133, 1, 1, 0 and `hero.buff_words` is 8 to 19, then 18
+   four times. Row 47 of `hero.effect_makers` (six numbers from the 283rd)
+   must begin with 37. Anything else: the offsets in `game_tables.json` are off.
+2. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no state
+   hash should change; pictures only where he is poisoned, cursed or such) and
+   both stand-in sweeps.
+3. Look at each word against the table above: that the right one shows for each
+   cause, whole, with nothing of its neighbour, and in good colours (palettes
+   0x185, 0x1B1, 0x1B4, 0x1B8). Quickest: the Toadstool (POISON), a yellow
+   Medusa Head (STONE), then each potion from the librarian.
+4. "Up" and "resist" stand close to their word, on the right side of it.
+5. Listen for the one clink as a word stops at the top.
+
+Seen, not done: in the Axe Lord armor a curse or poison takes hold of him here;
+in the original it doesn't, he is only knocked over. No word shows for it.
+
 ## Done 2026-12-28: the normal castle's last details
 
 Branch `last-details`, on top of `main-castle`. **Importer version 50** (48 and
@@ -77,9 +139,6 @@ To run on the Mac:
 Seen, not done:
 - The original also flashes him red for 6 frames and runs a shimmer over him
   (0x58) as Death robs him.
-- The small words that pop up by him (maker 47, `EntityGuardText`): GUARD,
-  POISON, CURSE, STONE and those of the drinks. None is drawn anywhere; which
-  word is which is read off their places in the picture, not seen.
 
 ## Done 2026-12-28: what stands behind the Castle Keep
 

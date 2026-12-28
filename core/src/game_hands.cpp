@@ -141,6 +141,8 @@ void Game::settle_hands(HandContext& c) {
   if (c.blink) transform_fx_.start(TransformFx::FlashSlow);
   for (int code : c.shimmers) hero_lights_.shimmer(code);
   for (int look : c.outlines) hero_lights_.outline(look);
+  for (int buff : c.given)
+    if (const int word = word_for_buff(buff); word >= 0) hero_effects_.cue(player_, maker::WORD, word);
   if (c.blessing >= 0) bless(c.blessing, c);
 }
 

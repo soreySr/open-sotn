@@ -70,6 +70,7 @@
 #include "requiem/sfx_ids.h"
 #include "requiem/sprites.h"
 #include "requiem/status.h"
+#include "requiem/status_words.h"
 #include "requiem/player.h"
 #include "requiem/room.h"
 #include "requiem/scenery.h"
@@ -259,6 +260,7 @@ class Game {
   const TransformFx& transform_fx() const { return transform_fx_; }
   const HeroLights& hero_lights() const { return hero_lights_; }
   const HeroEffects& hero_effects() const { return hero_effects_; }
+  const StatusWords& status_words() const { return words_; }
   const std::vector<RedDoor>& red_doors() const { return red_doors_; }
   const DeathEncounter& death_encounter() const { return death_; }
   // The Alchemy Laboratory's meeting (maria_scene.h).
@@ -803,6 +805,8 @@ private:
   HeroLights hero_lights_;    // coloured light on him (drawing only)
   AfterImages after_images_;  // the fading copies behind him (drawing only)
   HeroEffects hero_effects_;  // dust, blood, flames... that fly off him (drawing only)
+  StatusWords words_;         // GUARD, POISON... by him (drawing only)
+  void step_words();
   TransformFx transform_fx_;  // the ripple and flash between forms (drawing only)
   uint16_t raw_prev_ = 0;               // the pad as it was last frame (menu presses)
   uint16_t pressed_now_ = 0;            // buttons pressed this frame (input, not state)
