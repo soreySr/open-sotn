@@ -185,11 +185,11 @@ int Status::calc_attack(const ItemDb& db, int id, int other, int own) const {
   // A few weapons grow in their own way: the Badelaire by the hours played,
   // the Muramasa by the blood it drank, the Shield Rod beside a shield.
   // The sword familiar's by its level.
-  constexpr int SHIELD_ROD = 4, BADELAIRE = 125, MURAMASA = 141;
+  constexpr int BADELAIRE = 125, MURAMASA = 141;
   if (id == item::SWORD_FAMILIAR) total += familiars[4].level;
   if (id == BADELAIRE) total += int(frames / (60 * 60 * 60));
   if (id == MURAMASA) for (int r = 1; r * r <= blood_drunk; ++r) ++total;
-  if (id == SHIELD_ROD && db.hand_item(other).category == item::SHIELD) total += 5;
+  if (id == item::SHIELD_ROD && db.hand_item(other).category == item::SHIELD) total += 5;
   if (buffs[MORE_ATTACK]) total += 20;
   return std::clamp(total, 0, 999);
 }
@@ -219,6 +219,12 @@ void Status::make_all(const ItemDb& db) {
   constexpr Buff kRaised[4] = {MORE_STR, BUFFS, MORE_INT, MORE_LCK};
   for (size_t k = 0; k < 4; ++k)
     if (kRaised[k] != BUFFS && buffs[kRaised[k]]) stats_equip[k] += 20;
+  // The Sunstone by day (6 to 18 of the hours played), the Moonstone by night.
+  const int hour = time_hours() % 24;
+  const int stones = 5 * worn(hour >= 6 && hour < 18 ? item::SUNSTONE : item::MOONSTONE);
+  for (int& k : stats_equip) k += stones;
+  if (alucart()) stats_equip[stat::LCK] += 30;
+  for (size_t k = 0; k < 4; ++k) stats_equip[k] += vlad[k] ? 10 : 0;
   for (int k = 0; k < 4; ++k) {
     if (stats_equip[size_t(k)] > 99) stats_equip[size_t(k)] = 99;
     stats_total[size_t(k)] = stats_base[size_t(k)] + stats_equip[size_t(k)];
@@ -243,6 +249,12 @@ void Status::make_all(const ItemDb& db) {
   constexpr int kEased[] = {0x8000, 0x2000, 0x4000, 0x100, 0x1000, 0x200, 0x800};  // from LESS_FIRE on
   for (size_t i = 0; i < std::size(kEased); ++i)
     if (buffs[LESS_FIRE + i]) resist |= kEased[i];
+  if (held(item::MEDUSA_SHIELD)) immune |= ELEMENT_STONE;
+  if (held(item::FIRE_SHIELD)) immune |= 0x8000;
+  if (vlad[4]) immune |= ELEMENT_CURSE;
+  for (int i = 0; i < 2; ++i)  // the Shield Rod beside a shield
+    if (equipment[size_t(i)] == item::SHIELD_ROD && db.hand_item(equipment[size_t(1 - i)]).category == item::SHIELD) def += 2;
+  if (worn(item::WALK_ARMOR)) def += rooms / 60;
   def += int(isqrt(stats_total[stat::CON])) - 2;
   if (buffs[MORE_DEF]) def += 20;
   defense = std::clamp(def, 0, 999);
@@ -331,10 +343,11 @@ int deal_damage(const Status& s, const EnemyDef& e, int attack, int element, int
   const bool lucky = crit > (rand(rng) & 0xFF);
   if (lucky) damage = with_critical_bonus(damage, s, e, rand, rng);
   if (critical) *critical = lucky;
-  return std::min(std::max(damage - e.defense, 1), 9999);
+  const int guard = s.worn(item::DRAGON_HELM) ? e.defense / 2 : e.defense;
+  return std::min(std::max(damage - guard, 1), 9999);
 }
 
-PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone) {
+PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone, int roll) {
   PlayerDamage r;
   int effects = element & ~0x1F;
   int kind = element & 0x1F;
@@ -345,12 +358,18 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
     if (s.immune & effects & ELEMENT_STONE) effects &= ~ELEMENT_STONE;
     else { r.immune = true; r.taken = 0; return r; }
   }
-  if (s.absorb & effects) {
-    // Absorbed: heals instead (at least 1).
-    s.hp = std::min(s.hp_max, s.hp + std::max(amount, 1));
+  // Absorbed: heals instead (at least 1). The Cat-eye Circlet drinks the
+  // seventh kind of blow, twice over.
+  const bool drunk = kind == 7 && s.worn(item::CAT_EYE_CIRCLET);
+  if ((s.absorb & effects) || drunk) {
+    r.healed = std::max(s.absorb & effects ? amount : amount * 2, 1);
+    s.hp = std::min(s.hp_max, s.hp + r.healed);
     r.immune = true;
     return r;
   }
+  // The Ballroom Mask: a fifth less of anything but blows, cuts, water and stone.
+  constexpr int kMasked = 0x8000 | 0x4000 | 0x2000 | 0x1000 | 0x0800 | ELEMENT_CURSE | ELEMENT_POISON;
+  if ((effects & kMasked) && s.worn(item::BALLROOM_MASK)) amount -= amount / 5;
   // Already stone: an eighth of his most HP. A stone hit: his defence
   // counts twice and it may take nothing.
   if (is_stone || (effects & ELEMENT_STONE)) {
@@ -366,7 +385,13 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
     }
     return r;
   }
-  int taken = amount - s.defense;
+  // (Kinds from 16 on take an eighth of his most HP, whatever he wears.)
+  int taken = kind < 16 ? amount - s.defense : s.hp_max / 8;
+  if (s.poison) taken *= 2;
+  if (const int charms = s.worn(item::TALISMAN); charms && s.stats_total[stat::LCK] * charms >= roll) {
+    r.dodged = true;
+    return r;
+  }
   if (taken > 0) {
     if (kind == 0 || kind == 1) {
       if (taken * 2 >= s.hp_max) kind = 4;
@@ -374,15 +399,20 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
       else kind = 2;
     }
   } else {
-    // A hit that defence covers still takes 1 (a guard with DEF 100+ takes
-    // nothing and doesn't flinch; not reachable in the Castle Entrance).
-    kind = 2;
+    // A hit that defence covers still takes 1; with 100 of it he doesn't even
+    // flinch, unless it carries a curse or poison.
+    r.shrugged = s.defense >= 100 && !(effects & (ELEMENT_CURSE | ELEMENT_POISON));
+    kind = r.shrugged ? 0 : 2;
     taken = 1;
   }
   r.taken = taken;
   r.kind = kind;
   if (s.hp <= taken) { s.hp = 0; r.dead = true; }
-  else s.hp -= taken;
+  else {
+    s.hp -= taken;
+    if (s.worn(item::BLOOD_CLOAK)) s.add_hearts(taken);
+    if (s.worn(item::FURY_PLATE)) s.buffs[Status::MORE_DEF] = std::max(s.buffs[Status::MORE_DEF], 0x200);
+  }
   return r;
 }
 

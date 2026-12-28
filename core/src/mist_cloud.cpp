@@ -71,7 +71,7 @@ uint16_t shade_toward(uint16_t target, uint16_t col) {
 
 }  // namespace
 
-void MistCloud::start(const Player& p, const HudLayout& t) {
+void MistCloud::start(const Player& p, const HudLayout& t, bool gas) {
   const uint32_t keep = rng;
   *this = MistCloud{};
   rng = keep;
@@ -96,10 +96,8 @@ void MistCloud::start(const Player& p, const HudLayout& t) {
   step = GATHER;
   timer = 0;
   intensity = 0;
-  // TODO: with the Gas Cloud relic the original blends toward its own
-  // palette (MIST_PAL_GAS) and adds the gas's damage; not modelled yet.
   palette = t.mist_palettes[HudLayout::MIST_PAL_START];
-  palette_target = t.mist_palettes[HudLayout::MIST_PAL_FORM];
+  palette_target = t.mist_palettes[gas ? HudLayout::MIST_PAL_GAS : HudLayout::MIST_PAL_FORM];
   palette_steps = 32;
   palette_wait = 0;
 }

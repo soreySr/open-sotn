@@ -6030,6 +6030,109 @@ static void test_scylla(bool have_tables) {
   CHECK(!(fight.gates & 0xE) && fight.music == scylla::CAVERN_MUSIC, "and the gates open");
 }
 
+// What special equipment does to a hit, a day and his numbers.
+static void test_equipment_effects() {
+  using namespace item;
+  const auto fresh = [] {
+    Status st;
+    st.equipment = {EMPTY_HAND, EMPTY_HAND, EMPTY_HEAD, NO_ARMOR, NO_CAPE, NO_ACCESSORY, NO_ACCESSORY};
+    st.hp = 50; st.hp_max = 100; st.hearts = 5; st.hearts_max = 50; st.defense = 2;
+    return st;
+  };
+  Status st = fresh();
+  st.poison = 10;
+  CHECK(handle_player_damage(st, 12, 2).taken == 20, "poisoned: hurt twice as much");
+  st = fresh();
+  st.equipment[slot::HEAD] = CAT_EYE_CIRCLET;
+  PlayerDamage d = handle_player_damage(st, 8, 7);
+  CHECK(d.healed == 16 && st.hp == 66, "the Cat-eye Circlet heals %d", d.healed);
+  st = fresh();
+  st.equipment[slot::HEAD] = BALLROOM_MASK;
+  CHECK(handle_player_damage(st, 22, 2 | 0x8000).taken == 16, "the Ballroom Mask takes a fifth off fire");
+  CHECK(handle_player_damage(st, 22, 2 | 0x20).taken == 20, "but not off a blow");
+  st = fresh();
+  st.equipment[slot::CLOAK] = BLOOD_CLOAK;
+  st.equipment[slot::BODY] = FURY_PLATE;
+  handle_player_damage(st, 12, 2);
+  CHECK(st.hearts == 15, "the Blood Cloak: hearts %d", st.hearts);
+  CHECK(st.buffs[Status::MORE_DEF] == 0x200, "the Fury Plate hardens");
+  st = fresh();
+  st.equipment[slot::OTHER_1] = TALISMAN;
+  st.stats_total[stat::LCK] = 20;
+  CHECK(handle_player_damage(st, 12, 2, false, 20).dodged && st.hp == 50, "the Talisman turns it away");
+  CHECK(!handle_player_damage(st, 12, 2, false, 21).dodged, "but only as his luck has it");
+  st = fresh();
+  st.defense = 100;
+  d = handle_player_damage(st, 12, 2);
+  CHECK(d.shrugged && d.taken == 1, "100 defence: not a flinch");
+  CHECK(!handle_player_damage(st, 12, 2 | ELEMENT_POISON).shrugged, "but for poison");
+
+  SaveData s, back;
+  std::string err;
+  s.cloak_lining = true;
+  s.cloak_colours = {1, 2, 3, 29, 30, 31};
+  CHECK(save_from_text(save_to_text(s), back, err) && back.cloak_lining && back.cloak_colours == s.cloak_colours, "cloak settings kept");
+  MenuSettings m;
+  m.cloak_colours = {4, 8, 12, 16, 20, 24};
+  const auto c = m.josephs_colours();
+  CHECK(c[3] == (0x8000 | 4 | 8 << 5 | 12 << 10) && c[1] == (0x8000 | 16 | 20 << 5 | 24 << 10) && (c[2] & 31) == 3, "Joseph's Cloak");
+}
+
+// The Library Card's pillar: up only when he has raised it, off once the
+// picture is white, and he is let go once it has shut.
+static void test_library_card() {
+  LibraryCard card;
+  const std::function<int()> random = [] { return 5; };
+  card.start();
+  for (int i = 0; i < 50; ++i) card.update(100, 100, 0, false, random);
+  CHECK(card.phase == LibraryCard::Phase::Raising, "waits for his hand");
+  int went = -1, over = -1;
+  for (int i = 0; i < 900 && over < 0; ++i) {
+    const auto now = card.update(100, 100, 0, true, random);
+    if (now.go) {
+      CHECK(went < 0 && card.hides_him(), "gone before the journey");
+      went = i;
+      card.arrive();
+      CHECK(!card.hides_him(), "there again");
+    }
+    if (now.over) over = i;
+  }
+  CHECK(went > 128 && over > went && !card.active(), "went %d, over %d", went, over);
+}
+
+// The Axe Lord armor: its own steps, its axe, and every hit knocks him over.
+static void test_axe_lord_armor() {
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 60, 0);
+  Player& p = g.mutable_player();
+  const auto worn = g.status().equipment[slot::BODY];
+  g.mutable_status().equipment[slot::BODY] = item::AXE_LORD_ARMOR;
+  run(g, 2, 0);
+  CHECK(p.state == PlayerState::ArmorStand, "stands in it (%s)", player_state_name(p.state));
+  const fx from = p.x;
+  run(g, 9, BTN_RIGHT);
+  CHECK(p.state == PlayerState::ArmorWalk && p.x > from && p.vx == FX(2.5), "walks");
+  run(g, 40, 0);
+  run(g, 1, BTN_JUMP);
+  CHECK(p.state == PlayerState::ArmorJump && p.vy < 0, "jumps");
+  run(g, 60, 0);
+  CHECK(p.state == PlayerState::ArmorStand, "lands");
+  run(g, 4, BTN_DOWN);
+  CHECK(p.state == PlayerState::ArmorStand, "never crouches");
+  run(g, 1, BTN_ATTACK);
+  CHECK(p.sub == sub::ARMOR_STRIKE && !p.armor_axe().empty() && !p.swing.active, "strikes with the axe");
+  p.hit(false, 2);
+  run(g, 2, 0);
+  CHECK(p.state == PlayerState::ArmorHit && p.vy < 0 && p.vx > 0 && p.armor_axe().empty(), "thrown");
+  int lying = 0;
+  for (int i = 0; i < 200 && p.state == PlayerState::ArmorHit; ++i) { run(g, 1, 0); lying += p.sub == sub::ARMOR_DOWN; }
+  CHECK(p.state == PlayerState::ArmorStand && lying >= 46 && lying <= 49 && p.armor_tilt == 0, "lay for %d", lying);
+  g.mutable_status().equipment[slot::BODY] = worn;
+  run(g, 2, 0);
+  CHECK(p.state == PlayerState::Stand, "himself again");
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -6135,6 +6238,9 @@ int main() {
   if (have_tables) test_entrance_enemies();
   if (have_tables) test_status_and_menu();
   if (have_tables) test_drops_and_inventory();
+  test_equipment_effects();
+  test_library_card();
+  test_axe_lord_armor();
   if (have_tables) test_familiars();
   if (have_tables) test_faerie_and_sword();
   test_water();

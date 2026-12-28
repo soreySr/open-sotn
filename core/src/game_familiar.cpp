@@ -54,6 +54,7 @@ FamiliarContext Game::familiar_context() {
                (player_.sub != sub::STAND && player_.sub != sub::CHAIR_SIT);
   c.fired = player_.fired_fireball;
   c.dead = dying_ > 0 && status_.hp <= 0;
+  c.poisoned = status_.poison > 0;
   c.hurt_by = hurt_by_;
   c.sword_given = castle_flags_.has(UpperFlag::SwordGiven);
   c.sword_thanked = castle_flags_.has(UpperFlag::SwordBack);
@@ -117,7 +118,7 @@ void Game::update_familiar() {
   }
   for (const FamiliarContext::Spot& at : c.fireballs) shoot_fireball(fx_from_int(at.x), at.y);
   if (c.shake) shake_ = std::max(shake_, c.shake);
-  if (c.drink) hand_items_.drink = {c.drink, HandItems::kDrinkFrames};
+  if (c.drink) start_drink(c.drink);
   if (c.wake_stone && player_.state == PlayerState::Stone) {
     player_.stone_wriggles = 1;
     player_.stone_struck = true;
@@ -127,7 +128,7 @@ void Game::update_familiar() {
     dying_ = 0;
     status_.hp = status_.hp_max;
     status_.mp = status_.mp_max;
-    status_.curse = 0;
+    status_.curse = status_.poison = 0;
     hands_.clear();
     subs_.shots.clear();
     player_.vx = player_.vy = 0;

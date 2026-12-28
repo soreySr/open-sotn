@@ -95,6 +95,13 @@ namespace blessing { enum { DEFENCE, ATTACK, WITS, FIRE, THUNDER, DARK, SHIELD_P
 
 struct HandSound { int id = 0, volume = 0x7F; };
 
+// What a drink does, from its cues on your disc: a number under 0x80 is the
+// buff it gives (Status::Buff) as it starts, the others come at the end of
+// `frames`. (No frames: no such drink, or no disc.)
+namespace drink { enum { ANTIVENOM = 0x80, UNCURSE, LIFE_APPLE, HAMMER, POTION, HIGH_POTION, ELIXIR, MANNA }; }
+struct DrinkEffect { int does = 0, frames = 0; };
+DrinkEffect drink_effect(int which);
+
 // What the objects can see and do for one frame.
 struct HandContext {
   const Room* room = nullptr;
@@ -119,6 +126,7 @@ struct HandContext {
   int protect = 0;           // frames he can't be hurt
   int blessing = -1;         // a Shield Rod blessing taking effect (blessing::)
   bool blink = false;        // he flashes white
+  std::vector<int> shimmers, outlines;  // the light on him that starts (hero_lights.h)
   int stretch_metamorphosis = 0;  // at least this many frames of it left
   void sound(int id, int volume = 0x7F) { sounds.push_back({id, volume}); }
 };
@@ -141,6 +149,8 @@ class HandShots {
   void cast(int spell, HandContext& c);
   // A blessing's rings of light; for the Alucard Shield's power, its end.
   void bless(int which, HandContext& c);
+  // The same show for a drink, by its number (drink_effect).
+  void drink(int which, HandContext& c);
   void soul_orb(int x, int y, HandContext& c);
   void blood(int x, int y, HandContext& c);
   // Once a frame: what the swing under way throws off, then every object.

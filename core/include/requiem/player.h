@@ -108,6 +108,8 @@ struct Relics {
   bool spirit_orb = false;    // shows the damage done to enemies
   bool holy_symbol = false;   // deep water doesn't hurt
   bool faerie_scroll = false; // names the enemies hit
+  bool gas_cloud = false;     // the mist poisons what it touches
+  std::array<bool, 5> vlad{}; // heart, tooth, rib, ring, eye: STR, CON, INT, LCK, and no curses
   bool jewel_of_open = false;
   bool merman_statue = false;
   // The familiars' cards (relics 18-22, in the familiars' own order: bat,
@@ -131,7 +133,7 @@ struct Relics {
   bool has(int n) const { return n >= 0 && n < 32 && ((found >> n) & 1); }
   void obtain(int n) { if (bool* r = by_number(n)) { *r = n < FIRST_CARD || n >= FIRST_CARD + 5; found |= 1u << n; } }
   // A relic by the original's number (RELIC_SOUL_OF_BAT = 0 ... RELIC_EYE_OF_VLAD
-  // = 29); null for the ones the engine doesn't have yet.
+  // = 29); null for a number that has none.
   bool* by_number(int n);
   const bool* by_number(int n) const { return const_cast<Relics*>(this)->by_number(n); }
 };
@@ -140,10 +142,12 @@ inline bool* Relics::by_number(int n) {
     case 0: return &soul_of_bat;    case 1: return &fire_of_bat;   case 2: return &echo_of_bat;
     case 3: return &force_of_echo;  case 4: return &soul_of_wolf;  case 5: return &power_of_wolf;
     case 6: return &skill_of_wolf;  case 7: return &form_of_mist;  case 8: return &power_of_mist;
+    case 9: return &gas_cloud;
     case 10: return &cube_of_zoe;   case 11: return &spirit_orb;   case 12: return &gravity_boots;
     case 13: return &leap_stone;    case 14: return &holy_symbol;  case 15: return &faerie_scroll;
     case 16: return &jewel_of_open; case 17: return &merman_statue;
     case 18: case 19: case 20: case 21: case 22: return &cards[size_t(n - FIRST_CARD)];
+    case 25: case 26: case 27: case 28: case 29: return &vlad[size_t(n - 25)];
     default: return nullptr;
   }
 }
@@ -235,6 +239,9 @@ constexpr int EXIT_FRAMES  = 33;
 // changes what the player can do fall back to built-in copies of their
 // timing, and the rest just hold their first pose.
 enum class Anim : uint16_t {
+  // Looking up while up is held; and a peanut caught in the mouth (ours:
+  // three pictures of the same, put together as the file is loaded).
+  LookUp = 0x00, LookUpAtLedge = 0x01, Munch = 0x100,
   // Standing (the original picks between these by how you came to a stop).
   StandIdle = 0x04, StandAtLedge = 0x03, StandAfterWalk = 0x0E, StandAfterRun = 0x0F,
   StandAfterLand = 0x1D, StandAfterLandAtLedge = 0x1E,
@@ -245,6 +252,7 @@ enum class Anim : uint16_t {
   Crunch = 0x2B, CrunchFall = 0x2D, HitAir = 0x2E, HitGround = 0x31, HitThrown = 0x40,
   BatFly = 0xC3, BatFlapLoop = 0xC4, BatFireball = 0xC9, FormChange = 0xCA, UnmorphMist = 0xCB,
   Backdash = 0xDB,
+  ArmorWalk = 0xCD, ArmorStrike = 0xCE, ArmorEase = 0xCF, ArmorJump = 0xD0, ArmorHit = 0xD1,
   StoneA = 0x38, StoneB = 0x39, StoneCrouched = 0x3A, StoneBreak = 0x3B,
   // Stuck after turning back in a gap too low to stand in ("What?").
   StuckWhat = 0xC7, StuckStruggle = 0xC8, StuckRise = 0xF6,
@@ -277,7 +285,9 @@ struct PlayerAnimData {
   struct Entry { uint16_t duration, pose; };  // pose: frame (low 9 bits), hitbox (next 7)
   struct Box { int16_t x, y, w, h; };          // relative to the body centre, facing right
   // ARGB, row by row, facing right; alpha 0 is transparent. Fills the frame's box.
-  struct Picture { int w = 0, h = 0; std::vector<uint32_t> pixels; };
+  // `index`: the same by palette entry (0-15; empty in an older file), for
+  // when his colours change.
+  struct Picture { int w = 0, h = 0; std::vector<uint32_t> pixels; std::vector<uint8_t> index; };
   // One rectangle of a wolf frame. Raised parts are drawn above the other
   // pieces of the wolf at the same depth (the original lifts them 4 layers).
   struct Part { Box box; bool raised = false; Picture picture; };
@@ -336,7 +346,8 @@ struct AnimTimer {
   int hitbox() const;
 };
 
-enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone, Grabbed, Spell, SwordWarp };
+enum class PlayerState : uint8_t { Stand, Walk, Crouch, Fall, Jump, HighJump, Hit, Bat, UnmorphBat, Mist, UnmorphMist, Wolf, UnmorphWolf, Stuck, Robbed, Stone, Grabbed, Spell, SwordWarp, Carried,
+                                   ArmorStand, ArmorWalk, ArmorJump, ArmorHit };
 const char* player_state_name(PlayerState s);
 
 // Sub-states, numbered like the original's where it has numbers.
@@ -355,6 +366,9 @@ constexpr int UNMIST_NORMAL = 0, UNMIST_STUCK = 1;
 constexpr int WOLF_START = 0, WOLF_IDLE = 1, WOLF_MOVE = 2, WOLF_CROUCH = 3, WOLF_JUMP = 4, WOLF_FALL = 5,
               WOLF_DROP = 6, WOLF_SLIDE = 7, WOLF_ENTER = 8, WOLF_SWIM = 9;
 constexpr int WOLF_TURNING = 0, WOLF_WALKING = 1, WOLF_RUNNING = 2, WOLF_SKIDDING = 3, WOLF_CHARGING = 4;
+// In the Axe Lord armor: at ease or striking; knocked back: thrown, flying, lying.
+constexpr int ARMOR_EASE = 0, ARMOR_STRIKE = 1;
+constexpr int ARMOR_THROWN = 0, ARMOR_FLYING = 1, ARMOR_DOWN = 2;
 constexpr int UNWOLF_GROW = 0, UNWOLF_WAIT = 1, UNWOLF_STUCK = 2;
 }  // namespace sub
 
@@ -400,6 +414,7 @@ struct Player {
   bool air_move_used = false;   // second jump used; dive kick available
   bool no_air_control = false;  // the hop out of bat form can't be steered
   int input_lock_timer = 0;     // frames of ignored input (after a wing smash)
+  uint16_t locked_buttons = 0;  // held for him meanwhile
 
   int ledge_jump_timer = 0;
   int drop_through_timer = 0;
@@ -408,10 +423,21 @@ struct Player {
   uint16_t prev_held = 0;
   bool turned = false;  // turned around this frame
   int invincible_timer = 0;
+  int unblinking = 0;  // frames of it that don't show on him (a drink's)
   // Landing from a knockback: the landing crouch that follows is part of the
   // hit's recovery, and stays protected like the reaction itself.
   bool hit_landing = false;
   bool hit_pending = false;
+  // The Axe Lord armor (player_armor.cpp): a shape of its own, that walks,
+  // jumps and strikes, and is knocked over by every hit.
+  bool armored() const { return state >= PlayerState::ArmorStand && state <= PlayerState::ArmorHit; }
+  void put_on_armor();
+  void take_off_armor();
+  bool armor_struck = false;   // a stroke begins this frame
+  int armor_tilt = 0, armor_down = 0, armor_flash = 0;
+  Rect armor_axe() const;      // what the stroke hits, room px (empty: nothing)
+  // Carried off by the Library Card's light: held as he is until `warp_over`.
+  void start_carried();
   bool spike_proof = false;  // spikes don't hurt (the Spike Breaker worn; set by the game each frame)
   // Turned to stone (the original's Player_StatusStone, PlayerStepStoned):
   // wriggles left before he breaks out, the frames a wriggle shakes him,
@@ -425,6 +451,10 @@ struct Player {
   int held_picture = 0;  // a scene shows this picture of him instead of his own (0: his own)
   bool cursed = false;   // every swing fumbles (set by the game from Status::curse)
   int tint = 0;
+  // How tall he is drawn (256 as he is; the Secret Boots make him taller),
+  // stretched from 24 px below his centre.
+  static constexpr int STRETCH_PIVOT = 0x18;
+  int stretch = 0x100;
   // His tilt as drawn (4096 a turn), mirrored when he faces left.
   int tilt() const { return facing_left ? -stone_tilt : stone_tilt; }
   bool hit_from_right = false;
@@ -618,6 +648,13 @@ struct Player {
   fx swing_drag() const;
   void step_spell(uint16_t held);
   void step_sword_warp();
+  void step_carried();
+  int armor_steps(uint16_t held);
+  void armor_pose(PlayerState s, int to_sub, Anim a);
+  void armor_strikes();
+  void armor_leaps(uint16_t held);
+  void step_armor(uint16_t held, uint16_t pressed, uint32_t clock);
+  void start_armor_hit();
   void finish_data_swing();
   void update_guard(uint16_t held, uint16_t pressed, bool swing_started);
   int check_move_direction(uint16_t held);

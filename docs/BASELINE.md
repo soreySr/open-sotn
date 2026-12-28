@@ -100,13 +100,21 @@ The castle map's hidden ways and the lift cage's roof (Dec 28 2026, importer
 
 The familiars (Dec 28 2026, importer 39): every line is unchanged.
 
+Items, relics and equipment (Dec 28 2026, importer 40): every state hash is
+unchanged. The frame hashes of the three scenarios with the disc's Alucard
+change, and only on him: his colours are live, so the outline glows red as in
+the original (palette program 0x17) and the Twilight Cloak's lining pulses.
+In the very first frame, before that program has run, the outline is
+see-through. The other pictures are the same pixel for pixel (checked against
+a build of the commit before, for packs_disc).
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22
 no_disc: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
-packs_disc: hash 014e903dd66998c3 frames:705b65cd6d74b83b n=22
-packs_disc_r5: hash 062b20b0fc3e7412 frames:efd1b3da0a3f27c3 n=22
+packs_disc: hash 014e903dd66998c3 frames:12ece80cc91746ee n=22
+packs_disc_r5: hash 062b20b0fc3e7412 frames:db659bb0c6f86d9b n=22
 front: hash fb1389fd6a05d5e9 frames:627bb6b0489b9a9c n=22
-layered: hash 0a0b4ff4e4f78c25 frames:ea041062ffe67e48 n=22
+layered: hash 0a0b4ff4e4f78c25 frames:768680016c527ff3 n=22
 default_layers: hash fb1389fd6a05d5e9 frames:627bb6b0489b9a9c n=22
 ```

@@ -3,6 +3,38 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: items, relics and special equipment
+
+Importer version 40. Where it is:
+
+- `game_items.cpp`: the game's side of all of it (drinks, foods, healing, the
+  Library Card, cloak colours, equipment that works by itself, the mist's
+  gas, the Axe Lord armor's blows and pictures).
+- `hero_lights.h` / `.cpp`: the rings, sparks, shimmers and outlines on him
+  (drinks, blessings, blows turned away).
+- `library_card.h` / `.cpp`: the pillar of light and its journey to `lib_05`.
+- `player_armor.cpp`: the Axe Lord armor's steps (`PlayerState::Armor*`).
+- `status.cpp`: poison, the effects on a hit (`handle_player_damage`) and on
+  his numbers. `Status::poison` and `curse` are never saved.
+- The menu's cloak pages; `cloak_lining` and `cloak_colours` in saves, only
+  when changed.
+- Alucard's pictures keep each pixel's colour number, and his palette (0x100)
+  is live: his outline glows red as in the original.
+
+Done: every potion, resist drink and cure; Peanuts, Toadstool, Meal Ticket;
+the Library Card; poison; the Faerie Scroll and Gas Cloud; what each special
+piece of armour, cloak and accessory does, Secret Boots, the relics of Vlad's
+numbers; all cloaks; the Axe Lord armor.
+
+Left:
+- The music should fall silent while the stopwatch holds time (rough visuals).
+- Dying in the Axe Lord armor ends in the ordinary fade, without the
+  original's burst of light; it raises no dust as it walks.
+- The Talisman, Blood Cloak, Fury Plate, Cat-eye Circlet and Ballroom Mask are
+  checked by tests, not seen in play.
+
+Probes: `~/Documents/Requiem-assets/_probe/items/` (`mv.sh`, `cmenu`).
+
 ## Done 2026-12-28: the familiars
 
 Importer version 39. All five: the bat, the ghost, the faerie, the demon and
@@ -28,8 +60,6 @@ Mine's switch (rooms 4, 5 and 6 can now be reached in play); the sword's two
 ways of attacking, its gift at level 50 and Sword Brothers.
 
 Left:
-- Poison doesn't exist yet, so the faerie's Antivenom is never needed
-  (`FamiliarContext::poisoned` is where to tell her).
 - `TODO(verify)`: how long he can't be hurt after the Life Apple.
 
 Probes: `~/Documents/Requiem-assets/_probe/fam/` (`fam`, `fmenu`).
@@ -65,8 +95,7 @@ hurt an enemy, thrown standing from the right hand. Crouched, in the air and
 from the left hand the thrown ones were seen to leave his hand, not to hit.
 
 Left:
-- The outline of Alucard that the blessings draw round him (only its sound plays).
-- The other potions and usable items are their own piece of work.
+- Nothing known. (The blessings' outline and the potions came with the items, above.)
 
 ## Where things stand
 

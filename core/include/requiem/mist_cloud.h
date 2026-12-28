@@ -59,7 +59,7 @@ struct MistCloud {
   uint32_t rng = 0x27182818u;
 
   bool active() const { return step != OFF; }
-  void start(const Player& p, const HudLayout& tables);
+  void start(const Player& p, const HudLayout& tables, bool gas = false);  // `gas`: in the Gas Cloud's colours
   void disperse(const Player& p, const HudLayout& tables);
   void update(const Player& p, uint32_t game_timer, const HudLayout& tables);
 };

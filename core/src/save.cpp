@@ -81,6 +81,8 @@ std::string save_to_text(const SaveData& s) {
   o << "\n";
   o << "robbed " << s.robbed << "\ncastle_turned_on " << s.castle_turned_on << "\nopening_done " << s.opening_done
     << "\n";
+  if (s.cloak_lining) o << "cloak_lining 1\n";
+  if (s.cloak_colours != std::array<int, 6>{}) o << "cloak_colours " << join(s.cloak_colours) << "\n";
   if (!s.room.empty()) o << "room " << s.room << " " << s.x << " " << s.y << " " << s.facing_left << "\n";
   return o.str();
 }
@@ -128,6 +130,11 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         ok = ok && bool(v >> points >> f.calls);
         f.set_exp(points);
       }
+    }
+    else if (key == "cloak_lining") ok = bool(v >> s.cloak_lining);
+    else if (key == "cloak_colours") {
+      ok = split(val, s.cloak_colours);
+      for (int& c : s.cloak_colours) c = std::clamp(c, 0, 31);
     }
     else if (key == "blood_drunk") ok = bool(v >> st.blood_drunk);
     else if (key == "enemies_struck") ok = split(val, st.enemies_struck);

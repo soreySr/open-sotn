@@ -27,7 +27,7 @@ constexpr int MOJO_MAIL = 0x15, BRILLIANT_MAIL = 0x14, STAUROLITE = 0x3D, HEART_
 constexpr int BODY_ARMOUR = 2, ACCESSORY = 4;  // Status::count's kinds
 constexpr int SWORD_OF_DAWN = 17, ESTOC = 95, MURAMASA = 141;
 constexpr int FIRST_PAIR = 0xAA, LAST_PAIR = 0xD8;
-constexpr int KIND_THROWN = 129, KIND_THROWN_LOW = 130, KIND_DRUNK = 131, KIND_FLASHING = 134, KIND_WARP = 135;
+constexpr int KIND_THROWN = 129, KIND_THROWN_LOW = 130, KIND_DRUNK = 131, KIND_EATEN = 132, KIND_FLASHING = 134, KIND_WARP = 135;
 
 bool on_foot(PlayerState s) { return s == PlayerState::Stand || s == PlayerState::Walk; }
 
@@ -75,6 +75,7 @@ HitStats Game::item_stats(int item, int hand) {
   const WeaponData::Equip* e = weapons_ ? weapons_->equip(item) : nullptr;
   if (!e) return h;
   h.attack = status_.calc_attack(items_, item, status_.equipment[size_t(1 - hand)], e->attack);
+  if (status_.poison > 0) h.attack /= 2;
   h.element = e->element ? e->element : 0x20;
   const int own = item < item::NUM_HAND ? items_.hand_item(item).critical : 0;
   h.crit = std::clamp(own + int(std::sqrt(double(status_.stats_total[stat::LCK] * 2 + (rand8() & 15)))) - 5, 0, 255);
@@ -138,6 +139,8 @@ void Game::settle_hands(HandContext& c) {
     if (both_hands(MURAMASA)) ++status_.blood_drunk;
   }
   if (c.blink) transform_fx_.start(TransformFx::FlashSlow);
+  for (int code : c.shimmers) hero_lights_.shimmer(code);
+  for (int look : c.outlines) hero_lights_.outline(look);
   if (c.blessing >= 0) bless(c.blessing, c);
 }
 
@@ -149,7 +152,7 @@ bool Game::within_limit(int item, int hand) const {
   const WeaponData::Equip* e = weapons_->equip(item);
   if (!e) return false;
   if (e->limit & 0x80) return !player_.swing_locked();
-  return hands_.out(item, hand) < std::max(1, int(e->limit));  // (counted only once one is out, so 0 still lets one go)
+  return hands_.out(item, hand) + hand_items_.out(item, hand) < std::max(1, int(e->limit));  // (counted only once one is out, so 0 still lets one go)
 }
 
 // The joint attack of what the two hands hold (0: none), and whose hand it
@@ -309,14 +312,13 @@ bool Game::decide_attack(uint16_t held, uint16_t pressed) {
   if (item < 0) item = choose_attack(hand);
   const WeaponData::Equip* e = item >= 0 ? weapons_->equip(item) : nullptr;
   if (!e || e->shield()) return false;  // (the guard is Player::update_guard's)
-  if (HandItems::usable(item)) {  // food and healing drinks: hand_items.h
-    player_.ordered = false;
-    player_.throw_request = HandItems::anim_for(item);
-    player_.throw_button = hand ? BTN_ATTACK2 : BTN_ATTACK;
-    using_hand_ = hand;
+  if (item == hand_item::LIBRARY_CARD) {
+    if (use_library_card()) spend_hand_item(hand);
     return false;
   }
-  if (e->category == item::MEDICINE && e->weapon < 0) return false;  // TODO: the other medicines
+  const bool drinks = HandItems::is_drink(item);
+  if (drinks && hand_items_.drink.item) return false;  // one at a time
+  if (e->category == item::MEDICINE && e->weapon < 0 && !drinks) return false;
 
   Player::Order& o = player_.order;
   o.item = item;
@@ -335,7 +337,7 @@ bool Game::decide_attack(uint16_t held, uint16_t pressed) {
   const bool cursed = status_.curse > 0;
   const bool clumsy = (kind == 13 || (kind == 29 && item_stats(item, hand).attack < 11)) && (rand8() & 7) == 0;
   launch_ = {Launch::Item, item, hand, pair};
-  if (cursed && item != item::EMPTY_HAND) launch_.kind = Launch::Fumble;
+  if (cursed && item != item::EMPTY_HAND && !drinks) launch_.kind = Launch::Fumble;
   if (item == ESTOC && player_.low_ceiling) return false;
   if (kind < 128) {
     if (kind == kind::HELD_TO_END && !on_foot(player_.state) && player_.state != PlayerState::Crouch) {
@@ -375,11 +377,13 @@ void Game::launch_attack(uint16_t held, uint16_t pressed) {
         shout(8);
       }
     } else if (launch_.kind == Launch::Fumble) {
-      // Nothing comes of it, and nothing is used up.
+      hero_lights_.outline(1);  // nothing comes of it, and nothing is used up
     } else if (const WeaponData::Equip* e = weapons_->equip(what); e && player_.obeyed) {
       const int kind = e->kind;
       if (e->mp > 0 && status_.mp >= e->mp) status_.mp -= e->mp;
       if (!player_.swing.failed || player_.order.kind != Player::Order::Swing) hands_.use_item(what, hand, c);
+      if (HandItems::is_drink(what)) start_drink(what);
+      if (HandItems::is_food(what)) hand_items_.toss(what, hand, player_, [this] { return rand8(); });
       spend_hand_item(hand);
       if (launch_.pair) spend_hand_item(1 - hand);
       last_attack_ = what;
@@ -389,7 +393,7 @@ void Game::launch_attack(uint16_t held, uint16_t pressed) {
         c.sound(sfx::VO_ALU_ATTACK_C);
       } else if (kind >= kind::WIND_UP && kind <= kind::SHORT_WIND_UP && kind != kind::FIST_MOVE) {
         c.sound(sfx::VO_ALU_ATTACK_B);
-      } else if (kind != 8 && kind != 9 && kind != 10 && kind != kind::FIST_MOVE && kind != KIND_DRUNK) {
+      } else if (kind != 8 && kind != 9 && kind != 10 && kind != kind::FIST_MOVE && kind != KIND_DRUNK && kind != KIND_EATEN) {
         shout(8);
       }
       // The two that flash him white as they fly (Holbein's, the knuckles).

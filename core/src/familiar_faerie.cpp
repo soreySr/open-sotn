@@ -288,6 +288,7 @@ class FaerieFamiliar final : public Familiar {
       case ANTIVENOM:
         c.sound(sfx::FAERIE_HEALING);
         c.poisoned = false;
+        c.status->poison = 0;
         scatter(c, 3);
         break;
       case RESIST: {

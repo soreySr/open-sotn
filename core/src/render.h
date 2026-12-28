@@ -116,7 +116,9 @@ void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front);
 // The transformation effect to draw the player through, for the frame being
 // drawn (null: none).
 struct TransformFx;
+struct HeroLights;
 void set_transform_fx(const TransformFx* fx);
+void set_hero_lights(const HeroLights* lights);
 class WaterEffects;
 // The Underground Caverns' water scenery (cavern_scenery.h, drawn in
 // render_caverns.cpp), by priority in [z0, z1).

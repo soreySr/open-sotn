@@ -28,6 +28,7 @@
 #include "requiem/collision.h"
 #include "requiem/font.h"
 #include "requiem/trig.h"
+#include "requiem/hero_lights.h"
 #include "requiem/transform_fx.h"
 #include "requiem/water_effects.h"
 #include "requiem/red_door.h"
@@ -224,6 +225,9 @@ bool draw_player_standin(Framebuffer& fb, const Player& pl, int cx, int cy) {
   return true;
 }
 
+// Set while his picture is wanted for its shape and palette entries only (the
+// light on him, draw_hero_lights): each pixel is then 0xFF0000 + its entry.
+bool g_shape_only = false;
 // The current frame's picture from your disc, placed in the frame's box and
 // mirrored when facing left.
 bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, FrameSet set, int f) {
@@ -235,29 +239,42 @@ bool draw_player_picture(Framebuffer& fb, const Player& pl, int cx, int cy, Fram
   const PlayerAnimData::Picture& pic = (*pics)[size_t(f)];
   const int x0 = pl.facing_left ? cx - b.x - b.w + 1 : cx + b.x;
   const int y0 = cy + b.y + frame_drop(pl, set);
-  // Turned to stone: his colours swapped for the stone palette's, colour by
-  // colour from his own (palette 0x100), and a wriggle's tilt about a point
-  // 20 px below his centre (24 when level).
-  std::map<uint32_t, uint32_t> swap;
-  if (pl.tint && g_sprite_bank) {
-    const auto* own = g_sprite_bank->palettes.find(0x100);
-    const auto* stone = g_sprite_bank->palettes.find(pl.tint);
-    const auto argb = [](uint16_t c) -> uint32_t {
-      const uint32_t r = c & 31, g = (c >> 5) & 31, bl = (c >> 10) & 31;
-      return 0xFF000000u | (r * 255 / 31) << 16 | (g * 255 / 31) << 8 | (bl * 255 / 31);
-    };
-    if (own && stone)
-      for (int k = 15; k > 0; --k)  // the first index wins where two share a colour
-        if ((*own)[size_t(k)]) swap[argb((*own)[size_t(k)])] = argb((*stone)[size_t(k)]);
-  }
+  // His sixteen colours as they are now: the cloak he wears and the glow of
+  // his eyes change palette 0x100 while he plays; turned to stone it is the
+  // stone palette instead. (Without your disc's colours: the picture's own.)
+  std::array<uint32_t, 16> now{};
+  const bool indexed = pic.index.size() == pic.pixels.size();
+  const auto* colours = indexed && g_sprite_bank ? g_sprite_bank->palettes.find(pl.tint ? pl.tint : 0x100) : nullptr;
+  if (g_shape_only) now.fill(0);
+  else if (colours)
+    for (size_t k = 1; k < 16; ++k) now[k] = (*colours)[k] ? psx_rgb((*colours)[k]) | 0xFF000000u : 0;
+  const auto pixel = [&](int sx, int sy) -> uint32_t {
+    const size_t at = size_t(sy) * size_t(pic.w) + size_t(sx);
+    if (!(pic.pixels[at] >> 24)) return 0;
+    if (g_shape_only) return 0xFF000000u | (indexed ? pic.index[at] : 1);
+    return colours ? now[pic.index[at]] : pic.pixels[at];
+  };
+  // A wriggle's tilt in stone is about a point 20 px below his centre (24
+  // when level); the Secret Boots stretch him from 24 px below it.
   const double turn = pl.tilt() * 6.283185307179586 / 4096.0;
   const double cs = std::cos(turn), sn = std::sin(turn);
   const int pivot_y = cy + 0x14;
+  if (turn == 0 && pl.stretch != 0x100) {
+    const int pivot = cy + Player::STRETCH_PIVOT;
+    const int from = pivot + (y0 - pivot) * pl.stretch / 0x100 - 1, to = pivot + (y0 + pic.h - pivot) * pl.stretch / 0x100 + 1;
+    for (int py = from; py <= to; ++py) {
+      const int off = (py - pivot) * 0x100 + 0x80;  // back to the row it comes from
+      const int y = pivot + (off >= 0 ? off / pl.stretch : -((-off + pl.stretch - 1) / pl.stretch)) - y0;
+      if (y < 0 || y >= pic.h) continue;
+      for (int x = 0; x < pic.w; ++x)
+        if (const uint32_t c = pixel(pl.facing_left ? pic.w - 1 - x : x, y); c >> 24) fb.put(x0 + x, py, c);
+    }
+    return true;
+  }
   for (int y = 0; y < pic.h; ++y)
     for (int x = 0; x < pic.w; ++x) {
-      uint32_t c = pic.pixels[size_t(y) * size_t(pic.w) + size_t(x)];
+      const uint32_t c = pixel(x, y);
       if (!(c >> 24)) continue;
-      if (!swap.empty()) { const auto it = swap.find(c | 0xFF000000u); if (it != swap.end()) c = it->second; }
       int px = x0 + (pl.facing_left ? pic.w - 1 - x : x), py = y0 + y;
       if (turn != 0) {
         const double dx = px - cx, dy = py - pivot_y;
@@ -298,8 +315,9 @@ void draw_wolf_part(const Canvas& cv, const PlayerAnimData::Part& part, const Wo
   const int y0 = oy + b.y;
   auto texel = [&](int sx, int sy) -> uint32_t {
     if (flip) sx = b.w - 1 - sx;
-    if (!has_pic) return rgb(110, 115, 135) | 0xFF000000u;  // no pictures: plain box
-    return pic.pixels[size_t(sy) * size_t(pic.w) + size_t(sx)];
+    if (!has_pic) return g_shape_only ? 0xFF000001u : rgb(110, 115, 135) | 0xFF000000u;  // no pictures: plain box
+    const uint32_t c = pic.pixels[size_t(sy) * size_t(pic.w) + size_t(sx)];
+    return g_shape_only && c >> 24 ? 0xFF000001u : c;
   };
   const int turn = pose.rotates ? (flip ? -pose.turn : pose.turn) & 0xFFF : 0;
   if (turn == 0) {
@@ -447,6 +465,7 @@ bool g_player_hidden = false;  // set per frame by Game::render (set_player_hidd
 
 // The player's picture as it stands this frame, without the transformation
 // effect.
+const HeroLights* g_hero_lights = nullptr;  // the light on him (set_hero_lights)
 const TransformFx* g_transform_fx = nullptr;  // set per frame by Game::render (set_transform_fx)
 
 // A pose that shows no frame of its own (the original's frame 0, as in the
@@ -541,16 +560,6 @@ void draw_player_plain(Framebuffer& fb, const Player& pl, int cx, int cy) {
   fb.put(cx, cy, rgb(20, 20, 20));  // centre point
 }
 
-// The player as drawn: through the transformation effect while it plays
-// (rippled in place of the picture, or the flash over it).
-void draw_player(Framebuffer& fb, const Player& pl, int cx, int cy) {
-  if (g_player_hidden) return;
-  if (!g_transform_fx || !g_transform_fx->active()) { draw_player_plain(fb, pl, cx, cy); return; }
-  static Framebuffer scratch(1, 1);
-  draw_with_transform_fx(fb, scratch, *g_transform_fx,
-                         [&](Framebuffer& canvas) { draw_player_plain(canvas, pl, cx, cy); });
-}
-
 // Mix one pixel the way the PlayStation's semi-transparency modes do.
 uint32_t blend(uint32_t back, uint32_t front, int mode) {
   auto mix = [mode](int b, int f) {
@@ -564,6 +573,87 @@ uint32_t blend(uint32_t back, uint32_t front, int mode) {
     return uint8_t(v < 0 ? 0 : (v > 255 ? 255 : v));
   };
   return rgb(mix(red(back), red(front)), mix(green(back), green(front)), mix(blue(back), blue(front)));
+}
+
+// The coloured light on him (hero_lights.h), over his picture.
+void draw_hero_lights(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  if (!g_hero_lights || !g_hero_lights->any()) return;
+  static Framebuffer shape(1, 1);
+  if (shape.width() != fb.width() || shape.height() != fb.height()) shape.resize(fb.width(), fb.height());
+  shape.clear(0);
+  g_shape_only = true;
+  draw_player_plain(shape, pl, cx, cy);
+  g_shape_only = false;
+  constexpr int REACH = 80;
+  int x0 = fb.width(), x1 = -1, y0 = fb.height(), y1 = -1;
+  for (int y = std::max(0, cy - REACH); y < std::min(fb.height(), cy + REACH); ++y)
+    for (int x = std::max(0, cx - REACH); x < std::min(fb.width(), cx + REACH); ++x)
+      if (shape.get(x, y) >> 24) { x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+  if (x1 < 0) return;
+  const double mx = (x0 + x1) / 2.0, my = (y0 + y1) / 2.0, half_w = (x1 - x0 + 1) / 2.0, half_h = (y1 - y0 + 1) / 2.0;
+  constexpr int WHITE = 0x15F, WHITE_TOO = 0x103;
+  for (const HeroLights::Shimmer& s : g_hero_lights->shimmers) {
+    HeroLightLook look;
+    if (!hero_light_look(s, look)) continue;
+    const auto* colours = look.palette == WHITE || look.palette == WHITE_TOO || !g_sprite_bank ? nullptr : g_sprite_bank->palettes.find(look.palette);
+    std::array<std::array<int, 3>, 8> light;
+    for (int k = 0; k < 8; ++k) light[size_t(k)] = hero_light_at(s, k);
+    for (int y = y0; y <= y1; ++y)
+      for (int x = x0; x <= x1; ++x) {
+        const uint32_t c = shape.get(x, y);
+        if (!(c >> 24)) continue;
+        // Where along the wave, and how much of its light: from the top down;
+        // or clockwise round his edges from the top left, dark in the middle.
+        double at, much = 1;
+        if (!(s.code & 0x40)) {
+          at = 8.0 * (y - y0) / (y1 - y0 + 1);
+        } else {
+          const double u = (x + 0.0 - mx) / half_w, v = (y + 0.0 - my) / half_h;
+          much = std::min(1.0, std::max(std::abs(u), std::abs(v)));
+          if (much <= 0) continue;
+          const double a = u / much, b = v / much;
+          at = b <= -1 ? a + 1 : a >= 1 ? 2 + b + 1 : b >= 1 ? 4 + 1 - a : 6 + 1 - b;
+        }
+        const int k = std::clamp(int(at), 0, 7);
+        const double part = at - k;
+        const auto &one = light[size_t(k)], &two = light[size_t((k + 1) % 8)];
+        const uint32_t own = colours ? psx_rgb((*colours)[c & 15]) : rgb(255, 255, 255);
+        const auto lit = [&](size_t channel, int full) {
+          const double l = (one[channel] + (two[channel] - one[channel]) * part) * much;
+          return uint8_t(std::clamp(int(full * l / 128), 0, 255));
+        };
+        fb.put(x, y, blend(fb.get(x, y), rgb(lit(0, red(own)), lit(1, green(own)), lit(2, blue(own))), look.blend));
+      }
+  }
+  for (const HeroLights::Outline& o : g_hero_lights->outlines) {
+    std::array<int, 3> c{};
+    if (!hero_outline_colour(o, c)) continue;
+    const auto full = [](int v) { return uint8_t(std::clamp(v * 255 / 128, 0, 255)); };
+    const uint32_t colour = rgb(full(c[0]), full(c[1]), full(c[2]));
+    const int grow_w = (x1 - x0 + 1) * (o.scale - 0x100) / 0x100 + 2, grow_h = (y1 - y0 + 1) * (o.scale - 0x100) / 0x100 + 2;
+    const auto back = [&](int v, int middle) { return middle + int(std::floor((v - middle + 0.5) * 0x100 / o.scale)); };
+    for (int y = y0 - grow_h; y <= y1 + grow_h; ++y)
+      for (int x = x0 - grow_w; x <= x1 + grow_w; ++x) {
+        const int sx = back(x, cx), sy = back(y, cy);
+        if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height() || sx < x0 || sx > x1 || sy < y0 || sy > y1) continue;
+        if (shape.get(sx, sy) >> 24) fb.put(x, y, blend(fb.get(x, y), colour, 0x60));
+      }
+  }
+}
+
+// The player as drawn: through the transformation effect while it plays
+// (rippled in place of the picture, or the flash over it).
+void draw_player(Framebuffer& fb, const Player& pl, int cx, int cy) {
+  if (g_player_hidden) return;
+  if (!g_transform_fx || !g_transform_fx->active()) {
+    draw_player_plain(fb, pl, cx, cy);
+    draw_hero_lights(fb, pl, cx, cy);
+    return;
+  }
+  static Framebuffer scratch(1, 1);
+  draw_with_transform_fx(fb, scratch, *g_transform_fx,
+                         [&](Framebuffer& canvas) { draw_player_plain(canvas, pl, cx, cy); });
+  if (!g_transform_fx->rippling()) draw_hero_lights(fb, pl, cx, cy);
 }
 
 // Himself in his present pose somewhere else, see-through unless solid.
@@ -2163,6 +2253,7 @@ void set_screen_offset(int x) { g_screen_off = x; }
 void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
 void set_player_shadow(const Player::Shadow* shadow) { g_player_shadow = shadow; }
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
+void set_hero_lights(const HeroLights* lights) { g_hero_lights = lights; }
 void set_water_effects(const WaterEffects* fx) { g_water_fx = fx; }
 std::string g_sprite_stage = "no3";
 int g_sprite_gfx_bank = -1;

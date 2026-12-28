@@ -36,6 +36,8 @@ struct SaveData {
   bool robbed = false;
   bool castle_turned_on = false;
   bool opening_done = false;
+  bool cloak_lining = false;            // the Reverse Cloak's lining shown
+  std::array<int, 6> cloak_colours{};   // Joseph's Cloak (MenuSettings)
   // Where it was saved: a room id ("no3_05") and Alucard's position there.
   std::string room;
   int x = 0, y = 0;

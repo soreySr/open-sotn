@@ -190,7 +190,15 @@ Food and drinks (`core/include/requiem/hand_items.h`): a hand's attack
 button uses the food or drink it holds (the next comes out of the bag, the
 hand empties after the last). Food is tossed and eaten by walking into it,
 giving back the item's own amount (Pot Roast 50, Turkey 80); the Potion,
-High Potion, Elixir and Manna Prism restore HP or MP.
+High Potion, Elixir and Manna Prism restore HP or MP. The other potions raise
+a number or halve an element for 68 seconds, Antivenom and Uncurse cure, and
+the Library Card takes him to the Long Library.
+
+What he wears (`core/src/game_items.cpp`, `status.cpp`): special pieces do what
+they do in the original, each cloak has its colours (the Reverse Cloak's
+lining and Joseph's Cloak's colours are set in the System menu), and the Axe
+Lord armor (`player_armor.cpp`) turns him into an Axe Lord that walks, jumps
+and strikes with its axe.
 
 Shields (`core/include/requiem/shield.h`): holding the shield hand's attack
 button guards. The shield plays its own animations from its weapon file

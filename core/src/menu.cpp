@@ -1,4 +1,6 @@
 #include "requiem/menu.h"
+
+#include "requiem/hand_items.h"
 #include "requiem/subweapons.h"
 
 #include <algorithm>
@@ -22,6 +24,8 @@ constexpr int kWindows[PauseMenu::NUM_WINDOWS][4] = {
 const GameTable<int> kOpenCurve("menu.open_curve", 16);
 // Slot -> list kind, and the "nothing" item of each body list (D_800A2DEC).
 constexpr int kSlotKind[7] = {0, 0, 1, 2, 3, 4, 4};
+bool has_cloak(const Status& s, int id) { return s.body_count[size_t(id)] || s.equipment[slot::CLOAK] == id; }
+
 constexpr int kEmptyBody[5] = {0, item::EMPTY_HEAD, item::NO_ARMOR, item::NO_CAPE, item::NO_ACCESSORY};
 constexpr int SFX_UI_CONFIRM = sfx::UI_CONFIRM, SFX_UI_MOVE = sfx::UI_MOVE, SFX_UI_ERROR = sfx::UI_ERROR;
 constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E, FONT_RED = 0x15D;
@@ -81,6 +85,14 @@ bool cursor_input(int& nav, int n, int type, uint16_t repeat, std::vector<int>& 
 }
 
 }  // namespace
+
+std::array<uint16_t, 4> MenuSettings::josephs_colours() const {
+  const auto colour = [this](size_t from, int of4) {
+    const auto part = [&](size_t i) { return cloak_colours[from + i] * of4 / 4; };
+    return uint16_t(0x8000 | part(0) | part(1) << 5 | part(2) << 10);
+  };
+  return {colour(3, 3), colour(3, 4), colour(0, 3), colour(0, 4)};
+}
 
 int PauseMenu::game_fade() const {
   if (step_ == FADE_OUT_GAME) return std::min(255, fade_ * 16);
@@ -234,6 +246,9 @@ int PauseMenu::pick(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& 
       } else {
         sounds.push_back(SFX_UI_ERROR);
       }
+    } else if (id >= 0 && count[id] && ((list_kind_ == 0 && (id == hand_item::LIFE_APPLE || id == hand_item::HAMMER)) ||
+               (list_kind_ == 2 && id == item::AXE_LORD_ARMOR && other_shape))) {
+      sounds.push_back(SFX_UI_ERROR);  // these work by themselves; and no armor on a bat
     } else if (id >= 0) {
       sounds.push_back(SFX_UI_CONFIRM);
       const int prev = selected;
@@ -453,7 +468,8 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       cursor_input(cursor_settings, 6, 0, repeat, sounds);
       static const char* kInfo[] = {"Button set-up", "Select front/back of reversible cloak", "Custom cloak settings",
                                     "Window color settings", "Sound settings", "Time from game start"};
-      const bool locked = cursor_settings == 1 || cursor_settings == 2 || cursor_settings == 5;
+      const bool lining = has_cloak(s, item::REVERSE_CLOAK), colour = has_cloak(s, item::JOSEPHS_CLOAK);
+      const bool locked = (cursor_settings == 1 && !lining) || (cursor_settings == 2 && !colour) || cursor_settings == 5;
       info_ = locked ? "?????" : kInfo[cursor_settings];
       if (pressed & BTN_BACKDASH) {
         show(MAIN);
@@ -467,7 +483,9 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
           case 0: show(CFG_BUTTONS); next = SYSTEM_BUTTONS; break;
           case 3: show(WINDOW_COLORS); next = SYSTEM_WINDOW_COLOR; break;
           case 4: show(CFG_SOUND); next = SYSTEM_SOUND; break;
-          default: break;  // the cloaks aren't owned; no time attack before the game is cleared
+          case 1: if (lining) { show(CLOAK_LINING); next = SYSTEM_LINING; } break;
+          case 2: if (colour) { win_[CLOAK_COLOR].state = 0; next = SYSTEM_CLOAK_COLOR; } break;
+          default: break;  // no time attack before the game is cleared
         }
         sounds.push_back(next == SYSTEM ? SFX_UI_ERROR : SFX_UI_CONFIRM);
         step_ = next;
@@ -482,8 +500,25 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
         step_ = SYSTEM;
       }
       break;
-    case SYSTEM_LINING:
-      step_ = SYSTEM;
+    case SYSTEM_LINING: {
+      int reversed = settings.cloak_lining_reversed ? 1 : 0;
+      cursor_input(reversed, 2, 0, repeat, sounds);
+      settings.cloak_lining_reversed = reversed != 0;
+      if (pressed & (BTN_BACKDASH | BTN_JUMP)) {
+        sounds.push_back(SFX_UI_CONFIRM);
+        hide(CLOAK_LINING);
+        step_ = SYSTEM;
+      }
+      break;
+    }
+    case SYSTEM_CLOAK_COLOR:
+      cursor_input(cursor_cloak, 6, 0, repeat, sounds);
+      cursor_input(settings.cloak_colours[size_t(cursor_cloak)], 32, 5, repeat, sounds);
+      if (pressed & (BTN_BACKDASH | BTN_JUMP)) {
+        sounds.push_back(SFX_UI_CONFIRM);
+        win_[CLOAK_COLOR].state = 2;
+        step_ = SYSTEM;
+      }
       break;
     case SYSTEM_WINDOW_COLOR:
       cursor_input(cursor_window_color, 3, 0, repeat, sounds);
@@ -737,7 +772,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
       if (full) {
         P.picture(256, ox + 0x10, 0x24, false);
         P.picture(257, ox + 0x10, 0x64, true);
-        P.str(db.menu(0, "ALUCARD"), ox + 128, 40);
+        P.str(s.alucart() ? db.menu(42, "ALUCART") : db.menu(0, "ALUCARD"), ox + 128, 40);
         P.str(db.menu(12, "HP"), ox + 96, 56);
         P.num(s.hp, ox + 168, 56); P.chr('/' - 0x20, ox + 176, 56); P.num(s.hp_max, ox + 208, 56);
         P.str(db.menu(13, "MP"), ox + 96, 68);
@@ -749,7 +784,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(db.menu(7, "GOLD"), ox + 32, 200); P.num(s.gold, ox + 144, 200);
         P.str(db.menu(8, "LEVEL"), ox + 248, 40); P.num(s.level, ox + 304, 40);
         P.str(db.menu(15, "STATUS"), ox + 248, 56);
-        P.str(s.curse ? db.menu(40, "CURSE") : db.menu(37, "GOOD"), ox + 260, 68);
+        P.str(s.alucart() ? db.menu(45, "ALUCART") : stone ? db.menu(39, "STONE") : s.poison ? db.menu(38, "POISON") : s.curse ? db.menu(40, "CURSE") : db.menu(37, "GOOD"), ox + 260, 68);
         P.str(db.menu(10, "ROOMS"), ox + 240, 150); P.num(s.rooms, ox + 240 + 88, 150);
         P.str(db.menu(11, "KILLS"), ox + 240, 164); P.num(s.kills, ox + 240 + 88, 164);
         P.str(db.menu(9, "TIME"), ox + 208, 192);
@@ -954,8 +989,8 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.rect(cx + 30, cy + 46 - 24 + cursor_settings * 16, 128, 12, rgb(uint8_t(std::min(255, r)), 0, 0));
         int y = cy + 0x30 - 24;
         P.str(db.menu(16, "Button settings"), cx + 0x20, y); y += 16;
-        P.str(db.menu(19, "....."), cx + 0x20, y); y += 16;  // cloak lining: not owned
-        P.str(db.menu(19, "....."), cx + 0x20, y); y += 16;  // cloak colour: not owned
+        P.str(has_cloak(s, item::REVERSE_CLOAK) ? db.menu(17, "Cloak lining") : db.menu(19, "....."), cx + 0x20, y); y += 16;
+        P.str(has_cloak(s, item::JOSEPHS_CLOAK) ? db.menu(18, "Cloak color") : db.menu(19, "....."), cx + 0x20, y); y += 16;
         P.str(db.menu(35, "Window color"), cx + 0x20, y); y += 16;
         P.str(db.menu(32, "Sound"), cx + 0x20, y); y += 16;
         P.str(db.menu(19, "....."), cx + 0x20, y);
@@ -968,6 +1003,40 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
           if (k == cursor_buttons) P.rect(cx + 4, cy + 6 + k * 15, w.w - 8, 12, rgb(0xC0, 0, 0));
           P.str(db.menu(kNames[k], kDef[k]), cx + 8, cy + 8 + k * 15);
           P.str(kKeys[k], cx + 150, cy + 8 + k * 15);
+        }
+        break;
+      }
+      case CLOAK_LINING:
+        P.rect(cx + 2, cy + 2 + (settings.cloak_lining_reversed ? 16 : 0), 61, 12, rgb(0xC0, 0, 0));
+        P.str(db.menu(30, "Normal"), cx + 4, cy + 4);
+        P.str(db.menu(31, "Reverse"), cx + 4, cy + 20);
+        break;
+      case CLOAK_COLOR: {
+        // His two pictures in it, and (over the page behind) the six numbers.
+        const auto* own = P.bank ? P.bank->palettes.find(0x100) : nullptr;
+        if (him && own) {
+          auto colours = *own;
+          const auto josephs = settings.josephs_colours();
+          std::copy(josephs.begin(), josephs.end(), colours.begin() + 6);
+          constexpr int kTurned = 0x79, kFacing = 0x95;
+          for (int which = 0; which < 2; ++which) {
+            const size_t frame = which ? kFacing : kTurned;
+            if (frame >= him->pictures.size()) continue;
+            const PlayerAnimData::Picture& p = him->pictures[frame];
+            if (p.index.empty()) continue;
+            for (int yy = 0; yy < p.h; ++yy)
+              for (int xx = 0; xx < p.w; ++xx)
+                if (const uint16_t c = colours[p.index[size_t(yy * p.w + xx)] & 15])
+                  P.put(ox + (which ? 0x100 + xx : 0xC0 + 31 - xx), 0x80 + yy, psx_rgb(c));
+          }
+        }
+        const Win& page = win_[SETTINGS];
+        P.clip_x0 = page.x; P.clip_y0 = page.y; P.clip_x1 = page.x + page.w; P.clip_y1 = page.y + page.h;
+        P.rect(ox + 0xAE, 38 + cursor_cloak * 12, 0x80, 12, rgb(0xC0, 0, 0));
+        for (int k = 0; k < 6; ++k) {
+          P.str(k < 3 ? db.menu(20, "Exterior") : db.menu(21, "Lining"), ox + 0xB0, 40 + k * 12);
+          P.str(std::string(1, "RGB"[k % 3]), ox + 0xF8, 40 + k * 12);
+          P.num(settings.cloak_colours[size_t(k)], ox + 0x120, 40 + k * 12);
         }
         break;
       }

@@ -68,7 +68,10 @@ std::optional<std::vector<uint32_t>> sprite_pixels(const Memory& arc, uint32_t s
   out.reserve(size_t(w * h));
   for (int i = 0; i < w * h; ++i) {
     const uint8_t b = arc.u8(sp + 4 + uint32_t(i / 2));
-    out.push_back(solid_argb(palette[(i & 1) ? b >> 4 : b & 15]));
+    const uint32_t entry = (i & 1) ? b >> 4 : b & 15;
+    // Which of the sixteen colours it is goes along in the top byte (0xF0 +
+    // the number): his colours change as he plays (cloaks, his eyes' glow).
+    out.push_back(entry ? (solid_argb(palette[entry]) & 0xFFFFFFu) | (0xF0u | entry) << 24 : 0);
   }
   return out;
 }

@@ -587,6 +587,7 @@ struct EnemyContext {
 struct Enemy {
   EnemyKind kind = EnemyKind::Dummy;
   std::string def_name;   // which definition it came from (drops, experience)
+  bool named = false;     // the Faerie Scroll has given its name
   fx x = 0, y = 0;        // position (room px)
   fx vx = 0, vy = 0;
   bool flip = false;      // the original's facingLeft: true = facing right

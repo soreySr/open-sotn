@@ -64,6 +64,11 @@ constexpr int EMPTY_HAND = 0x00, ALUCARD_SHIELD = 0x10, SHORT_SWORD = 0x13, RED_
 constexpr int NO_ARMOR = 0x00, SPIKE_BREAKER = 0x0E, ALUCARD_MAIL = 0x0F, EMPTY_HEAD = 0x1A, DRAGON_HELM = 0x2D, NO_CAPE = 0x30,
               TWILIGHT_CLOAK = 0x38, NO_ACCESSORY = 0x39, HOLY_GLASSES = 0x22, GOLD_RING = 0x48, SILVER_RING = 0x49,
               NECKLACE_OF_J = 0x4E;
+constexpr int SHIELD_ROD = 4, MEDUSA_SHIELD = 13, FIRE_SHIELD = 15, ALUCART_SHIELD = 167, ALUCART_SWORD = 168;
+constexpr int HEALING_MAIL = 17, WALK_ARMOR = 19, FURY_PLATE = 22, AXE_LORD_ARMOR = 25, BALLROOM_MASK = 28,
+              CAT_EYE_CIRCLET = 43, REVERSE_CLOAK = 50, BLOOD_CLOAK = 54, JOSEPHS_CLOAK = 55, MOONSTONE = 58, SUNSTONE = 59,
+              RING_OF_ARCANA = 75, MYSTIC_PENDANT = 76, ANKH_OF_LIFE = 80, TALISMAN = 83, SECRET_BOOTS = 88,
+              ALUCART_MAIL = 89;
 // Item categories (hand items).
 enum Category { SHORT_SWORD_C, SWORD, THROWING_SWORD, FIST, CLUB, TWO_HANDED, FOOD, BOMB, PROJECTILE, SHIELD,
                 MEDICINE, OTHER };
@@ -119,6 +124,10 @@ struct Status {
   // One frame of them; true when one has run out (make_all again).
   bool step_buffs();
   int curse = 0;  // frames left cursed: every weapon fumbles (never saved)
+  int poison = 0;  // frames left poisoned: hurt twice as much, striking half as hard (never saved)
+  // What the relics of Vlad add, set by the game from those that are on: 10
+  // more STR, CON, INT, LCK, and no curse takes hold.
+  std::array<bool, 5> vlad{};
   uint32_t bosses_met = 0, tactics_bought = 0;
   int kills = 0, rooms = 0;
   // The familiars (bat, ghost, faerie, demon, sword): how far each has grown,
@@ -169,6 +178,10 @@ struct Status {
   template <class Rand> bool check_level_up(const ItemDb& db, Rand rand);
   int next_exp(const ItemDb& db) const { return level >= 99 ? 0 : db.exp_for(level + 1) - exp; }
   int count(const ItemDb& db, int id, int equip_kind) const;  // CheckEquipmentItemCount
+  int worn(int body_item) const { return int(std::count(equipment.begin() + slot::HEAD, equipment.end(), body_item)); }
+  bool held(int hand_item) const { return equipment[slot::HAND_1] == hand_item || equipment[slot::HAND_2] == hand_item; }
+  // The Alucart sword, shield and mail together: a joke with its own luck.
+  bool alucart() const { return held(item::ALUCART_SWORD) && held(item::ALUCART_SHIELD) && worn(item::ALUCART_MAIL); }
   void add_hearts(int n) { if (hearts < hearts_max) hearts = std::min(hearts + n, hearts_max); }
   int time_hours() const { return int(frames / 216000); }
   int time_minutes() const { return int(frames / 3600 % 60); }
@@ -222,9 +235,16 @@ int deal_damage(const Status& s, const EnemyDef& e, int attack, int element, int
 // (2 light, 3 normal, 4 a big hit), or 0 for an immune hit.
 // `stone`: the hit turns Alucard to stone (the stone element); `struck_stone`:
 // it hit him while he is stone (an eighth of his most HP, and it counts as a
-// wriggle toward breaking out).
-struct PlayerDamage { int taken = 0, kind = 2; bool immune = false, dead = false, stone = false, struck_stone = false; };
-constexpr int ELEMENT_STONE = 0x200, ELEMENT_CURSE = 0x100;
-PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone = false);
+// wriggle toward breaking out). `healed`: absorbed, it gave him this much.
+// `dodged`: the Talisman turned it away. `shrugged`: with 100 defence, a hit
+// it covers takes 1 and he doesn't flinch.
+struct PlayerDamage {
+  int taken = 0, kind = 2;
+  bool immune = false, dead = false, stone = false, struck_stone = false, dodged = false, shrugged = false;
+  int healed = 0;
+};
+constexpr int ELEMENT_POISON = 0x80, ELEMENT_CURSE = 0x100, ELEMENT_STONE = 0x200;
+// `roll`: 0-511, against his luck, for the Talisman.
+PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_stone = false, int roll = 0x7FFFFFFF);
 
 }  // namespace rq

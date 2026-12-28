@@ -48,6 +48,10 @@ struct MenuSettings {
   std::array<int, 3> window_color{{0, 0, 8}};  // 0-15 each (the original's default dark blue)
   bool mono = false;
   bool cloak_lining_reversed = false;
+  std::array<int, 6> cloak_colours{};  // Joseph's Cloak: red, green, blue of its outside, then of its lining (0-31)
+  // Its four colours in the palette: the lining dark and light, the outside
+  // dark and light (dark is three quarters).
+  std::array<uint16_t, 4> josephs_colours() const;
   std::array<int, 11> equip_order{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
 };
 
@@ -59,7 +63,7 @@ class PauseMenu {
   };
   enum Step {
     CLOSED, FADE_OUT_GAME, OPENED, EQUIP, EQUIP_SORT_STEP, EQUIP_PICK, RELIC, SPELL, SYSTEM, SYSTEM_BUTTONS,
-    SYSTEM_LINING, SYSTEM_WINDOW_COLOR, SYSTEM_SOUND, FAMILIAR, EXIT_FADE, EXIT_RETURN
+    SYSTEM_LINING, SYSTEM_CLOAK_COLOR, SYSTEM_WINDOW_COLOR, SYSTEM_SOUND, FAMILIAR, EXIT_FADE, EXIT_RETURN
   };
 
   bool active() const { return step_ != CLOSED; }
@@ -84,6 +88,10 @@ class PauseMenu {
   void draw_backdrop(Framebuffer& fb) const;
 
   MenuSettings settings;
+  const PlayerAnimData* him = nullptr;  // for the picture of him in Joseph's Cloak
+  bool other_shape = false;             // he is a bat, a wolf or mist: no Axe Lord armor
+  bool stone = false;                   // or stone, for the status word
+  int cursor_cloak = 0;
   int cursor_main = 0, cursor_equip = 0, cursor_relic = 0, cursor_spell = 0, cursor_settings = 0, cursor_buttons = 0;
   int cursor_window_color = 0, cursor_sort = 0;
   std::array<int, 5> cursor_list{};  // per list kind (hand, head, body, cloak, other)

@@ -7159,6 +7159,30 @@
    "type": "u16",
    "count": 16
   },
+  "hero.cloaks": {
+   "file": "DRA.BIN",
+   "offset": 12220,
+   "type": "s32",
+   "count": 20
+  },
+  "hero.sparks": {
+   "file": "DRA.BIN",
+   "offset": 53396,
+   "type": "u8",
+   "count": 48
+  },
+  "hero.lights": {
+   "file": "DRA.BIN",
+   "offset": 54896,
+   "type": "s16",
+   "count": 420
+  },
+  "hero.outlines": {
+   "file": "DRA.BIN",
+   "offset": 55736,
+   "type": "s16",
+   "count": 120
+  },
   "weapon.blessing_lights": {
    "file": "DRA.BIN",
    "offset": 56808,

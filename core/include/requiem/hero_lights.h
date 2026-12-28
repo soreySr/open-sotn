@@ -1,0 +1,60 @@
+#pragma once
+// Coloured light on Alucard's own picture: the shimmer that runs over him as
+// a drink takes effect, a cure works or a wound heals, and that stays on him
+// while he is poisoned or cursed; and the glowing copy of him that swells
+// away or closes in. Drawing only.
+//
+// Behaviour as the original's EntityPlayerBlinkWhite and EntityPlayerOutline
+// (sotn-decomp: src/dra/7879C.c; US), written as our own. Which colours each
+// kind has, and how long it lasts, are rows of two tables on your disc.
+//
+// - A shimmer brightens by 10 a frame to 256, stays for its row's time (or
+//   as long as its cause: a hit, poison, a curse), and fades by 10 a frame.
+//   Its light waves along him, each of red, green and blue at its own place
+//   in the wave: down eight strips, or (code 0x40 and up) round his edges
+//   and dark at the middle. The shimmer of poison weakens as it wears off.
+// - An outline is him in one colour: eight frames as he is, then growing by
+//   8/256 a frame as it dims; or it starts larger and closes on him.
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace rq {
+
+struct Player;
+
+namespace hero_light {  // shimmers by code, as the drinks' cues name them
+constexpr int HEAL_A = 0x44, HEAL_B = 0x48, GUARD_A = 0x43, GUARD_B = 0x51, DODGE = 0x58, POISON = 0x16, CURSE = 0x17;
+}
+
+struct HeroLights {
+  struct Shimmer {
+    enum Phase : uint8_t { Rising, Holding, Fading };
+    int code = 0, level = 0, hold = 0;
+    Phase phase = Rising;
+    std::array<int, 8> angle{};
+  };
+  struct Outline {
+    int look = 0, light = 0, scale = 0x100, wait = 8;
+    enum Phase : uint8_t { Still, Moving, Last } phase = Still;
+  };
+  std::vector<Shimmer> shimmers;
+  std::vector<Outline> outlines;
+
+  bool any() const { return !shimmers.empty() || !outlines.empty(); }
+  void clear() { shimmers.clear(); outlines.clear(); }
+  void shimmer(int code);  // nothing if the same one is on him already
+  void outline(int look);
+  // One frame, after his own. `poison`, `curse`: frames of them left.
+  void update(const Player& p, int poison, int curse);
+};
+
+// How they look: a shimmer's light at one of its eight steps, 128 = the
+// picture as it is; which palette it is made of (0x103 and 0x15F: white) and
+// how it is mixed in. False without the tables.
+struct HeroLightLook { int palette = 0, blend = 0; };
+bool hero_light_look(const HeroLights::Shimmer& s, HeroLightLook& out);
+std::array<int, 3> hero_light_at(const HeroLights::Shimmer& s, int step);
+bool hero_outline_colour(const HeroLights::Outline& o, std::array<int, 3>& out);
+
+}  // namespace rq

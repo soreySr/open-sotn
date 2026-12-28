@@ -197,6 +197,11 @@ const char* player_state_name(PlayerState s) {
     case PlayerState::Grabbed: return "GRABBED";
     case PlayerState::Spell: return "SPELL";
     case PlayerState::SwordWarp: return "SWORD WARP";
+    case PlayerState::Carried: return "CARRIED";
+    case PlayerState::ArmorStand: return "ARMOR STAND";
+    case PlayerState::ArmorWalk: return "ARMOR WALK";
+    case PlayerState::ArmorJump: return "ARMOR JUMP";
+    case PlayerState::ArmorHit: return "ARMOR HIT";
     case PlayerState::Stone: return "STONE";
   }
   return "?";
@@ -464,6 +469,7 @@ void Player::step_stand(uint16_t held, uint16_t pressed, const Relics& r, Player
   if ((local & 1) && check_move_direction(held)) { start_walk(); return; }
   if ((local & 2) && (held & BTN_UP) && state == PlayerState::Stand && sub == sub::STAND) {
     sub = sub::STAND_PRESS_UP;
+    anim.set(contact.at_ledge ? Anim::LookUpAtLedge : Anim::LookUp);
     if (chair) sit();
   }
 }
@@ -679,7 +685,7 @@ void Player::step_high_jump() {
 // ---------------------------------------------------------------------------
 
 void Player::hit(bool from_right, int kind) {
-  if (invincible_timer > 0 || hit_pending || state == PlayerState::Hit) return;
+  if (invincible_timer > 0 || hit_pending || state == PlayerState::Hit || state == PlayerState::ArmorHit) return;
   hit_pending = true;
   hit_from_right = from_right;
   hit_kind = kind;
@@ -696,6 +702,7 @@ void Player::start_hit() {
   hit_pending = false;
   invincible_timer = phys::INVINCIBLE_AFTER_HIT;
   state_when_hit = state;
+  if (armored()) { start_armor_hit(); return; }
   land_into_walk = apex_float_off = air_move_used = no_air_control = false;
   // A hit in bat, wolf or mist form (or while changing back) ends the form at
   // once: the knockback is Alucard's own, knocked up and away (the default
@@ -1691,7 +1698,8 @@ void Player::step_unmorph_wolf(const Room& room) {
 }
 
 void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Relics& relics) {
-  if (input_lock_timer > 0) { --input_lock_timer; held = pressed = 0; }
+  if (input_lock_timer > 0) { --input_lock_timer; held = locked_buttons; pressed = 0; }
+  else locked_buttons = 0;
   sound = 0;
   land_sound = 0;
   nodded = false;
@@ -1771,11 +1779,12 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
     held = swing.crouch ? BTN_DOWN : 0;
     pressed = 0;
   }
-  turned = false;
+  turned = armor_struck = false;
   fired_fireball = cast_fireball = sent_sonar = false;
   if (ledge_jump_timer > 0) --ledge_jump_timer;
   if (drop_through_timer > 0) --drop_through_timer;
   if (invincible_timer > 0) --invincible_timer;
+  if (unblinking > 0) --unblinking;
   // Held while the reaction lasts, and through the landing crouch a knockback
   // ends in; the countdown starts once he is up. Without this the stand-in's
   // few frames run out mid-landing, and a foe still touching him lands a
@@ -1783,14 +1792,15 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   // TODO(verify): the original's own post-hit invincibility (ALU_T_INVINCIBLE)
   // isn't set in its damage handler; find where, and its length.
   if (hit_landing && !(state == PlayerState::Crouch && sub == sub::CROUCH_DIVE_LAND)) hit_landing = false;
-  if ((state == PlayerState::Hit || hit_landing) && invincible_timer < phys::INVINCIBLE_AFTER_HIT)
+  if ((state == PlayerState::Hit || state == PlayerState::ArmorHit || hit_landing) && invincible_timer < phys::INVINCIBLE_AFTER_HIT)
     invincible_timer = phys::INVINCIBLE_AFTER_HIT;
 
   switch (state) {
     case PlayerState::Stand: case PlayerState::Walk: case PlayerState::Crouch: case PlayerState::Fall:
     case PlayerState::Jump: case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stuck:
     case PlayerState::Robbed: case PlayerState::Stone: case PlayerState::Grabbed:
-    case PlayerState::Spell: case PlayerState::SwordWarp:
+    case PlayerState::Spell: case PlayerState::SwordWarp: case PlayerState::Carried:
+    case PlayerState::ArmorStand: case PlayerState::ArmorWalk: case PlayerState::ArmorJump: case PlayerState::ArmorHit:
       low_ceiling = ceiling_level(room);
       break;
     default:
@@ -1804,11 +1814,11 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
     start_hit();  // the hit's setup replaces this frame's normal step
   } else {
     if (state != PlayerState::Hit && state != PlayerState::Stone && state != PlayerState::Spell &&
-        state != PlayerState::SwordWarp) {
+        state != PlayerState::SwordWarp && state != PlayerState::Carried && !armored()) {
       if (!check_gravity_boots(held, pressed, relics)) check_qcf(held);
     }
     if (transform_lockout > 0) --transform_lockout;
-    if (state != PlayerState::Stone && state != PlayerState::Spell && state != PlayerState::SwordWarp) try_transform(pressed, relics);
+    if (state != PlayerState::Stone && state != PlayerState::Spell && state != PlayerState::SwordWarp && state != PlayerState::Carried && !armored()) try_transform(pressed, relics);
     switch (state) {
       case PlayerState::Stand:    step_stand(held, pressed, relics, start); break;
       case PlayerState::Walk:     step_walk(held, pressed, relics, start); break;
@@ -1829,6 +1839,10 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
       case PlayerState::Grabbed:  vx = vy = 0; break;
       case PlayerState::Spell:    step_spell(held); break;
       case PlayerState::SwordWarp: step_sword_warp(); break;
+      case PlayerState::Carried: step_carried(); break;
+      case PlayerState::ArmorStand: case PlayerState::ArmorWalk: case PlayerState::ArmorJump: case PlayerState::ArmorHit:
+        step_armor(held, pressed, purse.clock);
+        break;
     }
   }
   if (state == start && state_timer == timer_before) ++state_timer;
@@ -2494,6 +2508,20 @@ void Player::step_spell(uint16_t held) {
     start_stand(0);
     if (anim.data && anim.data->has(Anim(0x3D))) anim.set(Anim(0x3D));
   }
+}
+
+void Player::start_carried() {
+  constexpr int kRaisesCard = 0xF4;
+  swing.active = false;
+  vx = vy = 0;
+  set_state(PlayerState::Carried, 0);
+  warp_over = false;
+  if (!anim.data || anim.data->has(Anim(kRaisesCard))) anim.set(Anim(kRaisesCard));
+}
+
+void Player::step_carried() {
+  vx = vy = 0;
+  if (warp_over) start_stand(0);
 }
 
 void Player::step_sword_warp() {

@@ -30,6 +30,8 @@
 #include "requiem/save_coffin.h"
 #include "requiem/hud.h"
 #include "requiem/mist_cloud.h"
+#include "requiem/hero_lights.h"
+#include "requiem/library_card.h"
 #include "requiem/transform_fx.h"
 #include "requiem/red_door.h"
 #include "requiem/warp_room.h"
@@ -226,7 +228,8 @@ class Game {
   int screen_width() const { return view_w_; }  // older name for view_width()
   // The text box in the bottom corner (money and items picked up), with the
   // frames it has left.
-  struct Notice { std::string text; int timer = 0; };
+  // `enemy`: a name the Faerie Scroll gives, at the other side.
+  struct Notice { std::string text; int timer = 0; bool enemy = false; };
   const Notice& notice() const { return notice_; }
   int room_index() const { return room_index_; }
   int room_count() const { return int(world_.size()); }
@@ -247,6 +250,7 @@ class Game {
   const Player& player() const { return player_; }
   Player& mutable_player() { return player_; }  // tests and probes
   const TransformFx& transform_fx() const { return transform_fx_; }
+  const HeroLights& hero_lights() const { return hero_lights_; }
   const std::vector<RedDoor>& red_doors() const { return red_doors_; }
   const DeathEncounter& death_encounter() const { return death_; }
   // The Alchemy Laboratory's meeting (maria_scene.h).
@@ -652,6 +656,30 @@ private:
   bool castle_flag(int n) const;
   void shoot_fireball(fx x, int y);
   HandItems hand_items_;      // food tossed, a drink taking effect
+  bool start_drink(int item);  // false: another is still at work
+  void finish_drink(int item);
+  void eat_and_drink();
+  // Health back, in green, with its light and (`loud`) its sound.
+  void heal(int amount, bool loud);
+  void heal_shown(int amount);
+  void untouchable(int frames);  // and no blinking shows it
+  int healing_mail_ = 0;         // frames walked in it
+  void step_equipment();
+  void update_cloak_colours();
+  std::vector<int> cloak_shown_;  // the cloak, lining and colours his palette was last given
+  static constexpr int kRedColours = 0x166;  // the palette of a blow that didn't move him
+  int red_tint_ = 0;             // frames of it left
+  LibraryCard card_;             // carrying him off to the library
+  bool use_library_card();
+  void step_library_card();
+  void gas_hits();
+  void step_armor();             // the Axe Lord armor put on or taken off
+  void armor_hits();
+  void draw_armor(FxList& out) const;
+  bool armor_aloud_ = false;     // put on in the menu, not come in wearing it
+  HitStats armor_axe_;           // what the present stroke does
+  HitStats gas_;                 // what his mist does, with the Gas Cloud
+  bool gas_ready_ = false;
   ShieldState shield_;
   // A cutscene that stops the music: from then until the scene gives the
   // castle's music back, only its spoken lines and effects are heard. The
@@ -740,6 +768,7 @@ private:
   HudState hud_;
   std::vector<Announcement> announcements_;
   MistCloud mist_;  // the mist form's cloud (drawing only)
+  HeroLights hero_lights_;    // coloured light on him (drawing only)
   TransformFx transform_fx_;  // the ripple and flash between forms (drawing only)
   uint16_t raw_prev_ = 0;               // the pad as it was last frame (menu presses)
   uint16_t pressed_now_ = 0;            // buttons pressed this frame (input, not state)
@@ -798,7 +827,7 @@ private:
   void splash_water(std::vector<WaterMark>& marks);  // others' splashes; empties the list
   bool water_tile(int x, int y) const;
   void step_menu(uint16_t held);
-  void show_notice(const std::string& text) { notice_.text = text; notice_.timer = 0x130; }
+  void show_notice(const std::string& text, bool enemy = false) { notice_ = {text, 0x130, enemy}; }
   int rand8() { return int(next_random() >> 8) & 0xFF; }  // the original's rand() & 0xFF
   void draw_notice(Framebuffer& fb) const;
   bool weapon_picture(struct WeaponPicture& out) const;

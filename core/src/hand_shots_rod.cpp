@@ -1263,8 +1263,10 @@ void step_heart(HandShot& s, HandShots& all, HandContext& c) {
 // A blessing takes hold: rings of coloured light run over him one after
 // another, and he flashes. The potions' effect in the original, whose cues
 // (when, what, which colours) are rows of a table on your disc.
-constexpr int kCueRow = 28, kCueWhat = 8, kCueLook = 16, kRing = 0x35, kOutline = 0x28, kFlash = 0x2C, kEnd = 0xFF;
+constexpr int kCueRow = 28, kCueWhat = 8, kCueLook = 16, kCueDoes = 24, kRing = 0x35, kOutline = 0x28, kFlash = 0x2C, kEnd = 0xFF;
+constexpr int kDrink = 0x100;  // a drink's own number, not a blessing's
 int cue_row(int which) {
+  if (which >= kDrink) return which - kDrink;
   switch (which) {
     case blessing::DEFENCE: return 8;
     case blessing::ATTACK: return 7;
@@ -1282,10 +1284,14 @@ void step_blessing(HandShot& s, HandShots& all, HandContext& c) {
   const size_t cue = row + size_t(s.n++);
   const int what = kCues[cue + kCueWhat];
   if (what == kRing) child(all, c, s, ShotKind::BlessingRing).param = kCues[cue + kCueLook];
-  if (what == kOutline) c.sound(sfx::UI_MP_FULL);  // TODO: his outline, swelling or closing on him in one colour
-  if (what == kFlash) c.blink = true;
+  if (what == kOutline) { c.sound(sfx::UI_MP_FULL); c.outlines.push_back(kCues[cue + kCueLook]); }
+  if (what == kFlash) c.shimmers.push_back(kCues[cue + kCueLook]);
   s.t = kCues[cue + 1];
-  if (s.t == kEnd || s.n >= 6) { c.sound(sfx::MAGIC_WEAPON_APPEAR_A); s.alive = false; }
+  if (s.t == kEnd || s.n >= 6) {
+    const int does = kCues[row + kCueDoes];  // (health coming back has a sound of its own)
+    if (does < drink::ANTIVENOM || does <= drink::UNCURSE || does == drink::MANNA) c.sound(sfx::MAGIC_WEAPON_APPEAR_A);
+    s.alive = false;
+  }
 }
 
 // One ring: closing on him from outside, or spreading out from him.
@@ -1388,4 +1394,19 @@ void rq::HandShots::bless(int which, HandContext& c) {
   s.loose = true;
   s.param = which;
   if (over) s.item = shots::kAlucardSpell;
+}
+
+void rq::HandShots::drink(int which, HandContext& c) {
+  HandShot& s = add(ShotKind::Blessing, c);
+  s.loose = true;
+  s.param = shots::kDrink + which;
+}
+
+rq::DrinkEffect rq::drink_effect(int which) {
+  using namespace shots;
+  const size_t row = size_t(which) * kCueRow;
+  if (which < 0 || !kCues.loaded() || row + kCueRow > kCues.size()) return {};
+  DrinkEffect e{kCues[row + kCueDoes], 0};
+  for (size_t k = 0; k < kCueWhat && kCues[row + k] != kEnd; ++k) e.frames += kCues[row + k];
+  return e;
 }

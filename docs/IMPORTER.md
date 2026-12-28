@@ -27,6 +27,7 @@ the core tests guard the importer's output. A developer cache:
 | Items, relics, menu text, level tables, item icons, menu font and portrait (`import_items.cpp`, `content/importer/items.json`) | done |
 | HUD pictures, layout, sub-weapon icons, MP gauge, announcement text, mist cloud (`import_hud.cpp`, `content/importer/hud.json`) | done |
 | The familiars: pictures, their pages, colours and menu portraits (`import_familiars.cpp`, `familiars.json`), their numbers (`fam.*` in `game_tables.json`) and the lengths of their spoken lines (`fam.lines`) | done |
+| Alucard's pictures with each pixel's colour number beside its colour (`import_player.cpp`), so his palette can change; the cloaks' colours and the lights and outlines on him (`hero.*` in `game_tables.json`) | done |
 | Title screen and file menus (`import_menus.cpp`, `content/importer/menu.json`); castle map (`map.json`) | done |
 | Save coffin, red door, sub-weapons and spells (`import_extras.cpp`, `content/importer/extras.json`) | done |
 | Enemy stats (`import_enemies.cpp`, `enemies.json`); stage data tables (`import_stage_data.cpp`, `stage_data.json`) | done |

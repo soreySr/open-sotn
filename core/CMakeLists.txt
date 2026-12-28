@@ -32,6 +32,10 @@ add_library(requiem_core STATIC
   src/hud.cpp
   src/mist_cloud.cpp
   src/transform_fx.cpp
+  src/hero_lights.cpp
+  src/library_card.cpp
+  src/game_items.cpp
+  src/player_armor.cpp
   src/red_door.cpp
   src/death_encounter.cpp
   src/maria_scene.cpp

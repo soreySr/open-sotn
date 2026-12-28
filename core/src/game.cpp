@@ -792,6 +792,11 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   // Struck once, it is in the librarian's enemy list.
   if (const int entry = LibrarianLists::book_entry_of(def.table_id); entry >= 0 && entry < 19 * 8)
     status_.enemies_struck[size_t(entry >> 3)] |= uint8_t(1 << (entry & 7));
+  // The Faerie Scroll tells the name of whatever is struck, once.
+  if (relics_.faerie_scroll && !e.named && !def.title.empty()) {
+    e.named = true;
+    show_notice(def.title, true);
+  }
   struct Rng { Game* g; } rng{this};
   bool critical = false;
   const int result = deal_damage(status_, def, attack, element, crit,
@@ -892,8 +897,10 @@ void Game::defeat_enemy(Enemy& e) {
   const int cutoff = kLuckCutoff[which];
   const int chance = cutoff ? cutoff + cutoff * status_.stats_total[stat::LCK] / 128 : 0;
   if (which && rand8() < chance) {
+    const int rings = status_.worn(item::RING_OF_ARCANA);  // each counts the rare chances again
     int r = rand8();
     r -= (status_.stats_total[stat::LCK] + (rand8() & 0x1F)) / 20;
+    r -= def.rare_rate * rings;
     int item;
     if (r < def.rare_rate) {
       item = def.rare_item;
@@ -901,7 +908,7 @@ void Game::defeat_enemy(Enemy& e) {
       if (const int entry = LibrarianLists::book_entry_of(def.table_id); entry >= 0 && entry < 19 * 8)
         status_.rare_drops_seen[size_t(entry >> 3)] |= uint8_t(1 << (entry & 7));
     } else {
-      r -= def.rare_rate;
+      r -= def.rare_rate + def.uncommon_rate * rings;
       r -= (status_.stats_total[stat::LCK] + (rand8() & 0x1F)) / 20;
       if (r < def.uncommon_rate) {
         item = def.uncommon_item;
@@ -909,7 +916,7 @@ void Game::defeat_enemy(Enemy& e) {
         int k = rand8() % 28;
         if (!def.rare_rate) ++k;
         if (!def.uncommon_rate) ++k;
-        item = kPrizeTable[std::min(k, 31)];
+        item = kPrizeTable[std::min(k + rings, 31)];
       }
     }
     enemies_.push_back(make_drop(item, fx_floor(e.x), fx_floor(e.y)));
@@ -1013,10 +1020,29 @@ void Game::break_prop(Prop& p) {
 void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (dying_ || scene_safe_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
   const bool stone = player_.state == PlayerState::Stone;
-  const PlayerDamage d = handle_player_damage(status_, amount, element, stone);
-  if (d.immune) return;
+  const PlayerDamage d = handle_player_damage(status_, amount, element, stone, status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
+  if (d.healed) {
+    heal_shown(d.healed);
+    untouchable(12);
+    return;
+  }
+  if (d.immune) {
+    hero_lights_.shimmer(hero_light::GUARD_A);
+    hero_lights_.shimmer(hero_light::GUARD_B);
+    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 0, 0, true});
+    untouchable(12);
+    return;
+  }
+  if (d.dodged && !player_.armored()) {
+    hero_lights_.shimmer(hero_light::DODGE);
+    red_tint_ = 6;
+    untouchable(12);
+    return;
+  }
   hurt_by_ = uint16_t(element);
-  if (d.stone || d.struck_stone) {
+  // In the Axe Lord armor everything that hurts knocks him over.
+  const bool knocked = player_.armored() && !d.dead;
+  if (!knocked && (d.stone || d.struck_stone)) {
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
     if (d.struck_stone) {
       if (d.dead) { dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); return; }
@@ -1029,8 +1055,17 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     player_.petrify(8 - fewer, rand8() % 64, d.dead);
     return;
   }
-  if ((element & ELEMENT_CURSE) && !d.dead) {
-    status_.curse = std::max(64, 0x400 - 4 * status_.stats_total[stat::CON]);
+  if (d.shrugged && !d.dead && !knocked) {
+    red_tint_ = 6;
+    untouchable(12);
+    play_sfx(VO_PAIN_A);
+    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    return;
+  }
+  if ((element & (ELEMENT_CURSE | ELEMENT_POISON)) && !d.dead) {
+    const int con = status_.stats_total[stat::CON];
+    if (element & ELEMENT_CURSE) status_.curse = std::max(64, 0x400 - 4 * con);
+    else status_.poison = std::max(256, 0xFFF - 16 * con);
     play_sfx(sfx::VO_ALU_WHAT);
   }
   player_.hit(from_right, d.kind);
@@ -1042,7 +1077,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   // Which pair by damage kind (PlayerStepHit): 4 the first, 3, 7 and 16-18
   // the second, 2 the third; any other kind (5 among them) the yell alone.
   int base = 0, pick = 0;
-  switch (d.kind) {
+  switch (knocked ? 1 : d.kind) {
     case 4: base = 1; pick = 1; break;
     case 3: case 7: case 16: case 17: case 18: base = 3; pick = 1; break;
     case 2: base = 5; pick = 1; break;
@@ -1074,7 +1109,7 @@ void Game::resolve_combat() {
   const ItemDb::Hand& weapon = items_.hand_item(own_record ? 0 : item_id);
   const int swing_slot = hand ? 5 : 0;
   int atk = own_record || item_id != status_.equipment[size_t(hand)] ? item_stats(item_id, hand).attack
-                                                                     : status_.attack_hands[size_t(hand)];
+                                                                     : status_.attack_hands[size_t(hand)] / (status_.poison > 0 ? 2 : 1);
   int element = weapon.element ? weapon.element : 0x20;
   int stun = weapon.stun, invincible = weapon.invincibility ? weapon.invincibility : 10;
   const WeaponData::Equip* we = weapons_ ? weapons_->equip(item_id) : nullptr;
@@ -1109,6 +1144,8 @@ void Game::resolve_combat() {
   }
   hands_hit();
   familiar_hits();
+  gas_hits();
+  armor_hits();
   for (const Effect& f : effects_)
     if (f.kind == Effect::Fireball && f.age <= 1000) mechanisms_.attack(f.box(), f.attack, f.invincible);
   if (!dying_) mechanisms_.touch(hurt);
@@ -2787,6 +2824,7 @@ void Game::step_menu(uint16_t held) {
   const bool closed = menu_.update(pressed, repeat, status_, items_, relics_, sounds);
   for (int id : sounds) play_sfx(id);
   if (closed || !menu_.active()) {
+    armor_aloud_ = true;
     // Back to the game with what is now equipped.
     status_.make_all(items_);
     player_.weapon_item = status_.equipment[slot::HAND_1];
@@ -2925,6 +2963,7 @@ void Game::step(const InputFrame& input) {
   }
   // The palette effects run every frame, paused or not (only the colours).
   if (sprites_) {
+    update_cloak_colours();
     palette_fx_.step(sprites_->palettes);
     palette_fx_.apply(sprites_->palettes);
   }
@@ -2970,17 +3009,20 @@ void Game::step(const InputFrame& input) {
   }
   // MP comes back one point every 64 frames (the original does this in its
   // HUD code, DrawHudSubweapon), but not in a form or coming out of one, high
-  // jumping, hit or stone. TODO: the Mystic Pendant's second point.
+  // jumping, hit or stone, nor cursed or poisoned. The Mystic Pendant adds
+  // another half way.
   const bool mp_waits = [&] {
     switch (player_.state) {
       case PlayerState::HighJump: case PlayerState::Hit: case PlayerState::Stone:
       case PlayerState::Bat: case PlayerState::UnmorphBat:
       case PlayerState::Mist: case PlayerState::UnmorphMist:
       case PlayerState::Wolf: case PlayerState::UnmorphWolf: return true;
-      default: return status_.shield_power > 0 && shield_.item == item::ALUCARD_SHIELD && shield_.visible();
+      default: return status_.curse > 0 || status_.poison > 0 || status_.shield_power > 0 && shield_.item == item::ALUCARD_SHIELD && shield_.visible();
     }
   }();
-  if (!mp_waits && !(frame_ & 0x3F) && status_.mp < status_.mp_max) ++status_.mp;
+  if (!mp_waits && status_.mp < status_.mp_max &&
+      (!(frame_ & 0x3F) || ((frame_ & 0x3F) == 0x1F && status_.worn(item::MYSTIC_PENDANT))))
+    ++status_.mp;
   {
     const uint16_t raw_pressed = input.held & ~raw_prev_;
     pressed_now_ = raw_pressed;
@@ -3004,9 +3046,14 @@ void Game::step(const InputFrame& input) {
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
                            !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !arena_scene_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
-                           !mechanisms_.no_pause && !warp_.holds_player() && !familiar_busy_;
+                           !mechanisms_.no_pause && !warp_.holds_player() && !familiar_busy_ && !card_.active();
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
+      menu_.him = player_anims_.get();
+      menu_.other_shape = player_.state == PlayerState::Bat || player_.state == PlayerState::UnmorphBat ||
+                          player_.state == PlayerState::Mist || player_.state == PlayerState::UnmorphMist ||
+                          player_.state == PlayerState::Wolf || player_.state == PlayerState::UnmorphWolf;
+      menu_.stone = player_.state == PlayerState::Stone;
       menu_.open();
       prev_held_ = input.held;
       return;
@@ -3029,7 +3076,7 @@ void Game::step(const InputFrame& input) {
   const bool dop_hold = dop_.active && dop_.hold > 0;
   if (dop_hold) --dop_.hold;
   const uint16_t held = dying_ || familiar_holds_ ? 0
-                        : warp_.holds_player() ? 0
+                        : warp_.holds_player() || card_.active() ? 0
                         : dop_hold       ? dop_.pad
                         : run_.active    ? run_.pad
                         : door_.active   ? door_.pad
@@ -3089,33 +3136,28 @@ void Game::step(const InputFrame& input) {
   explore_map();
   if (weapons_) shield_.update(player_, *weapons_);
   step_shield_power();
-  if (player_.threw && using_hand_ >= 0) {
+  if (player_.threw && using_hand_ >= 0) {  // (without the disc's weapons)
     // One used: another from the inventory takes its place, or the hand empties.
     const int s_slot = using_hand_ == 0 ? slot::HAND_1 : slot::HAND_2;
     const int it = status_.equipment[size_t(s_slot)];
-    hand_items_.use(it, items_.hand_item(it).attack, player_, [this] { return rand8(); });
-    if (status_.hand_count[size_t(it)] > 0) --status_.hand_count[size_t(it)];
-    else status_.equipment[size_t(s_slot)] = item::EMPTY_HAND;
-    status_.make_all(items_);
+    const bool used = HandItems::is_food(it) || start_drink(it);
+    if (HandItems::is_food(it)) hand_items_.toss(it, using_hand_, player_, [this] { return rand8(); });
+    if (used) {
+      if (status_.hand_count[size_t(it)] > 0) --status_.hand_count[size_t(it)];
+      else status_.equipment[size_t(s_slot)] = item::EMPTY_HAND;
+      status_.make_all(items_);
+    }
     player_.weapon_item = status_.equipment[slot::HAND_1];
     player_.weapon_item2 = status_.equipment[slot::HAND_2];
-    if (it == hand_item::POTION || it == hand_item::HIGH_POTION || it == hand_item::ELIXIR || it == hand_item::MANNA_PRISM)
-      play_sfx(sfx::TRANSFORM);
   } else if (threw_timer_ > 0) {
     --threw_timer_;
   }
   launch_attack(held, pressed);
   update_hands(held, pressed);
   update_familiar();
-  // Food eaten, drinks taking effect: health back, shown in green.
-  hand_items_.update(room_, player_.hurtbox(), fx_floor(player_.x), fx_floor(player_.y));
-  for (const HandItems::Restore& r : hand_items_.restores) {
-    const int hp_before = status_.hp;
-    status_.hp = r.full_hp ? status_.hp_max : std::min(status_.hp_max, status_.hp + r.hp);
-    if (r.full_mp) status_.mp = status_.mp_max;
-    if (r.mp) status_.mp = std::min(status_.mp_max, status_.mp + r.mp);
-    if (status_.hp > hp_before) damage_numbers_.push_back({r.x, r.y, status_.hp - hp_before, 0, false, true});
-  }
+  eat_and_drink();
+  step_library_card();
+  step_equipment();
   for (int id : subs_.sounds) play_sfx(id);
   subs_.sounds.clear();
   // The mist form's cloud: formed on changing to mist, dispersing once the
@@ -3124,7 +3166,7 @@ void Game::step(const InputFrame& input) {
     const bool in_mist = player_.state == PlayerState::Mist;
     const bool unmisting = player_.state == PlayerState::UnmorphMist;
     if (!in_mist && !unmisting) mist_.step = MistCloud::OFF;
-    else if (in_mist && !mist_.active()) mist_.start(player_, hud_layout_);
+    else if (in_mist && !mist_.active()) mist_.start(player_, hud_layout_, relics_.gas_cloud);
     else if (unmisting && player_.mist_grown && (mist_.step == MistCloud::GATHER || mist_.step == MistCloud::STEADY))
       mist_.disperse(player_, hud_layout_);
     mist_.update(player_, frame_, hud_layout_);
@@ -3142,6 +3184,7 @@ void Game::step(const InputFrame& input) {
     if (transform_fx_.rippling()) transform_fx_.hold(int(set_before), frame_before);
   }
   transform_fx_.update(player_);
+  hero_lights_.update(player_, status_.poison, status_.curse);
   prev_held_ = held;
   if (player_.stone_thud) shake_ = 16;  // TODO(verify): the original's small shake (SHAKE_Y_SMALL) may be shorter
   if (player_.stone_crumbled && !dying_) { player_.stone_crumbled = false; dying_ = DEATH_FRAMES; play_sfx(VO_DEATH); }
@@ -4364,10 +4407,12 @@ void Game::step_dream_hold() {
   }
 }
 
-// The curse wears off; the moment it does he can't be touched.
+// The curse and the poison wear off; the moment one does, and the other
+// isn't on him (nor stone), he can't be touched.
 void Game::step_curse() {
-  if (status_.curse > 0 && --status_.curse == 0)
-    player_.invincible_timer = std::max(player_.invincible_timer, 12);
+  const bool stone = player_.state == PlayerState::Stone;
+  if (status_.curse > 0 && --status_.curse == 0 && !stone && !status_.poison) untouchable(12);
+  if (status_.poison > 0 && --status_.poison == 0 && !stone && !status_.curse) untouchable(12);
   player_.cursed = status_.curse > 0;
 }
 
@@ -4521,7 +4566,7 @@ void draw_sonar(Framebuffer& fb, const Effect& e, int cx, int cy) {
 
 // While invincible after a hit the player blinks, hidden 2 frames in 4 (ours).
 bool Game::blink_hidden() const {
-  return !dying_ && player_.invincible_timer > 0 && player_.state != PlayerState::Hit &&
+  return !dying_ && player_.invincible_timer > 0 && !player_.unblinking && player_.state != PlayerState::Hit &&
          player_.state != PlayerState::Stone && (frame_ & 2);  // a statue doesn't blink
 }
 
@@ -4640,9 +4685,11 @@ void Game::render(Framebuffer& fb) const {
   // While the cloud stands in for him (mist, and turning back until it has
   // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
   const bool dashing = player_.state == PlayerState::SwordWarp;
-  set_player_hidden((mist_.active() && mist_.step != MistCloud::DONE) || player_.vanished || dashing);
+  const bool armor_drawn = player_.armored() && sprites_ && sprites_->find("weapon45");
+  set_player_hidden((mist_.active() && mist_.step != MistCloud::DONE) || player_.vanished || dashing || card_.hides_him() || armor_drawn);
   set_player_shadow(dashing ? &player_.shadow : nullptr);
   set_transform_fx(&transform_fx_);
+  set_hero_lights(&hero_lights_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
   set_warp_room(&warp_);
@@ -4670,6 +4717,8 @@ void Game::render(Framebuffer& fb) const {
   // What flies about him: the familiar's pictures, then what his hands let go.
   FxList about = familiar_ ? familiar_->look : FxList{};
   if (hands_.any()) about.prims.insert(about.prims.end(), hands_.fx.prims.begin(), hands_.fx.prims.end());
+  if (armor_drawn && !card_.hides_him()) draw_armor(about);
+  about.prims.insert(about.prims.end(), card_.fx.prims.begin(), card_.fx.prims.end());
   set_hand_fx(about.prims.empty() ? nullptr : &about, scenery_offset());
   // The glow is put in his sword's colours for this picture only.
   constexpr size_t kGlowing = 11;
@@ -4900,12 +4949,16 @@ void Game::draw_notice(Framebuffer& fb) const {
   if (notice_.text.empty() || !notice_.timer) return;
   int width = 4;
   for (char ch : notice_.text) width += ch == ' ' ? 4 : 8;
-  const int x0 = 7, x1 = x0 + width + 0x20, y0 = 0xD0, y1 = 0xDF;
+  // An enemy's name is green, and ends 12 px from the original screen's right edge.
+  const bool enemy = notice_.enemy;
+  if (enemy) width -= 4;
+  const int x0 = enemy ? fb.width() - ORIGINAL_SCREEN_W + 0xD4 - width : 7, x1 = x0 + width + 0x20, y0 = 0xD0, y1 = 0xDF;
   for (int y = y0; y <= y1; ++y) {
-    const int top = 0xAF * (y1 - y) / (y1 - y0);
+    const int top = (enemy ? 0x5F : 0xAF) * (y1 - y) / (y1 - y0);
     for (int x = x0; x < x1; ++x) {
       const uint32_t c = fb.get(x, y);
-      fb.put(x, y, rgb(uint8_t(red(c) / 2), uint8_t(green(c) / 2), uint8_t((blue(c) + top) / 2)));
+      fb.put(x, y, rgb(uint8_t(red(c) / 2), uint8_t((green(c) + (enemy ? top : 0)) / 2),
+                       uint8_t((blue(c) + (enemy ? 0 : top)) / 2)));
     }
   }
   const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
@@ -5006,7 +5059,9 @@ uint64_t Game::state_hash() const {
   if (richter_scene_.active()) mix(richter_scene_.hash());
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);
+  if (status_.poison) mix(uint32_t(status_.poison) | 0xD0000000u);
   if (hands_.any()) mix(hands_.hash());
+  if (card_.active()) mix(card_.hash());
   if (familiar_) mix(familiar_->hash());
   if (relics_.any_card())
     for (const auto& f : status_.familiars) mix(uint32_t(f.exp) | uint32_t(f.calls) << 16);
@@ -5112,7 +5167,7 @@ SaveData Game::make_save() const {
   s.name = save_name_;
   s.icon = save_icon_;
   s.status = status_;
-  s.status.curse = 0;
+  s.status.curse = s.status.poison = 0;
   s.status.metamorphosis = 0;
   s.status.buffs = {};
   s.status.shield_power = 0;
@@ -5123,6 +5178,8 @@ SaveData Game::make_save() const {
   s.robbed = robbed_;
   s.castle_turned_on = castle_music_;
   s.opening_done = opening_done_;
+  s.cloak_lining = menu_.settings.cloak_lining_reversed;
+  s.cloak_colours = menu_.settings.cloak_colours;
   return s;  // the place is filled in by a save room (none yet: a new file starts a new game)
 }
 
@@ -5139,6 +5196,8 @@ void Game::take_saved_state(const SaveData& s) {
   set_robbed(s.robbed);
   castle_music_ = s.castle_turned_on;
   opening_done_ = s.opening_done;
+  menu_.settings.cloak_lining_reversed = s.cloak_lining;
+  menu_.settings.cloak_colours = s.cloak_colours;
 }
 
 // Loading a game: entering its room with its state already in place, so
@@ -5175,6 +5234,7 @@ bool Game::load_palette_effects(const std::string& path, std::string& error) {
   if (!load_palette_programs(path, programs, error)) return false;
   palette_programs_ = std::move(programs);
   palette_fx_ = PaletteEffects{};
+  cloak_shown_.clear();
   palette_fx_.set_programs(&palette_programs_);
   // The ones the original starts when play begins (func_800EAD0C): the
   // shared colour cycles and glows, and Alucard's own glow.

@@ -2,6 +2,7 @@
 // Kept apart from the core so builds without a file system can skip it.
 // All player character sprites and animations are allowed to be imported for the
 //test purpose of this project
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -136,6 +137,18 @@ bool load_player_sprite_file(const std::string& path, PlayerAnimData& d, std::st
       return false;
     }
   }
+  // His own pictures and the bat's say which palette entry each pixel is in
+  // the top byte (0xF0 + the entry).
+  for (auto* list : {&pictures, &bat})
+    for (auto& pic : *list) {
+      pic.index.reserve(pic.pixels.size());
+      for (uint32_t& c : pic.pixels) {
+        pic.index.push_back(c >> 24 ? uint8_t(c >> 24 & 15) : 0);
+        if (c >> 24) c |= 0xFF000000u;
+      }
+      // Entry 15 for every pixel: a file from before that was written.
+      if (std::all_of(pic.index.begin(), pic.index.end(), [](uint8_t k) { return k == 0 || k == 15; })) pic.index.clear();
+    }
   d.pictures = std::move(pictures);
   d.bat_pictures = std::move(bat);
   if (have_wolf)
@@ -155,6 +168,13 @@ bool Game::load_player_anims(const std::string& path, std::string& error) {
     data->bat_pictures.clear();
     for (auto& frame : data->wolf_frames)
       for (auto& p : frame) p.picture = {};
+  }
+  if (data->has(Anim::LookUp) && data->anims[0].size() > 1) {
+    // Chewing: his mouth open, shut, and open again for another.
+    constexpr uint16_t kChews = 0x127C;
+    const uint16_t open = data->anims[0][1].pose;
+    data->anims.resize(size_t(Anim::Munch) + 1);
+    data->anims[size_t(Anim::Munch)] = {{8, open}, {24, kChews}, {80, open}, {0xFFFF, 0}};
   }
   player_anims_ = std::move(data);
   player_.anim.data = player_anims_.get();
