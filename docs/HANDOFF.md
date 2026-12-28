@@ -146,16 +146,11 @@ is the Outer Wall (no1). Marble Gallery's list below is done
    Also done 2026-12-27: **the first meeting with Maria**, in the clock
    room's own copy (stage `mar`, `core/src/clock_meeting.cpp`). It had been
    skipped silently: the boss teleport named a room that wasn't imported.
-2. **The lift's leftovers**: the cage's roof (a ledge 24 px above the cage
-   that stops a jump out through the top), and the Center's moving car
-   (type 28) that no room places.
-3. **To check against the original** (TODO(verify) in IMPORTER.md):
-   - the clock room's shadows, the glow's blend, and the music coming back
-     after the room
-   - the right statue's stopwatch rule, not yet tried in play
-   - room 8's pillars sliding and where the drifter shows
-4. **Not done**: the map's secret passage drawn as the clock room's floor
-   opens.
+2. Done 2026-12-28 (importer 38): the lift cage's roof, the clock room's
+   open questions, and the castle map's 15 hidden ways. See "The Castle
+   Center's last pieces" below.
+3. **To check against the original** (TODO(verify) in IMPORTER.md): room
+   8's pillars sliding and where the drifter shows.
 
 ## Next (Marble Gallery, the user's chosen order: smaller things first)
 
@@ -163,8 +158,7 @@ is the Outer Wall (no1). Marble Gallery's list below is done
    type 24; decomp `st/no0/4C750.c`). Display only.
 2. **The elevator** is done (castle_mechanisms.h, Lift): room 21 down to
    the Center's room 0 and back up. Probe: `_probe/lift/lift`.
-3. **The clock room** is done (`castle_mechanisms.h`). Left: the map's
-   secret passage drawn as the floor opens, and the Center below it.
+3. **The clock room** is done (`castle_mechanisms.h`), and the Center below it.
 4. **Step 3, no0's enemies** are all done.
 5. **The stage-name popup** is done (graphics bank 7).
 
@@ -219,8 +213,7 @@ past the mist door and spikes, so it stays out of reach until Form of Mist and t
 Left for later:
 - Keep pictures: lamp glow palette cycling (g_ClutIds remap, no engine support), unlit lamp silhouettes, the
   triangle lifts' ropes and glow, the switch's palette change, the lift's palette cycle.
-- The trapdoor's camera rebase (func_us_801A9CB8 step 3), the lifts' bump-from-below dip, the stair map reveal
-  (secret passages belong to the Castle Center thread).
+- The trapdoor's camera rebase (func_us_801A9CB8 step 3) and the lifts' bump-from-below dip.
 - Hippogryph scene: camera pan and the Belmont speech icons. Chapel: confessional bell music (SEQ 0x204).
 
 ## The Richter fight (2026-12-28)
@@ -326,3 +319,26 @@ Left for later:
 - The flames the Werewolf melts in use the Minotaur's pictures and our own swirl, not the original's own page.
 - Armor Lord's flames and shield are still rough (the rough visuals list).
 - Bosses' fights were watched with scripted buttons, not yet played by a person or listened to: difficulty and feel are unchecked.
+
+## The Castle Center's last pieces (2026-12-28)
+
+The Center itself was finished 2026-12-27. Done now (importer 38, only `tables.json` changed):
+
+- The castle map draws the 15 hidden ways once they are open (`open_passages`, `CastleMap::draw_passage` in
+  `castle_map.cpp`; the places and flag numbers are the disc's table `map.passages`). The mine's demon switch waits for
+  the familiars, so its gap can't be seen in play yet. The inverted castle's flags are in the table's last column, unread.
+  One difference: a way opened from its far side shows only once the square it is listed under has been explored.
+- The lift cage has its roof (`Mechanisms::write_solids`), at both ends: Alucard dropping from the clock room lands on
+  it and has to step off. Only the room's own tiles keep a crouching Alucard down now (`Player::ceiling_level`), as in
+  the original; objects used to count too, which would have held him down in the cage for good.
+- The lift's floor holds him from its first frame in a room (he used to fall for two frames).
+- The clock room was compared with the original's code and the disc's palettes: the shadows come out as our halving, the
+  glow is added, the stage's music starts again on leaving, and the right statue follows the stopwatch. The last was
+  also tried in play.
+- Walked by a program in one run: both rings on, the floor opening, the lift, Maria's scene, and back up to the clock room
+  as the bat. Probes: `~/Documents/Requiem-assets/_probe/center/` (`full`, `cage`, `watch`, `ways`, `mapall`; `build.sh NAME`).
+
+Left for later:
+- Not played by a person or listened to.
+- The Center's moving car (type 28) is in the original's code but no room places it: left out.
+- The original mutes the music while the stopwatch holds time; ours plays on.

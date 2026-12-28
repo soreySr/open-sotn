@@ -1993,6 +1993,12 @@
    "type": "u8",
    "count": 20
   },
+  "map.passages": {
+   "file": "DRA.BIN",
+   "offset": 11200,
+   "type": "u8",
+   "count": 75
+  },
   "game.bob": {
    "file": "DRA.BIN",
    "offset": 67716,

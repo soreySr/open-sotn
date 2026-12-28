@@ -59,8 +59,7 @@
 // resting place, where the original lands on the floor below, at the same
 // place), its smoke (the original's opaque puffs; ours the shared
 // explosion), and the background piece that hides what lies under the
-// bridge (EntityBridgeBackgroundPiece; not done); the map's secret passage the cracked
-// walls reveal (not drawn); our ledges snap Alucard to their top
+// bridge (EntityBridgeBackgroundPiece; not done); our ledges snap Alucard to their top
 // where the original pushes him 3 px (1 px small gear) into the rim and lets
 // its collision lift him back; the priority of the secret door (the
 // stage's 0x80 assumed).

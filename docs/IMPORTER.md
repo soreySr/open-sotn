@@ -108,11 +108,9 @@ the core tests guard the importer's output. A developer cache:
     and their gears, and the stone floor the gold and silver rings open,
     castle flag CEN_OPEN, saved; places from `no0.clock_places`, tiles from
     room 9's `statue_*` and `cen_floor_*` swaps), and the lift down to the
-    Center (`elevator`, `elevator_part`; see the Center below). TODO(verify) against the original: the clock room's shadows (a
-    halved darkening here; the head's uses palette 0x4B), the glow's
-    blend (added here), the music coming back after the room, the map's
-    secret passage drawn as the floor opens (not done), and the right
-    statue's stopwatch rule (not tried in play). Room 8's view outside (`sky_strip`,
+    Center (`elevator`, `elevator_part`; see the Center below). The clock room's shadows, glow, returning music and the right
+    statue's stopwatch rule were checked against the original's code
+    2026-12-28. Room 8's view outside (`sky_strip`,
     `bg_drifter`, `marble_sky.h`) is done: the strip's picture is cut from
     the texture page (`<stage>_sky_strip`, bank 3), the drifter's points
     are `no0.sky_drift_x/y`. TODO(verify) against the original: the pillars
@@ -176,9 +174,9 @@ the core tests guard the importer's output. A developer cache:
     cage is around him and carries him to its stop, then opens. Doors from
     `no0.lift_shuts` / `no0.lift_opens`; pictures from overlay set 11
     (cen's from bank 2, the same pictures) and the rope from texture page
-    0x12 (`lift_rope` rects), drawn behind Alucard. Left out: the cage's
-    roof (a ledge 24 px over it that stops a jump out through the top) and
-    the Center's unplaced moving car (type 28).
+    0x12 (`lift_rope` rects), drawn behind Alucard. The cage's roof, 24 px
+    over its middle, is solid from above and below. Left out: the Center's
+    unplaced moving car (type 28).
   - Maria's chamber (room 1; `core/src/center_chamber.cpp`, kinds
     Chamber*): the platform that carries Alucard up into it, the dark that
     clears, Maria, her talk (the stage's own script, `cutscene.json` "cen")

@@ -2732,6 +2732,7 @@ int Player::ceiling_level(const Room& room) const {
   for (int i = 0; i < 4; ++i)
     for (int dx : {0, 4, -4}) {
       const Collider c = classify(room, cx + dx, cy + kProbeY[i]);
+      if (c.object) continue;  // only the room's own tiles keep him down (not the lift cage's roof)
       if ((c.effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) == fx_bits::SOLID) return i + 1;
     }
   return 0;

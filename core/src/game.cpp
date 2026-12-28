@@ -2975,7 +2975,7 @@ void Game::step(const InputFrame& input) {
       return;
     }
     if ((raw_pressed & BTN_SELECT) && can_pause && castle_map_data_ && room_.has_map) {
-      castle_map_.build_picture(*castle_map_data_, map_picture_);
+      castle_map_.build_picture(*castle_map_data_, map_picture_, open_passages(castle_flags_));
       map_screen_.step = MapScreen::Opening;
       map_screen_.opacity = 0;
       prev_held_ = input.held;

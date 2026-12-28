@@ -52,6 +52,8 @@ int animate(Mechanism& m, const uint8_t* f) { return play_pairs(m.pose, m.pose_t
 const GameTable<uint8_t> kLiftShuts("no0.lift_shuts", 22);
 const GameTable<uint8_t> kLiftOpens("no0.lift_opens", 22);
 
+constexpr int kLiftRoof = 24;
+
 // The clock room's pieces (clock_room_entities.h): the birdcage doors'
 // x (2) and y (2) in the room; each statue's distance from the clock,
 // blocking (right, left) then aside (right, left); the gears' (right,
@@ -374,6 +376,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
         m.sub = 0;
       }
       list.push_back(m);
+      if (m.step == 2) write_solids(room);  // its floor is under him from the first frame
       return true;
     }
     case Kind::LiftPiece:
@@ -631,6 +634,13 @@ void Mechanisms::write_solids(Room& room) const {
     s.y0 = fx_floor(m.y) + m.solid_dy - m.solid_h;
     s.y1 = fx_floor(m.y) + m.solid_dy + m.solid_h;
     s.effects = m.solid_block ? fx_bits::BLOCK : (fx_bits::FROM_ABOVE | fx_bits::SOLID);
+    room.solids.push_back(s);
+    if (m.kind != Kind::Lift) continue;
+    // The cage's roof, 24 px above its middle: solid from above and below,
+    // open at the sides, so he can't jump out through the top.
+    s.y0 = fx_floor(m.y) - kLiftRoof - m.solid_h;
+    s.y1 = fx_floor(m.y) - kLiftRoof + m.solid_h;
+    s.effects = fx_bits::SOLID;
     room.solids.push_back(s);
   }
 }
@@ -1721,7 +1731,7 @@ void Mechanisms::update_clock(Mechanism& m, Player& p, int cam_y, CastleFlags& f
       break;
     default:
       if (--m.timer) break;
-      f.cen_open = true;  // TODO(verify): the map's secret passage drawn here, as the original's does
+      f.cen_open = true;  // the map draws the way down from now on (castle_map.h)
       m.step = 3;
       m.sub = 0;
       m.timer = 0x140;

@@ -5034,6 +5034,17 @@ static void test_castle_map() {
         "explored: walls 2 -> 1, marks kept, empty 0 -> 14");
   CHECK(pic[size_t(9) * 256 + 9] == 13 && pic[size_t(8) * 256 + 8] == 1, "partly seen beside it: empty -> 13; the shared edge stays");
   CHECK(pic[size_t(30) * 256 + 30] == 0, "unexplored: nothing");
+  // A hidden way through its top wall, and one from a square not explored.
+  m.build_picture(d, pic, {{1, 2, 0, -1}, {2, 2, 1, 0}});
+  CHECK(pic[size_t(8) * 256 + 6] == pic[size_t(9) * 256 + 6] && pic[size_t(8) * 256 + 5] == 1 && pic[size_t(8) * 256 + 7] == 1,
+        "an open way leaves a gap in the middle of its wall");
+  CHECK(pic[size_t(10) * 256 + 12] == 13, "none is drawn for a square only partly seen");
+  CastleFlags flags;
+  CHECK(open_passages(flags).empty(), "nothing is open to begin with");
+  flags.cen_open = true;
+  if (const auto ways = open_passages(flags); !ways.empty())  // with the disc's tables
+    CHECK(ways.size() == 1 && ways[0].tx == 32 && ways[0].ty == 26 && ways[0].dx == 0 && ways[0].dy == 1,
+          "the clock room's floor opens the way down on the map");
 
   // The map screen in a game: Select opens it over 8 frames, nothing moves, Select closes it.
   namespace fs = std::filesystem;

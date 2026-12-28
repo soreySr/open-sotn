@@ -3,7 +3,49 @@
 #include <algorithm>
 #include <fstream>
 
+#include "requiem/castle_mechanisms.h"
+#include "requiem/game_tables.h"
+
 namespace rq {
+
+namespace {
+
+// The hidden ways: square x, y, wall (1 up, 2 left, 3 down, 4 right), the
+// original's flag for it in the normal castle and in the inverted one.
+const GameTable<std::array<uint8_t, 5>> kPassages("map.passages", 15);
+
+// The castle's flags by the numbers that table uses.
+bool way_open(const CastleFlags& f, int number) {
+  switch (number) {
+    case 0x00: return f.cen_open;
+    case 0x20: return f.has(UpperFlag::OlroxWall);
+    case 0x21: return f.has(UpperFlag::OlroxCeiling);
+    case 0x3A: return f.jewel_open;
+    case 0x50: return f.has(UpperFlag::MineSwitch);
+    case 0x51: return f.has(UpperFlag::MineWall);
+    case 0x81: return f.lab_wall;
+    case 0x82: return f.lab_floor;
+    case 0x94: return f.has(UpperFlag::KeepStairs);
+    case 0xA1: return f.nz1_lower_wall;
+    case 0xA2: return f.nz1_upper_wall;
+    case 0xB2: return f.has(UpperFlag::ColosseumLift);
+    case 0xB3: return f.has(UpperFlag::ColosseumCeiling);
+    case 0xC4: return f.no4_floor;
+    case 0xC6: return f.no4_wall;
+    default: return false;
+  }
+}
+
+}  // namespace
+
+std::vector<MapPassage> open_passages(const CastleFlags& flags) {
+  static constexpr int kOut[5][2] = {{0, 0}, {0, -1}, {-1, 0}, {0, 1}, {1, 0}};
+  std::vector<MapPassage> open;
+  if (!kPassages.loaded()) return open;
+  for (const auto& [tx, ty, wall, normal, inverted] : kPassages)
+    if (wall < std::size(kOut) && way_open(flags, normal)) open.push_back({tx, ty, kOut[wall][0], kOut[wall][1]});
+  return open;
+}
 
 bool load_castle_map(const std::string& path, CastleMapData& out, std::string& error) {
   std::ifstream f(path, std::ios::binary);
@@ -53,13 +95,23 @@ void CastleMap::draw_square(const CastleMapData& data, std::vector<uint8_t>& pic
     }
 }
 
-void CastleMap::build_picture(const CastleMapData& data, std::vector<uint8_t>& out) const {
+void CastleMap::draw_passage(std::vector<uint8_t>& pic, const MapPassage& p) {
+  if (!in(p.tx, p.ty) || pic.size() < 256 * 256) return;
+  const int mx = p.tx * 4 + 2, my = p.ty * 4 + 2;  // the square's middle, two pixels from each wall
+  const int wx = mx + p.dx * 2, wy = my + p.dy * 2;
+  if (wx < 256 && wy < 256) pic[size_t(wy) * 256 + size_t(wx)] = pic[size_t(my + p.dy) * 256 + size_t(mx + p.dx)];
+}
+
+void CastleMap::build_picture(const CastleMapData& data, std::vector<uint8_t>& out,
+                              const std::vector<MapPassage>& passages) const {
   out.assign(256 * 256, 0);
   for (int ty = 0; ty < kSize; ++ty)
     for (int tx = 0; tx < kSize; ++tx) {
       if (explored(tx, ty)) draw_square(data, out, tx, ty, 0);
       else if (partly_seen(tx, ty)) draw_square(data, out, tx, ty, 1);
     }
+  for (const MapPassage& p : passages)
+    if (explored(p.tx, p.ty)) draw_passage(out, p);
 }
 
 uint32_t CastleMap::hash() const {

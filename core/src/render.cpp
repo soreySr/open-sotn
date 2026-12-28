@@ -1757,8 +1757,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       continue;
     }
     if (m.kind == Mechanism::Kind::ClockFlash) {
-      // The clock room's glow: white added over the screen.
-      // TODO(verify): the original's blend for it (added assumed).
+      // The clock room's glow: white added over the screen, as the original.
       const int k = g_mechs->flash;
       if (k > 0)
         for (int y = 0; y < fb.height(); ++y)
