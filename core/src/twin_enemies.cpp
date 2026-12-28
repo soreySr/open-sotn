@@ -286,7 +286,7 @@ void update_ground(Enemy& e, EnemyContext& c) {
     }
     case G_THRUST:
       // Wind up, drive the weapon out, hold it there, draw it back.
-      if (e.delay == 1) { face_player(e, c); sound(c, e, sfx::FM_EXPLODE_SWISHES); }
+      if (e.delay == 1) { face_player(e, c); sound(c, e, sfx::SLOGRA_ROAR); }
       e.frame = e.delay < 34 ? P_WINDUP : e.delay < 100 ? P_THRUST : P_STAND;
       if (e.delay == 34) sound(c, e, sfx::BOSS_WING_FLAP);
       if (e.delay >= 106) go(e, G_WALK);
@@ -330,7 +330,7 @@ void update_ground(Enemy& e, EnemyContext& c) {
       if (e.step_s == 1) {
         e.vy = KNOCK_VY;
         e.vx = player_left(e, c) ? KNOCK_VX : -KNOCK_VX;  // away from the player
-        sound(c, e, sfx::QUICK_STUTTER_EXPLODE_A);
+        sound(c, e, sfx::SLOGRA_PAIN_B);
         sub(e, 2);
       }
       if (e.vy < CATCH_BELOW) L.ground_catchable = true;
@@ -791,7 +791,7 @@ void update_flyer(Enemy& e, EnemyContext& c) {
           move(e);
           e.vy = std::min(e.vy + FX(0.25), FX(6));
           if (flyer_land(e, c) || py(e) >= a.flyer_max_y) {
-            sound(c, e, sfx::FM_EXPLODE_B);
+            if (!L.meeting) sound(c, e, sfx::SLOGRA_PAIN_A);  // its cry (silent at the first meeting)
             sub(e, 2);
           }
           break;
@@ -802,7 +802,7 @@ void update_flyer(Enemy& e, EnemyContext& c) {
               sound(c, e, sfx::NOISE_SWEEP_DOWN_A);
               go(e, FS_DYING);
             } else {
-              sound(c, e, sfx::MAGIC_NOISE_SWEEP);
+              if (!L.meeting) sound(c, e, sfx::SLOGRA_PAIN_A);  // and again as it rises
               e.cycle = 0;
               sub(e, 3);
             }

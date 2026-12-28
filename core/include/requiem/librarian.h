@@ -47,6 +47,10 @@
 // guide comes in, with the talk or on a return visit, and the stage's song
 // is silent under it. The sound test stops it and starts it over as it shuts.
 // It ends as he walks out past the guide's mark.
+// Three lines are spoken in the shop, over the tune: Alucard's as a screen is
+// chosen (the sound test aside, which wants quiet), the librarian's thanks as
+// goods change hands, and his farewell. A line cuts short the one before it.
+// Nothing waits for them: the nod and the leaving keep their own times.
 // The menu's letters use the menu font; the original types them with the
 // BIOS font into a texture (func_us_801B0FBC).
 #include <cstdint>
@@ -74,7 +78,23 @@ constexpr int GUIDE_ID = 0x23, MENU_ID = 0x26;
 enum : uint8_t { PRIZE_VESSEL = 1, PRIZE_AXE_LORD = 2, PRIZE_ARCANA = 4, PRIZE_TUNIC = 8 };
 // What a menu entry opens (the label tables' order).
 enum Entry { BUY, TACTICS, ENEMY_LIST, SOUND_TEST, EXIT, SELL_GEM };
+// The lines spoken in the shop (music ids).
+constexpr int VO_INTERESTED = 0x3A9, VO_THANKS = 0x3AD, VO_FAREWELL = 0x3B2;
 }  // namespace librarian
+
+// What is being said in the shop. Heard only: nothing in play reads it.
+struct ShopVoice {
+  int line = 0;            // the line's music id, 0 none
+  int gap = 0, left = 0;   // frames of quiet before it (it cut another short), then of the line
+  int over = 0;            // the talk's own line that it speaks over
+  bool active() const { return line != 0; }
+  int heard() const { return gap ? 0 : line; }
+  void say(int id);
+  void stop() { line = gap = left = 0; }
+  void update();
+  static constexpr int kGap = 4;    // the disc's drive takes as long to fall silent
+  static constexpr int kTail = 20;  // and holds this long after a line's end
+};
 
 struct LibrarianScene {
   // An animation as the original steps it (frames to hold, picture).
@@ -135,6 +155,7 @@ struct LibrarianScene {
   Status* lists_status = nullptr;
   int music = -1;
   bool tune = false;              // the librarian's own tune plays
+  ShopVoice voice;
 
   void place_chair(int room_x, int room_y, bool alucard);
   void spawn(int id, bool met);  // an actor the script brings in
