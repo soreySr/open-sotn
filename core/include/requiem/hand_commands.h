@@ -8,6 +8,7 @@
 //
 // "Forward" and "back" are fixed when a command begins, so turning round in
 // the middle of one doesn't lose it.
+#include <cstddef>
 #include <array>
 #include <cstdint>
 
