@@ -123,6 +123,7 @@ add_library(requiem_core STATIC
   src/render_chapel_glass.cpp
   src/chapel_enemies.cpp
   src/chapel_works.cpp
+  src/chapel_shortcut.cpp
   src/keep_works.cpp
   src/mine_works.cpp
   src/catacombs_works.cpp

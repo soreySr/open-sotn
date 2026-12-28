@@ -195,7 +195,7 @@ void draw_quarters(Framebuffer& fb, const Mechanisms* mechs, int cam_x, int cam_
   if (!mechs || z1 <= z0) return;
   auto now = [&](int z) { return z >= z0 && z < z1; };
   for (const Mechanism& m : mechs->list) {
-    if (m.kind < Kind::OxWall || m.gone) continue;
+    if (m.kind < Kind::OxWall || m.kind > Kind::ArGateBase || m.gone) continue;
     const int sx = fx_floor(m.x) - cam_x, sy = fx_floor(m.y) - cam_y;
     switch (m.kind) {
       case Kind::OxPrisoner:

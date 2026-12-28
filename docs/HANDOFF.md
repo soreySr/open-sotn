@@ -56,6 +56,54 @@ To run on the Mac:
    highest screen, and a wide window. Wrong pictures: page 15's bank (step 1).
    Wrong colours: palettes 0x46 to 0x4B (moon, clouds) or those in
    `top.tower_*_cuts`.
+- The Castle Keep's backdrop: the turning clock tower (`clock_tower_3d`, top
+  type 25) and the clouds (`keep_clouds`, type 26). No code handles either.
+- Dust on a hard landing, and echo on sounds (sections below).
+
+## Done 2026-12-28: the statue and block of the chapel's short cut
+
+Engine only: the importer's version stays 45 and no new import is needed.
+Written and tested without a disc.
+
+- **What it does** (`chapel_shortcut.cpp`, after `st/e_dai_no2_shortcut.h`):
+  the way between the Royal Chapel and Olrox's Quarters is shut by a tall
+  block at the head of a slope, held there by a small statue under its ledge
+  (4 HP). Once the statue breaks, the block grinds 32 px down and across in
+  about two seconds, and he can jump over it. The castle remembers it
+  (`UpperFlag::ChapelShortcut`, the last flag now: a new one goes after it);
+  later visits find it open, even if he left while it slid.
+- **It opens from one side only, as in the original.** The statue takes no
+  hits if he is in the left half of the original's screen when it appears,
+  and it stands right of the block. So it is broken coming from Olrox's
+  Quarters; from the chapel the way is shut until then.
+- Nobody is shut in: each side keeps the way he came by, and the block pushes
+  him along as it slides. The map shows nothing of it: the original's table of
+  hidden ways (`map.passages`) has no line for this flag.
+- Older saves load, with the statue in place.
+- One difference: should the block meet a wall it stops, where the original
+  would go on grinding.
+- Tests: `tests/shortcut_tests.cpp` (its own program), in a made-up room.
+- The program that walked every way in and out of Olrox's Quarters did so with
+  this one open. Its walk from the chapel now needs the flag: in a save, add
+  1099511627776 (bit 40) to the number on the `upper` line.
+
+To run on the Mac (none of it could be run here):
+1. The build, ctest, the core tests with `REQUIEM_TABLES`, and
+   `tools/regression.sh` (no line should change).
+2. `grep -l '"name": "block"' CACHE/packs/*/rooms/dai_*` names the room. One
+   file, with one such object, is expected. None means that object type 25 of
+   dai isn't placed, and then nothing shuts the way.
+3. Go there from Olrox's Quarters. The pictures should be the block (frame 1)
+   and the statue (frame 2) of the chapel's own objects (`dai_ovl1`), the
+   block's foot on the slope's head. A wrong picture there means the room's
+   graphics bank differs from the one the set was cut with (`sprites.json`,
+   dai, set 1).
+4. Try to pass, break the statue, watch the block come to rest on the level
+   floor, and jump over it. Leave and come back: it must stand in the same
+   place. If it jumps to another, it stopped early on the slope: compare the
+   collision codes under it with `on_slope`.
+5. Save, load, and pass from the chapel. With another file whose statue is
+   whole, come from the chapel: no way through, and no blow reaches the statue.
 
 ## Done 2026-12-28: the Talisman's ghosts (the "Axe Lord armor's burst")
 
@@ -177,9 +225,8 @@ Left:
   too long. The bells don't. Changing it would alter many effects: listen first.
 - The librarian's tune (0x202, `ST/LIB/SEQ_LIB.SEQ`) could now play too: a line
   in `sounds.json` and the shop asking for it. Not done.
-- `block` (dai type 25) isn't part of the windows: with the statue it makes
-  (type 26), it bars the short cut to Olrox's Quarters until the statue is
-  broken. Not built.
+- `block` (dai type 25) isn't part of the windows: it bars the short cut to
+  Olrox's Quarters (built since, section "the statue and block" above).
 
 ## Done 2026-12-28: the endings after Richter's death
 

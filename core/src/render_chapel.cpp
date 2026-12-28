@@ -19,12 +19,14 @@
 #include "requiem/sprites.h"
 #include "requiem/game_tables.h"
 #include "requiem/room.h"
+#include "requiem/standin.h"
 
 namespace rq {
 
 extern int g_screen_off;
 extern std::string g_sprite_stage;
 extern const SpriteBank* g_sprite_bank;
+const SpriteSet* stage_overlay_set(int n);  // render.cpp
 
 namespace {
 
@@ -335,6 +337,20 @@ void draw_hippogryph_death(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y
 }
 
 }  // namespace
+
+// The short cut's block and statue (chapel_shortcut.cpp): frames 1 and 2 of
+// the stage's own objects. Without the pictures, the block, its ledge and the
+// statue as boxes where they stand or are hit.
+void draw_chapel_shortcut(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
+  if (const SpriteSet* set = stage_overlay_set(1); set && set->has_frame(1) && set->has_frame(2)) {
+    if (m.frame) draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, SpriteDraw{});
+    return;
+  }
+  const bool statue = m.kind == Mechanism::Kind::ShStatue;
+  const int x = sx + (statue ? m.box_dx : m.solid_dx), y = sy + (statue ? m.box_dy : m.solid_dy);
+  const int hw = statue ? m.half_w : m.solid_w, hh = statue ? m.half_h : m.solid_h;
+  draw_standin(fb, x - hw, y - hh, hw * 2, hh * 2, Standin::Platform);
+}
 
 void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::Hippogryph && e.step == 36) draw_hippogryph_death(fb, e, cam_x, cam_y);

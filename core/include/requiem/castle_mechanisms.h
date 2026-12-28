@@ -137,6 +137,7 @@ enum class UpperFlag : uint8_t {
   SwordBack,        // and 4: it has been called again since
   ChannelName,      // the Northern Channel's name has been shown (an original stage)
   MetMariaDai,      // MET_MARIA_IN_DAI: Maria's talk in the Royal Chapel (chapel_meeting.h)
+  ChapelShortcut,   // NO2_TO_DAI_SHORTCUT: the statue between Olrox's Quarters and the chapel is broken (chapel_shortcut.cpp)
 };
 
 struct CastleFlags {
@@ -335,6 +336,10 @@ struct Mechanism {
     // blocks, the broken doorways, the fountain, the arena's torches and gates.
     ArLift, ArLiftSwitch, ArLiftGate, ArShutter, ArShutterSwitch, ArCeiling, ArBlock, ArRubble, ArFountain, ArTorch,
     ArGate, ArGateGear, ArGateBase,
+    // The Royal Chapel's short cut to Olrox's Quarters (chapel_shortcut.cpp):
+    // the block that closes it, the ledge that juts from the block (no
+    // picture of its own) and the statue that holds the block up.
+    ShBlock, ShLedge, ShStatue,
   };
   Kind kind = Kind::Lever;
   int object = -1;              // the room object it came from (-1: thrown out by another)
@@ -631,6 +636,9 @@ class Mechanisms {
   // The Royal Chapel's moving parts (chapel_works.cpp).
   bool spawn_chapel(Mechanism& m, const Room::Object& o, Room& room);
   void update_chapel(Mechanism& m, Player& p, int cam_y);
+  // Its short cut to Olrox's Quarters (chapel_shortcut.cpp).
+  bool spawn_shortcut(const Room::Object& o, int index, const CastleFlags& f);
+  void update_shortcut(Mechanism& m, const Room& room, const Player& p, CastleFlags& f, uint32_t frame);
   // The Castle Keep's (keep_works.cpp).
   bool spawn_keep(Mechanism& m, Room& room, const CastleFlags& f);
   void update_keep(Mechanism& m, bool hit, Room& room, Player& p, int cam_y, CastleFlags& f,
