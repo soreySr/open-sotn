@@ -16,7 +16,7 @@
 // gold is short; 0 once bought). Confirm buys (or replays) the tactics.
 // TODO(verify): the tactics play a recorded fight (the original starts its
 // demo player, D_80097C98); there is no demo player yet, so a choice only
-// buys.
+// buys. The menu leaves Tactics out until there is one (librarian.cpp).
 //
 // The Enemy list: the bestiary's 146 entries in two columns, 7 rows shown
 // (73 rows), each name once the enemy has been struck (dashes until then).

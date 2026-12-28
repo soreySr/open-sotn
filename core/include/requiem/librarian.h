@@ -40,7 +40,8 @@
 // narrower for the first three), waits for the screen to hand it back the
 // "open" flag, then unfolds again over 24 frames.
 // Tactics, Enemy list and Sound test fold the card the same way and open
-// their screens (librarian_lists.h).
+// their screens (librarian_lists.h). Tactics is left out of the menu for
+// now (owner's decision, Dec 28 2026): there is no player for its fights.
 // The librarian's music and voice lines (no sound work yet).
 // The menu's letters use the menu font; the original types them with the
 // BIOS font into a texture (func_us_801B0FBC).

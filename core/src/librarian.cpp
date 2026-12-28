@@ -345,10 +345,12 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
   switch (m_step) {
     case M_SETUP: {
       entries.clear();
-      // A new game's list (the cleared game's adds the sound test).
+      // A new game's list (the cleared game's adds the sound test), without
+      // Tactics: its recorded fights can't be played yet, so it isn't sold.
       const size_t at = 8;
       if (kMenus.loaded())
-        for (int i = 0; i < kMenus[at] && i < 7; ++i) entries.push_back(kMenus[at + 1 + size_t(i)]);
+        for (int i = 0; i < kMenus[at] && i < 7; ++i)
+          if (const int e = kMenus[at + 1 + size_t(i)]; e != librarian::TACTICS) entries.push_back(e);
       if (entries.empty()) entries = {librarian::EXIT};
       rows_h = int(entries.size()) * 8 + 4;
       m_step = M_LABELS;
@@ -470,11 +472,14 @@ bool LibrarianScene::title(int (&cx)[4], int (&cy)[4], int (&u)[4], int (&v)[4])
   if (!menu || (m_step != M_FOLD && m_step != M_SCREEN && m_step != M_UNFOLD)) return false;
   const int t = m_t, h = rows_h, row = m_sel * 16;
   // The first two rows go left and down to the screen's corner; the rest
-  // straight down. The first three also narrow by a third of t.
+  // straight down. All but the two lists' titles narrow by a third of t
+  // (the original's first three rows; Tactics, the third, is left out).
   const bool aside = m_sel < 2;
   const int dy = t * ((aside ? h + 0x18 : h + 0x40) - row) / kFoldFrames;
   const int dx = aside ? t * -0x98 / kFoldFrames : 0;
-  const int trim = m_sel < 3 ? t / 3 : 0;
+  const int chosen = m_sel < int(entries.size()) ? entries[size_t(m_sel)] : librarian::EXIT;
+  const bool wide = chosen == librarian::ENEMY_LIST || chosen == librarian::SOUND_TEST;
+  const int trim = wide ? 0 : t / 3;
   const int top = t * (row + 2) / kFoldFrames, cut = t * (2 * h - (row + 0x15)) / kFoldFrames;
   const int x0 = dx + 0x96 + trim, x1 = dx + 0xEA - trim;
   const int y0 = kCardY - h + top + dy, y1 = kCardY + h - cut + dy;

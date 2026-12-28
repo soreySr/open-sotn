@@ -5583,6 +5583,30 @@ static void test_succubus(bool have_tables) {
 
 // The arena of the Minotaur and the Werewolf (arena_scene.h, arena.cpp): the
 // talk's cues, then the fight without a script, to its end.
+// The librarian's menu (your disc's list) leaves Tactics out, and the
+// Enemy list, now on its row, still opens its own screen.
+static void test_librarian_menu() {
+  LibrarianScene s;
+  s.here = s.menu = true;
+  Status st;
+  s.lists_status = &st;
+  uint32_t flags = librarian::F_MENU;
+  uint8_t prizes = 0;
+  const auto frames = [&](int n, uint16_t press) {
+    for (int i = 0; i < n; ++i) {
+      const uint16_t b = i == 0 ? press : 0;
+      s.update({}, flags, prizes, false, false, false, b, b);
+    }
+  };
+  frames(80, 0);
+  const std::vector<int> want = {librarian::BUY, librarian::SELL_GEM, librarian::ENEMY_LIST, librarian::EXIT};
+  CHECK(s.entries == want && s.rows_h == 36, "buy, sell, enemy list, exit (%zu)", s.entries.size());
+  frames(2, BTN_DOWN);
+  frames(2, BTN_DOWN);
+  frames(2, BTN_JUMP);
+  CHECK(s.lists.screen() == LibrarianLists::ENEMIES, "the third row opens the enemy list (%d)", int(s.lists.screen()));
+}
+
 static void test_arena(bool have_tables) {
   {
     ArenaScene s;
@@ -5971,6 +5995,7 @@ int main() {
   test_scylla(have_tables);
   test_succubus(have_tables);
   test_richter(have_tables);
+  if (have_tables) test_librarian_menu();
   test_arena(have_tables);
   test_hallway_lights();
   test_lightning();

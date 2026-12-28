@@ -226,9 +226,11 @@ the core tests guard the importer's output. A developer cache:
     and `librarian.gems` tables), Tactics (bosses met and bought), the Enemy
     list with each enemy's page (`enemy_book.json` and `enemy_pictures.bin`
     from the enemy table and MONSTER.BIN; an enemy counts once struck,
-    `enemy.book_lookup`), and the Sound test. TODO(verify): the tactics'
-    recorded fights (no demo player), the page's picture and notes places,
-    and bosses met only counted when beaten.
+    `enemy.book_lookup`), and the Sound test. The menu leaves Tactics out
+    (owner's decision, Dec 28 2026: cut for now): its recorded fights have
+    no demo player. Its screen, tables and saved bits stay, so old saves
+    load and it can come back; bosses met are only counted when beaten.
+    TODO(verify): the page's picture and notes places.
   - Objects: breakables and candle tables (`lib.candle_table*`), and the
     backdrops (`render_library_bg.cpp`): distant shelves, bookcases,
     furniture and the columns' shadows, cut from texture page 0xF
