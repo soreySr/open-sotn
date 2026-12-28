@@ -116,6 +116,14 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
 // types into `pack_dir`/art/<stage>.stage.json, as content/importer/stage_data.json says.
 bool import_stage_data(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
+// Reads the endings' scenery, palettes and credits into `pack_dir`/sprites
+// (sel*, credits.txt), as content/importer/ending.json says.
+bool import_ending(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+// Copies the endings' two films (movie.h) into `pack_dir`/sprites, and their
+// sound into `pack_dir`/music, which import_music must have filled already.
+// A film the disc doesn't have is left out: the ending goes on without it.
+bool import_movies(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
 // Reads each stage's cutscene scripts, tables and portraits into
 // `pack_dir`/sprites (<stage>_cutscene.bin, <stage>_portraits.isprites), as
 // content/importer/cutscene.json says. No BIOS needed.

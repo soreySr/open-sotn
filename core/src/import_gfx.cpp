@@ -1,5 +1,6 @@
 #include "requiem/import_gfx.h"
 
+#include <algorithm>
 #include <fstream>
 
 namespace rq {
@@ -86,6 +87,34 @@ void apply_graphics_list(Vram& vram, const Memory& dra, uint32_t lists, int numb
   }
 }
 
+void apply_stage_bank(Vram& vram, const Memory& ovl, uint32_t banks, int index) {
+  if (!ovl.has(banks, 4 * size_t(index + 1))) return;
+  const uint32_t bank = ovl.u32(banks + 4 * uint32_t(index));
+  const int kind = ovl.has(bank, 4) ? int(ovl.u32(bank)) : -1;
+  for (uint32_t e = bank + 4; ovl.has(e, 12) && ovl.u32(e) != 0xFFFFFFFF; e += 12) {
+    const uint32_t xy = ovl.u32(e), wh = ovl.u32(e + 4), data = ovl.u32(e + 8);
+    int x = int(xy >> 16), y = int(xy & 0xFFFF), w = int(wh >> 16), h = int(wh & 0xFFFF);
+    if (x >= 1024 || y >= 512) { x = int(xy & 0xFFFF); y = int(xy >> 16); w = int(wh & 0xFFFF); h = int(wh >> 16); }
+    std::vector<uint8_t> px;
+    int words = 0;
+    if (kind == 4) {
+      px = unpack_graphics(*ovl.bytes, data - ovl.base);
+      words = w / 4;
+    } else {
+      const int bits = kind == 2 ? 8 : kind == 3 ? 16 : 4;
+      words = w * bits / 16;
+      const size_t from = data - ovl.base, want = size_t(words) * size_t(h) * 2;
+      if (from < ovl.bytes->size())
+        px.assign(ovl.bytes->begin() + long(from), ovl.bytes->begin() + long(std::min(ovl.bytes->size(), from + want)));
+    }
+    for (int r = 0; r < h; ++r)
+      for (int k = 0; k < words; ++k) {
+        const size_t o = (size_t(r) * size_t(words) + size_t(k)) * 2;
+        if (o + 2 <= px.size() && y + r < 512 && x + k < 1024) vram.set(x + k, y + r, uint16_t(px[o] | px[o + 1] << 8));
+      }
+  }
+}
+
 uint32_t console_argb(uint16_t c) {
   if (c == 0) return 0;
   const uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
@@ -163,6 +192,19 @@ bool write_index_set(const std::string& path, const std::vector<IndexFrame>& fra
     }
   }
   return bool(f);
+}
+
+bool write_palettes(const std::string& path, const std::vector<std::pair<int, std::vector<uint16_t>>>& palettes) {
+  std::vector<uint8_t> b{'R', 'Q', 'P', 'L'};
+  const auto put = [&](size_t v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
+  put(palettes.size());
+  put(0);
+  for (const auto& [n, colours] : palettes) {
+    put(size_t(n));
+    for (size_t k = 0; k < 16; ++k) put(k < colours.size() ? colours[k] : 0);
+  }
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  return bool(f.write(reinterpret_cast<const char*>(b.data()), std::streamsize(b.size())));
 }
 
 // A frame of an animation set: a count, then 22-byte parts (flags, x, y,

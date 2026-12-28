@@ -32,6 +32,7 @@ the core tests guard the importer's output. A developer cache:
 | Save coffin, red door, sub-weapons and spells (`import_extras.cpp`, `content/importer/extras.json`) | done |
 | Enemy stats (`import_enemies.cpp`, `enemies.json`); stage data tables (`import_stage_data.cpp`, `stage_data.json`) | done |
 | Cutscenes: scripts, event lists, portraits, speakers, spoken line lengths, actor animations (`import_cutscene.cpp`, `cutscene.json`; no BIOS) | done |
+| The endings after Richter's death (`import_ending.cpp`, `ending.json`; the talk is `sel` in `cutscene.json`): the cliff's backdrop, water and foreground, Maria, their palettes and the credits' text (`credits.txt`). Its two films (`END_WS.STR`, `TYK_WS.STR`: `import_movies.cpp`, `movie.cpp`) are copied still compressed, their sound beside the songs. Written without a disc: see `docs/HANDOFF.md` | to check on the Mac |
 | pack.json names everything imported (sprite sets, objects, items, menu, map, save coffin, enemies, stage data); the game's import alone plays identically to the Python pack (gameplay hashes and frames, every room with the sweep, idle and tour scripts) | done |
 | Sound effects: every sound bank (WAV + bank.txt), sfx.txt, scripts.txt (`import_sounds.cpp`, `sounds.json`) | done |
 | Tunes kept as notes: the confessional's bells, copied as they are (`audio/seq_204.seq`), with their bank, volume and echo in sequences.txt (`sounds.json`, "sequences"; `sequence.h`). Written without a disc: to check | to check |

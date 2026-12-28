@@ -12,7 +12,7 @@
 //   0x1B at half Richter's strength: walks him to the far side of the room,
 //        facing Richter, still until he has finished laughing;
 //   0x1A Richter has fallen: the picture flickers white, the talk, a slow
-//        white out. The bad ending: back to the title screen;
+//        white out. The bad ending follows (ending.h);
 //   0x19 the orb is broken: he is turned to Richter; once Shaft's shade has
 //        spoken the picture goes white, and he is in the throne room.
 // The throne room (stage top):

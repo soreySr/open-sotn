@@ -19,6 +19,7 @@
 #include "requiem/pickups.h"
 #include "requiem/enemy.h"
 #include "requiem/framebuffer.h"
+#include "requiem/ending.h"
 #include "requiem/front_end.h"
 #include "requiem/game_over.h"
 #include "requiem/menu_graphics.h"
@@ -442,6 +443,14 @@ class Game {
   const FrontEnd* front_end() const { return front_.get(); }
   // The game over screen, while it is on (game_over.h).
   const GameOver* game_over() const { return over_.get(); }
+  // The endings after Richter's death (ending.h). When one is over the title
+  // screen opens (in a test run, with none to open, the room starts over).
+  // Freed is only its film; the throne room follows.
+  void start_ending(Ending::Kind kind);
+  const Ending* ending() const { return ending_.get(); }
+  // Whether the picture is one of the original's wider modes, squeezed on a
+  // television to the shape of the game's own (the front end, the credits).
+  bool squeezed() const { return front_ || (ending_ && ending_->canvas_width() != ORIGINAL_SCREEN_W); }
   bool on_title_screen() const { return front_ && front_->screen() == FrontEnd::Screen::Title; }
   // Touch only, no controller: the title asks for a tap (front_end.h).
   void set_tap_to_start(bool on) { tap_to_start_ = on; if (front_) front_->set_tap_to_start(on); }
@@ -479,6 +488,7 @@ class Game {
 
  private:
   void step_front_end(uint16_t held);
+  void step_ending(uint16_t held);
   bool write_save_here(std::string& error);
   void draw_save_box(Framebuffer& fb) const;
   std::unique_ptr<SaveCoffinData> coffin_data_;
@@ -489,6 +499,10 @@ class Game {
   mutable SaveCoffin::Picture coffin_pic_;
   SaveCoffin::Frame coffin_frame_;
   std::unique_ptr<FrontEnd> front_;
+  std::unique_ptr<Ending> ending_;  // while one plays
+  CreditsText credits_;
+  std::string films_[2];  // the endings' films in the pack (movie.h): after his death, and freed; "" none
+  void enter_throne_room(bool from_black);
   MenuGraphics menu_gfx_;
   SaveStore saves_;
   FrontSettings front_settings_;

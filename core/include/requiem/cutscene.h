@@ -47,6 +47,12 @@
 // the menu font's letters are copied whole, 8 px apart, from 8 px in. Each
 // line break ends the frame.
 //
+// The open box (the endings' talk on the cliff, CutsceneData::style 2;
+// src/st/sel/cutscene.c): it opens as the compact one does, but the grey tile
+// stays under the panel; the letters are the menu font's, copied whole as
+// there; portraits, names, places and the scrolling fifth line are as in the
+// swept box. Start doesn't skip it.
+//
 // TODO(verify): the CD seek before a line starts (kVoiceSeekFrames, 0 here);
 // what SET_UNK_92 (sound 0x92, sent as the scene opens) does to the stream
 // (stops the music here); the name's letter spacing (kNameGap, kNameSpace);
@@ -79,7 +85,7 @@ struct CutsceneData {
   // The variables the scripts' switches read, by name (RQCS 3): where each
   // lives in the stage, so the game can give the runner its value.
   std::map<std::string, uint32_t> vars;
-  // How the box looks (RQCS 4): 0 the swept red box, 1 the compact one.
+  // How the box looks (RQCS 4): 0 the swept red box, 1 the compact one, 2 the open one.
   int style = 0;
   bool empty() const { return scripts.empty(); }
   // The byte at an original address (0 outside every segment).
@@ -126,6 +132,7 @@ struct Dialogue {
   int text_palette = 0x1A1;
   bool menu_font = false;        // the BIOS font isn't converted: menu letters
   bool compact = false;          // the compact box (CutsceneData::style 1)
+  bool open_box = false;         // the open box (CutsceneData::style 2)
   std::array<Strip, kLines> strips{};
   int anim_timer = 0;
   // Portrait and name.
@@ -141,6 +148,7 @@ struct Dialogue {
   // Sound: the line playing (a sound ID from 0x300) and frames left.
   int voice = 0, voice_left = 0, voice_wait = 0;
   bool stream_stopped = false;   // the music channel held silent
+  int last_stream = 0;           // the last song or line the script put on (0: it stopped it)
   int missing_glyphs = 0;        // letters typed that the font has no picture for (diagnostics)
   std::vector<int> sfx;          // effects started this frame
   std::vector<CutsceneSpawn> spawns;  // actors brought in this frame
@@ -169,7 +177,8 @@ struct Dialogue {
   void run_script(const CutsceneData& data, uint32_t& flags);
   void new_line();
   void put_char(int sjis);
-  void put_menu_char(int sjis);
+  void put_menu_char(int ascii);
+  bool whole_letters() const { return compact || open_box; }
   void open_compact_box();
 };
 

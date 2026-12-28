@@ -574,6 +574,17 @@ bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
     }
   }
   {
+    std::string credits_err;
+    if (!load_credits(dir + "/credits.txt", credits_, credits_err)) credits_ = CreditsText{};
+    // The films stay on the disk until one is wanted.
+    const char* const names[2] = {"end_ws", "tyk_ws"};
+    for (int k = 0; k < 2; ++k) {
+      films_[k] = dir + "/" + names[k] + ".rqmv";
+      std::error_code ec;
+      if (!std::filesystem::exists(films_[k], ec)) films_[k].clear();
+    }
+  }
+  {
     std::string hud_err;
     if (!load_hud_layout(dir + "/hud.txt", hud_layout_, hud_err)) hud_layout_ = HudLayout{};
   }
@@ -2571,6 +2582,7 @@ void Game::update_chapel_meeting() {
 int Game::music_id() const {
   if (front_) return front_->music();
   if (over_) return over_->music();
+  if (ending_) return ending_->stream;
   if (familiar_voice_.speaking()) return familiar_voice_.line;  // a familiar has something to say
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
@@ -2862,7 +2874,7 @@ bool Game::scene_quiet() const {
 
 int Game::music_volume() const {
   const int level = front_settings_.music;  // the options' music volume, 0-10
-  if (front_) return 128 * level / 10;
+  if (front_ || ending_) return 128 * level / 10;
   if (over_) return over_->volume(128 * level / 10);
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
   if (subs_.time_stop > 0) return 0;  // it plays on unheard while the stopwatch holds time
@@ -3091,6 +3103,10 @@ void Game::step(const InputFrame& input) {
   }
   if (over_) {
     step_game_over(input.held);
+    return;
+  }
+  if (ending_) {
+    step_ending(input.held);
     return;
   }
   // The palette effects run every frame, paused or not (only the colours).
@@ -4373,16 +4389,57 @@ void Game::finish_richter_scene() {
   if (ric_.end == RichterFight::End::Freed) {
     status_.record(RichterScene::kEvent);
     castle_flags_.set(UpperFlag::SavedRichter);
-    const int throne = room_named("top_02");
-    if (throne < 0) { richter_scene_ = RichterScene{}; return; }
-    player_.vx = player_.vy = 0;
+    if (!films_[1].empty()) start_ending(Ending::Kind::Freed);
+    else enter_throne_room(false);
+  } else {
+    start_ending(castle_flags_.met_maria_cen ? Ending::Kind::Bad : Ending::Kind::Worst);
+  }
+}
+
+// The white over the last room lifts there; after the film, black does.
+void Game::enter_throne_room(bool from_black) {
+  const int throne = room_named("top_02");
+  if (throne < 0) { richter_scene_ = RichterScene{}; return; }
+  player_.vx = player_.vy = 0;
+  if (!from_black) {
     enter_teleport(throne, RichterScene::kThroneX, RichterScene::kThroneY);
     richter_scene_.white = 255;
-  } else if (settings_read_) {
-    open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
-  } else {
-    dying_ = 1;  // no title screen to go to (a test run): the room starts over
+    return;
   }
+  richter_scene_.white = 0;
+  transition_ = Transition{};
+  transition_.phase = Transition::FADE_OUT;
+  transition_.fade = 0xFF;
+  transition_.target = throne;
+  transition_.teleport = true;
+  transition_.tx = RichterScene::kThroneX;
+  transition_.ty = RichterScene::kThroneY;
+}
+
+void Game::start_ending(Ending::Kind kind) {
+  front_.reset();
+  dialogue_ = Dialogue{};
+  const auto cs = cutscenes_.find("sel");
+  ending_ = std::make_unique<Ending>();
+  ending_->start(kind, cs != cutscenes_.end() ? &cs->second : nullptr, &credits_, &glyphs_);
+  Movie film;
+  std::string error;
+  if (const std::string& path = films_[kind == Ending::Kind::Freed ? 1 : 0]; !path.empty() && film.load(path, error))
+    ending_->show(std::move(film));
+}
+
+void Game::step_ending(uint16_t held) {
+  constexpr uint16_t ENDS_FILM = BTN_START | BTN_JUMP | BTN_ATTACK2;
+  ending_->step((held & ~raw_prev_ & ENDS_FILM) != 0);
+  for (int id : ending_->sounds) play_sfx(id);
+  ++frame_;
+  prev_held_ = raw_prev_ = held;
+  if (!ending_->over()) return;
+  const bool freed = ending_->kind == Ending::Kind::Freed;
+  ending_.reset();
+  if (freed) { enter_throne_room(true); return; }
+  if (settings_read_) open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
+  else dying_ = 1;  // no title screen to go to (a test run): the room starts over
 }
 
 // The throne: past the edge of the picture Alucard walks on by himself, into
@@ -4811,6 +4868,13 @@ void Game::render(Framebuffer& fb) const {
     over_->draw(fb, &menu_gfx_, front_settings_.shape == FrontSettings::Fit);
     return;
   }
+  if (ending_) {
+    const int w = view_w_ * ending_->canvas_width() / ORIGINAL_SCREEN_W;
+    if (fb.width() != w || fb.height() != SCREEN_H) fb.resize(w, SCREEN_H);
+    if (sprites_) sprites_->select_stage("sel");
+    draw_ending(fb, *ending_, sprites_.get(), player_anims_.get());
+    return;
+  }
   if (menu_.showing()) {
     // The menu is the original's 384 x 240, never squeezed: in a picture of
     // the view's shape at least that big (taller than 240 when the view is
@@ -5237,6 +5301,7 @@ uint64_t Game::state_hash() const {
   mix(uint32_t(beaten_guards_));
   // (Each left out while it isn't there, so older hashes hold.)
   if (ric_.active) mix(ric_.hash());
+  if (ending_) mix(ending_->hash());
   if (lair_.active) mix(lair_.hash());
   if (castle_flags_.warps) mix(uint32_t(castle_flags_.warps) | 0xB0000000u);
   if (warp_.active) mix(warp_.hash());

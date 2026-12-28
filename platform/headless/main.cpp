@@ -51,6 +51,7 @@ struct Options {
   Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
   bool tap = false;       // --tap-to-start: the title as with no controller
   std::string front_end;  // --front-end DIR: start at the title screen, saves in DIR
+  std::string ending;     // --ending worst|bad|freed: start with that ending
   std::string menu;       // --menu FILE: the front end's pictures (menu.rqmn)
 };
 
@@ -87,6 +88,8 @@ void usage() {
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
       "  --tap-to-start        (with --front-end) the title as on a touch screen\n"
+      "  --ending KIND         play an ending: worst (Alucard alone), bad (with Maria) or\n"
+      "                        freed (the film, then the throne room)\n"
       "  --menu FILE           the front end's pictures (menu.rqmn from the importer)");
 }
 
@@ -122,6 +125,10 @@ bool parse_args(int argc, char** argv, Options& o) {
       else { std::fprintf(stderr, "--aspect wants W:H or original\n"); return false; }
     }
     else if (a == "--csv") o.csv = next();
+    else if (a == "--ending") {
+      o.ending = next();
+      if (o.ending != "worst" && o.ending != "bad" && o.ending != "freed") { std::fprintf(stderr, "--ending wants worst, bad or freed\n"); return false; }
+    }
     else if (a == "--world") o.world = next();
     else if (a == "--packs") o.packs.push_back(next());
     else if (a == "--disc-cache") { o.disc_cache = next(); o.layers = true; }
@@ -201,6 +208,7 @@ int main(int argc, char** argv) {
       game.open_front_end(o.front_end, 12345);
     }
     if (o.place) game.place_player(o.place_x, o.place_y);
+    if (!o.ending.empty()) game.start_ending(o.ending == "bad" ? Ending::Kind::Bad : o.ending == "freed" ? Ending::Kind::Freed : Ending::Kind::Worst);
     return true;
   };
   Game game;

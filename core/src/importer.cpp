@@ -174,12 +174,15 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
 
   report("Cutscenes", 0.75f);
   if (!import_cutscenes(disc, content_dir, pack.string(), error)) return false;
+  if (!import_ending(disc, content_dir, pack.string(), error)) return false;
 
   report("Sound effects", 0.8f);
   if (!import_sounds(disc, content_dir, pack.string(), error)) return false;
 
   report("Music", 0.85f);
-  if (!import_music(disc, content_dir, pack.string(), progress, user, 0.85f, 0.99f, error)) return false;
+  if (!import_music(disc, content_dir, pack.string(), progress, user, 0.85f, 0.98f, error)) return false;
+  report("The films", 0.98f);
+  if (!import_movies(disc, content_dir, pack.string(), error)) return false;
 
   // The pack names what has been imported.
   {
