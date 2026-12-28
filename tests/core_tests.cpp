@@ -6031,6 +6031,45 @@ static void test_succubus(bool have_tables) {
 
 // The arena of the Minotaur and the Werewolf (arena_scene.h, arena.cpp): the
 // talk's cues, then the fight without a script, to its end.
+// The librarian's own tune: from the guide's coming until he leaves, but for
+// the sound test.
+static void test_librarian_tune() {
+  LibrarianScene s;
+  s.here = true;
+  Status st;
+  s.lists_status = &st;
+  uint32_t flags = 0;
+  uint8_t prizes = 0;
+  LibrarianScene::View at;
+  at.x = 0xC0;
+  const auto frames = [&](int n, uint16_t press = 0) {
+    for (int i = 0; i < n; ++i) {
+      const uint16_t b = i == 0 ? press : 0;
+      s.update(at, flags, prizes, false, false, false, b, b);
+    }
+  };
+  frames(5);
+  CHECK(!s.tune, "not before the guide is in");
+  s.spawn(librarian::GUIDE_ID, true);
+  frames(5);
+  CHECK(s.tune && s.music < 0, "with the guide");
+  flags |= librarian::F_SCREEN;
+  s.lists.open(LibrarianLists::SOUNDS);
+  frames(60);
+  CHECK(!s.tune && s.music == 0, "silence in the sound test (%d)", s.music);
+  frames(3, BTN_BACKDASH);
+  CHECK(s.tune && s.music == 0, "over again as it shuts");
+  frames(60);
+  CHECK(!s.lists.active() && s.tune && s.music < 0, "and on after it");
+  s.lists.open(LibrarianLists::ENEMIES);
+  flags = librarian::F_SCREEN;
+  frames(60);
+  CHECK(s.tune, "the enemy list leaves it playing");
+  at.x = 0x100;
+  frames(2);
+  CHECK(!s.tune, "gone as he leaves");
+}
+
 // The librarian's menu (your disc's list) leaves Tactics out, and the
 // Enemy list, now on its row, still opens its own screen.
 static void test_librarian_menu() {
@@ -7655,6 +7694,22 @@ static void test_echo_import() {
   const auto& tones = lib.banks.at("SD_ZKNO3").tones;
   CHECK(lib.echo == r, "the echo's setting");
   CHECK(tones.size() == 3 && !tones[0].echo && tones[1].echo && tones[2].echo, "the instruments marked for it");
+  CHECK(lib.sequences.empty(), "no tunes on that disc");
+  // The librarian's tune, on the shared bank: its row in the table of tunes
+  // says how loud, how deep an echo, which bank, and that it ends.
+  std::vector<uint8_t> notes{'p', 'Q', 'E', 'S', 0, 0, 0, 1, 0, 60, 0x0F, 0x42, 0x40, 4, 2, 5, 0xFF, 0x2F, 0};
+  files["ST/LIB/SEQ_LIB.SEQ"] = notes;
+  std::vector<uint8_t>& settings = files["DRA.BIN"];
+  settings[0x1D1E6] = 90;
+  settings[0x1D1E7] = 40;
+  const SoundLibrary with = import("tune");
+  CHECK(with.sequences.size() == 1 && with.sequences.count(0x202), "the tune");
+  if (with.sequences.count(0x202)) {
+    const auto& s = with.sequences.at(0x202);
+    CHECK(s.bytes == notes && s.bank == "SD_COMMON" && s.volume == 90 && s.reverb == 40 && s.once, "as its row says");
+  }
+  settings[0x1D1E8] = 0x30;  // another bank: not the table we take it for
+  CHECK(import("moved").sequences.empty(), "left out if the table isn't there");
   put16(files["SLUS_000.67"], 0x23DB8 + 3 * 68 + 4 + 20, 0x400);  // too short to be the one
   CHECK(import("other").echo == ReverbRegisters{}, "something else there: no echo, and none left from before");
 }
@@ -7991,6 +8046,7 @@ int main() {
   test_ending();
   test_films();
   if (have_tables) test_librarian_menu();
+  test_librarian_tune();
   test_arena(have_tables);
   test_hallway_lights();
   test_lightning();
