@@ -4,6 +4,7 @@
 // decode what the player's disc holds into ordinary pictures.
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace rq {
@@ -48,11 +49,19 @@ void place_game_graphics(Vram& vram, const Memory& dra, const std::vector<uint8_
 // picks one) unpacked into video memory.
 void apply_graphics_list(Vram& vram, const Memory& dra, uint32_t lists, int number);
 
+// One of a stage program's graphics banks (`banks` is their table) drawn into
+// video memory: a kind word (4: compressed; 1, 2, 3: raw 4, 8 or 16 bits a
+// pixel), then entries of (x << 16 | y, width << 16 | height, data) until
+// 0xFFFFFFFF.
+void apply_stage_bank(Vram& vram, const Memory& ovl, uint32_t banks, int index);
+
 // A picture kept as palette indices (RQIX): each frame is a few
 // rectangles, each with its palette number and one index byte a pixel.
 struct IndexPart { int x, y, w, h, palette; std::vector<uint8_t> index; };
 using IndexFrame = std::vector<IndexPart>;
 bool write_index_set(const std::string& path, const std::vector<IndexFrame>& frames);
+// Colour tables by number, 16 colours each (RQPL).
+bool write_palettes(const std::string& path, const std::vector<std::pair<int, std::vector<uint16_t>>>& palettes);
 // One animation frame's parts cut from video memory, flips and trims applied.
 IndexFrame read_index_frame(const Memory& m, uint32_t ptr, const Vram& vram, int shift);
 

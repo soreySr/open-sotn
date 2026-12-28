@@ -3,6 +3,74 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the endings after Richter's death
+
+Importer version 43 (another branch may raise it too: keep one number above
+both). The owner asked for them, which replaces "Richter killed fades to the
+title screen". Written and tested without a disc.
+
+What the original does (decomp: `boss/bo6/e_cutscene_actors.c`,
+`dra/game_handlers.c` HandleEnding, `st/sel/ending.c`, `cutscene.c`,
+`credits.c`):
+
+| Richter | Which | What follows |
+| --- | --- | --- |
+| killed, Maria not met in the Center | worst | video END_WS.STR; Alucard alone on the cliff; credits; title |
+| killed, she was met there | bad | the same, with Maria on the cliff |
+| freed | none | video TYK_WS.STR, then the throne room and the inverted castle |
+
+Here now: white sinks to black, the cliff with its talk, the credits, and the
+title screen. No button cuts it short, as in the original. Nothing is saved.
+
+- `ending.h` / `ending.cpp` (the course of it, Alucard's and Maria's moves, the
+  credits' roll), `render_ending.cpp`, `import_ending.cpp` with `ending.json`;
+  the talk is `sel` in `cutscene.json`. `Game::start_ending`, `step_ending`;
+  `finish_richter_scene` picks which.
+- The dialogue has a third box, "open" (`CutsceneData::style` 2). A script's
+  jump tables can be measured by the importer (`"switch_cases": "auto"`).
+- `requiem_headless --ending worst|bad` plays one straight away.
+- `apply_stage_bank` moved from `import_sprites.cpp` to `import_gfx.cpp`.
+- Tests: `test_ending` writes a made-up disc and imports it; ctest
+  `no_assets_ending_worst` and `_bad`.
+
+To run on the Mac:
+- `requiem_disc import CUE DIR`. The offsets in `ending.json` and `sel` come
+  from the decomp's file maps, not from a disc. Look for
+  `sel_cutscene.bin: 1 script(s) ... 3 portraits ... 8 actor animations`
+  and `the endings: N palettes, N credits lines`. A wrong place stops the
+  import with a message naming it.
+- The core tests with `REQUIEM_TABLES` (`test_richter` now goes on into the
+  ending), `tools/regression.sh` (no line should change), both stand-in sweeps.
+- `requiem_headless --disc-cache DIR --ending worst --frames 12000
+  --dump-every 120 --sheet FILE` (outside the project), and `bad`; then build
+  the app (re-run CMake for Xcode: there are new files), which wasn't compiled
+  here.
+
+To look at against the original game:
+- Which song plays under the credits, and that it does: the talk's script has
+  to start it, as nothing in the original's credits code does.
+- He and she stop dead at the left (x 64 or 32) while the picture darkens, as
+  the decomp's code reads.
+- The backdrop's 224 rows, the glitter on the water, the cliff's place.
+- The talk's pace, the letters in the box (menu font).
+
+Left:
+- **The two videos.** Each is a PlayStation movie (.STR: 740 and 545 frames,
+  with its sound in between). They need: their raw sectors copied by the
+  importer, a decoder for the console's picture format (variable-length codes,
+  inverse cosine transform, colour conversion), and the sound, which
+  `xa_audio.cpp` can already decode. END_WS belongs in `Ending` between
+  Whiteout and Cliff; TYK_WS before the throne room. Whether Start skips them
+  isn't known: `PlayMovie` isn't decompiled.
+- The credits' letters are the console's own in the original (12 x 16, not on
+  the disc); here they are the menu's 8 x 8 letters in the same places.
+- The good endings (with Richter) wait for the inverted castle; their talk is
+  imported with the rest.
+- Seen in passing: opcode 24 of the cutscene scripts waits until a flag is SET
+  in the original, in every stage; `cutscene.cpp` waits until it is clear. The
+  open box follows the original; the other stages were left as they are, since
+  their scenes were checked with the disc.
+
 ## Done 2026-12-28: no test relics, his death, being flung
 
 Engine only: the importer's version stays 42, so no new import. Written and
@@ -387,7 +455,7 @@ Done: the walk to the throne (`Game::check_throne_trigger`), the fight, both end
 - `richter_weapons.cpp`: the whip's links, cross, axe, holy water and its flames, the crashes (cross, storm, book,
   agunea) and Shaft's orb. `render_richter.cpp` draws what isn't a plain sprite.
 - `richter_scene.cpp`: who holds Alucard's buttons in the talks, the white outs, Richter and Maria at the throne.
-- Endings (owner's decision): Richter killed fades to the title screen; the orb broken (seen and struck only with the
+- Endings: Richter killed leads to the cliff and the credits (`ending.h`, first section); the orb broken (seen and struck only with the
   Holy Glasses on) frees him, records event 14 and UpperFlag::SavedRichter, plays the throne talk and lets Alucard go
   in the normal castle. The end of that talk sets `inverted_open`.
 - Alucard dying in the room starts the room over, talk included, as in the other bosses' rooms.

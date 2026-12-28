@@ -808,7 +808,7 @@ int main(int argc, char** argv) {
     int out_w = 0, out_h = 0;
     SDL_GetCurrentRenderOutputSize(renderer, &out_w, &out_h);
     TouchRect area{0, 0, float(out_w), float(out_h)};
-    const double shape = (game && !importer && game->front_end_active()) ? double(game->view_width()) / SCREEN_H
+    const double shape = (game && !importer && game->squeezed()) ? double(game->view_width()) / SCREEN_H
                                                                          : double(fb.width()) / fb.height();
     auto place = [&](const TouchRect& r) {
       float h = r.h, w = float(h * shape);

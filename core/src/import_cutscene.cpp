@@ -14,7 +14,7 @@
 // line count, per line u16 sound ID, u16 frames, u8 volume; u16 actor
 // animation count, per animation u16 length, bytes; u16 variable count,
 // per variable u8 name length, name, u32 address (version 3); u8 the box's
-// style, 0 swept or 1 compact (version 4).
+// style, 0 swept, 1 compact or 2 open (version 4).
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -102,7 +102,19 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
     // one address per value it can take) is walked up to its stage's
     // script_end instead of its end opcode, its tables `switch_cases` long.
     const size_t script_end = t.has("script_end") ? num(t["script_end"]) : 0;
-    const int switch_cases = t.has("switch_cases") ? t["switch_cases"].as_int() : 0;
+    // switch_cases "auto": a table is as long as its entries lead into the
+    // script (letters and opcodes never look like such an address).
+    const bool count_cases = t["switch_cases"].is_string();
+    const int switch_cases = t.has("switch_cases") && !count_cases ? t["switch_cases"].as_int() : 0;
+    const auto cases_at = [&](size_t table, size_t from) {
+      if (!count_cases) return switch_cases;
+      int n = 0;
+      for (; table + 4 * size_t(n + 1) <= ovl.size(); ++n) {
+        const uint32_t to = script_base + script_address(ovl.data() + table + 4 * size_t(n));
+        if (to < kStageBase + from || to >= kStageBase + script_end) break;
+      }
+      return n;
+    };
     for (const Json& s : t["scripts"].a) {
       const uint32_t addr = kStageBase + num(s);
       std::vector<uint32_t> events;
@@ -112,7 +124,7 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
         const int op = ovl[o];
         if (op >= 0x20) { ++o; continue; }  // text
         if (size_t(op) >= operands.size()) return fail("unknown opcode", o);
-        const int n = operands[size_t(op)] + (op == op_switch ? 4 * switch_cases : 0);
+        const int n = operands[size_t(op)] + (op == op_switch ? 4 * cases_at(o + 5, addr - kStageBase) : 0);
         if (o + 1 + size_t(n) > ovl.size()) return fail("script runs off the file", o);
         const uint8_t* args = ovl.data() + o + 1;
         if (op == op_events) events.push_back(script_base + script_address(args));
@@ -186,7 +198,7 @@ bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std
         return fail("speaker tables are short", num(t["names"].a[0]));
     }
     if (t.has("sweep")) sweep = table(t["sweep"]);
-    const int style = t["style"].as_string("") == "compact" ? 1 : 0;
+    const int style = t["style"].as_string("") == "compact" ? 1 : t["style"].as_string("") == "open" ? 2 : 0;
 
     // Spoken lines: each one's length from the streamed-audio table.
     struct Line { int sound, frames, volume; };

@@ -17,7 +17,7 @@ inline std::string stage_folder(const std::string& upper) {
 
 // Bumped whenever the importer's output changes; a cache made by another
 // version is imported again.
-constexpr int IMPORTER_VERSION = 42;
+constexpr int IMPORTER_VERSION = 43;
 
 // The release the importer knows how to read.
 constexpr const char* SUPPORTED_SERIAL = "SLUS-00067";
@@ -115,6 +115,10 @@ bool import_enemies(DiscImage& disc, const std::string& content_dir, const std::
 // Reads each stage's water areas, room prizes, entity set-ups and breakable
 // types into `pack_dir`/art/<stage>.stage.json, as content/importer/stage_data.json says.
 bool import_stage_data(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
+// Reads the endings' scenery, palettes and credits into `pack_dir`/sprites
+// (sel*, credits.txt), as content/importer/ending.json says.
+bool import_ending(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
 // Reads each stage's cutscene scripts, tables and portraits into
 // `pack_dir`/sprites (<stage>_cutscene.bin, <stage>_portraits.isprites), as

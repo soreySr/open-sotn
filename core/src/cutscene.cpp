@@ -196,14 +196,14 @@ void Dialogue::start(const CutsceneData& data, int index, bool menu_font_only) {
   pc = data.scripts[size_t(index)];
   menu_font = menu_font_only;
   compact = data.style == 1;
+  open_box = data.style == 2;
 }
 
-// The compact box's letters: the menu font's 8x8 picture copied whole at
+// The compact and open boxes' letters: the menu font's 8x8 picture copied whole at
 // the pen, which moves 8 px whatever the letter (a space too).
-void Dialogue::put_menu_char(int sjis) {
+void Dialogue::put_menu_char(int a) {
   constexpr int kAdvance = 8;
   Strip& s = strips[size_t(line)];
-  const int a = sjis_to_ascii(sjis);
   int w = 0, h = 0;
   const uint8_t* g = (glyphs && a > 0x20) ? glyphs->menu_glyph(a, w, h) : nullptr;
   if (a > 0x20 && !g) ++missing_glyphs;
@@ -215,7 +215,7 @@ void Dialogue::put_menu_char(int sjis) {
   next_char_x += kAdvance;
 }
 
-// SET_POS in the compact box: the grey tile starts across, the blue panel
+// SET_POS in the compact and open boxes: the grey tile starts across, the blue panel
 // under it starts with no height.
 void Dialogue::open_compact_box() {
   box = 2;
@@ -342,7 +342,7 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
           new_line();
           return;
         }
-        next_char_x = 0;
+        next_char_x = open_box ? kCompactPen : 0;
         if (!scrolled) next_line_y += kLineH;
         line = (line + 1) % kLines;
         new_line();
@@ -363,6 +363,7 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
       case OP_HIDE_DIALOG:
         if (compact) return;  // only ends the frame there
         for (Strip& s : strips) s.shown = false;
+        if (open_box) return;
         continue;
       case OP_SET_PORTRAIT: {
         const int who = d.byte(pc), side = d.byte(pc + 1);
@@ -373,8 +374,8 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         mirror = side & 0x80;
         // A fresh page (CutsceneUnk1, CutsceneUnk4).
         next_line_y = start_y + 20;
-        next_char_x = compact ? kCompactPen : 0;
-        if (compact) speed = kCompactSpeed;
+        next_char_x = whole_letters() ? kCompactPen : 0;
+        if (whole_letters()) speed = kCompactSpeed;
         line = 0;
         scrolled = false;
         for (Strip& s : strips) s.shown = false;
@@ -399,7 +400,7 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         start_x = d.byte(pc);
         start_y = d.byte(pc + 1);
         pc += 2;
-        if (!skip && compact) { open_compact_box(); return; }
+        if (!skip && whole_letters()) { open_compact_box(); return; }
         if (!skip) { step = 5; step_s = 0; return; }
         continue;
       case OP_CLOSE_DIALOG:
@@ -414,11 +415,12 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         if (skip) continue;
         if (id == SOUND_STOP_STREAM || id == SOUND_FADE_STREAM || id == SOUND_PAUSE_STREAM) {
           stream_stopped = true;
+          last_stream = 0;
         } else if (id == SOUND_RESUME_STREAM) {
           stream_stopped = false;
         } else if (id >= 0x300) {
           const auto it = d.lines.find(id);
-          voice = id;
+          voice = last_stream = id;
           voice_left = it != d.lines.end() ? it->second.frames : 0;
           voice_wait = kVoiceSeekFrames;
           stream_stopped = true;  // the line has the stream; nothing resumes after it
@@ -482,13 +484,20 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         return;
       case OP_WAIT_FOR_FLAG_RESET: {
         const int bit = d.byte(pc);
-        if ((flags >> bit) & 1) { pc = at; return; }
+        // (The original's rule, which the open box follows, is to wait until
+        // the flag is set and leave it so.)
+        if (((flags >> bit) & 1) != uint32_t(open_box)) { pc = at; return; }
         ++pc;
         continue;
       }
       default: {
         if (op < 0x20) {  // unknown: stop rather than run off into the weeds
           step = 7;
+          return;
+        }
+        if (open_box) {  // a byte a letter, as the menu font has them
+          put_menu_char(op);
+          char_timer = speed;
           return;
         }
         // Text: the US script is single-byte ASCII (letters, digits and
@@ -499,7 +508,7 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
           code = op << 8 | d.byte(pc++);
           if (code == 0x8168) pc += 2;  // a two-byte closing quote skips two more bytes (BlitChar)
         }
-        if (!skip) compact ? put_menu_char(code) : put_char(code);
+        if (!skip) compact ? put_menu_char(sjis_to_ascii(code)) : put_char(code);
         char_timer = speed;
         if (!skip) return;
         continue;
@@ -555,12 +564,12 @@ void Dialogue::update(const CutsceneData& d, uint32_t& flags, bool skip_pressed)
       if (--anim_timer <= 0) { portrait_shown = false; step = 1; }
       break;
     case 5:  // the box
-      if (compact) {  // the grey tile widens, then the panel grows down
+      if (whole_letters()) {  // the grey tile widens, then the panel grows down
         --timer;
         if (timer >= 12) {
           tile_w += (timer & 1) ? 21 : 20;
         } else {
-          tile_w = 0;  // the tile goes
+          if (compact) tile_w = 0;  // the tile goes
           panel_h += 6;
           if (timer <= 0) step = 1;
         }

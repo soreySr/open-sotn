@@ -288,6 +288,9 @@ void draw_death_encounter(Framebuffer& fb, const DeathEncounter& d, const Sprite
 // the original's screen `ox` pixels into the picture.
 struct Dialogue;
 struct CutsceneData;
+// The endings after Richter's death (ending.h); `his`: Alucard's pictures.
+struct Ending;
+void draw_ending(Framebuffer& fb, const Ending& e, const SpriteBank* bank, const PlayerAnimData* his);
 void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data, const SpriteBank* bank,
                    const std::string& stage, int ox);
 void draw_red_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y);

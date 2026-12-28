@@ -110,7 +110,7 @@ void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data,
     }
   }
   // The text lines.
-  const int text_pal = (d.menu_font && !d.compact) ? 0x196 : d.text_palette;
+  const int text_pal = (d.menu_font && !d.compact && !d.open_box) ? 0x196 : d.text_palette;
   const int text_x = d.compact ? kCompactTextX + ox : sx + 4;
   for (const Dialogue::Strip& s : d.strips) {
     if (!s.shown || s.rows <= 0) continue;

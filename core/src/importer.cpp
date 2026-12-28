@@ -174,6 +174,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
 
   report("Cutscenes", 0.75f);
   if (!import_cutscenes(disc, content_dir, pack.string(), error)) return false;
+  if (!import_ending(disc, content_dir, pack.string(), error)) return false;
 
   report("Sound effects", 0.8f);
   if (!import_sounds(disc, content_dir, pack.string(), error)) return false;

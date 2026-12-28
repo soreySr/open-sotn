@@ -4,8 +4,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -16,6 +19,7 @@
 #include "requiem/succubus.h"
 #include "requiem/water_effects.h"
 #include "requiem/disc_image.h"
+#include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/game_tables.h"
 #include "requiem/game.h"
@@ -6025,6 +6029,8 @@ static void test_richter(bool have_tables) {
     CHECK(in_bounds && whip && crash && orb, "he keeps to his room and uses his arms (%d %d %d %d)", in_bounds, whip, crash, orb);
     if (!freed) {
       CHECK(over && g.room_index() == 0 && !g.castle_flags().has(UpperFlag::SavedRichter), "beaten: the bad ending");
+      for (int i = 0; i < 1000 && !g.ending(); ++i) g.step(InputFrame{0});
+      CHECK(g.ending() && g.ending()->kind == Ending::Kind::Worst, "the picture whitens into the ending, alone: he never met her in the Center");
       continue;
     }
     CHECK(g.room_index() == 1 && g.castle_flags().has(UpperFlag::SavedRichter) && g.status().recorded(RichterScene::kEvent),
@@ -6036,6 +6042,311 @@ static void test_richter(bool have_tables) {
     sd.castle = g.castle_flags();
     CHECK(save_from_text(save_to_text(sd), back, err) && back.castle.has(UpperFlag::SavedRichter), "kept in the save: %s", err.c_str());
   }
+}
+
+// ---- the endings (ending.h) ----
+
+// A made-up disc in `dir`: raw sectors with an ISO 9660 file system holding
+// `files` (paths at most two folders deep). Returns its cue sheet.
+static std::string make_disc(const std::filesystem::path& dir, const std::map<std::string, std::vector<uint8_t>>& files) {
+  using Bytes = std::vector<uint8_t>;
+  std::vector<Bytes> sectors(17, Bytes(2048, 0));
+  const auto both = [](Bytes& b, size_t at, uint32_t v) {
+    for (int k = 0; k < 4; ++k) b[at + size_t(k)] = b[at + 7 - size_t(k)] = uint8_t(v >> (8 * k));
+  };
+  const auto entry = [&](const std::string& name, uint32_t lba, uint32_t size, bool folder) {
+    Bytes r(33 + name.size() + (name.size() % 2 ? 0 : 1), 0);
+    r[0] = uint8_t(r.size());
+    both(r, 2, lba);
+    both(r, 10, size);
+    r[25] = folder ? 2 : 0;
+    r[32] = uint8_t(name.size());
+    std::copy(name.begin(), name.end(), r.begin() + 33);
+    return r;
+  };
+  // A folder and what is in it, the contents first; returns where its list is.
+  const std::function<uint32_t(const std::string&)> put_folder = [&](const std::string& prefix) {
+    Bytes list;
+    std::string last;
+    for (const auto& [path, data] : files) {
+      if (path.compare(0, prefix.size(), prefix) != 0) continue;
+      const std::string rest = path.substr(prefix.size());
+      const size_t slash = rest.find('/');
+      const std::string name = rest.substr(0, slash);
+      if (name == last) continue;
+      last = name;
+      Bytes r;
+      if (slash != std::string::npos) {
+        r = entry(name, put_folder(prefix + name + "/"), 2048, true);
+      } else {
+        r = entry(name + ";1", uint32_t(sectors.size()), uint32_t(data.size()), false);
+        for (size_t at = 0; at < data.size(); at += 2048) {
+          Bytes s(data.begin() + long(at), data.begin() + long(std::min(data.size(), at + 2048)));
+          s.resize(2048);
+          sectors.push_back(std::move(s));
+        }
+      }
+      list.insert(list.end(), r.begin(), r.end());
+    }
+    list.resize(2048);
+    sectors.push_back(list);
+    return uint32_t(sectors.size() - 1);
+  };
+  const uint32_t root = put_folder("");
+  Bytes& pvd = sectors[16];
+  pvd[0] = 1;
+  std::memcpy(&pvd[1], "CD001", 5);
+  both(pvd, 158, root);
+  both(pvd, 166, 2048);
+  std::filesystem::create_directories(dir);
+  std::ofstream bin(dir / "made_up.bin", std::ios::binary);
+  for (const Bytes& s : sectors) {
+    Bytes raw(2352, 0);
+    std::fill(raw.begin() + 1, raw.begin() + 11, uint8_t(0xFF));
+    raw[15] = 2;
+    raw[18] = 8;  // data, form 1
+    std::copy(s.begin(), s.end(), raw.begin() + 24);
+    bin.write(reinterpret_cast<const char*>(raw.data()), 2352);
+  }
+  const std::string cue = (dir / "made_up.cue").string();
+  std::ofstream(cue) << "FILE \"made_up.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
+  return cue;
+}
+
+// Files laid out as the endings' importer expects them, everything in them
+// made up here: one letter a line said in each ending, four credits lines.
+static std::map<std::string, std::vector<uint8_t>> ending_files() {
+  std::vector<uint8_t> dra(0x20000), f_game(0x42000), f_end(0x16000), sel(0x18000);
+  const auto put = [](std::vector<uint8_t>& b, size_t at, const std::vector<int>& v) {
+    for (size_t k = 0; k < v.size(); ++k) b[at + k] = uint8_t(v[k]);
+  };
+  const auto put32 = [](std::vector<uint8_t>& b, size_t at, uint32_t v) {
+    for (int k = 0; k < 4; ++k) b[at + size_t(k)] = uint8_t(v >> (8 * k));
+  };
+  const auto put16 = [](std::vector<uint8_t>& b, size_t at, int v) { b[at] = uint8_t(v); b[at + 1] = uint8_t(v >> 8); };
+  const auto colours = [&](std::vector<uint8_t>& b, size_t at, int count, int first) {
+    for (int k = 0; k < count; ++k) put16(b, at + size_t(k) * 2, k ? (first + k * 37) & 0x7FFF : 0);
+  };
+  constexpr uint32_t kSel = 0x80180000;
+  // The songs' table: 0x33C runs for 500 frames, the line 0x340 for 40.
+  put32(dra, 0x800BD224 - 0x800A0000 + 16 * 0x3C + 4, 500);
+  put32(dra, 0x800BD224 - 0x800A0000 + 16 * 0x40 + 4, 40);
+  colours(f_game, 0x40000 + 0xA1 * 32, 16, 0x7000);
+  // The backdrop, its colours, the water's block and colours.
+  for (size_t k = 0; k < 0x10000; ++k) f_end[0x2000 + k] = uint8_t(1 + (k / 256 + k % 256) % 255);
+  colours(f_end, 0x14000, 256, 0x1000);
+  std::fill(f_end.begin(), f_end.begin() + 0x2000, uint8_t(0x21));
+  colours(f_end, 0x12000, 16, 0x2000);
+  colours(f_end, 0x12000 + 32, 16, 0x7FFF - 37 * 16);
+  for (int k = 1; k < 16; ++k) f_end[0x12000 + 32 + size_t(k) * 2 + 1] |= 0x80;  // see-through light
+  // The eight animations, one after the other: (frames, picture) pairs, held
+  // (0xFF) or starting over (0), each padded to four bytes.
+  size_t at = 0x4E0;
+  for (const std::vector<int>& a : {std::vector<int>{2, 1, 0xFF, 0}, {4, 0x29, 4, 0x2A, 0, 0, 0, 0}, {4, 0x39, 4, 0x3A, 0xFF, 0, 0, 0},
+                                    {4, 0x43, 0xFF, 0}, {4, 0x4E, 4, 0x4D, 0, 0, 0, 0}, {4, 0x20, 4, 0x21, 0, 0, 0, 0},
+                                    {1, 0x2A, 8, 0x2B, 0xFF, 0, 0, 0}, {2, 0x2C, 4, 0x2D, 0xFF, 0, 0, 0}}) {
+    put(sel, at, a);
+    at += a.size();
+  }
+  // Colours over the file's, and the graphics bank: one raw block.
+  put32(sel, 0x63C, 5);
+  put32(sel, 0x640, 0x2580);
+  put32(sel, 0x644, 16);
+  put32(sel, 0x648, kSel + 0x5FC);
+  put32(sel, 0x64C, 0xFFFFFFFF);
+  colours(sel, 0x5FC, 16, 0x03E0);
+  put32(sel, 0x728, 1);
+  put32(sel, 0x72C, 0x180 | 0x40 << 16);
+  put32(sel, 0x730, 128 | 128 << 16);
+  put32(sel, 0x734, kSel + 0x14000);
+  put32(sel, 0x738, 0x100 | 0x80 << 16);
+  put32(sel, 0x73C, 128 | 128 << 16);
+  put32(sel, 0x740, kSel + 0x14000);
+  put32(sel, 0x744, 0xFFFFFFFF);
+  put32(sel, 0x760, kSel + 0x728);
+  std::fill(sel.begin() + 0x14000, sel.begin() + 0x16000, uint8_t(0x55));
+  // Three sets, each with every frame number up to 0x33 the same rectangle.
+  const auto put_set = [&](uint32_t set, size_t list, int x, int y, int w, int h, int area) {
+    put32(sel, 0x59C + 4 * set, kSel + uint32_t(list));
+    for (uint32_t f = 1; f < 0x34; ++f) put32(sel, list + 4 * f, kSel + uint32_t(list) + 0x100);
+    put32(sel, list + 4 * 0x34, 1);  // no address: the list's end
+    const int part[] = {1, 0, x, y, w, h, 0, area, 0, 0, w, h};
+    for (size_t k = 0; k < 12; ++k) put16(sel, list + 0x100 + 2 * k, part[k]);
+  };
+  put_set(1, 0xDBD4, -90, -10, 120, 24, 32);
+  put_set(3, 0xDE00, -8, -16, 16, 40, 0);
+  put_set(4, 0xE100, -8, -16, 16, 40, 0);
+  // The speakers and one portrait.
+  for (int i = 0; i < 3; ++i) {
+    put16(sel, 0x82C + size_t(i) * 2, 0x240 + i * 8);
+    put16(sel, 0x838 + size_t(i) * 2, 0x1A1);
+    put32(sel, 0x8D0 + size_t(i) * 4, kSel + 0x900);
+  }
+  put(sel, 0x900, {'H' - 0x20, 'E' - 0x20, 0xFF});
+  std::fill(sel.begin() + 0xF9A8, sel.begin() + 0xF9A8 + 48 * 72, uint8_t(7));
+  // The talk. Addresses are four bytes: eight bits, then three nibbles.
+  const auto address = [](uint32_t a) {
+    a -= 0x80100000;
+    return std::vector<int>{int(a >> 12), int(a >> 8 & 15), int(a >> 4 & 15), int(a & 15)};
+  };
+  std::vector<int> script{16, 0, 19};  // wait for the light, load a portrait
+  const auto add = [&](const std::vector<int>& v) { script.insert(script.end(), v.begin(), v.end()); };
+  add(address(kSel + 0xF9A8));
+  add({0, 9, 0x34, 0x00, 7, 0x40, 0x20, 5, 0, 0, 2, 0});  // its slot; a line; the box; the portrait; the pace
+  add({14});
+  add(address(kSel + 0xBC4A));
+  const size_t table = script.size();
+  const uint32_t first_case = kSel + 0xB304 + uint32_t(table) + 16;
+  const std::vector<std::vector<int>> cases = {
+      {'A', 1, 'a', 6, 8, 9, 0x33, 0x0C, 17, 1, 0},                                      // alone
+      {'B', 6, 8, 17, 4, 3, 60, 17, 3, 3, 90, 17, 5, 3, 60, 17, 6, 3, 90, 17, 1, 0},    // with Maria
+      {'C', 0}, {'D', 0}};
+  uint32_t to = first_case;
+  for (const auto& c : cases) { add(address(to)); to += uint32_t(c.size()); }
+  for (const auto& c : cases) add(c);
+  put(sel, 0xB304, script);
+  // The credits: a title, two names, a heading, an accented letter, the end.
+  std::vector<int> credits;
+  const auto text = [&](const std::string& s) { credits.insert(credits.end(), s.begin(), s.end()); };
+  text("ROLL");
+  credits.insert(credits.end(), {1, 0});
+  text("A B");
+  credits.insert(credits.end(), {2, 4});
+  text("cd\\");
+  credits.insert(credits.end(), {3, 20, 0x82, 0x60, 0});
+  put(sel, 0xBC54, credits);
+  return {{"DRA.BIN", dra}, {"BIN/F_GAME.BIN", f_game}, {"BIN/F_END.BIN", f_end}, {"ST/SEL/SEL.BIN", sel}};
+}
+
+static void test_ending() {
+  namespace fs = std::filesystem;
+  {  // without a disc: both play through on their own and end
+    for (const auto kind : {Ending::Kind::Worst, Ending::Kind::Bad}) {
+      Ending e;
+      e.start(kind, nullptr, nullptr, nullptr);
+      bool wide = false, met = false, left = false;
+      int frames = 0;
+      for (; !e.over() && frames < 6000; ++frames) {
+        e.step();
+        wide |= e.canvas_width() == 384;
+        met |= e.maria.here;
+        left |= e.phase == Ending::Phase::Cliff && e.alucard.flip;
+      }
+      CHECK(e.over() && wide && left && met == (kind == Ending::Kind::Bad), "it plays to its end (%d frames)", frames);
+    }
+  }
+  {  // the credits' text
+    CreditsText t;
+    std::string err;
+    CHECK(parse_credits("# note\nfirst 36 A b\nsection 2 \\\\\\x8260\n", t, err) && t.lines.size() == 2 && t.lines[0].column == 36 &&
+              t.lines[0].letters == std::vector<int>({0x8260, 0x8140, 0x8282}) && t.lines[1].gap == 12 &&
+              t.lines[1].letters == std::vector<int>({0x818F, 0x8260}),
+          "credits read: %s", err.c_str());
+    CHECK(!parse_credits("verse 3 x\n", t, err) && !parse_credits("line x\n", t, err) && !parse_credits("line 3 \\x82\n", t, err),
+          "mistakes in them are refused");
+  }
+  // From a made-up disc, through the importer.
+  const fs::path dir = fs::temp_directory_path() / "requiem_ending_test";
+  fs::remove_all(dir);
+  const fs::path content = dir / "content" / "importer", real = fs::path(REQUIEM_CONTENT_DIR) / "importer", pack = dir / "pack";
+  fs::create_directories(content);
+  for (const char* f : {"ending.json", "rooms.json"}) fs::copy_file(real / f, content / f);
+  {  // cutscene.json with only its "sel" stage
+    std::ifstream in(real / "cutscene.json");
+    std::ofstream out(content / "cutscene.json");
+    std::string row;
+    bool head = true;
+    while (std::getline(in, row)) {
+      const size_t sel_at = row.find("\"sel\": {");
+      if (sel_at != std::string::npos) out << row.substr(0, row.rfind('}') + 1) << "\n}}\n";
+      else if (head) out << row << "\n";
+      if (row.find("\"stages\"") != std::string::npos) head = false;
+    }
+  }
+  const std::string cue = make_disc(dir / "disc", ending_files());
+  DiscImage disc;
+  std::string err;
+  CHECK(disc.open(cue, err), "the made-up disc opens: %s", err.c_str());
+  CHECK(import_cutscenes(disc, (dir / "content").string(), pack.string(), err), "its talk is imported: %s", err.c_str());
+  CHECK(import_ending(disc, (dir / "content").string(), pack.string(), err), "and the rest: %s", err.c_str());
+
+  CutsceneData talk;
+  CreditsText credits;
+  CHECK(load_cutscene_data((pack / "sprites" / "sel_cutscene.bin").string(), talk, err) && talk.style == 2 && talk.anims.size() == 8 &&
+            talk.vars.count("ending") && talk.speakers.size() == 3 && talk.lines.count(0x33C),
+        "the talk reads back, its four cases walked: %s", err.c_str());
+  CHECK(load_credits((pack / "sprites" / "credits.txt").string(), credits, err) && credits.lines.size() == 4 &&
+            credits.lines[2].gap == 6 && credits.lines[2].letters.back() == 0x818F && credits.lines[3].letters == std::vector<int>{0x8260},
+        "so do the credits: %s", err.c_str());
+  SpriteBank bank;
+  CHECK(load_sprite_dir((pack / "sprites").string(), bank, err) == 5 && bank.stage_palettes.count("sel"), "and the pictures: %s", err.c_str());
+  bank.select_stage("sel");
+  CHECK(bank.palettes.find(0x258) && (*bank.palettes.find(0x258))[1] == ((0x03E0 + 37) & 0x7FFF) && bank.palettes.find(0x1A1),
+        "the program's colours lie over the file's");
+  const SpriteSet* scene = bank.find("sel_scene");
+  CHECK(scene && scene->has_frame(2) && scene->frames[1][0].w == 256 && scene->frames[1][0].index[257] == 3 && scene->frames[2][0].index[0] == 1,
+        "the backdrop and the water");
+  CHECK(bank.find("sel_ovl3") && bank.find("sel_ovl3")->has_frame(0x20) && bank.find("sel_ovl3")->frames[0x20][0].index[0] == 5,
+        "Maria's pictures come from her bank");
+
+  for (const auto kind : {Ending::Kind::Worst, Ending::Kind::Bad}) {
+    Ending e;
+    e.start(kind, &talk, &credits, nullptr);
+    int frame = 0, light = 0, dusk = 0, roll = 0, fade = 0, darkest_before = 255, line_at = 0;
+    bool spoke = false, box = false, song_through_credits = true, her_steps = false;
+    for (; !e.over() && frame < 9000; ++frame) {
+      const auto phase = e.phase;
+      e.step();
+      if (e.phase == Ending::Phase::Cliff && e.dark < 5 && !light) light = frame;
+      if (light && !dusk && e.phase == Ending::Phase::Cliff && e.dark > 5) dusk = frame;
+      if (!line_at && e.stream == 0x340) line_at = frame;
+      spoke |= e.stream == 0x340;
+      box |= e.talk.box == 2 && e.talk.panel_h == 72 && e.talk.tile_w == 246 && e.talk.name_shown;
+      her_steps |= e.maria.here && e.maria.set == Ending::kMariaWalkSet;
+      if (phase != e.phase && e.phase == Ending::Phase::Credits) roll = frame;
+      if (e.phase == Ending::Phase::Credits && kind == Ending::Kind::Worst) song_through_credits &= e.stream == 0x33C;
+      if (phase != e.phase && e.phase == Ending::Phase::Fade) fade = frame;
+      if (e.phase == Ending::Phase::Whiteout) darkest_before = e.white;
+    }
+    CHECK(e.over() && spoke && box, "the disc's own talk plays (%d frames)", frame);
+    CHECK(darkest_before == 7 && line_at > light, "white sinks away, and nobody speaks in the dark (%d, %d)", line_at, light);
+    CHECK(song_through_credits, "the song the talk leaves on goes on under the credits");
+    // 1 + a line's 76 frames before each of three more lines, a frame a letter and heading... then held 1024.
+    CHECK(fade - roll > 1024 && fade - roll < 1024 + 3 * 80 + 4 * 18 + 20, "the credits rise, then stand (%d)", fade - roll);
+    CHECK(her_steps == (kind == Ending::Kind::Bad), "Maria is there only if they met");
+    CHECK(px(e.alucard.x) == (kind == Ending::Kind::Bad ? 31 : 63) || px(e.alucard.x) == (kind == Ending::Kind::Bad ? 30 : 62),
+          "he walks out of it (%d)", px(e.alucard.x));
+    CHECK(dusk > light, "and the dark comes back");
+  }
+
+  // In the game: it is over the play, takes no button, and with no title
+  // screen to open the room starts over.
+  Game g;
+  g.set_world({make_room(kHall)}, 0);
+  CHECK(g.load_sprite_sets((pack / "sprites").string(), err), "the game takes the pack: %s", err.c_str());
+  Framebuffer fb;
+  g.start_ending(Ending::Kind::Bad);
+  int seen = 0;
+  for (int i = 0; i < 9000 && g.ending(); ++i) {
+    if (i % 200 == 150) {
+      g.render(fb);
+      const bool credits_now = g.ending()->canvas_width() == 384;
+      CHECK(fb.width() == (credits_now ? g.view_width() * 384 / 256 : g.view_width()) && g.squeezed() == credits_now, "drawn %d wide", fb.width());
+      for (int y = 0; y < fb.height(); y += 7)
+        for (int x = 0; x < fb.width(); x += 7) seen += (fb.get(x, y) & 0xFFFFFF) != 0;
+    }
+    g.step(InputFrame{uint16_t(i % 30 < 2 ? BTN_START | BTN_JUMP : 0)});
+  }
+  CHECK(!g.ending() && seen > 1000, "seen, and over (%d)", seen);
+  run(g, 200, 0);
+  CHECK(g.player().contact.ground && g.room_index() == 0, "play goes on");
+  // With a title screen, that is where it ends.
+  g.open_front_end((dir / "saves").string());
+  g.start_ending(Ending::Kind::Worst);
+  CHECK(g.ending() && !g.front_end_active(), "an ending takes the title's place");
+  for (int i = 0; i < 9000 && g.ending(); ++i) g.step(InputFrame{0});
+  CHECK(g.on_title_screen(), "and leads back to it");
+  fs::remove_all(dir);
 }
 
 // Scylla's rooms (scylla.h): the tide, the gates, the Wyrm and the fight.
@@ -6667,6 +6978,7 @@ int main() {
   test_scylla(have_tables);
   test_succubus(have_tables);
   test_richter(have_tables);
+  test_ending();
   if (have_tables) test_librarian_menu();
   test_arena(have_tables);
   test_hallway_lights();

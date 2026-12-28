@@ -97,37 +97,6 @@ bool same_frames(const std::vector<Frame>& a, const std::vector<Frame>& b) {
   return true;
 }
 
-// One of the stage program's graphics banks drawn into video memory: a kind
-// word (4: compressed; 1, 2, 3: raw 4, 8 or 16 bits a pixel), then entries
-// of (x << 16 | y, width << 16 | height, data) until 0xFFFFFFFF.
-void apply_stage_bank(Vram& vram, const Memory& ovl, uint32_t banks, int index) {
-  if (!ovl.has(banks, 4 * size_t(index + 1))) return;
-  const uint32_t bank = ovl.u32(banks + 4 * uint32_t(index));
-  const int kind = ovl.has(bank, 4) ? int(ovl.u32(bank)) : -1;
-  for (uint32_t e = bank + 4; ovl.has(e, 12) && ovl.u32(e) != 0xFFFFFFFF; e += 12) {
-    const uint32_t xy = ovl.u32(e), wh = ovl.u32(e + 4), data = ovl.u32(e + 8);
-    int x = int(xy >> 16), y = int(xy & 0xFFFF), w = int(wh >> 16), h = int(wh & 0xFFFF);
-    if (x >= 1024 || y >= 512) { x = int(xy & 0xFFFF); y = int(xy >> 16); w = int(wh & 0xFFFF); h = int(wh >> 16); }
-    std::vector<uint8_t> px;
-    int words = 0;
-    if (kind == 4) {
-      px = unpack_graphics(*ovl.bytes, data - ovl.base);
-      words = w / 4;
-    } else {
-      const int bits = kind == 2 ? 8 : kind == 3 ? 16 : 4;
-      words = w * bits / 16;
-      const size_t from = data - ovl.base, want = size_t(words) * size_t(h) * 2;
-      if (from < ovl.bytes->size())
-        px.assign(ovl.bytes->begin() + long(from), ovl.bytes->begin() + long(std::min(ovl.bytes->size(), from + want)));
-    }
-    for (int r = 0; r < h; ++r)
-      for (int k = 0; k < words; ++k) {
-        const size_t o = (size_t(r) * size_t(words) + size_t(k)) * 2;
-        if (o + 2 <= px.size() && y + r < 512 && x + k < 1024) vram.set(x + k, y + r, uint16_t(px[o] | px[o + 1] << 8));
-      }
-  }
-}
-
 // The first graphics bank (0-63) that writes every 128 x 128 block of
 // video memory the set's frames read (blocks F_GAME.BIN or the stage's tile
 // pages fill need none); -1 if none does.

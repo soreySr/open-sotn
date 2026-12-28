@@ -1,0 +1,18 @@
+{
+ "_about": "The endings after Richter's death (st/sel), written by import_ending.cpp into sprites/. f_end is one file of six pieces: 4-bit block (the water, the cliff) at `block`, placed at `block_at`; the 8-bit backdrop, 256 px a row, at `backdrop`; then two sets of 256 palettes: `own_palettes` are 0x200 on, `backdrop_palettes` 0 on (the backdrop uses the first 256 colours). sel_file's palette list at `palette_list` (an op word, then destination, length and address until 0xFFFFFFFF) goes over them; 0x100-0x1FF are F_GAME.BIN's. sets: [set, texture page shift] from the sprite bank table, over graphics bank 0. water: [page, u, v, w, h, palette]. The talk is \"sel\" in cutscene.json. credits: [offset, end] of the credits' script: 0 ends it; 1, 2 or 3 and a column start a line (plain, after a small gap, after a larger one); the rest is ASCII, or two-byte Shift-JIS from 0x80. Output: sel.palettes, sel_ovl<set>.isprites, sel_scene.isprites (1 backdrop, 2 water), credits.txt.",
+ "f_end": "BIN/F_END.BIN",
+ "f_end_size": "0x16000",
+ "sel_file": "ST/SEL/SEL.BIN",
+ "block": "0x0",
+ "block_at": [512, 0],
+ "backdrop": "0x2000",
+ "backdrop_size": [256, 224],
+ "own_palettes": "0x12000",
+ "backdrop_palettes": "0x14000",
+ "palette_list": "0x63C",
+ "sprite_banks": "0x59C",
+ "gfx_banks": "0x760",
+ "sets": [[1, "0x0"], [3, "0x46"], [4, "0x48"]],
+ "water": [8, "0x38", "0x38", 72, 24, "0x201"],
+ "credits": ["0xBC54", "0xC404"]
+}
