@@ -45,7 +45,9 @@
 //   nz1.bridge_places): stood on within 48 px of its middle, a section's
 //   two ends crack over 12 frames (their tiles), its tiles go, and it falls
 //   turning, landing with a burst of smoke where nz1.bridge_fallen says,
-//   then stays there faded. Sections 1 and 2 go together. Kept while the
+//   then stays there faded. What of the two outer ones lies below the edge
+//   of the pit isn't drawn (EntityBridgeBackgroundPiece, which draws nothing
+//   itself: it narrows the picture round them; render.cpp, CtBridgeDraw). Sections 1 and 2 go together. Kept while the
 //   stage is (Mechanisms::ct_bridge).
 //
 // - Pictures: the wall of gears far behind (background_gears; 128 px
@@ -58,8 +60,7 @@
 // was made); the bridge's fall (ours stops at its
 // resting place, where the original lands on the floor below, at the same
 // place), its smoke (the original's opaque puffs; ours the shared
-// explosion), and the background piece that hides what lies under the
-// bridge (EntityBridgeBackgroundPiece; not done); our ledges snap Alucard to their top
+// explosion); our ledges snap Alucard to their top
 // where the original pushes him 3 px (1 px small gear) into the rim and lets
 // its collision lift him back; the priority of the secret door (the
 // stage's 0x80 assumed).
