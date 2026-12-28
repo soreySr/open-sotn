@@ -18,6 +18,8 @@
 // sample when the sample is a looping one; effects of one kind share the
 // original's channel groups (four for ordinary effects, three for scripts,
 // and two single channels), so a repeated effect cuts its earlier copy.
+// Voices whose instrument asks for it also go through the console's echo
+// (reverb.h), as deep as the game has it at the time.
 // The core decides what plays (Game::take_sound_events()); the platform
 // layer owns the audio device and calls Mixer::mix.
 #include <array>
@@ -26,6 +28,7 @@
 #include <string>
 #include <vector>
 
+#include "requiem/reverb.h"
 #include "requiem/sequence.h"
 
 namespace rq {
@@ -35,6 +38,7 @@ struct SoundBank {
     int program = 0, index = 0, sample = 0, centre = 60, fine = 0, key_min = 0, key_max = 127, volume = 127, pan = 64;
     int adsr1 = 0x80FF, adsr2 = 0x5FC0;  // the SPU envelope (0: none given: plays at full level)
     int bend_down = 0, bend_up = 0;      // how far a sequence may bend it, in semitones
+    bool echo = false;                   // heard through the echo too
   };
   std::vector<Tone> tones;
   std::map<int, int> program_volume;               // by program
@@ -58,10 +62,11 @@ struct SoundLibrary {
   std::map<int, std::vector<Step>> scripts;
   std::map<std::string, SoundBank> banks;  // by name (SD_COMMON, SD_ZKNO3, ...)
   // Tunes kept as notes (sequence.h), by music id (0x200 + n): the bank they
-  // are played on, how loud, and whether they end. `reverb` is how much echo
-  // the console gives them; the mixer has none yet.
+  // are played on, how loud, how deep an echo they bring (`reverb`, 0-127),
+  // and whether they end.
   struct Sequence { std::vector<uint8_t> bytes; std::string bank; int volume = 127, reverb = 0; bool once = false; };
   std::map<int, Sequence> sequences;
+  ReverbRegisters echo{};  // the echo's setting (all zeros: none)
   bool empty() const { return effects.empty(); }
   // The bank an effect's bank number means in a stage ("" if none).
   static std::string bank_name(int bank, const std::string& stage);
@@ -94,7 +99,10 @@ class Mixer {
   // Effect ids that command channels 22-23, where the long loops play
   // (a waterfall): let go of them (the original's 0xA6), and set how loud
   // and from which side (its SetVolumeCommand22_23; our own number).
-  enum Command { RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0 };
+  // FADE_OUT and FADE_OUT_SLOW are the fades of all sound as he changes
+  // stage, a game starts and he dies (0x80, 0x81). The music's own fade is
+  // the game's (music_volume); here they switch the echo off.
+  enum Command { FADE_OUT = 0x80, FADE_OUT_SLOW = 0x81, RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0 };
   // Play a song: `first` once, then `loop` over and over (or `first` again
   // if `loop` is empty and `first_loops`). An empty `first` stops the music.
   void set_music(MusicTrack first, MusicTrack loop, bool first_loops);
@@ -108,6 +116,7 @@ class Mixer {
   // Fill `frames` stereo frames (interleaved left, right) at 44100 Hz.
   void mix(int16_t* out, int frames);
   int voices() const { return int(voices_.size()); }
+  int echo_depth() const { return depth_.now(); }  // 0-127
   bool music_paused = false;  // held where it is (the pause menu), a tune too
   float music_gain = 1.0f;    // the game's music volume (a scene's fade-out), 0-1
   float sfx_gain = 1.0f;      // the sound effects' volume (the front end's option), 0-1
@@ -130,6 +139,7 @@ class Mixer {
     const SoundBank::Tone* tone = nullptr;
     float struck = 0;
     double unbent = 1;
+    bool echo = false;
   };
   // A channel group: what it plays now (an effect id) and its priority.
   struct Group { int effect = 0, priority = 0; };
@@ -146,6 +156,8 @@ class Mixer {
   std::array<Group, 9> groups_{};       // 0-3 effects, 4-6 scripts, 7 channels 20-21, 8 channels 22-23
   std::array<Running, 3> scripts_{};
   const SoundLibrary* lib_ = nullptr;
+  Reverb echo_;
+  EchoDepth depth_;
   int tick_ = 0;                        // output frames since the last 1/60 s
   MusicTrack music_, music_loop_;
   bool music_first_loops_ = false;

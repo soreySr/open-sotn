@@ -27,6 +27,7 @@ add_library(requiem_core STATIC
   src/pickups.cpp
   src/sound.cpp
   src/sequence.cpp
+  src/reverb.cpp
   src/sound_io.cpp
   src/xa_audio.cpp
   src/render.cpp

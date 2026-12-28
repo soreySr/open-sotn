@@ -12,6 +12,8 @@
  "scripts": "0x800C1ECC",
  "script_max_steps": 64,
  "sample_rate": 44100,
+ "_echo": "the console's echo (core/include/requiem/reverb.h): the sound library's table of settings in the main program, 68 bytes each (4 bytes of flags, then the chip's 32 registers); the game picks entry 3, which takes 0x4840 bytes of the chip's memory. Written to echo.txt",
+ "echo": {"file": "SLUS_000.67", "offset": "0x23DB8", "entry_bytes": 68, "entry": 3, "memory": "0x4840"},
  "_sequences": "tunes kept as notes (core/include/requiem/sequence.h), by music id: the file and the sound bank it plays on, copied as they are to seq_<id>.seq; how loud each is comes from DRA.BIN's table (3 bytes a tune, by the id's low byte: volume, echo, then the bank's number in the high half and 1 in the low if it goes round for ever), into sequences.txt. bank_number is what that table must say. The bank's bank.txt also gets how far each tone bends (bend program index down up, in semitones).",
  "sequence_table": "0x800BD1E0",
  "sequences": {"0x204": {"file": "ST/DAI/SEQ_DAI.SEQ", "bank": "SD_ZKDAI", "bank_number": 3}}

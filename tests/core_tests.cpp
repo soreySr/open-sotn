@@ -7535,6 +7535,53 @@ static void test_dash_and_slope_dust(bool have_tables) {
 // Death in a game begun at the title screen: the game over screen, the title,
 // and back to the save, with nothing of the lost game left over. Made-up
 // rooms and pictures; saves in a temporary folder.
+// The sounds' import, for the echo: its setting from the main program, and
+// which instruments go through it, from a made-up disc.
+static void test_echo_import() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_echo_import_test";
+  fs::remove_all(dir);
+  const auto put16 = [](std::vector<uint8_t>& b, size_t at, int v) { b[at] = uint8_t(v); b[at + 1] = uint8_t(v >> 8); };
+  std::vector<uint8_t> dra(0x40000), program(0x24100), bank(32 + 16 * 128 + 32 * 16 + 512), body(64);
+  for (const auto& [id, what] : std::map<int, int>{{0x67A, 0}, {0x67B, 1}, {0x686, 11}, {0x687, 12}}) {
+    dra[size_t(0x1F554 + 7 * (id - 0x600))] = 9;
+    dra[size_t(0x1F554 + 7 * (id - 0x600) + 1)] = uint8_t(what);
+  }
+  // One program of three instruments, the second and third marked: 4 alone,
+  // and 4 beside another mark; the first has only the other.
+  std::memcpy(bank.data(), "pBAV", 4);
+  put16(bank, 18, 1);
+  put16(bank, 22, 1);
+  for (int k = 0; k < 3; ++k) {
+    const size_t at = 32 + 16 * 128 + 32 * size_t(k);
+    bank[at + 1] = uint8_t(k == 0 ? 2 : k == 1 ? 4 : 6);
+    put16(bank, at + 22, 1);
+  }
+  // A setting whose longest delay is 0x900 units, in the fourth place.
+  ReverbRegisters r{};
+  for (size_t k = 10; k < 30; ++k) r[k] = uint16_t(0x900 - 0x40 * int(k - 10));
+  r[0] = r[1] = 0x20;
+  r[2] = 0x6000;
+  r[30] = r[31] = 0x8000;
+  for (size_t k = 0; k < 32; ++k) put16(program, 0x23DB8 + 3 * 68 + 4 + 2 * k, r[k]);
+  std::map<std::string, std::vector<uint8_t>> files = {
+      {"DRA.BIN", dra}, {"SD_J010.VB", body}, {"SD_ZKNO3.VB", body}, {"SD_ZKNO3.VH", bank}, {"SLUS_000.67", program}};
+  std::string err;
+  const auto import = [&](const char* name) {
+    DiscImage disc;
+    SoundLibrary lib;
+    CHECK(disc.open(make_disc(dir / name, files), err) && import_sounds(disc, REQUIEM_CONTENT_DIR, (dir / "pack").string(), err), "%s", err.c_str());
+    CHECK(load_sound_library((dir / "pack" / "audio").string(), lib, err), "%s", err.c_str());
+    return lib;
+  };
+  const SoundLibrary lib = import("disc");
+  const auto& tones = lib.banks.at("SD_ZKNO3").tones;
+  CHECK(lib.echo == r, "the echo's setting");
+  CHECK(tones.size() == 3 && !tones[0].echo && tones[1].echo && tones[2].echo, "the instruments marked for it");
+  put16(files["SLUS_000.67"], 0x23DB8 + 3 * 68 + 4 + 20, 0x400);  // too short to be the one
+  CHECK(import("other").echo == ReverbRegisters{}, "something else there: no echo, and none left from before");
+}
+
 static void test_game_over() {
   namespace fs = std::filesystem;
   using Phase = GameOver::Phase;
@@ -7833,6 +7880,7 @@ int main() {
   test_front_end_and_saves();
   test_save_coffin();
   test_game_over();
+  test_echo_import();
   test_fit_screen();
   test_form_hits_and_stuck();
   test_determinism();

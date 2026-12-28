@@ -105,6 +105,7 @@ bool Mixer::key_on(int group, int bank_no, int program, int tone, int note, int 
     v.adsr1 = t->adsr1;
     v.adsr2 = t->adsr2;
     v.group = group;
+    v.echo = t->echo;
     if (!v.adsr1 && !v.adsr2) { v.phase = 2; v.level = 0x7FFF; }  // no envelope given
     if (voices_.size() >= 24) voices_.erase(voices_.begin());     // the SPU's 24 voices
     voices_.push_back(v);
@@ -134,10 +135,13 @@ void Mixer::step_scripts() {
 // playing something of lower priority.
 bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, int volume, int pan) {
   lib_ = &lib;
+  echo_.set(lib.echo);
   pan_ = std::clamp(pan, -8, 8);
   // Driver commands (include/sfx.h): SET_RELEASE_RATE_HIGH_20_21 lets go of
   // channels 20-21 (the death ambience, when Death's scene ends).
   if (effect == 0xA1) { key_off(kGroup20); groups_[kGroup20] = {}; return true; }
+  if (effect == FADE_OUT) { depth_.fade_out(16); return true; }
+  if (effect == FADE_OUT_SLOW) { depth_.fade_out(64); return true; }
   if (effect == RELEASE_LOOP) { key_off(kGroup22); groups_[kGroup22] = {}; return true; }
   if (effect == LOOP_LEVEL) {
     const float level = std::clamp(volume, 0, 127) / 127.f, side = pan_ / 8.f;
@@ -207,6 +211,7 @@ void Mixer::set_music(MusicTrack first, MusicTrack loop, bool first_loops) {
 void Mixer::mix(int16_t* out, int frames) {
   for (int i = 0; i < frames; ++i) {
     float l = 0, r = 0;
+    Reverb::Frame echoing;  // the voices that go through the echo
     // Music: resampled from its own rate to 44100, linear (held while paused).
     if (!music_.pcm.empty() && !music_paused) {
       const size_t n = music_.pcm.size() / 2;
@@ -214,6 +219,7 @@ void Mixer::mix(int16_t* out, int frames) {
       if (k + 1 >= n) {  // this part is over: on to the loop, or round again
         if (!music_loop_.pcm.empty()) { music_ = std::move(music_loop_); music_loop_ = MusicTrack{}; music_first_loops_ = true; }
         else if (!music_first_loops_) music_.pcm.clear();
+        else depth_.song_loops();
         music_pos_ = 0;
         k = 0;
       }
@@ -239,9 +245,13 @@ void Mixer::mix(int16_t* out, int frames) {
       const float s = ((*v.pcm)[k] * (1 - f) + (*v.pcm)[k + 1] * f) * (v.level / 32767.f) * (tune ? music_gain : sfx_gain);
       l += s * v.left;
       r += s * v.right;
+      if (v.echo) { echoing.left += s * v.left; echoing.right += s * v.right; }
       v.pos += v.step;
     }
-    if (++tick_ >= kFramesPerTick) { tick_ = 0; step_scripts(); if (!music_paused) step_sequence(); }
+    const Reverb::Frame echo = echo_.step(echoing);
+    l += echo.left * float(depth_.now()) / 127.f;
+    r += echo.right * float(depth_.now()) / 127.f;
+    if (++tick_ >= kFramesPerTick) { tick_ = 0; depth_.tick(); step_scripts(); if (!music_paused) step_sequence(); }
     if (mono) l = r = (l + r) * 0.5f;  // the menu's "Mono" sound setting
     out[2 * i] = int16_t(std::clamp(l, -32768.f, 32767.f));
     out[2 * i + 1] = int16_t(std::clamp(r, -32768.f, 32767.f));

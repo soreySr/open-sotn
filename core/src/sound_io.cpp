@@ -96,6 +96,11 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
         if (in >> p >> index >> down >> up)
           for (SoundBank::Tone& t : bank.tones)
             if (t.program == p && t.index == index) { t.bend_down = down; t.bend_up = up; }
+      } else if (kind == "echo") {
+        int p, index;
+        if (in >> p >> index)
+          for (SoundBank::Tone& t : bank.tones)
+            if (t.program == p && t.index == index) t.echo = true;
       } else if (kind == "sample") {
         int n, loop;
         if (in >> n >> loop && n >= 1 && n < 4096) {
@@ -114,6 +119,16 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
       read_wav(dir.path() / name, bank.samples[size_t(i - 1)]);
     }
     lib.banks[dir.path().filename().string()] = std::move(bank);
+  }
+  // The echo's setting (echo.txt): the chip's 32 registers.
+  std::ifstream echo(fs::path(audio_dir) / "echo.txt");
+  while (std::getline(echo, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::istringstream in(line);
+    ReverbRegisters r{};
+    bool whole = true;
+    for (uint16_t& v : r) whole = whole && bool(in >> v);
+    if (whole && Reverb::usable(r)) lib.echo = r;
   }
   // The tunes kept as notes (sequences.txt).
   std::ifstream tunes(fs::path(audio_dir) / "sequences.txt");

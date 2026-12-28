@@ -17,7 +17,7 @@ inline std::string stage_folder(const std::string& upper) {
 
 // Bumped whenever the importer's output changes; a cache made by another
 // version is imported again.
-constexpr int IMPORTER_VERSION = 45;
+constexpr int IMPORTER_VERSION = 46;
 
 // The release the importer knows how to read.
 constexpr const char* SUPPORTED_SERIAL = "SLUS-00067";
@@ -130,7 +130,8 @@ bool import_movies(DiscImage& disc, const std::string& content_dir, const std::s
 bool import_cutscenes(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
 // Reads every sound bank (decoded to WAV, with bank.txt), the effect table
-// and the effects' note scripts into `pack_dir`/audio, as
+// and the effects' note scripts, and the console's echo setting, into
+// `pack_dir`/audio, as
 // content/importer/sounds.json says.
 bool import_sounds(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 

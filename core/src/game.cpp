@@ -1611,6 +1611,7 @@ void Game::start_room_scenery() {
   marble_sky_.clear();
   chapel_sky_ = ChapelSky{};
   if (room_.stage != "dai") confession_bells_ = false;
+  if (room_.loading_room) play_sfx(Mixer::FADE_OUT);
   if (room_.stage == "dai" || room_.stage == "bo5")
     for (const Room::Object& o : room_.objects)
       if (o.name == "clouds") {
@@ -5397,6 +5398,7 @@ void Game::step_front_end(uint16_t held) {
       save_slot_ = slot;
       std::string err;
       save_game(err);  // the new file, ready for the save rooms
+      play_sfx(Mixer::FADE_OUT);
       break;
     }
     case FrontEnd::Action::LoadGame: {
@@ -5408,6 +5410,7 @@ void Game::step_front_end(uint16_t held) {
         save_slot_ = slot;
         apply_save(*s);
       }
+      play_sfx(Mixer::FADE_OUT);
       break;
     }
     default: break;
