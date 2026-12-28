@@ -167,7 +167,8 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       if (act == FromBat && !(bat && floor_near(here))) continue;
       if (act == FromMist && !(mist && (relics_.soul_of_bat || floor_near(here)))) continue;
       // Once he can fly, whatever he could jump to he can fly to.
-      if (flies && act >= 3 && act < Fly && !here.deep_water) continue;
+      // (Looked at closely, both: from a low place he may have no room to change.)
+      if (flies && !opt_.fine && act >= 3 && act < Fly && !here.deep_water) continue;
       if (act >= CrawlLeft && !(feet && here.low_ceiling)) continue;
       if (act >= 6 && act < Fly && feet) continue;       // (a held jump button is let go by standing first)
       if (act >= 6 && act < Fly && air && (here.air_move_used || !relics_.leap_stone)) continue;

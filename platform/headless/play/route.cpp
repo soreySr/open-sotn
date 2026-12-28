@@ -48,6 +48,7 @@ struct Port {
   std::string tried;          // the signature it was last looked at under
   bool left_over = true;      // something there he couldn't get to
   int times = 0;
+  std::string looked_close;   // and under which it was gone over closely
 };
 
 struct Route {
@@ -125,16 +126,22 @@ struct Route {
   bool settle(int most = 3000) {
     int free = 0;
     for (int k = 0; k < most && free < 4; ++k) {
-      step(uint16_t(g.dialogue().active && k % 40 > 36 ? BTN_START : 0));
+      step(skip_talk(g, k));
       if ((g.ending() && g.ending()->kind != Ending::Kind::Freed) || g.game_over() || g.front_end_active()) return false;
       free = held(g) ? 0 : free + 1;
     }
     return free >= 4;
   }
 
+  bool closely = false;  // a second, slower look at rooms with something left over
   SearchOptions options() const {
     SearchOptions o;
     o.most = most_places;
+    if (closely) {
+      o.most *= 3;
+      o.step = 5;
+      o.fine = true;
+    }
     return o;
   }
 
@@ -347,7 +354,7 @@ struct Route {
     const int had = g.status().gold;
     g.mutable_status().gold = std::max(had, 200000);
     for (int k = 0; k < 5000 && g.librarian().shop.lines().empty(); ++k) {
-      const bool talk = held(g) || g.librarian().locked || g.librarian().menu || g.librarian().guide;
+      const bool talk = held(g) || g.librarian().locked;
       step(talk ? (k % 24 < 2 ? BTN_JUMP : 0) : px(g) < desk ? BTN_RIGHT : BTN_LEFT);
     }
     int bought = 0;
@@ -438,7 +445,8 @@ struct Route {
       if ((o.name != "red_door" && o.name != "sealed_door") || o.mode == 0x8000) continue;
       const bool left = o.x < r.pixel_width() / 2;
       const std::string way = r.id + (left ? "L" : "R") + std::to_string(o.y / 256);
-      if (went.count(way) || all.near(o.x, o.y, 40, 50) < 0) continue;
+      if (went.count(way)) continue;
+      if (all.near(o.x, o.y, 40, 50) < 0) { ports[which].left_over = true; continue; }
       if (!poked.insert(way + "/" + std::to_string(g.relics().found)).second || !to_port(port)) continue;
       Got got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12);
       if (got == Got::No && to_port(port)) got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12, true);
@@ -502,8 +510,12 @@ struct Route {
   // into its room, and what is there: for whoever reads the report.
   std::string how_near(int room, const Opening& o) {
     const Room& r = g.world_room(room);
-    const int ox = o.dir_x < 0 ? 0 : o.dir_x > 0 ? r.pixel_width() : (o.from + o.to) / 2;
-    const int oy = o.dir_y < 0 ? 0 : o.dir_y > 0 ? r.pixel_height() : std::max(o.from + 20, o.to - 24);
+    return how_near(room, o.dir_x < 0 ? 0 : o.dir_x > 0 ? r.pixel_width() : (o.from + o.to) / 2,
+                    o.dir_y < 0 ? 0 : o.dir_y > 0 ? r.pixel_height() : std::max(o.from + 20, o.to - 24),
+                    "the way out's " + std::to_string(o.from) + "-" + std::to_string(o.to));
+  }
+  std::string how_near(int room, int ox, int oy, const std::string& what) {
+    const Room& r = g.world_room(room);
     int best = 1 << 30, bx = 0, by = 0, places = 0;
     std::string from;
     for (const Port& p : std::vector<Port>(ports)) {
@@ -516,7 +528,7 @@ struct Route {
         if (d < best) { best = d; bx = x; by = y; }
       }
     }
-    std::string t = "from " + from + " he gets as near as " + std::to_string(bx) + "," + std::to_string(by) + " of the way out's " + std::to_string(o.from) + "-" + std::to_string(o.to) +
+    std::string t = "from " + from + " he gets as near as " + std::to_string(bx) + "," + std::to_string(by) + " of " + what +
                     " (" + std::to_string(places) + " places)";
     std::string things;
     for (const Room::Object& n : r.objects)
@@ -553,6 +565,27 @@ struct Route {
         note(near);
         tell({Finding::Look, "route", r.id, o.dir_x < 0 ? 4 : o.dir_x > 0 ? r.pixel_width() - 4 : along, o.dir_x ? along : o.dir_y < 0 ? 4 : r.pixel_height() - 4, 1,
               "the test player found no way of its own out at the " + side + " with the relics it had: " + near});
+        add_port(" (helped)");
+        return true;
+      }
+      // The doors between areas that he couldn't get to.
+      for (const Room::Object& o : r.objects) {
+        if ((o.name != "red_door" && o.name != "sealed_door") || o.mode == 0x8000) continue;
+        const bool left = o.x < r.pixel_width() / 2;
+        const std::string way = r.id + (left ? "L" : "R") + std::to_string(o.y / 256);
+        if (went.count(way) || !helped.insert(way + "door").second || !to_port(p)) continue;
+        const std::string near = how_near(p.room, o.x, o.y, "the door at " + std::to_string(o.x) + "," + std::to_string(o.y));
+        if (!to_port(p)) continue;
+        g.place_player(o.x + (left ? 28 : -28), o.y);
+        for (int k = 0; k < 600 && g.room_index() == p.room; ++k) step(left ? BTN_LEFT : BTN_RIGHT);
+        settle();
+        if (g.room_index() == p.room) { note("the " + o.name + " of " + r.id + " stays shut even from close by"); continue; }
+        went.insert(way);
+        if (rooms.count(g.room_index())) continue;
+        ++done.helps;
+        story("HELP: found no way by himself to the door in " + r.id + "; set down before it, and through it into " + where());
+        note(near);
+        tell({Finding::Look, "route", r.id, o.x, o.y, 1, "the test player found no way of its own to this door with the relics it had: " + near});
         add_port(" (helped)");
         return true;
       }
@@ -596,7 +629,18 @@ struct Route {
       for (size_t k = 0; k < ports.size() && next < 0; ++k)
         if (ports[k].left_over && ports[k].tried != now && ports[k].times < 40) next = int(k);
       if (next < 0) {
-        if (!help()) break;
+        for (size_t k = 0; k < ports.size() && next < 0; ++k)
+          if (ports[k].left_over && ports[k].looked_close != now) next = int(k);
+        if (next < 0) {
+          if (!help()) break;
+          continue;
+        }
+        ports[size_t(next)].looked_close = now;
+        closely = true;
+        const size_t went_by = went.size() + given.size();
+        explore(size_t(next));
+        closely = false;
+        if (went.size() + given.size() != went_by) note("(found by a closer look)");
         continue;
       }
       explore(size_t(next));

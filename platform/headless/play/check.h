@@ -42,6 +42,8 @@ bool held(const Game& g);
 // He is alone with the game: steps until nothing holds it (at most `most`
 // frames, tapping Start when a talk can be skipped). False: it never let go.
 bool wait_free(Game& g, int most = 1500);
+// What to hold on frame k of a wait so that a talk is skipped.
+uint16_t skip_talk(const Game& g, int k);
 // Remembers the game as it is now: set_down() goes back to it each time, so
 // that nothing done before (a relic had, a candle broken) changes a check.
 void start_fresh(Game& g);

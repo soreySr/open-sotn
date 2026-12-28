@@ -88,6 +88,9 @@ Enemy intense_explosion(int x, int y, int params, int z) { return make_intense_e
 
 }  // namespace
 
+// Standing over the trapdoor's 32 px, or near enough to be left hanging on its edge.
+static bool over_trapdoor(const Mechanism& m, const Player& p) { return std::abs(fx_floor(p.x) - fx_floor(m.x)) < 28; }
+
 bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Player& p, int cam_y,
                        const CastleFlags& f) {
   // Olrox's Quarters and the Colosseum have names in common with the rest.
@@ -535,6 +538,11 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
           return true;
         }
         room.apply_swap("trap_door");
+      } else if (!f.trapdoor && p.y < m.y && (shoved_in || over_trapdoor(m, p))) {
+        room.apply_swap("trap_floor");
+        m.frame = 0;
+        m.hit_state = 0;
+        m.step = 64;
       } else {
         m.frame = 30;
         room.apply_swap("trap_door");
@@ -1421,6 +1429,10 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
           if (touched) { f.trapdoor = true; m.step = 2; }
         } else if (m.step == 2) {
           animate(m, kTrapdoorOpens);
+        } else if (m.step == 64 && !shoved_in && !over_trapdoor(m, p)) {
+          room.apply_swap("trap_door");
+          m.frame = 27;
+          m.step = 2;
         }
         break;
       case Kind::RockLeft:

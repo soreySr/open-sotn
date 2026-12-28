@@ -26,6 +26,11 @@ cmake --build "$BUILD" -j "${JOBS:-4}" 2>&1 | grep -E "error|\*\*\*"
 [ "${PIPESTATUS[0]}" -ne 0 ] && { echo "The build failed." >&2; exit 2; }
 H=$BUILD/platform/headless/requiem_headless
 
+# The Northern Channel's pictures aren't kept in git: drawn here if missing.
+if [ ! -d "$ROOT/content/packs/northern-channel/sprites" ]; then
+  python3 "$ROOT/tools/northern_channel.py" > /dev/null || echo "The Northern Channel's pictures couldn't be drawn: the report will miss them." >&2
+fi
+
 if [ $# -ge 1 ]; then
   echo "== Importing the disc into $CACHE"
   "$BUILD/platform/headless/requiem_disc" import "$1" "$CACHE" || exit 2

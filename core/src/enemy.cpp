@@ -2985,6 +2985,7 @@ void pose(Enemy& e) {
   const int depth = get(e, DEPTH) + kScreen;
   const int open = get(e, OPEN);
   const uint32_t* face_uvs = is_tome(e) ? kMagicTomeFaceUvs.data() : kSpellbookFaceUvs.data();
+  if (!kBookFaces.loaded() || !kBookPoints.loaded() || !kSpellbookFaceUvs.loaded() || !kMagicTomeFaceUvs.loaded()) return;  // no disc, no book
   e.path.assign(12 * 15, 0);
   for (int half = 0; half < 2; ++half) {
     const M3 r = rotation(get(e, RX), get(e, RY), get(e, RZ) - open / 2 + half * open);

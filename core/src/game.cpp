@@ -1692,6 +1692,9 @@ void Game::set_clock_inputs() {
   mechanisms_.time_stopped = subs_.time_stop > 0;
   mechanisms_.merman_statue = relics_.merman_statue;
   mechanisms_.cutscene_flags = cutscene_flags_;
+  // (The push itself may be set up after the trapdoor: the game not yet begun tells.)
+  mechanisms_.shoved_in = !opening_done_ && std::any_of(room_.objects.begin(), room_.objects.end(),
+                                                         [](const Room::Object& o) { return o.name == "castle_door_transition"; });
 }
 
 uint32_t Game::next_random() {
@@ -1713,6 +1716,7 @@ void Game::start_room_scenery() {
   coffin_.reset();  // spent only until the room is entered again
   if (room_.id == dream::BEDROOM) start_bedroom_coffin();
   message_box_ = MessageBox{};
+  relic_sparkles_.clear();  // a relic's sparkles stay in its room
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
   ghost_spawners_.clear();
@@ -3122,10 +3126,18 @@ void Game::reset() {
   commands_ = HandCommands{};  // half a move put in before is no part of this game
   if (loading_ && !loading_->room.empty()) flags_stage_.clear();  // a saved game: its stage starts anew, gears, bridge and lift as at first
   armor_lord_beaten_ = false;
+  // Nothing of the game before: the blows a shield has stopped, the enemies'
+  // numbers, how the warp rooms' rocks lie, which of the clock room's statues
+  // stand aside.
+  blocks_ = 0;
+  tags_ = 0;
+  warp_ = WarpRoom{};
+  mechanisms_.statue_aside[0] = mechanisms_.statue_aside[1] = false;
   beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
   // A loaded game: what it remembers is in place before the room's objects
   // come alive, so they see what has been opened.
   if (loading_) take_saved_state(*loading_);
+  set_clock_inputs();  // (the clock room's hands stand at this game's time from the first)
   start_room_scenery();
   spawn_room_enemies();
   familiar_.reset();  // (placed again as play goes on)

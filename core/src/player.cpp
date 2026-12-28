@@ -638,8 +638,9 @@ void Player::step_fall(uint16_t held, uint16_t pressed, const Relics& r, PlayerS
   // really falling: the falling pose, and a landing that plays the landing
   // animation instead of walking straight on.
   // TODO(verify): when the original switches; its fall step wasn't found.
+  // (Not over a swing begun meanwhile: that goes on to its end.)
   if (anim.anim != Anim::Fall && !ledge_jump_timer && land_into_walk) {
-    anim.set(Anim::Fall);
+    if (!swing.active) anim.set(Anim::Fall);
     land_into_walk = false;
   }
   if (physics(FALL_FLAGS, held, pressed, r, start)) return;
@@ -2766,6 +2767,8 @@ void Player::finish_data_swing() {
     const bool falling = vy > FX(1);
     sub = falling ? sub::JUMP_FALL : sub::JUMP_RISE;
     anim.set(falling ? Anim(31) : Anim::JumpFall);
+  } else if (state == PlayerState::Fall) {
+    anim.set(Anim::Fall);
   }
 }
 

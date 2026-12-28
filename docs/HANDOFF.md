@@ -35,8 +35,30 @@ the game's art and stay on that computer.
   Channel's water and mermen were silent (`Game::sound_stage()`: a stage with
   "sprites_like" plays from that stage's bank); half a move put in, and the
   Clock Tower's gears, lived through a load. Two of `core_tests`' checks took
-  for granted that no tables were loaded. **To do: a second run**, then what it
-  tells.
+  for granted that no tables were loaded.
+- **After the second run** (Dec 28: 365 rooms, 367 faults told). Real, and
+  mended: **a swing begun while falling off a ledge was cut short or lost**
+  (`Player::step_fall` put the falling pose over it once the late-jump window
+  had closed; pressed again it worked, which hid it); a new game with the
+  Northern Channel on dropped Alucard down the open trapdoor, since the shove
+  through the castle door ends right on it (it holds until he has stepped off,
+  `Mechanisms::shoved_in`); the warp rooms' rocks, the clock room's statues and
+  hands, a relic's sparkles and the count of stopped blows lived through a load.
+  The test player's own: it swung on the frame it was set down, when a landing
+  left over from before ends the swing (nearly 300 of the 367); Start in the
+  librarian's room opens the pause menu, not a skip, so shop and way out
+  never worked; once he can fly it never tried a jump, so low places looked
+  like traps. The route now goes over a room a second time more closely before
+  it asks for help, and helps itself through a door between areas it can't
+  reach, so that the rest of the castle gets tried. Taken
+  for the disc's own and told no longer, or only to look at: openings high in a
+  wall that meet rock in the next room, pictures that are in the import but
+  empty (some of the Alucard Sword's strike), and the Lesser Demon's arena
+  taking the camera at once (the original's lock 6 does).
+  **For the owner:** from the trapdoor's shaft he can't get back up into the
+  Entrance without a relic, so going down it early in a game is a dead end.
+  **To do: a third run**, then what it tells, first of all the Entrance's way
+  to the Alchemy Laboratory (no3_15's upper left).
 - **Building on a Mac**: a name in `familiar_faerie.cpp` was a macro of
   Apple's math.h (now `SING_POSE`). Everything was compiled here with clang and
   libc++ and Apple's macro names defined; no other clash. That showed one more

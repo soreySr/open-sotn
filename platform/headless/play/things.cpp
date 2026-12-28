@@ -88,6 +88,23 @@ struct Things {
     for (int k = 0; k < 200 && !free(); ++k) { g.clear_enemies(); step(); }
   }
 
+  // Set down there and swinging: once he stands or falls there, since a
+  // landing left over from where he was would end the swing at once.
+  bool swing_at(int x, int y, bool left) {
+    for (int k = 0; k < 3; ++k) {
+      g.place_player(x, y);
+      g.mutable_player().facing_left = left;
+      g.mutable_player().invincible_timer = 60;
+      step();
+      const Player& p = g.player();
+      if (k && (p.contact.ground ? p.state == PlayerState::Stand : p.state == PlayerState::Fall)) break;
+    }
+    g.place_player(x, g.player().contact.ground ? fx_floor(g.player().y) : y);
+    g.mutable_player().facing_left = left;
+    step(BTN_ATTACK);
+    return g.player().swing.active;
+  }
+
   void enemy(int i, std::set<std::string>& struck, int& good) {
     const Room::Object& o = r.objects[size_t(i)];
     if (!go(i, 72)) { say(Finding::Missed, "enemies", o, o.name + ": a scene kept the test player from it"); return; }
@@ -106,7 +123,13 @@ struct Things {
     const long long first = look();
     bool moved = false;
     for (int k = 0; k < 240 && of(i); ++k) { step(); moved |= look() != first; }
-    if (!moved) say(Finding::Look, "enemies", o, o.name + " never moves");
+    // (Some sleep until he is close by; two are part of the furniture.)
+    if (!moved && of(i)) {
+      g.place_player(std::clamp(fx_floor(of(i)->x) - 30, 8, r.pixel_width() - 8), fx_floor(of(i)->y));
+      for (int k = 0; k < 200 && !moved && of(i); ++k) { step(); moved |= look() != first; }
+    }
+    static const std::set<std::string> still{"red_eye_bust", "subwpn_container", "relic_container", "life_max_tank"};
+    if (!moved && !still.count(o.name)) say(Finding::Look, "enemies", o, o.name + " never moves");
     const Enemy* e = of(i);
     if (e && e->max_hp > 0 && e->max_hp < 0x7FFF && struck.insert(o.name).second) {
       // With his own weapon.
@@ -118,10 +141,7 @@ struct Things {
         const int x = std::clamp(fx_floor(e->x) + side * (20 + n % 5 * 4), 8, r.pixel_width() - 8);
         const int y = std::clamp(fx_floor(e->y) + (n / 2 % 5 - 2) * 10, 24, r.pixel_height() - 30);
         himself();
-        g.place_player(x, y);
-        g.mutable_player().facing_left = side > 0;
-        g.mutable_player().invincible_timer = 40;
-        step(BTN_ATTACK);
+        swing_at(x, y, side > 0);
         for (int k = 0; k < 22 && !hit; ++k) { step(); hit = g.hits_landed() != before || !of(i); }
       }
       if (!hit) say(Finding::Look, "enemies", o, o.name + " can't be struck with the sword");
@@ -133,7 +153,12 @@ struct Things {
       if (k > 120 && !beatable) break;
       step();
     }
-    if (of(i) && beatable) say(Finding::Look, "enemies", o, o.name + " is still there after a killing blow");
+    // (What it leaves standing, a ball or a chair, is not it; a post stays
+    // when its heads are gone, and a Blood Skeleton gets up again.)
+    const bool alive = std::any_of(g.enemies().begin(), g.enemies().end(), [&](const Enemy& n) {
+      return n.object == i && !n.gone && !n.defeated && !n.is_drop() && !n.is_effect() && n.max_hp > 0 && n.max_hp < 0x7FFF && n.hp != 0x7FFF && n.def_name == o.name;
+    });
+    if (alive && beatable && o.name != "blood_skeleton" && o.name != "fishhead_post") say(Finding::Look, "enemies", o, o.name + " is still there after a killing blow");
     ++good;
   }
 
@@ -194,13 +219,11 @@ struct Things {
       const int y = std::clamp(box.y + box.h / 2 + (n / 2 % 6 - 2) * 9, 24, r.pixel_height() - 30);
       g.clear_enemies();
       himself();
-      g.place_player(x, y);
-      g.mutable_player().invincible_timer = 40;
-      g.mutable_player().facing_left = side > 0;
-      step(BTN_ATTACK);
-      swings += g.player().swing.active;
+      swings += swing_at(x, y, side > 0);
+      if (g.room_index() != room || !prop(i)) break;
       for (int k = 0; k < 24 && !broken; ++k) {
         step();
+        if (g.room_index() != room) break;
         broken = !prop(i) || prop(i)->broken;
         if (const Rect a = g.player().attack_box(); !a.empty()) {
           near_x = std::min(near_x, std::max({0, a.x - (box.x + box.w), box.x - (a.x + a.w)}));
@@ -212,12 +235,22 @@ struct Things {
     if (!broken) { say(Finding::Fault, "breakables", o, o.name + " can't be broken with the sword (kind " + std::to_string(o.params >> 12) + ", its box " + std::to_string(box.x - o.x) + "," +
         std::to_string(box.y - o.y) + " " + std::to_string(box.w) + "x" + std::to_string(box.h) + ", " + std::to_string(swings) + " swings, nearest " + std::to_string(near_x) + "," +
         std::to_string(near_y) + ", he is " + player_state_name(g.player().state) + " with " + std::to_string(g.status().equipment[0]) + ")"); return; }
-    for (const Enemy& e : g.enemies()) gave |= e.is_drop();
+    // (It may come a moment later, or be his already.)
+    const auto worth = [&] { return g.status().gold + g.status().hearts + int(g.make_save().taken.size()); };
+    const int had = worth();
+    for (int k = 0; k < 60 && !gave; ++k) {
+      for (const Enemy& e : g.enemies()) gave |= e.is_drop();
+      gave |= worth() != had;
+      if (!gave) step();
+    }
     if (prize >= 0 || (o.name == "breakable" && (o.params >> 12) == 0 && (o.params & 0xFFF) != prize::DUMMY)) {
-      if (!gave) { say(Finding::Look, "breakables", o, o.name + " gives nothing, though it should hold something"); return; }
+      if (!gave) { say(Finding::Look, "breakables", o, o.name + " gives nothing, though it should hold something (kind " + std::to_string(o.params >> 12) + ", prize " + std::to_string(prize) + ")"); return; }
       if (prize >= 0) {
-        for (int k = 0; k < 200 && of(i); ++k) { g.place_player(fx_floor(of(i)->x), fx_floor(of(i)->y) - 4); step(); }
-        if (of(i)) { say(Finding::Fault, "breakables", o, "what it held can't be picked up"); return; }
+        int lx = 0, ly = 0;
+        for (int k = 0; k < 300 && of(i); ++k) { lx = fx_floor(of(i)->x); ly = fx_floor(of(i)->y); g.place_player(lx, ly - 4); step(); }
+        const std::string at = " (it was last at " + std::to_string(lx) + "," + std::to_string(ly) + ", he in " + g.room().id + " at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + ")";
+        if (of(i)) { say(Finding::Fault, "breakables", o, "what it held can't be picked up" + at); return; }
+        if (g.room_index() != room || !g.prize_given(prize)) { say(Finding::Look, "breakables", o, "what it held went before he had it" + at); return; }
         // Broken again after a load: nothing the second time.
         stays_gone(i);
         if (!g.prize_given(prize)) { say(Finding::Fault, "breakables", o, "what it held is there again after saving and loading"); return; }
@@ -252,16 +285,24 @@ struct Things {
   }
 
   void library(const Room::Object& o) {
-    // From the far side of the room up to the desk, and buy: until gold is spent.
-    set_down(g, room, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, true);
+    // In by the door and up to the desk, and buy: until gold is spent.
+    set_down(g, room, r.pixel_width() - 12, 135, true);
     g.mutable_status().gold = 900000;
     bool open = false;
     for (int k = 0; k < 6000 && g.status().gold == 900000 && g.room_index() == room; ++k) {
       open |= g.librarian().shop.step() != LibrarianShop::S_NONE;
-      const bool talk = held(g) || g.librarian().locked || g.librarian().menu || g.librarian().guide;
+      const bool talk = held(g) || g.librarian().locked;
       step(talk ? (k % 24 < 2 ? BTN_JUMP : 0) : px(g) < o.x ? BTN_RIGHT : BTN_LEFT);
     }
-    if (g.status().gold < 900000) tell({Finding::Done, "shop", r.id, 0, 0, 1, ""});
+    if (g.status().gold < 900000) {
+      tell({Finding::Done, "shop", r.id, 0, 0, 1, ""});
+      // Out of it again, and out of the room.
+      for (int k = 0; k < 6000 && g.room_index() == room && !g.in_room_transition(); ++k) {
+        const bool busy = g.librarian().locked || g.librarian().shop.step() != LibrarianShop::S_NONE;
+        step(uint16_t(busy ? (k % 24 < 2 ? BTN_BACKDASH : 0) : BTN_RIGHT));
+      }
+      if (g.room_index() == room && !g.in_room_transition()) say(Finding::Fault, "shop", o, "after buying he can't leave the librarian's room (he is at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + ")");
+    }
     else say(open ? Finding::Look : Finding::Missed, "shop", o, open ? "the shop opened, but the test player bought nothing" : "the test player couldn't get the shop to open");
   }
 };

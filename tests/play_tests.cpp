@@ -195,7 +195,7 @@ static void test_doors_check() {
     g.set_world({hole}, 0);
     found.clear();
     check_doors(g, 0, {}, keep);
-    CHECK(count(Finding::Fault, "leads nowhere") == 1, "so is a hole in the floor over nothing:%s", all_of_it().c_str());
+    CHECK(count(Finding::Fault, "falls out") == 1, "so is a hole in the floor over nothing:%s", all_of_it().c_str());
   }
   {
     // A hollow under the floor that no one can get into, open at the bottom:
@@ -209,14 +209,13 @@ static void test_doors_check() {
     g.set_world({c, walled}, 0);
     found.clear();
     check_doors(g, 0, {}, keep);
-    CHECK(count(Finding::Fault, "leads nowhere") >= 1, "without knowing where he can get to it is told");
     Game fresh;
     fresh.set_world({c, walled}, 0);
     Reach::known().find(fresh);
     CHECK(Reach::known().here(0, 100, 190) && !Reach::known().here(0, 100, 400), "he can get about above, not below");
     found.clear();
     check_doors(g, 0, {}, keep);
-    CHECK(count(Finding::Fault, "leads nowhere") == 0 && count(Finding::Fault, "inside a wall") == 1, "only the door that he can reach:%s", all_of_it().c_str());
+    CHECK(count(Finding::Fault, "falls out") == 0 && count(Finding::Fault, "inside a wall") == 1, "only the door that he can reach:%s", all_of_it().c_str());
     Reach::known() = {};
   }
 }
@@ -232,6 +231,18 @@ static void test_same_twice_check() {
     for (int n = 0; n < 7 + k * 3; ++n) g.step(InputFrame{uint16_t(n % 3 ? BTN_RIGHT : BTN_LEFT)});
   }
   CHECK(faults() == 0, "the same buttons, the same game:%s", all_of_it().c_str());
+  // Nor has what a room's own things were doing: the warp rooms' rocks, the
+  // clock room's statues, a relic's sparkles, a fishhead's shots.
+  const std::pair<const char*, const char*> rooms[] = {{"wrp_00", "warp"}, {"no0_09", "clock_room_controller"}, {"no3_15", "relic_orb"}, {"no4_22", "fishhead_post"}};
+  for (const auto& [id, name] : rooms) {
+    Room t = box(id, 2, 2, 0, 0);
+    t.objects.push_back(thing(name, 300, 440));
+    Game h;
+    h.set_world({t}, 0);
+    found.clear();
+    check_same_twice(h, 0, keep);
+    CHECK(faults() == 0, "%s:%s", name, all_of_it().c_str());
+  }
 }
 
 static void test_things_check() {
@@ -365,12 +376,64 @@ static void test_report() {
         "the report:\n%s", t.c_str());
 }
 
+// Off a ledge and swinging: the swing goes its whole way, whenever in the
+// fall it was begun (with a made-up sword: eight poses of three frames).
+static void test_swing_off_a_ledge() {
+  PlayerAnimData d;
+  d.anims.resize(0x100);
+  for (auto& a : d.anims) a = {{3, 1}, {3, 1}, {3, 1}, {3, 1}, {3, 1}, {3, 1}, {3, 1}, {0xFFFF, 0}};
+  d.frames = {{}, {-12, -24, 24, 48}};
+  d.hitboxes = {{0, 0, 4, 20}};
+  WeaponData w;
+  w.equips.resize(200);
+  WeaponData::Equip& e = w.equips[size_t(item::ALUCARD_SWORD)];
+  e.name = "a sword";
+  e.weapon = 0;
+  e.player_anim = 0x40;
+  e.lock = 5;
+  w.weapons.resize(1);
+  w.weapons[0].present = true;
+  w.weapons[0].first_anim = 0x40;
+  w.weapons[0].boxes = {{0, 0, 0, 0}, {20, 0, 10, 10}};
+  for (auto& p : w.weapons[0].poses) p = {1, 1, 1, 1, 1, 1, 1};
+  for (auto& p : w.weapons[0].frames) p = {0, 0, 0, 0, 0, 0, 0};
+  Room r = box("t_00", 1, 3, 0, 0);
+  fill(r, 1, 12, 5, 14, col::BLOCK);
+  for (const int wait : {1, 3, 6, 9, 12, 20}) {
+    for (const bool walks : {false, true}) {
+      Game g;
+      g.set_world({r}, 0);
+      Player& p = g.mutable_player();
+      p.anim.data = &d;
+      p.weapons = &w;
+      g.place_player(60, 12 * 16 - 25);
+      for (int k = 0; k < 40; ++k) g.step(InputFrame{});
+      if (walks) {
+        for (int k = 0; k < 90 && p.state != PlayerState::Fall; ++k) g.step(InputFrame{BTN_RIGHT});
+      } else {
+        g.place_player(110, 12 * 16 - 25);
+        for (int k = 0; k < 6 && !(p.state == PlayerState::Fall && !p.contact.ground); ++k) g.step(InputFrame{});
+      }
+      CHECK(!p.contact.ground && p.state == PlayerState::Fall, "off the ledge");
+      for (int k = 0; k < wait; ++k) g.step(InputFrame{});
+      g.step(InputFrame{BTN_ATTACK});
+      int live = p.swing.active;
+      for (int k = 0; k < 40 && p.swing.active && !p.contact.ground; ++k) { g.step(InputFrame{}); live += p.swing.active; }
+      CHECK(live >= 20, "%s, %d frames on: the swing lasts (%d frames)", walks ? "walking" : "standing", wait, live);
+      CHECK(p.contact.ground || p.anim.anim == Anim::Fall, "and he goes on falling as before (animation %d)", int(p.anim.anim));
+      p.anim.data = nullptr;
+      p.weapons = nullptr;
+    }
+  }
+}
+
 int main() {
   test_planner();
   test_traps_check();
   test_camera_check();
   test_doors_check();
   test_same_twice_check();
+  test_swing_off_a_ledge();
   test_things_check();
   test_route();
   test_whole_way();

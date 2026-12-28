@@ -69,18 +69,24 @@ void keep_alive(Game& g) {
 }
 
 bool held(const Game& g) {
-  return g.in_room_transition() || g.dialogue().active || g.frozen_for_announcement() || g.death_encounter().active ||
+  // (The librarian's talk goes on while Alucard walks up to the desk.)
+  return g.in_room_transition() || (g.dialogue().active && !g.librarian().here) || g.frozen_for_announcement() || g.death_encounter().active ||
          g.maria_scene().active() || g.clock_meeting().active() || g.hip_meeting().active() || g.chapel_meeting().active() ||
          g.richter_scene().active() || g.pillar().active() || g.opening_run().active || g.door_push().active ||
          g.librarian().steering() || g.ending() || g.game_over() || g.paused() ||
          std::any_of(g.red_doors().begin(), g.red_doors().end(), [](const RedDoor& d) { return d.controls_player(); });
 }
 
+// (Start skips a talk, but by the librarian it opens the pause menu.)
+uint16_t skip_talk(const Game& g, int k) {
+  return uint16_t(k % 40 > 36 && (g.paused() || (g.dialogue().active && !g.librarian().here)) ? BTN_START : 0);
+}
+
 bool wait_free(Game& g, int most) {
   int free = 0;
   for (int k = 0; k < most && free < 4; ++k) {
     keep_alive(g);
-    g.step(InputFrame{uint16_t(g.dialogue().active && k % 40 > 36 ? BTN_START : 0)});
+    g.step(InputFrame{skip_talk(g, k)});
     note_sounds(g);
     if (g.ending() || g.game_over() || g.front_end_active()) return false;
     free = held(g) ? 0 : free + 1;
@@ -173,7 +179,7 @@ bool leads_on(const Game& g, const Room& r, const Opening& o) {
   if (const Game::StageData* d = g.stage_data(r.stage)) {
     const auto square = [](int v) { return v >= 0 ? v / 256 : -((255 - v) / 256); };
     for (const StageTeleport& t : d->teleports)
-      if (square(wx) >= t.left && square(wx) <= t.right && square(wy) >= t.top && square(wy) <= t.bottom)
+      if (!t.boss && square(wx) >= t.left && square(wx) <= t.right && square(wy) >= t.top && square(wy) <= t.bottom)
         return find_room(g, t.room) >= 0;
   }
   return o.dir_x > 0 && !r.exit_right.empty();

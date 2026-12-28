@@ -492,8 +492,11 @@ class Mechanisms {
   bool statue_aside[2] = {false, false};
   // A pack's "trapdoor_open": the Castle Entrance's trapdoor is open from
   // the start, whichever way Alucard comes (kept across rooms; not the
-  // original's).
+  // original's). It waits for him to have come in: shoved through the castle
+  // door at the start of a game he comes to rest right on it, and it gives
+  // way once he has stepped off.
   bool trapdoor_open = false;
+  bool shoved_in = false;  // he is being pushed through the castle door
   // The Outer Wall's hidden lift was carrying Alucard on the last frame (kept
   // across the room change, so the next room's lift picks him up).
   bool lift_rider = false;

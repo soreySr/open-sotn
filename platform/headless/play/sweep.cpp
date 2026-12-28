@@ -80,7 +80,8 @@ struct Watch {
     const int by_x = std::abs(g.view_x() - vx) - std::abs(px(g) - hx), by_y = std::abs(g.camera_y() - vy) - std::abs(py(g) - hy);
     hx = px(g);
     hy = py(g);
-    if (primed && (by_x > 24 || by_y > 24))
+    // (The original's own: the Lesser Demon's arena in lib_00 takes hold at once.)
+    if (primed && (by_x > 24 || by_y > 24) && !(since < 20 && r.id == "lib_00"))
       say(since < 20 ? Finding::Look : Finding::Fault, g, std::string(since < 20 ? "at a camera lock " : "") + "the picture jumps " + std::to_string(std::max(std::abs(g.view_x() - vx), std::abs(g.camera_y() - vy))) + " px in one frame");
     vx = g.view_x();
     vy = g.camera_y();
@@ -213,6 +214,51 @@ static bool goes_on(const Game& g, const Room& r, const Opening& o, int x) {
   return true;
 }
 
+// Where on a side opening he would come out free in the room beyond; -1:
+// the other room has solid rock all along it. Where that room isn't known
+// (another stage's), `along` as it was.
+static int free_beyond(const Game& g, const Room& r, const Opening& o, int along) {
+  const int wx = r.map_x * 256 + (o.dir_x < 0 ? -1 : r.pixel_width());
+  bool known = false;
+  int best = -1;
+  for (int y = o.from + 24; y <= std::max(o.from + 24, o.to - 24); y += 4) {
+    const int wy = r.map_y * 256 + y;
+    for (int k = 0; k < g.room_count(); ++k) {
+      const Room& n = g.world_room(k);
+      if (!n.has_map || n.stage != r.stage || n.id == r.id) continue;
+      const int nx = wx - n.map_x * 256, ny = wy - n.map_y * 256;
+      if (nx < 0 || ny < 0 || nx >= n.pixel_width() || ny >= n.pixel_height()) continue;
+      known = true;
+      if (body_fits(n, std::clamp(nx, 8, n.pixel_width() - 9), std::clamp(ny, 24, n.pixel_height() - 25), true) &&
+          (best < 0 || std::abs(y - along) < std::abs(best - along)))
+        best = y;
+    }
+  }
+  return known ? best : along;
+}
+
+// Whether he drops out of the room there: from the nearest free place above
+// the hole that hangs together with it, pressing down and jump all the while.
+static bool falls_out(Game& g, int room, const Room& r, int along) {
+  const int h = r.pixel_height();
+  int y = h - 28;
+  while (y > 40 && Reach::known().here(room, along, y - 8) && body_fits(r, along, std::clamp(y - 8, 24, h - 25), true)) y -= 8;
+  if (!set_down(g, room, along, std::min(y, h - 60), true)) return false;
+  wait_free(g, 300);
+  if (g.room_index() != room) return false;
+  g.place_player(along, std::min(y, h - 60));
+  int low = 0;
+  for (int k = 0; k < 400 && low < 30; ++k) {
+    keep_alive(g);
+    g.clear_enemies();
+    g.step(InputFrame{uint16_t(BTN_DOWN | (k % 16 < 4 ? BTN_JUMP : 0))});
+    note_sounds(g);
+    if (g.room_index() != room) return false;
+    low = py(g) > h - 24 ? low + 1 : 0;
+  }
+  return low >= 30;
+}
+
 void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
   start_fresh(g);
   const Room r = g.world_room(room);
@@ -269,11 +315,14 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
       for (int x = o.from + 8; x < o.to; x += 8)
         if (goes_on(g, r, o, x) && (best < 0 || std::abs(x - along) < std::abs(best - along))) best = x;
       if (best < 0 && leads_on(g, r, o)) {
-        tell({Finding::Fault, "doors", r.id, along, o.dir_y < 0 ? 4 : h - 4, 1, std::string("the hole in the ") + (o.dir_y < 0 ? "ceiling" : "floor") + " meets solid rock in the next room"});
+        // (The disc's own rooms: a hole in the picture's edge that leads nowhere.)
+        tell({Finding::Look, "doors", r.id, along, o.dir_y < 0 ? 4 : h - 4, 1, std::string("the hole in the ") + (o.dir_y < 0 ? "ceiling" : "floor") + " meets solid rock in the next room"});
         continue;
       }
       if (best >= 0) along = best;
     }
+    // (A wall in the next room may open yet: he goes and sees.)
+    if (const int free = o.dir_x ? free_beyond(g, r, o, along) : -1; free >= 0) along = free;
     const int ex = o.dir_x < 0 ? 4 : o.dir_x > 0 ? w - 4 : along, ey = o.dir_y < 0 ? 8 : o.dir_y > 0 ? h - 8 : along;
     const std::string side = o.dir_x < 0 ? "left" : o.dir_x > 0 ? "right" : o.dir_y < 0 ? "top" : "bottom";
     if (!leads_on(g, r, o)) {
@@ -281,21 +330,35 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
       bool floor = o.dir_y > 0;
       for (int y = o.from; o.dir_x && y < std::min(o.to + 32, h); y += 8)
         floor |= (classify(r, ex, y).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) != 0;
-      if (floor) tell({o.dir_y > 0 ? Finding::Fault : Finding::Look, "doors", r.id, ex, ey, 1, "the way out at the " + side + " leads nowhere"});
+      if (o.dir_y > 0) floor = falls_out(g, room, r, along);
+      static const std::set<std::string> ends{"annex_hall", "bo6_00", "dre_00", "no3_18"};  // (scenes lead on from these)
+      if (floor && !(o.dir_x && ends.count(r.id)))
+        tell({o.dir_y > 0 ? Finding::Fault : Finding::Look, "doors", r.id, ex, ey, 1, o.dir_y > 0 ? "he falls out of the room through its floor" : "the way out at the " + side + " leads nowhere"});
       continue;
     }
     set_down(g, room, o.dir_x ? std::clamp(ex, 24, w - 24) : along, o.dir_y < 0 ? 40 : o.dir_y > 0 ? h - 60 : along, true);
     wait_free(g, 300);
     if (g.room_index() != room) { tell({Finding::Missed, "doors", r.id, ex, ey, 1, "he was taken away before he could try the way out at the " + side}); continue; }
     if (!cross(o.dir_x, o.dir_y, along)) {
-      tell({Finding::Fault, "doors", r.id, ex, ey, 1, "the way out at the " + side + " doesn't take him anywhere"});
+      tell({Finding::Fault, "doors", r.id, ex, ey, 1, "the way out at the " + side + " doesn't take him anywhere (he is " + player_state_name(g.player().state) + " at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + (held(g) ? ", held by a scene)" : ")")});
       continue;
     }
     const int there = g.room_index();
     const std::string name = g.room().id;
     const int nx = px(g), ny = py(g);
-    if (!fits_near(nx, ny)) {
-      tell({Finding::Fault, "doors", r.id, ex, ey, 1, "through the way out at the " + side + " he arrives inside a wall of " + name});
+    bool fits = fits_near(nx, ny);
+    for (int k = 0; k < 4 && !fits && g.room_index() == there; ++k) {  // (what has been opened there may take a frame to stand open)
+      keep_alive(g);
+      g.place_player(nx, ny);
+      g.step(InputFrame{});
+      fits = fits_near(nx, ny);
+    }
+    if (!fits) {
+      // High up over no floor, it is how the disc's rooms meet.
+      bool walks = o.dir_y != 0;
+      for (int y = o.from; o.dir_x && y < std::min(o.to + 32, h); y += 8)
+        walks |= (classify(r, ex, y).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) != 0;
+      tell({walks ? Finding::Fault : Finding::Look, "doors", r.id, ex, ey, 1, "through the way out at the " + side + " he arrives inside a wall of " + name});
       continue;
     }
     const uint32_t changes = g.room_changes();
@@ -322,7 +385,10 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
         // (Another stage's room may be bigger than the square he came to: back by the nearer edge.)
         const bool edge = o.dir_x > 0 ? nx < 128 : nx > g.room().pixel_width() - 128;
         if (edge && cross(-o.dir_x, 0, ny)) {
-          if (g.room_index() != room)
+          // (Out of a boss's room the way leads to where the boss's room
+          // stands once it is over; and in from the forest there is no return.)
+          const std::string& s = r.stage;
+          if (g.room_index() != room && s.compare(0, 2, "bo") != 0 && s != "mar" && r.id != "no3_19")
             tell({Finding::Look, "doors", r.id, ex, ey, 1, "from " + name + " the way back leads to " + g.room().id + " instead"});
         } else if (edge) {
           tell({Finding::Fault, "doors", r.id, ex, ey, 1, "there is no way back from " + name});

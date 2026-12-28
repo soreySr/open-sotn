@@ -90,7 +90,8 @@ void check_content(Game& g, const Tell& tell) {
     if (!d) continue;
     for (int id : d->prize_drops) { ++gifts; if (!good_item(g, id)) fault("drops", "stage " + s + " gives " + hex(id) + ", which is no item"); }
     for (const StageTeleport& t : d->teleports)
-      if (find_room(g, t.room) < 0) fault("doors", "stage " + s + " leads to room " + t.room + ", which isn't in the import");
+      // (The throne room's third room is the reversed castle's way there.)
+      if (find_room(g, t.room) < 0 && !(s == "cen" && t.room == "bo6_02")) fault("doors", "stage " + s + " leads to room " + t.room + ", which isn't in the import");
   }
   tell({Finding::Done, "drops", "", 0, 0, gifts, ""});
 
@@ -193,7 +194,8 @@ void check_asked(Game& g, const Asked& a, const Tell& tell) {
     std::map<const void*, std::string> names;
     for (const auto& [n, s] : bank.sets) names[&s] = n;
     for (const auto& [set, frame] : m->frames)
-      if (names.count(set)) tell({Finding::Look, "pictures", "", 0, 0, 1, "picture " + std::to_string(frame) + " of the set " + names[set] + " was asked for and isn't in the import"});
+      // (A picture that is there but empty is one the original leaves empty.)
+      if (names.count(set) && size_t(frame) >= static_cast<const SpriteSet*>(set)->frames.size()) tell({Finding::Look, "pictures", "", 0, 0, 1, "picture " + std::to_string(frame) + " of the set " + names[set] + " was asked for and isn't in the import"});
   }
 }
 
