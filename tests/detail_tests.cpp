@@ -1,9 +1,8 @@
 // Checks of the normal castle's last small details, with made-up rooms,
 // scripts and numbers: the view and the balloons in the talk after the
 // Hippogryph, the bridge in the Clock Tower, the stone he breaks out of,
-// the stomps and dust of his landings, of Death's robbery and of the castle's door, and the faerie's song.
-// the stomps and dust of his landings, and what shows on him as Death robs
-// him and as the castle's door lets him in.
+// the stomps and dust of his landings, what shows on him as Death robs him and
+// as the castle's door lets him in, and the faerie's song.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

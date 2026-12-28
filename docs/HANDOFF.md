@@ -3,6 +3,23 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Joined 2026-12-28: one version of the day's sixteen branches
+
+Branch `main-castle`: no test relics, his death and being flung, the dust, the
+Talisman's ghosts, the game over screen, Maria in the chapel, the chapel's
+glass and bells, the endings with their films, dust on hard landings, what
+stands behind the Castle Keep, the statue and block of the short cut to Olrox's
+Quarters, the echo, the librarian's tune, the castle map, the last details with
+the faerie's song, the red flash as Death robs him, and the small words by him.
+**Importer version 52**, above the 43 to 51 the sections below name, so the disc
+is imported again. The steps "To run on the Mac" in each section still stand;
+one import does for all.
+
+Nobody has played it through from a new file yet: that is the check that every
+relic can be reached. A comparison of the whole normal castle with the
+original's code, with what is still missing, was made the same day and lies
+outside the repo (`audit/normal-castle-check.md` in the project's folder).
+
 ## Done 2026-12-28: the castle map, checked as a whole
 
 Branch `map-tracking`, on top of `main-castle`. **Importer version 49** (48 is
@@ -62,21 +79,6 @@ To run on the Mac:
 5. From the channel and from the entrance, press Select: the channel should
    meet the entrance's shaft at the red door, over none of the castle's rooms.
 6. Buy the castle map and look at it; open a hidden way and press Select.
-
-## Joined 2026-12-28: one version of the day's eleven branches
-
-Branch `main-castle`: no test relics, his death and being flung, the dust, the
-Talisman's ghosts, the game over screen, Maria in the chapel, the chapel's
-glass and bells, the endings with their films, dust on hard landings, what
-stands behind the Castle Keep, the statue and block of the short cut to Olrox's
-Quarters, and the echo. **Importer version 47**, above the 43 to 46 the
-sections below name, so the disc is imported again. The steps "To run on the
-Mac" in each section still stand; one import does for all.
-
-Still missing from the normal castle, found by going through the original's
-object lists: nothing big. The librarian's tune (the echo's section, "Left").
-Nobody has played it through from a new file yet: that is the check that every
-relic can be reached.
 
 ## Done 2026-12-28: the red flash as Death robs him
 
@@ -222,17 +224,6 @@ To run on the Mac:
    second number, and `music.txt` a line for entry 63. With her card on, sit in
    a chair outside a save room: she joins him after about 30 s, and sings about
    40 s later. Get up in the middle: it fades out and the area's song returns.
-
-Seen, not done:
-- The small words that pop up by him (maker 47, `EntityGuardText`): GUARD,
-  POISON, CURSE, STONE and those of the drinks. None is drawn anywhere; which
-  word is which is read off their places in the picture, not seen.
-- The original also flashes him red for 6 frames and runs a shimmer over him
-  (0x58) as Death robs him.
-object lists: nothing big, only four small things in the landing dust's section.
-The librarian's tune has been added since (next section, importer 48). Nobody
-has played it through from a new file yet: that is the check that every relic
-can be reached.
 
 ## Done 2026-12-28: the librarian's tune
 
