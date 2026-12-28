@@ -59,6 +59,15 @@ To run on the Mac:
    fight in the chapel (marked effects at 64), take a corridor to another area (none),
    and stay there until its song has gone round once (64 again).
 
+**The effects' tails, in a commit of its own** ("Effects die away as the
+console has them"), so that it can be left out: decays and releases took their
+shift four times over, because the documents give the same rate both as a shift
+and as four times it. The tunes had it right already. Measured on a looping
+sound let go, at shifts 8, 10, 12 and 14: gone after 60, 160, 510 and 2020 ms
+now, never before. Effects that don't loop lose level sooner after their first
+moment. To judge by ear, with and without: the waterfall as he leaves it, the
+sword, the candles, the menu. If it sounds wrong, `git revert` that commit.
+
 Left:
 - **The librarian's tune** (0x202, not played yet: see the bells' section)
   brings depth 48. In the original it plays on every visit to him, and from
@@ -182,9 +191,6 @@ To run on the Mac:
 5. Listen in the confessional, leave by both sides, open the pause menu there.
 
 Left:
-- The effects' decays and releases (`envelope` in `sound.cpp`) take their
-  shift four times over, against the console's documentation, so tails ring
-  too long. The bells don't. Changing it would alter many effects: listen first.
 - The librarian's tune (0x202, `ST/LIB/SEQ_LIB.SEQ`) could now play too: a line
   in `sounds.json` and the shop asking for it. Not done.
 - `block` (dai type 25) isn't part of the windows: with the statue it makes

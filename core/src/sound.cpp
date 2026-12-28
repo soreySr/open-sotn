@@ -24,29 +24,25 @@ constexpr int kFramesPerTick = 735;  // 44100 / 60: the driver runs once a frame
 // documented for the PlayStation SPU: each phase moves the level by a step
 // every so many cycles, both set by a shift and a step value; exponential
 // increase slows above 0x6000, exponential decrease scales with the level.
-// `tune`: as documented to the letter. The effects' decays and releases take
-// their shift four times over, and stop short of silence (TODO(verify) by ear
-// before changing them: every effect with a tail would end sooner).
-void envelope(int& phase, int& level, int& counter, int adsr1, int adsr2, bool tune) {
-  const int over = tune ? 0 : 2;
+void envelope(int& phase, int& level, int& counter, int adsr1, int adsr2) {
   bool exp = false, dec = false;
   int shift = 0, step = 0;
   switch (phase) {
     case 0: exp = adsr1 >> 15 & 1; shift = adsr1 >> 10 & 0x1F; step = 7 - (adsr1 >> 8 & 3); break;
-    case 1: exp = dec = true; shift = (adsr1 >> 4 & 0xF) << over; step = -8; break;
+    case 1: exp = dec = true; shift = adsr1 >> 4 & 0xF; step = -8; break;
     case 2:
       exp = adsr2 >> 15 & 1;
       dec = adsr2 >> 14 & 1;
       shift = adsr2 >> 8 & 0x1F;
       step = dec ? -8 + (adsr2 >> 6 & 3) : 7 - (adsr2 >> 6 & 3);
       break;
-    case 3: exp = adsr2 >> 5 & 1; dec = true; shift = (adsr2 & 0x1F) << over; step = -8; break;
+    case 3: exp = adsr2 >> 5 & 1; dec = true; shift = adsr2 & 0x1F; step = -8; break;
     default: return;
   }
   int cycles = 1 << std::min(30, std::max(0, shift - 11));  // the slowest rates hardly move
   int delta = step * (1 << std::max(0, 11 - shift));
   if (exp && !dec && level > 0x6000) cycles *= 4;
-  if (exp && dec) delta = tune ? delta * level >> 15 : int(int64_t(delta) * level / 0x8000);
+  if (exp && dec) delta = delta * level >> 15;  // rounded down, so it does reach silence
   if (--counter > 0) return;
   counter = cycles;
   level = std::clamp(level + delta, 0, 0x7FFF);
@@ -240,7 +236,7 @@ void Mixer::mix(int16_t* out, int frames) {
         v.pos = v.loop + (v.pos - double(k));  // back to the loop start
         k = size_t(v.pos);
       }
-      envelope(v.phase, v.level, v.counter, v.adsr1, v.adsr2, tune);
+      envelope(v.phase, v.level, v.counter, v.adsr1, v.adsr2);
       const float f = float(v.pos - double(k));
       const float s = ((*v.pcm)[k] * (1 - f) + (*v.pcm)[k + 1] * f) * (v.level / 32767.f) * (tune ? music_gain : sfx_gain);
       l += s * v.left;

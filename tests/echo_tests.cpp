@@ -340,6 +340,30 @@ static void test_mixer() {
   CHECK(loudest(heard(none, 2000), 300, 2000) == 0, "no setting, no echo");
 }
 
+// A sound let go dies away as the chip has it: at shift 10, to a 1/1000 in
+// about a third of a second, and then it is over.
+static void test_let_go() {
+  SoundLibrary lib;
+  SoundBank bank;
+  SoundBank::Tone t;
+  t.sample = 1;
+  t.adsr1 = 0x00FF;
+  t.adsr2 = 0x1FC0 | 0x20 | 10;
+  bank.tones.push_back(t);
+  bank.samples.push_back(std::vector<int16_t>(4000, 16000));
+  bank.loop_start = {0};
+  lib.banks["SD_COMMON"] = bank;
+  lib.effects[0x700] = {0, 0, 60, 127, 1, 0, 0};
+  Mixer m;
+  m.play(lib, 0x700, "no3");
+  CHECK(loudest(heard(m, 4410), 4000, 4410) > 7500, "held");
+  m.play(lib, Mixer::RELEASE_LOOP, "no3");
+  const auto out = heard(m, 44100);
+  const int tenth = loudest(out, 4410, 4420);
+  CHECK(tenth > 600 && tenth < 1200, "down to about an eighth after a tenth of a second (%d)", tenth);
+  CHECK(m.voices() == 0, "and over within a second");
+}
+
 static void test_files() {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / "requiem_echo_test";
@@ -402,6 +426,7 @@ int main() {
   test_dying_away();
   test_depth();
   test_mixer();
+  test_let_go();
   test_files();
   test_game();
   if (g_failures) { std::printf("%d check(s) failed\n", g_failures); return 1; }
