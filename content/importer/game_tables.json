@@ -4430,6 +4430,54 @@
    "type": "s32",
    "count": 36
   },
+  "top.cloud_plans": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 7268,
+   "type": "u8",
+   "count": 128
+  },
+  "top.cloud_sheets": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 7396,
+   "type": "s16",
+   "count": 8
+  },
+  "top.tower_roof_cuts": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 7420,
+   "type": "u8",
+   "count": 24
+  },
+  "top.tower_wall_cuts": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 7444,
+   "type": "u8",
+   "count": 42
+  },
+  "top.tower_corners": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 7488,
+   "type": "s16",
+   "count": 328
+  },
+  "top.tower_roof": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 8144,
+   "type": "u8",
+   "count": 56
+  },
+  "top.tower_walls": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 8200,
+   "type": "u8",
+   "count": 113
+  },
+  "top.tower_parts": {
+   "file": "ST/TOP/TOP.BIN",
+   "offset": 8316,
+   "type": "s32",
+   "count": 12
+  },
   "hip.spit": {
    "file": "BOSS/BO5/BO5.BIN",
    "offset": 2052,

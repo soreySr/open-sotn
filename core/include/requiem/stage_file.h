@@ -62,6 +62,10 @@ struct StageFile {
   // Reads it all from the program file's bytes. False (with the reason) if
   // the file doesn't hold what a stage's should.
   bool parse(const std::vector<uint8_t>& bin, std::string& error);
+
+  // The graphics bank loaded in the first room where an object of this type
+  // stands (rooms that load none aside), or -1.
+  int bank_with_object(int type) const;
 };
 
 }  // namespace rq

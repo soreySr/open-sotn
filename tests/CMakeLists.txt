@@ -4,6 +4,9 @@ add_test(NAME core_tests COMMAND requiem_core_tests)
 add_executable(requiem_chapel_tests chapel_tests.cpp)
 target_link_libraries(requiem_chapel_tests PRIVATE requiem_core)
 add_test(NAME chapel_tests COMMAND requiem_chapel_tests)
+add_executable(requiem_keep_sky_tests keep_sky_tests.cpp)
+target_link_libraries(requiem_keep_sky_tests PRIVATE requiem_core)
+add_test(NAME keep_sky_tests COMMAND requiem_keep_sky_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
   add_test(NAME determinism_tour

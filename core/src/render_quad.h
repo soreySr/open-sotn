@@ -16,7 +16,9 @@ struct Corner {
 
 // How a quad meets what is under it: drawn over, added in, or averaged
 // with it (the original's half-transparent mode), or taken from it.
-enum QuadBlend : int { QUAD_OVER = 0, QUAD_ADD = 1, QUAD_HALF = 2, QUAD_SUB = 3 };
+enum QuadBlend : int { QUAD_OVER = 0, QUAD_ADD = 1, QUAD_HALF = 2, QUAD_SUB = 3,
+                       // averaged as the console does it: light over full counts as full first
+                       QUAD_MIX = 4 };
 
 // A quad (corners 0 1 / 2 3) shaded corner to corner, textured from `pic`
 // or filled with its corners' colours (times `flat`, if given).

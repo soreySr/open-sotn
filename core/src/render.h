@@ -102,6 +102,12 @@ class MarbleSky;
 void set_marble_sky(const MarbleSky* sky);
 struct ChapelSky;
 void set_chapel_sky(const ChapelSky* sky);  // render_chapel.cpp
+uint32_t room_sky_ticks();                  // frames since the room began (ChapelSky::ticks)
+// What stands behind the Castle Keep's open side (render_keep_sky.cpp): the
+// colour behind a room that has it, and its moon, clouds and clock tower, by
+// priority in [z0, z1). cam_x: the original's camera.
+uint32_t keep_sky_colour(const Room& room, const std::vector<int>* alive, uint32_t sky);
+void draw_keep_sky(Framebuffer& fb, const Room& room, const std::vector<int>* alive, int cam_x, int cam_y, int z0, int z1);
 // The room's twin boss fight (twin_boss.h): its sealing blocks are drawn with the mechanisms.
 struct TwinBossFight;
 void set_twin_fight(const TwinBossFight* t);

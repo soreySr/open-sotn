@@ -51,6 +51,8 @@ const ChapelSky* g_sky = nullptr;
 
 void set_chapel_sky(const ChapelSky* s) { g_sky = s; }
 
+uint32_t room_sky_ticks() { return g_sky ? g_sky->ticks : 0; }
+
 bool chapel_sky_here() { return g_sky && g_sky->here; }
 
 // cam_x: the original's camera (the room x at the original screen's left).
