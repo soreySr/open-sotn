@@ -3,6 +3,66 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the test play: the camera, the disc's tables and a test player
+
+Branch `test-player`, on top of `main-castle` (61fc0b4). The importer writes
+nothing new: version 60 still. Written and tested without a disc.
+
+**To run it, one command on a computer with the disc:**
+
+    bash tools/test_play.sh "<disc>.cue"
+
+It builds (in `build-play`), imports into a cache of its own
+(`~/Documents/Requiem-assets/test-play-cache`; the game's stays as it is), runs
+ctest with the disc's numbers, then the test player twice: a shorter first pass
+and the full one. The reports are `report.txt` in `first` and `full` under
+`~/Documents/Requiem-assets/screens/test-play`, with a picture of each fault
+beside them and the route step by step in `route.txt`. Later runs need no .cue;
+`PLAY_QUICK=1` stops after the first pass. Text may be passed on; pictures show
+the game's art and stay on that computer.
+
+- **The test player** (`platform/headless/play`, `requiem_headless --play DIR`,
+  `--play-quick`, `--play-only ROOM_OR_STAGE`, `--play-route`, `--workers N`)
+  works on whatever is loaded. A process for each processor, so a crash costs
+  one room and is told. Per room: the camera in four picture shapes, with the
+  castle as new and as all done (`sweep.cpp`); every way out and back; places he
+  can't leave again; every enemy, item, relic, candle, save room, warp room and
+  the shop (`things.cpp`); the same buttons twice. Then what was asked for and
+  isn't in the import: tables, pictures, sounds, songs, scripts, objects nothing
+  brings to life (`content_check.cpp`).
+- **The route** (`route.cpp`) is told nothing of the castle. `planner.cpp` plays
+  `Player::update` ahead to find where he can get to with his relics and by which
+  buttons; the buttons are then played in the real game. Every help it is given
+  is a line in the report: health kept full, a killing blow after a minute's
+  fight, gold at the librarian's, being set down past a place it found no way to.
+  A HELP line is where to look: a real gap, or something the test player can't do.
+- Its tests are `tests/play_tests.cpp`: made-up rooms with planted faults (a view
+  that stays behind, a door into a wall, a hole over nothing, an item that never
+  comes, an unknown object, a pit), and a small castle from a new game past a
+  switch, Karasuman and Richter to the way up.
+
+**The camera** (`game_camera.cpp`, `camera_shake.h`, tests in `camera_tests.cpp`),
+each fault proved on both sides:
+- It keeps up with him on the Outer Wall's lift, as the wolf and in the bat's
+  charge; it used to follow at 4 px a frame at most.
+- The Castle Keep's hidden stairway: climbing out of the lower corridor lets go of
+  its camera lock and enters the room above (it held the view down there).
+- Camera locks pan to their area; those in reach act before a new room is shown;
+  a wide picture keeps to their area too. Death's hall has its upper limit while
+  he speaks. Shakes have the original's lengths, and a charge into a wall shakes.
+- Left as they are: the Armor Lord's shake is the small one here; the original
+  glides on some room entries where ours is there at once.
+
+**The disc's tables**: 1,504 places compared with where the decompilation's own
+data ends up: about 1,100 confirmed, the rest are in files that can't be laid out
+from it. Two (the forest's owls) were read from the Hippogryph's program, where
+the same numbers happen to stand; they now name the Castle Entrance's.
+
+**Smaller**: the Medusa Heads of one kind of spawner pass in front of him (its
+table's last number); he no longer stays stuck crawling under a low ceiling when
+the disc's animations aren't loaded; a chip of the Wyrm's wall that misses the
+floor goes away. All tests ran with address and overflow checks on.
+
 ## Joined 2026-12-28: one version of the day's 23 branches
 
 Branch `main-castle`. The first sixteen: no test relics, his death and being
@@ -25,8 +85,7 @@ Colosseum were left out), and what a blow does to Richter goes by its elements
 (`blow_of` in `richter.cpp`): fire used to fling him as lightning should, and a
 blade burnt him. Tests: `stock_grows` and `richter_struck` in `finish_tests.cpp`.
 
-Nobody has played it through from a new file yet. A test player for that is being
-made on the branch `test-player`.
+Nobody has played it through from a new file yet: the test player above is for that.
 
 ## Done 2026-12-28: finished files, the lost times, two names and the logo
 
@@ -1437,7 +1496,7 @@ switch, cracked walls (keep_works.cpp, rooms.json per_stage.top tile_sets). The 
 past the mist door and spikes: it takes Form of Mist and the Spike Breaker. Maria's talk there has its own section above.
 
 Left for later:
-- The trapdoor's camera rebase (func_us_801A9CB8 step 3) and the lifts' bump-from-below dip.
+- The lifts' bump-from-below dip. (The trapdoor's camera rebase is done: `Game::climb_out_of_corridor`.)
 
 ## The Richter fight (2026-12-28)
 

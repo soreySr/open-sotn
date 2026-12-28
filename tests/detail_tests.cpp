@@ -639,7 +639,37 @@ static void test_song() {
   table("fam.song")->set({});
 }
 
+// The Medusa Head spawners' table names a depth for one kind of row: those
+// heads pass in front of him, the others behind.
+static void test_medusa_depth() {
+  std::vector<long long> rows;
+  for (int k = 0; k < 8; ++k) for (long long v : {0ll, 0xF00ll, 0x30ll, 4ll, 0ll, k == 4 ? 0xB0ll : 0ll}) rows.push_back(v);
+  table("nz1.medusa_spawners")->set(rows);
+  for (const int row : {0, 4}) {
+    Room r = hall(32, 16, 8);
+    r.stage = "nz1";
+    r.objects.push_back({"medusa_head_spawner", 128, 100, row});
+    Game g;
+    EnemyDefs defs = g.enemy_defs();
+    EnemyDef d = defs.begin()->second;
+    d.behavior = EnemyKind::MedusaHead;
+    d.name = "medusa_head";
+    defs["medusa_head"] = d;
+    g.set_enemy_defs(defs);
+    g.set_room(r);
+    int depth = -1;
+    for (int f = 0; f < 200 && depth < 0; ++f) {
+      g.place_player(128, 100);
+      run(g, 1);
+      for (const Enemy& e : g.enemies()) if (e.kind == EnemyKind::MedusaHead) depth = e.z;
+    }
+    CHECK(depth >= 0 && (depth > 0x94) == (row == 4), "row %d flies at %d", row, depth);
+  }
+  table("nz1.medusa_spawners")->set({});
+}
+
 int main() {
+  test_medusa_depth();
   test_song();
   test_landing_stomps();
   test_robbed_dust();

@@ -496,8 +496,8 @@ void Game::update_guard_spawners() {
 // The Medusa Head spawners (decomp: st/e_medusa_head.h,
 // EntityMedusaHeadSpawner). Each row of the stage's table (no1.medusa_spawners or nz1's,
 // by the spawner's parameter): the camera's lowest and highest y for it,
-// frames between heads, how many heads may be about at once, and the chance
-// in 16 that a head is yellow. While the camera is in its range and Alucard
+// frames between heads, how many heads may be about at once, the chance
+// in 16 that a head is yellow, and their draw priority. While the camera is in its range and Alucard
 // is between 32 and 192 px down the screen, it counts down and then sends a
 // head: at Alucard's height, from the left if he is near the screen's left
 // edge, else (if he isn't near the right) usually from behind him and one
@@ -529,6 +529,8 @@ void Game::update_medusa_spawners() {
     h.vx = side ? FX(1.125) : FX(-1.125);
     h.flip = side == 1;
     h.params = yellow ? 1 : 0;
+    // The row's last number: how near they pass (0: as any enemy). One row's go by in front of him.
+    if (kMedusaSpawners[row + 5]) h.z = kMedusaSpawners[row + 5];
     enemies_.push_back(h);
     s.timer = kMedusaSpawners[row + 2];
   }
