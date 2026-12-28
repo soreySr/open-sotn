@@ -84,6 +84,10 @@ void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset
 void draw_spyglass_view(Framebuffer& fb);
 // The Outer Wall's own polygons (render_outer_wall.cpp); `ox`: the original
 // screen's left edge in the picture.
+// The Northern Channel's water and what its enemies leave (render_channel.cpp).
+struct Enemy;
+void draw_water_sheet(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+void draw_channel_bits(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 void draw_spyglass_scene(Framebuffer& fb, const Mechanisms& ms, int ox);
 bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox);  // false without its picture
 void draw_lift_rope(Framebuffer& fb, int x, int top, int bottom);
@@ -259,7 +263,8 @@ void set_water_effects(const WaterEffects* fx);
 // item data (equipment drops draw their icons).
 // gfx_bank: the room's graphics bank (Room::gfx_bank), for the overlay sets
 // cut again for it; -1 for none.
-void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items, int gfx_bank = -1);
+void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items, int gfx_bank = -1,
+                       const std::string& own_stage = {});
 // An entity: its frame from its animation set, as the original draws it
 // (palette, flip, blend, scale, rotation); a plain box without the sets.
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);

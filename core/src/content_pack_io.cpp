@@ -89,6 +89,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
         if (s.has("pages") && !pack_path(p, s["pages"], "pages", f.pages, error)) return 0;
         if (s.has("data") && !pack_path(p, s["data"], "data", f.data, error)) return 0;
         if (s.has("music")) f.music = s["music"].as_int();
+        if (s.has("own_map")) f.own_map = s["own_map"].as_bool();
         if (s.has("sprites_like")) {
           f.look = s["sprites_like"].as_string();
           if (!valid_content_id(f.look)) { error = p.id + ": stage '" + stage + "': bad \"sprites_like\""; return 0; }
@@ -202,21 +203,42 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
         return v.is_string() ? int(std::strtol(v.s.c_str(), nullptr, 0)) : v.as_int();
       };
       for (const Json& e : j["room_edits"].a) {
-        if (!e.is_object() || !e.has("room") || !e.has("x") || !e.has("y")) {
-          error = p.id + ": a room edit needs \"room\", \"x\" and \"y\"";
+        const bool tiles = e.has("x") && e.has("y");
+        if (!e.is_object() || !e.has("room") || !(tiles || e.has("add_objects"))) {
+          error = p.id + ": a room edit needs \"room\" and either \"x\" and \"y\" or \"add_objects\"";
           return 0;
         }
         const int k = find(e["room"].as_string());
         if (k < 0) continue;
         Room& r = rooms[size_t(k)];
+        if (e.has("add_objects")) {  // after the room's own, so their numbers don't move
+          if (!e["add_objects"].is_array()) { error = p.id + ": \"add_objects\" must be a list"; return 0; }
+          for (const Json& o : e["add_objects"].a) {
+            if (!o.is_object() || !valid_content_id(o["name"].as_string()) || !o["x"].is_number() || !o["y"].is_number()) {
+              error = p.id + ": each object needs \"name\", \"x\" and \"y\"";
+              return 0;
+            }
+            r.objects.push_back({o["name"].as_string(), o["x"].as_int(), o["y"].as_int(), o["params"].as_int(0)});
+          }
+        }
+        if (!tiles) continue;
         const int x0 = e["x"].as_int(), y0 = e["y"].as_int();
         const int w = e.has("w") ? e["w"].as_int() : 1, h = e.has("h") ? e["h"].as_int() : 1;
         const int code = e.has("code") ? number(e["code"]) : 0, picture = e.has("picture") ? number(e["picture"]) : 0;
+        // "pictures": one string a row, four hex digits a tile, instead of one picture throughout.
+        // "bg_pictures": the same for the background, where it is laid out as the room is.
+        const auto picture_at = [&](const char* rows, int x, int y, int without) {
+          if (!e.has(rows) || size_t(y) >= e[rows].a.size()) return without;
+          const std::string row = e[rows].a[size_t(y)].as_string();
+          return size_t(x) * 4 + 4 <= row.size() ? int(std::strtol(row.substr(size_t(x) * 4, 4).c_str(), nullptr, 16)) : without;
+        };
+        const bool bg_too = e.has("bg_pictures") && r.bg_width == r.width && r.bg_height == r.height;
         for (int y = std::max(y0, 0); y < std::min(y0 + h, r.height); ++y)
           for (int x = std::max(x0, 0); x < std::min(x0 + w, r.width); ++x) {
             const size_t i = size_t(y) * size_t(r.width) + size_t(x);
             if (i < r.codes.size()) r.codes[i] = uint8_t(code);
-            if (i < r.fg.size()) r.fg[i] = uint16_t(picture);
+            if (i < r.fg.size()) r.fg[i] = uint16_t(picture_at("pictures", x - x0, y - y0, picture));
+            if (bg_too && i < r.bg.size()) r.bg[i] = uint16_t(picture_at("bg_pictures", x - x0, y - y0, r.bg[i]));
           }
       }
     }

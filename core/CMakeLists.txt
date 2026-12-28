@@ -89,6 +89,7 @@ add_library(requiem_core STATIC
   src/import_player.cpp
   src/shield.cpp
   src/castle_map.cpp
+  src/stage_map.cpp
   src/front_end.cpp
   src/menu_graphics.cpp
   src/save.cpp
@@ -133,6 +134,7 @@ add_library(requiem_core STATIC
   src/keep_enemies.cpp
   src/mine_enemies.cpp
   src/render_keep.cpp
+  src/render_channel.cpp
   src/render_mine.cpp
   src/cerberus.cpp
   src/granfaloon.cpp

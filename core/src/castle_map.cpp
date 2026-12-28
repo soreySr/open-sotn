@@ -117,6 +117,8 @@ void CastleMap::build_picture(const CastleMapData& data, std::vector<uint8_t>& o
 uint32_t CastleMap::hash() const {
   uint32_t h = 2166136261u;
   for (uint8_t b : bits) h = (h ^ b) * 16777619u;
+  for (const auto& [stage, seen] : pages)
+    for (const auto& [x, y] : seen) h = (h ^ uint32_t(x * 64 + y)) * 16777619u;
   return (h ^ uint32_t(squares)) * 16777619u;
 }
 

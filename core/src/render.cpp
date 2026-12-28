@@ -703,18 +703,22 @@ int g_group_shades[ShadeTiles::GROUPS] = {-1, -1, -1, -1, -1, -1, -1, -1};
 void draw_layer(Framebuffer& fb, const Tileset& ts, const std::vector<uint16_t>& ids, int w, int h,
                 int scroll_x, int scroll_y, int flags, const ShadeTiles* shade = nullptr, int state = -1) {
   if (state < 0 && (!shade || shade->group.empty())) shade = nullptr;
+  const bool whole = flags & layer::WRAP_WHOLE;
   const bool wrap = flags & layer::WRAP_BG;
+  const auto around = [](int v, int n) { v %= n; return v < 0 ? v + n : v; };
   const int sub_x = scroll_x & 15, sub_y = scroll_y & 15;
   int start_tx = scroll_x >> 4, start_ty = scroll_y >> 4;
   if (wrap) { start_tx &= 15; start_ty &= 15; }
   for (int i = 0, y0 = -sub_y; y0 < fb.height(); ++i, y0 += TILE_SIZE) {
     int ty = start_ty + i;
     if (wrap) ty &= 15;
+    if (whole) ty = around(ty, h);
     if (ty < 0) continue;
     if (ty >= h) break;
     for (int j = 0, x0 = -sub_x; x0 < fb.width(); ++j, x0 += TILE_SIZE) {
       int tx = start_tx + j;
       if (wrap) tx &= 15;
+      if (whole) tx = around(tx, w);
       if (tx < 0) continue;
       if (tx >= w) break;
       const int id = ids[size_t(ty) * w + tx];
@@ -2004,7 +2008,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     background_scroll(room, cam_x + g_screen_off, cam_y, bx, by);  // the original's camera...
     bx -= g_screen_off;                                             // ...drawn into the picture
     // A still background narrower than the view: widened at its sides (above).
-    if (room.bg_scroll_mode == 0 && !(room.bg_flags & layer::WRAP_BG) && room.bg_width * 16 < fb.width() &&
+    if (room.bg_scroll_mode == 0 && !(room.bg_flags & (layer::WRAP_BG | layer::WRAP_WHOLE)) && room.bg_width * 16 < fb.width() &&
         g_hall_shade < 0)
       draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
     draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
@@ -2264,8 +2268,11 @@ void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroE
 void set_water_effects(const WaterEffects* fx) { g_water_fx = fx; }
 std::string g_sprite_stage = "no3";
 int g_sprite_gfx_bank = -1;
+std::string g_own_stage;  // the room's stage, where it draws with another's sets ("sprites_like")
 
-void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items, int gfx_bank) {
+void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const ItemDb* items, int gfx_bank,
+                       const std::string& own_stage) {
+  g_own_stage = own_stage == stage ? std::string() : own_stage;
   g_sprite_bank = bank;
   g_item_db = items;
   g_sprite_stage = stage.empty() ? "no3" : stage;
@@ -2277,6 +2284,9 @@ void set_enemy_sprites(const SpriteBank* bank, const std::string& stage, const I
 // (<stage>_ovl<n>_b<bank>), otherwise the stage's usual one.
 const SpriteSet* stage_overlay_set(int n) {
   if (!g_sprite_bank) return nullptr;
+  // A stage that borrows another's sets may still have some of its own.
+  if (!g_own_stage.empty())
+    if (const SpriteSet* own = g_sprite_bank->find(g_own_stage + "_ovl" + std::to_string(n))) return own;
   if (g_sprite_gfx_bank >= 0)
     if (const SpriteSet* own = g_sprite_bank->find(g_sprite_stage + "_ovl" + std::to_string(n) + "_b" +
                                                    std::to_string(g_sprite_gfx_bank)))
@@ -3243,6 +3253,8 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     if (e.z >= 0x40) draw_waterfall(fb, e, cam_x, cam_y);  // those behind were drawn with the room
     return;
   }
+  if (e.kind == EnemyKind::WaterSheet) { draw_water_sheet(fb, e, cam_x, cam_y); return; }
+  if (e.kind == EnemyKind::ChannelBits) { draw_channel_bits(fb, e, cam_x, cam_y); return; }
   // The Northern Channel's enemies: their pack's pictures when it has them
   // (a set named after the definition), else stand-in shapes.
   const bool channel = e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook ||
@@ -3271,10 +3283,15 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       for (int y = b.y; y < b.y + b.h; y += 32)
         for (int x = b.x; x < b.x + b.w; x += 16)
           draw_sprite(fb, g_sprite_bank->palettes, set, 1 + (t / 2 + (x >> 4)) % 8, x - cam_x, y - cam_y, d);
+      draw_sprite(fb, g_sprite_bank->palettes, set, 9 + (t / 4) % 4, fx_floor(e.x) - 16 - cam_x, b.y + b.h - 12 - cam_y, d);
     } else {
       d.flip = e.params == 2;
       for (int x = b.x; x < b.x + b.w; x += 32)
         draw_sprite(fb, g_sprite_bank->palettes, set, 14 + (t / 2) % 8, (d.flip ? x + 32 : x) - cam_x,
+                    fx_floor(e.y) - cam_y, d);
+      // Where it breaks against the wall: spray thrown back (frames 22-25).
+      if (set.has_frame(25))
+        draw_sprite(fb, g_sprite_bank->palettes, set, 22 + (t / 3) % 4, (d.flip ? b.x + b.w : b.x) - cam_x,
                     fx_floor(e.y) - cam_y, d);
     }
     return;

@@ -32,7 +32,10 @@
 // librarian's bought map.
 #include <array>
 #include <cstdint>
+#include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace rq {
@@ -62,6 +65,8 @@ struct CastleMap {
   static constexpr int kSize = 64;
   std::array<uint8_t, 0x400> bits{};  // the original's g_CastleMap (the normal castle's half)
   int squares = 0;                    // squares explored (the original's g_RoomCount)
+  // The squares explored in stages with a map page of their own (stage_map.h).
+  std::map<std::string, std::set<std::pair<int, int>>> pages;
 
   // Marks a square explored; true if it is new.
   bool explore(int tx, int ty);

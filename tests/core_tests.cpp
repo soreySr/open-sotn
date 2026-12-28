@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 
+#include "requiem/stage_map.h"
 #include "requiem/doppelganger.h"
 #include "requiem/scylla.h"
 #include "requiem/succubus.h"
@@ -3966,6 +3967,49 @@ static void test_content_packs() {
         "out through the cut doorway into the new stage (%s)", g.room().id.c_str());
   CHECK(g.mechanisms().trapdoor_open, "the pack opens the trapdoor");
   fs::remove_all(dir / "newstage");
+  // A stage with a map page of its own, and a torch of its own added to its
+  // room by a later edit: what it holds comes out without the Cube of Zoe.
+  write(dir / "ownmap" / "pack.json",
+        R"({"format": 1, "id": "ownmap", "after": ["addon"],
+            "room_edits": [{"room": "v_a", "add_objects": [{"name": "breakable", "x": 90, "y": 160, "params": 4097}]},
+                           {"room": "v_a", "x": 8, "y": 1, "w": 2, "h": 1, "code": 3, "pictures": ["00050006"]}],
+            "stages": {"v": {"own_map": true, "data": "v.json"}}})");
+  write(dir / "ownmap" / "v.json", R"({"breakables": [{}, {"anim": [[5, 1]], "set": 32801, "hitbox_h": 16, "drop": -3}]})");
+  for (int k = 0; k < 2; ++k) {
+    std::string v = hall(k ? "v_b" : "v_a", 70 + k, "V", k == 1, k == 0);  // off the castle's 64 squares
+    v.replace(v.find("\"stage\": \"t\""), 12, "\"stage\": \"v\"");
+    write(dir / "ownmap" / "rooms" / (k ? "v_b.json" : "v_a.json"), v);
+  }
+  {
+    Game m;
+    CHECK(m.load_packs({dir.string()}, err) == 5, "five rooms with the mapped stage: %s", err.c_str());
+    for (int i = 0; i < m.room_count(); ++i) if (m.world_room(i).id == "v_a") m.enter_room(i);
+    CHECK(m.room().codes[size_t(m.room().width + 8)] == 3 && m.room().codes[size_t(m.room().width + 9)] == 3 &&
+              m.room().objects.size() == 1, "the edits put a block and an object into the room");
+    m.mutable_relics().cube_of_zoe = false;
+    m.place_player(60, 167);
+    run(m, 4, 0);
+    const int hearts = m.status().hearts;
+    m.step(InputFrame{BTN_ATTACK});
+    run(m, 20, 0);
+    bool fell = m.status().hearts > hearts;
+    for (const Enemy& e : m.enemies()) fell |= e.is_drop() && e.item == prize::BIG_HEART;
+    CHECK(m.props().size() == 1 && m.props()[0].broken && fell, "its own torch drops what it holds, Cube of Zoe or not");
+    const int squares = m.castle_map().squares;
+    for (int f = 0; m.room().id != "v_b" && f < 300; ++f) m.step(InputFrame{BTN_RIGHT});
+    run(m, 60, 0);  // the fade between rooms
+    const auto& pages = m.castle_map().pages;
+    CHECK(pages.count("v") && pages.at("v").size() == 2 && pages.at("v").count({71, 5}), "both rooms are on the stage's page");
+    CHECK(m.castle_map().squares == squares, "and none on the castle's map");
+    std::vector<uint8_t> picture;
+    const StagePage at = build_stage_page({m.world_room(m.room_index())}, "v", pages.at("v"), {}, picture);
+    CHECK(picture.size() == 256 * 256 && picture[size_t((5 + at.y) * 4 + 2) * 256 + size_t((71 + at.x) * 4 + 2)] == 1,
+          "the page shows the room he is in");
+    SaveData s, back;
+    s.map = m.castle_map();
+    CHECK(save_from_text(save_to_text(s), back, err) && back.map.pages == pages, "the page is saved: %s", err.c_str());
+  }
+  fs::remove_all(dir / "ownmap");
   write(dir / "addon" / "rooms" / "t_c.json", "{\"id\": \"t_c\", \"grid\": [\"P\"");
   CHECK(g.load_packs({dir.string()}, err) == 0 && err.find("t_c.json") != std::string::npos,
         "a broken room names its file: %s", err.c_str());
@@ -3978,7 +4022,7 @@ static void test_content_packs() {
   // it is one room (the start).
   Game e;
   // (The Northern Channel's rooms load too, a stage of their own.)
-  CHECK(e.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) == 13, "example packs: %s", err.c_str());
+  CHECK(e.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) == 17, "example packs: %s", err.c_str());
   CHECK(e.room().id == "annex_hall" && e.room().stage == "no3" && e.room().objects.size() == 2, "example room");
 #endif
 }

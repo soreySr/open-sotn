@@ -79,6 +79,12 @@ std::string save_to_text(const SaveData& s) {
   static const char* hex = "0123456789abcdef";
   for (uint8_t b : s.map.bits) o << hex[b >> 4] << hex[b & 15];
   o << "\n";
+  for (const auto& [stage, seen] : s.map.pages) {  // stages with a map page of their own
+    if (seen.empty()) continue;
+    o << "map_page " << stage;
+    for (const auto& [x, y] : seen) o << " " << x << " " << y;
+    o << "\n";
+  }
   o << "robbed " << s.robbed << "\ncastle_turned_on " << s.castle_turned_on << "\nopening_done " << s.opening_done
     << "\n";
   if (s.cloak_lining) o << "cloak_lining 1\n";
@@ -242,6 +248,13 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         unsigned b = 0;
         ok = std::sscanf(val.c_str() + i * 2, "%2x", &b) == 1;
         s.map.bits[i] = uint8_t(b);
+      }
+    } else if (key == "map_page") {
+      std::string stage;
+      ok = bool(v >> stage);
+      for (int x = 0, y = 0; ok && v >> x;) {
+        ok = bool(v >> y);
+        if (ok) s.map.pages[stage].insert({x, y});
       }
     } else if (key == "robbed") ok = bool(v >> s.robbed);
     else if (key == "castle_turned_on") ok = bool(v >> s.castle_turned_on);

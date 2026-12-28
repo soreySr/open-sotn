@@ -1001,7 +1001,7 @@ void Game::break_prop(Prop& p) {
     play_sfx(SFX_CANDLE_HIT);
   if (p.object >= 0 && size_t(p.object) < beaten_.size()) beaten_[size_t(p.object)] = 1;
   enemies_.push_back(make_explosion(p.x, p.y + p.explosion_dy, p.explosion));
-  if (p.drop != -2) {  // its prize, once (an urn's for good: PreventEntityFromRespawning)
+  if (p.drop != -2 && p.drop != -3) {  // its prize, once (an urn's for good: PreventEntityFromRespawning)
     const std::string key = room_.id + ":" + std::to_string(p.object);
     const auto sd = stage_data_.find(room_.stage);
     const int which = p.drop >= 0 ? p.drop : p.object >= 0 ? room_.objects[size_t(p.object)].params & 0x1FF : -1;
@@ -1013,7 +1013,7 @@ void Game::break_prop(Prop& p) {
     if (p.for_good && p.object >= 0) taken_.insert(key);
     return;
   }
-  if (!relics_.cube_of_zoe || p.object < 0 || size_t(p.object) >= room_.objects.size()) return;
+  if ((!relics_.cube_of_zoe && p.drop != -3) || p.object < 0 || size_t(p.object) >= room_.objects.size()) return;
   const int item = room_.objects[size_t(p.object)].params & 0xFFF;
   if (item == prize::DUMMY) return;
   enemies_.push_back(make_drop(item, p.x, p.y, false, false));
@@ -1457,6 +1457,7 @@ static bool upper_name_flag(const std::string& stage, UpperFlag& f) {
   else if (stage == "cat") f = UpperFlag::CatacombsName;
   else if (stage == "no2") f = UpperFlag::OlroxName;
   else if (stage == "are") f = UpperFlag::ColosseumName;
+  else if (stage == "nch") f = UpperFlag::ChannelName;
   else return false;
   return true;
 }
@@ -2242,7 +2243,7 @@ void Game::spawn_object(int i) {
       p.explosion = t.explosion;
       p.remains = t.remains;
       p.drop = t.drop;
-      p.for_good = t.drop != -2;
+      p.for_good = t.drop != -2 && t.drop != -3;
       if (p.for_good && taken_.count(room_.id + ":" + std::to_string(i))) return false;  // broken for good
       p.lamp_anim = t.lamp_anim;
       p.lamp_set = t.lamp_set;
@@ -2697,10 +2698,20 @@ bool Game::load_castle_map(const std::string& path, std::string& error) {
 // The square under Alucard is explored (the original's check runs every
 // frame of normal play): the room's place on the map plus his position in
 // 256 px screens.
+bool Game::own_map() const {
+  const auto sd = stage_data_.find(room_.stage);
+  return sd != stage_data_.end() && sd->second.own_map;
+}
+
 void Game::explore_map() {
   if (!room_.has_map || in_dream()) return;  // the nightmare is nowhere in the castle
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   if (px < 0 || py < 0) return;
+  if (own_map()) {
+    const int tx = std::min(px / 256, room_.width / 16 - 1), ty = std::min(py / 256, room_.height / 16 - 1);
+    castle_map_.pages[room_.stage].insert({room_.map_x + std::max(tx, 0), room_.map_y + std::max(ty, 0)});
+    return;
+  }
   castle_map_.explore(room_.map_x + px / 256, room_.map_y + py / 256);
   status_.rooms = castle_map_.squares;  // the pause menu's ROOMS
 }
@@ -2751,8 +2762,9 @@ void Game::draw_map_screen(Framebuffer& fb) const {
       }
   // The cursor: a soft disc over his square, shrinking and growing, added.
   if (!room_.has_map) return;
-  const int tx = room_.map_x + std::max(0, fx_floor(player_.x)) / 256;
-  const int ty = room_.map_y + std::max(0, fx_floor(player_.y)) / 256;
+  const bool page = own_map();
+  const int tx = room_.map_x + std::max(0, fx_floor(player_.x)) / 256 + (page ? stage_page_.x : 0);
+  const int ty = room_.map_y + std::max(0, fx_floor(player_.y)) / 256 + (page ? stage_page_.y : 0);
   const int tick = map_screen_.cursor_tick();
   const int x0 = ox + tx * 4 - 14 + tick, y0 = ty * 4 - 13 + tick, size = 32 - 2 * tick;
   const int shade = tick * 16 * k / MapScreen::kFull;
@@ -3101,7 +3113,8 @@ void Game::step(const InputFrame& input) {
       return;
     }
     if ((raw_pressed & BTN_SELECT) && can_pause && castle_map_data_ && room_.has_map) {
-      castle_map_.build_picture(*castle_map_data_, map_picture_, open_passages(castle_flags_));
+      if (own_map()) stage_page_ = build_stage_page(world_, room_.stage, castle_map_.pages[room_.stage], stage_data_[room_.stage].teleports, map_picture_);
+      else castle_map_.build_picture(*castle_map_data_, map_picture_, open_passages(castle_flags_));
       map_screen_.step = MapScreen::Opening;
       map_screen_.opacity = 0;
       prev_held_ = input.held;
@@ -4726,7 +4739,7 @@ void Game::render(Framebuffer& fb) const {
   }
   // A stage drawn with another's sets (stage_look_) has no bank copies of its own.
   set_enemy_sprites(sprites_.get(), sprite_look(room_.stage), &items_,
-                    sprite_look(room_.stage) == room_.stage ? room_.gfx_bank : -1);
+                    sprite_look(room_.stage) == room_.stage ? room_.gfx_bank : -1, room_.stage);
   WeaponPicture weapon;
   set_weapon_picture(weapon_picture(weapon) ? &weapon : nullptr);
   WeaponPicture shield;

@@ -215,11 +215,12 @@ secrets (`id_*`, decomp `st/no1/e_secrets.c`, `unk_*.c`).
 
 ## The Northern Channel (original stage, docs/NORTHERN_CHANNEL.md)
 
-The owner's own new stage under the Castle Entrance, a pack in
-`content/packs/northern-channel` built by `tools/northern_channel.py`. Done:
-the layout (12 grid rooms), the way in from the trapdoor shaft, the
-trapdoor open from the start. Next is whatever the owner picks from the
-"Not done yet" list there (tile art, waterfalls, under water, enemies).
+Fleshed out 2026-12-28 into a full area: 16 rooms, new art throughout, one
+water level held in by stone, see-through water (`render_channel.cpp`), a
+loading room with red doors, the area name, its own torches, items, a save
+room, music and a map page (`stage_map.cpp`). Run `tools/northern_channel.py`
+after a fresh clone to draw its pictures. Left: the way on past the gate in
+nch_11 and a boss, both for the owner to decide; nobody has played it by hand.
 
 ## Done 2026-12-27: the Underground Caverns (no4) and Scylla (bo3)
 

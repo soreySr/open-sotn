@@ -1,19 +1,19 @@
 {
  "sluice_wraith": {
   "behavior": "sluice_wraith",
-  "hp": 40,
-  "attack": 14,
+  "hp": 48,
+  "attack": 20,
   "defense": 0,
   "hitbox": [
    8,
    20
   ],
-  "level": 8,
-  "exp": 40,
+  "level": 14,
+  "exp": 60,
   "weak": 36864,
   "strong": 1024,
   "shot": {
-   "attack": 12,
+   "attack": 18,
    "element": 1024,
    "hitbox": [
     5,
@@ -34,10 +34,10 @@
    8,
    8
   ],
-  "level": 8,
+  "level": 12,
   "exp": 0,
   "shot": {
-   "attack": 10,
+   "attack": 15,
    "element": 1024,
    "hitbox": [
     6,
@@ -52,14 +52,14 @@
  "silt_leech": {
   "behavior": "silt_leech",
   "hp": 8,
-  "attack": 8,
+  "attack": 13,
   "defense": 0,
   "hitbox": [
    8,
    4
   ],
-  "level": 6,
-  "exp": 12,
+  "level": 10,
+  "exp": 16,
   "flags": 5120,
   "_about": "An original enemy (docs/NORTHERN_CHANNEL.md). flags 5120 = most likely to drop something (0x400) | counts as a kill (0x1000); it stays when off screen.",
   "palette": 24577
@@ -76,5 +76,18 @@
   "flags": 0,
   "palette": 24576,
   "_about": "Scenery: falling water (no hitbox). A spawn's params: bits 0-7 width and 8-15 height in tiles, bit 16 (65536) in front of everything. Palette 0x6000 is in sprites/northern_channel.palettes."
+ },
+ "nch_water": {
+  "behavior": "water_sheet",
+  "hp": 0,
+  "attack": 0,
+  "hitbox": [
+   0,
+   0
+  ],
+  "hitbox_state": 0,
+  "flags": 0,
+  "palette": 24582,
+  "_about": "Scenery: see-through water over whoever is in it (no hitbox; the room's water tiles are what make it water). Placed by tools/northern_channel.py. A spawn's params: bits 0-7 width and 8-15 height in tiles, bit 16 no open surface, bits 17-22 how many tiles under the surface it starts. Palette 0x6006: shallow, deep, its light, the crest's body and edge."
  }
 }

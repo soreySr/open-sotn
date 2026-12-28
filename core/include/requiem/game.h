@@ -55,6 +55,7 @@
 #include "requiem/hand_shots.h"
 #include "requiem/shield.h"
 #include "requiem/castle_map.h"
+#include "requiem/stage_map.h"
 #include "requiem/cutscene.h"
 #include "requiem/death_encounter.h"
 #include "requiem/clock_meeting.h"
@@ -189,6 +190,7 @@ class Game {
     // the squares that lead to other stages.
     int music = 0;
     std::vector<StageTeleport> teleports;
+    bool own_map = false;  // its squares are off the castle's map: a page of its own (stage_map.h)
     std::vector<std::array<int, 5>> einit;  // the entity set-ups (EnemyContext::einit)
     // Breakable types (the parameter's top four bits), from the stage's table.
     struct BreakableType {
@@ -201,7 +203,8 @@ class Game {
       std::vector<std::array<int, 2>> lamp_anim;
       int lamp_set = 0, lamp_blend = 0, lamp_remains = 0;
       int remains = 0;  // the picture left once broken (0: none)
-      int drop = -2;    // the item it always drops, for good (-1: the prize its parameters name; -2: none)
+      int drop = -2;    // the item it always drops, for good (-1: the prize its parameters name; -2: none;
+                        // -3: its parameters' item as a candle's, but without needing the Cube of Zoe)
     };
     std::vector<BreakableType> breakables;
     PartLayouts part_layouts;  // where the parts of some sets' pictures lie (EnemyContext::layouts)
@@ -947,9 +950,11 @@ private:
   CastleMap castle_map_;
   MapScreen map_screen_;
   std::vector<uint8_t> map_picture_;  // rebuilt when the map opens
+  StagePage stage_page_;              // where a stage with a page of its own lies on it
   void step_map_screen(uint16_t pressed);
   void draw_map_screen(Framebuffer& fb) const;
   void explore_map();
+  bool own_map() const;  // the room's stage has a map page of its own
   EnemyDefs enemy_defs_ = builtin_enemy_defs();
   // Guard skeletons (bone_scimitar placed with parameters) beaten this game,
   // by their parameter bits: they don't come back (the original's flag).

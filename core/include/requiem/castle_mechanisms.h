@@ -135,6 +135,7 @@ enum class UpperFlag : uint8_t {
   ArenaLastWord,    // RICHTER_CS_AFTER_M_AND_W: what Alucard says once the arena's two are beaten (arena_scene.h)
   SwordGiven,       // SWORD_FAMILIAR past 0: the sword familiar has given him the weapon (familiar_sword.cpp)
   SwordBack,        // and 4: it has been called again since
+  ChannelName,      // the Northern Channel's name has been shown (an original stage)
 };
 
 struct CastleFlags {

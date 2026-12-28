@@ -44,6 +44,9 @@ struct StageFiles {
   // A pack's own stage may draw its enemies with another stage's animation
   // sets and colours ("sprites_like": "no3": the mermen it borrows).
   std::string look;
+  // A pack's own stage off the edge of the castle's map ("own_map": true) has
+  // a map page of its own (stage_map.h).
+  bool own_map = false;
 };
 
 // What pack.json says about a pack.

@@ -408,6 +408,9 @@ enum class EnemyKind : uint16_t {
   WerewolfBlast,      // where he comes down; params 1: the small ones beside it
   WerewolfPyre,
   WerewolfFlame,      // of the pyre
+  // More of the Northern Channel's (at the end: the kinds' numbers are in the state hash).
+  WaterSheet,         // scenery: a body of water, see-through, over whoever is in it
+  ChannelBits,        // what its enemies leave: the wraith's collapse, its chain, a spout's rubble, a leech's scraps
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);

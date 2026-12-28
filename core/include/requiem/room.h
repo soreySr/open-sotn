@@ -15,6 +15,7 @@ namespace layer {
 constexpr int SEMI_TRANS = 0x80;   // pixels with the blend bit are mixed in
 constexpr int BLEND_MASK = 0x60;   // which mix: 0 half, 0x20 add, 0x40 subtract, 0x60 add a quarter
 constexpr int WRAP_BG = 0x1000;    // background repeats every 16 tiles
+constexpr int WRAP_WHOLE = 0x10000;  // ours, for packs: the background repeats at its own size
 }  // namespace layer
 
 // Pixel alpha: 0 = see-through, 0x7F = has the PlayStation's blend bit (mixed

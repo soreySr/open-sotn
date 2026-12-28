@@ -87,10 +87,27 @@ Each folder is scanned for subfolders that contain a `pack.json`.
 | `tables` | The game's number tables (`core/src/importer.cpp`): `{"id": [numbers...]}`. Each table named replaces what earlier packs set. The ids and lengths are listed in `docs/ASSET_IDS.md`. |
 | `rooms` | Folder of room files. Default `rooms`. |
 | `remove` | Ids of rooms from earlier packs to take out. |
-| `room_edits` | Changes to rooms already loaded: `{"room", "x", "y", "w", "h", "code", "picture"}` gives a box of tiles (in tiles; `w`, `h` default 1) one collision code and foreground picture (both default 0, empty), for example to cut an opening in an old room's wall without copying the room. Applied after this pack's rooms load; a room that isn't loaded is passed over. |
+| `room_edits` | Changes to rooms already loaded: `{"room", "x", "y", "w", "h", "code", "picture"}` gives a box of tiles (in tiles; `w`, `h` default 1) one collision code and foreground picture (both default 0, empty), for example to cut an opening in an old room's wall without copying the room. `"pictures"` gives a picture for each tile instead (one string a row, four hex digits a tile), `"bg_pictures"` the same for the background. `"add_objects": [{"name", "x", "y", "params"}]` puts objects in the room, with or without a box of tiles. Applied after this pack's rooms load; a room that isn't loaded is passed over. |
 | `trapdoor_open` | `true`: the Castle Entrance's trapdoor (no3_00) is open from the start, whichever way Alucard comes. The last pack that sets it wins. |
 
 All paths are relative to the pack folder and must stay inside it.
+
+
+Made for original stages (the Northern Channel uses all of them):
+
+- A stage's `"own_map": true` gives it a page of its own on the map screen, for
+  squares off the castle's map. It fills in as rooms are visited, is kept in
+  the save, and doesn't count towards the castle's percentage.
+- A background's `"flags": 65536` repeats it at its own size rather than the
+  room's.
+- A stage's own animation sets are `<stage>_ovl<n>.isprites` in its pack's
+  sprite folder; they are looked for before the ones of the stage it is like.
+- A breakable type's `"drop": -3` drops what its object's parameters name each
+  visit, with or without the Cube of Zoe.
+- The enemy behaviour `water_sheet` is see-through water: parameter bits 0-7
+  width and 8-15 height in tiles, bit 16 no open surface, bits 17-22 how many
+  tiles under the surface it starts. Its palette's first five colours are the
+  shallows, the depths, the light, the crest and its edge.
 
 ### Load order
 

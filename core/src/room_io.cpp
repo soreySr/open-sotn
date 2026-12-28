@@ -185,6 +185,7 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     StageData links;
     links.music = f.music;
     links.teleports = f.teleports;
+    links.own_map = f.own_map;
     if (f.data.empty() || !fs::exists(f.data, ec)) {
       set_stage_data(stage, std::move(links));
       continue;

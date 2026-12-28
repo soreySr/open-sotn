@@ -151,6 +151,8 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::SpoutJet: return "spout_jet";
     case EnemyKind::SiltLeech: return "silt_leech";
     case EnemyKind::Waterfall: return "waterfall";
+    case EnemyKind::WaterSheet: return "water_sheet";
+    case EnemyKind::ChannelBits: return "channel_bits";
     case EnemyKind::MedusaHead: return "medusa_head";
     case EnemyKind::SpearGuard: return "spear_guard";
     case EnemyKind::SpearGuardBlock: return "spear_guard_block";
@@ -410,7 +412,7 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Ctulhu, EnemyKind::Diplocephalus,
                                               EnemyKind::PlateLord, EnemyKind::SluiceWraith,
                                               EnemyKind::GargoyleSpout, EnemyKind::SiltLeech,
-                                              EnemyKind::Waterfall, EnemyKind::MedusaHead,
+                                              EnemyKind::Waterfall, EnemyKind::WaterSheet, EnemyKind::MedusaHead,
                                               EnemyKind::SpearGuard, EnemyKind::BoneArcher,
                                               EnemyKind::BoneMusket, EnemyKind::AxeKnightBlue,
                                               EnemyKind::SkeletonApe, EnemyKind::SwordLord,
@@ -667,17 +669,17 @@ EnemyDefs builtin_enemy_defs() {
   d["diplocephalus"].big_shot_attack = 6;
   d["diplocephalus"].part_attack = 6;
   // The Northern Channel's (original; its pack sets them too).
-  add("sluice_wraith", EnemyKind::SluiceWraith, 40, 14, 8, 20);
-  d["sluice_wraith"].shot_attack = 12;
+  add("sluice_wraith", EnemyKind::SluiceWraith, 48, 20, 8, 20);
+  d["sluice_wraith"].shot_attack = 18;
   d["sluice_wraith"].shot_w = d["sluice_wraith"].shot_h = 5;
   d["sluice_wraith"].flags = eflag::DROP_B | eflag::COUNTS_KILL;
   add("gargoyle_spout", EnemyKind::GargoyleSpout, 0, 0, 8, 8);  // can't be beaten, only broken
-  d["gargoyle_spout"].shot_attack = 10;
+  d["gargoyle_spout"].shot_attack = 15;
   d["gargoyle_spout"].shot_w = d["gargoyle_spout"].shot_h = 6;
   d["gargoyle_spout"].exp = 0;
   d["gargoyle_spout"].flags = 0;
   d["gargoyle_spout"].hitbox_state = 2;
-  add("silt_leech", EnemyKind::SiltLeech, 8, 8, 8, 4);
+  add("silt_leech", EnemyKind::SiltLeech, 8, 13, 8, 4);
   d["silt_leech"].flags = eflag::DROP_A | eflag::COUNTS_KILL;
   add("medusa_head", EnemyKind::MedusaHead, 12, 12, 8, 8);
   add("medusa_head_yellow", EnemyKind::MedusaHead, 12, 12, 8, 8);
@@ -9821,6 +9823,59 @@ void Enemy::take_hit(bool from_right, int damage) {
 // him for a moment instead of flinching in place. Beaten, it bursts with a
 // splash.
 
+namespace {
+// What the Northern Channel's enemies leave behind them, only to be seen: a
+// picture that plays where it is (the wraith's collapse), or a piece that
+// flies, falls and bounces on the floor before it blinks out. `params` says
+// which; its pictures are its maker's own set.
+namespace bits {
+enum What { COLLAPSE, HOOK, LINK, RUBBLE, SCRAP };
+constexpr int kCollapseFrame = 19, kCollapseLength = 8, kCollapseHold = 5;
+constexpr int kLife = 70;
+
+Enemy piece(const Enemy& from, int what, int dx, int dy, fx vx, fx vy) {
+  static constexpr int kFirst[] = {kCollapseFrame, 17, 18, 41, 25};
+  Enemy p = child(from, EnemyKind::ChannelBits);
+  p.flags |= eflag::NOT_AN_ENEMY;
+  p.params = what;
+  p.def_name = from.def_name;
+  p.palette = from.palette;
+  p.x += fx_from_int(dx);
+  p.y += fx_from_int(dy);
+  p.vx = vx;
+  p.vy = vy;
+  p.frame = kFirst[what] + (what == RUBBLE || what == SCRAP ? (dx & 3) : 0);
+  p.timer = what == COLLAPSE ? kCollapseLength * kCollapseHold : kLife;
+  return p;
+}
+}  // namespace bits
+
+void update_channel_bits(Enemy& e, EnemyContext& c) {
+  using namespace bits;
+  if (--e.timer <= 0) { e.gone = true; return; }
+  if (e.params == COLLAPSE) {
+    e.frame = kCollapseFrame + kCollapseLength - 1 - e.timer / kCollapseHold;
+    return;
+  }
+  const bool in_water = col(c, px(e), py(e)).effects & fx_bits::WATER;
+  move(e);
+  e.vy = in_water ? std::min<fx>(e.vy + FX(0.0625), FX(1)) : std::min<fx>(e.vy + FX(0.25), FX(6));
+  if (in_water) e.vx -= e.vx / 16;
+  const Collider under = col(c, px(e), py(e) + 3);
+  if (e.vy > 0 && (under.effects & fx_bits::SOLID)) {
+    set_py(e, py(e) + under.top);
+    if (e.vy > FX(1)) {  // bounces, lower each time
+      if (e.params <= LINK && e.step < 1) c.sfx_at(sfx::MARIONETTE_RATTLE, px(e) - c.cam_x, py(e) - c.cam_y);
+      e.vy = -e.vy / 3;
+      e.vx = e.vx / 2;
+      ++e.step;
+    } else {
+      e.vx = e.vy = 0;
+    }
+  }
+}
+}  // namespace
+
 namespace wraith {
 enum Step { SETUP, DRIFT, WIND_UP, THROWN };
 constexpr int kSight = 256, kSightY = 160;   // px: it notices Alucard this close
@@ -9857,10 +9912,13 @@ void look(Enemy& e) {
 void update_sluice_wraith(Enemy& e, EnemyContext& c) {
   using namespace wraith;
   if (e.defeated) {
+    // The water it is made of falls in on itself, and the chains drop.
     c.sfx_at(sfx::WATER_SPLASH_JUMP, px(e) - c.cam_x, py(e) - c.cam_y);
-    Enemy x = child(e, EnemyKind::Explosion);
-    x.params = 1;
-    spawn(c, x);
+    c.sfx_at(sfx::MARIONETTE_RATTLE, px(e) - c.cam_x, py(e) - c.cam_y);
+    spawn(c, bits::piece(e, bits::COLLAPSE, 0, 0, 0, 0));
+    for (int k = 0; k < 7; ++k)
+      spawn(c, bits::piece(e, k == 0 ? bits::HOOK : bits::LINK, (k * 5) % 17 - 8, k * 5 - 18,
+                           FX(0.375) * (k % 5 - 2), -FX(0.5) * (k % 4)));
     e.gone = true;
     return;
   }
@@ -9979,11 +10037,11 @@ constexpr int kBreakAt = 10, kCrackAt = 5;
 constexpr int kLongest = 512;                       // px a jet can reach
 constexpr int kHeartChance = 64;                    // out of 256: a heart when it breaks
 
-// The jet's length from the mouth to the first wall or floor in its way.
+// The jet's length from the mouth to the first wall, or floor or water, in its way.
 int reach(const EnemyContext& c, int dir_x, int dir_y, int mouth_x, int mouth_y) {
   if (!c.room) return 0;
   int n = 0;
-  while (n < kLongest && !(col(c, mouth_x + dir_x * n, mouth_y + dir_y * n).effects & (dir_y ? fx_bits::SOLID : fx_bits::SIDE)))
+  while (n < kLongest && !(col(c, mouth_x + dir_x * n, mouth_y + dir_y * n).effects & (dir_y ? fx_bits::SOLID | fx_bits::WATER : fx_bits::SIDE)))
     n += 4;
   return n;
 }
@@ -10023,6 +10081,9 @@ void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
       Enemy puff = child(e, EnemyKind::Explosion);
       puff.params = 1;
       spawn(c, puff);
+      for (int k = 0; k < 6; ++k)  // the face crumbles
+        spawn(c, bits::piece(e, bits::RUBBLE, k * 3 - 8, k * 7 % 11 - 5,
+                             FX(0.25) * (k - 3) + dir_x * FX(1), -FX(0.5) * (k % 3 + 1)));
       if (c.rnd() < kHeartChance) spawn(c, make_drop(prize::SMALL_HEART, px(e), py(e)));
       set_step(e, BROKEN);
       return;
@@ -10129,6 +10190,8 @@ void look(Enemy& e) {
 void update_silt_leech(Enemy& e, EnemyContext& c) {
   using namespace leech;
   if (e.defeated) {
+    for (int k = 0; k < 5; ++k)  // it bursts
+      spawn(c, bits::piece(e, bits::SCRAP, k * 4 - 8, -(k % 2) * 3, FX(0.5) * (k - 2), -FX(1) - FX(0.5) * (k % 3)));
     pop(e, c, 1, sfx::EXPLODE_SMALL);
     return;
   }
@@ -10213,13 +10276,16 @@ void update_silt_leech(Enemy& e, EnemyContext& c) {
 // corner; params: bits 0-7 its width and 8-15 its height in tiles, bit 16 in
 // front of everything (else behind the room's tiles). It never touches
 // anything; it only counts frames for its pictures (render.cpp).
+// A water sheet is the same for a body of water: it lies over Alucard and
+// the enemies in it (render_channel.cpp), bit 16 meaning it has no surface
+// (it fills its room to the roof). What makes it water is the room's tiles.
 
 void update_waterfall(Enemy& e) {
   if (e.step == 0) {
     e.hitbox_state = 0;
     e.half_w = e.half_h = 0;
     e.flags = eflag::NOT_AN_ENEMY;
-    e.z = (e.params & 0x10000) ? 0xC0 : 0x10;
+    e.z = e.kind == EnemyKind::WaterSheet ? 0xB0 : (e.params & 0x10000) ? 0xC0 : 0x10;
     e.step = 1;
   }
   ++e.timer;
@@ -13812,7 +13878,8 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::GargoyleSpout: update_gargoyle_spout(*this, c); break;
     case EnemyKind::SpoutJet: update_spout_jet(*this); break;
     case EnemyKind::SiltLeech: update_silt_leech(*this, c); break;
-    case EnemyKind::Waterfall: update_waterfall(*this); break;
+    case EnemyKind::Waterfall: case EnemyKind::WaterSheet: update_waterfall(*this); break;
+    case EnemyKind::ChannelBits: update_channel_bits(*this, c); break;
     case EnemyKind::MedusaHead: update_medusa_head(*this, c); break;
     case EnemyKind::SpearGuard: update_spear_guard(*this, c); break;
     case EnemyKind::SpearGuardBlock: update_spear_block(*this, c); break;

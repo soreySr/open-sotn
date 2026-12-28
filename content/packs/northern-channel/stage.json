@@ -1,0 +1,138 @@
+{
+ "_about": [
+  "The Northern Channel's own tables, written by tools/northern_channel.py. breakables: 1 the hanging lantern, 2 the bronze",
+  "fish, 3 the brazier (0 is the game's candle), drawn from this pack's nch_ovl33; drop -3: what a torch holds comes out with or",
+  "without the Cube of Zoe. prize_drops: the items lying in its rooms, by persistent_item_drop objects' params."
+ ],
+ "breakables": [
+  {},
+  {
+   "anim": [
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     5,
+     4
+    ]
+   ],
+   "set": 32801,
+   "hitbox_h": 12,
+   "hitbox_y": 2,
+   "remains": 5,
+   "drop": -3,
+   "lamp": {
+    "anim": [
+     [
+      4,
+      16
+     ],
+     [
+      4,
+      17
+     ]
+    ],
+    "set": 32801,
+    "blend": 48,
+    "remains": -1
+   }
+  },
+  {
+   "anim": [
+    [
+     5,
+     6
+    ],
+    [
+     5,
+     7
+    ],
+    [
+     5,
+     8
+    ],
+    [
+     5,
+     9
+    ]
+   ],
+   "set": 32801,
+   "hitbox_h": 12,
+   "hitbox_y": 0,
+   "remains": 10,
+   "drop": -3,
+   "lamp": {
+    "anim": [
+     [
+      4,
+      16
+     ],
+     [
+      4,
+      17
+     ]
+    ],
+    "set": 32801,
+    "blend": 48,
+    "remains": -1
+   }
+  },
+  {
+   "anim": [
+    [
+     5,
+     11
+    ],
+    [
+     5,
+     12
+    ],
+    [
+     5,
+     13
+    ],
+    [
+     5,
+     14
+    ]
+   ],
+   "set": 32801,
+   "hitbox_h": 14,
+   "hitbox_y": -4,
+   "remains": 15,
+   "drop": -3,
+   "lamp": {
+    "anim": [
+     [
+      4,
+      16
+     ],
+     [
+      4,
+      17
+     ]
+    ],
+    "set": 32801,
+    "blend": 48,
+    "remains": -1
+   }
+  }
+ ],
+ "prize_drops": [
+  341,
+  233,
+  348,
+  288,
+  23,
+  12
+ ]
+}
