@@ -25,6 +25,10 @@ again, for two small pictures. Written and tested without a disc.
   file starts with the usual ones, as in the original. L2, the eighth, is new:
   the left trigger, or G. The touch screen's buttons go round it
   (`InputFrame::direct`), since each shows what it does.
+- **The other System settings** (window colour, stereo or mono) and the order the
+  hand items are sorted by are kept in the save too, asked for by the owner the
+  same day. They were lost whenever the game was quit. Like the buttons they
+  belong to the file: written by a save, usual again for a new file.
 - **The status page and the spells** show the buttons now set for the hands. The
   status page asked the font for characters 0xCA and 0xC8, where the original
   has 0xEA and 0xE8 (as the spells page did): mended.
@@ -32,9 +36,7 @@ again, for two small pictures. Written and tested without a disc.
   0x1CE): every place has one, half as bright away from the cursor, pulsing
   over 72 frames under it. It scrolls 120 px over 14 lines, as the US version.
 
-Not done: the window colour, stereo or mono and the item sorting are not kept in
-a save, though the original keeps them; the shoulder buttons don't jump between
-the two cards. Our own words stand for the original's messages.
+Not done: the shoulder buttons don't jump between the two cards. Our own words stand for the original's messages.
 
 Tests: `tests/menu_tests.cpp`.
 
@@ -47,7 +49,8 @@ To run on the Mac:
 4. Pause, Relics: lamps on every line, the one under the cursor pulsing; go to
    the last line. If they are garbled, look at "lamps" in `items.json`.
 5. Pause: right pictures beside ATT. System, Button settings: put jump on
-   Square and the right hand on Cross, play, save, load.
+   Square and the right hand on Cross, change the window colour and the sound,
+   save at a coffin, quit, start again and load: all as you left it.
 
 ## Joined 2026-12-28: one version of the day's sixteen branches
 

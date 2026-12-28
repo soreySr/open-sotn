@@ -106,6 +106,29 @@ static void test_buttons_in_a_save() {
           "a spoilt line costs only the settings: %s", bad);
 }
 
+// The System page's other settings: in the save, and out of it again.
+static void test_settings_in_a_save() {
+  SaveData s = made_up("maria", 5), r;
+  std::string err;
+  const std::string plain = save_to_text(s);
+  for (const char* key : {"window_color", "mono", "equip_order"})
+    CHECK(plain.find(key) == std::string::npos, "%s isn't written while it is as the game starts", key);
+  CHECK(save_from_text(plain, r, err) && r.window_color == MenuSettings{}.window_color && !r.mono &&
+        r.equip_order == MenuSettings{}.equip_order, "an older save has the usual ones");
+  s.window_color = {{15, 0, 3}};
+  s.mono = true;
+  s.equip_order = {{4, 0, 1, 2, 3, 10, 9, 8, 7, 6, 5}};
+  CHECK(save_from_text(save_to_text(s), r, err) && r.window_color == s.window_color && r.mono && r.equip_order == s.equip_order,
+        "kept");
+  s.window_color = {{0, 0, 0}};
+  CHECK(save_from_text(save_to_text(s), r, err) && r.window_color == s.window_color, "black too");
+  for (const char* bad : {"equip_order 0 0 1 2 3 4 5 6 7 8 9\n", "equip_order 1 2\n", "equip_order 0 1 2 3 4 5 6 7 8 9 99\n",
+                          "window_color 1\n", "mono x\n"})
+    CHECK(save_from_text(plain + bad, r, err) && r.equip_order == MenuSettings{}.equip_order &&
+          r.window_color == MenuSettings{}.window_color && !r.mono && r.status.gold == 5, "a spoilt line costs only itself: %s", bad);
+  CHECK(save_from_text(plain + "window_color 99 -3 5\n", r, err) && r.window_color == (std::array<int, 3>{{15, 0, 5}}), "in range");
+}
+
 // --- the files --------------------------------------------------------------
 
 static void test_store() {
@@ -485,6 +508,72 @@ static void test_new_file_has_usual_buttons() {
   CHECK(g.save_slot() == 0 && g.menu().settings.buttons.button == s.buttons.button, "and the first still has its own");
 }
 
+// Two sittings: the settings chosen in the menu itself, the game saved, the
+// program ended; started again and the file loaded.
+static void test_settings_across_sittings() {
+  const Folder dir("requiem_test_sittings");
+  const auto front = [&](Game& g, int row) {
+    g.open_front_end(dir.at.string(), 3);
+    idle(g, 20);
+    tap(g, BTN_START);
+    idle(g, 40);
+    while (g.front_end()->cursor() != row) tap(g, BTN_DOWN);
+    tap(g, BTN_JUMP);
+    tap(g, BTN_JUMP);
+    if (row == FrontEnd::NEW_FILE) tap(g, BTN_START);
+    idle(g, 60);
+    CHECK(!g.front_end_active(), "playing");
+  };
+  MenuSettings chosen;
+  {
+    Game g;
+    g.set_room(hall());
+    front(g, FrontEnd::NEW_FILE);
+    open_page(g, 3, PauseMenu::SYSTEM);
+    const auto page = [&](int row, PauseMenu::Step step) {
+      while (g.menu().cursor_settings != row) tap(g, BTN_DOWN);
+      tap(g, BTN_JUMP);
+      CHECK(g.menu().step() == step, "row %d", row);
+    };
+    page(3, PauseMenu::SYSTEM_WINDOW_COLOR);
+    for (int k = 0; k < 5; ++k) tap(g, BTN_RIGHT);
+    tap(g, BTN_JUMP);
+    page(4, PauseMenu::SYSTEM_SOUND);
+    tap(g, BTN_DOWN);
+    tap(g, BTN_JUMP);
+    page(0, PauseMenu::SYSTEM_BUTTONS);
+    tap(g, BTN_LEFT);
+    tap(g, BTN_JUMP);
+    tap(g, BTN_BACKDASH);
+    while (g.menu().cursor_main != 0) tap(g, BTN_UP);
+    tap(g, BTN_JUMP);
+    tap(g, BTN_ATTACK);
+    CHECK(g.menu().step() == PauseMenu::EQUIP_SORT_STEP, "sorting (%d)", int(g.menu().step()));
+    for (int k = 0; k < 4; ++k) tap(g, BTN_DOWN);
+    tap(g, BTN_JUMP);
+    tap(g, BTN_START);
+    idle(g, 60);
+    chosen = g.menu().settings;
+    CHECK(chosen.window_color[0] == 5 && chosen.mono && chosen.equip_order[0] == 4 &&
+          chosen.buttons.button[ButtonSetup::RIGHT_HAND] == ButtonSetup::L2, "all four chosen");
+    std::string err;
+    CHECK(g.save_game(err), "%s", err.c_str());
+  }
+  const auto same = [&](const MenuSettings& m) {
+    return m.window_color == chosen.window_color && m.mono == chosen.mono && m.equip_order == chosen.equip_order &&
+           m.buttons.button == chosen.buttons.button;
+  };
+  Game g;
+  g.set_room(hall());
+  CHECK(!same(g.menu().settings), "a fresh start of the program");
+  front(g, FrontEnd::LOAD_FILE);
+  CHECK(same(g.menu().settings), "as they were left");
+  front(g, FrontEnd::NEW_FILE);
+  CHECK(g.menu().settings.window_color == MenuSettings{}.window_color && !g.menu().settings.mono &&
+        g.menu().settings.equip_order == MenuSettings{}.equip_order && g.menu().settings.buttons.usual(),
+        "a new file starts with the usual ones");
+}
+
 // The Relics page with made-up lamps: a flat ON and a flat OFF, in colours
 // that name the step of the pulse.
 static void test_relic_lamps() {
@@ -575,6 +664,7 @@ int main() {
   CHECK(table("menu.open_curve")->set(curve), "a made-up curve");
   test_button_setup();
   test_buttons_in_a_save();
+  test_settings_in_a_save();
   test_store();
   test_rename_from_the_menu();
   test_copy_from_the_menu();
@@ -583,6 +673,7 @@ int main() {
   test_files_drawn();
   test_choosing_buttons();
   test_new_file_has_usual_buttons();
+  test_settings_across_sittings();
   test_relic_lamps();
   if (g_failures) {
     std::printf("%d check(s) failed\n", g_failures);

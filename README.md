@@ -308,7 +308,7 @@ Saves are text files (`core/include/requiem/save.h`), 30 of them (two cards
 of 15), in SDL's per-user folder for the app (`saves` inside it; `--saves DIR`
 to choose another). Each keeps the name and icon, Alucard's status,
 equipment, inventory and play time, the relics, what the castle's mechanisms
-have opened, the map's explored squares, whether Death has taken the gear,
+have opened, the map's explored squares, the pause menu's settings, whether Death has taken the gear,
 and where it was saved. A file is written as soon as it is made; saving in
 the save rooms comes later (`Game::save_game`). The pictures come from your
 disc (`core/src/import_menus.cpp`, into `content/menu`); without them plain

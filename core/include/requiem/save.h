@@ -42,6 +42,10 @@ struct SaveData {
   bool cloak_lining = false;            // the Reverse Cloak's lining shown
   std::array<int, 6> cloak_colours{};   // Joseph's Cloak (MenuSettings)
   ButtonSetup buttons;                  // which button does what; older saves have none
+  // The pause menu's other System settings (MenuSettings); likewise.
+  std::array<int, 3> window_color{{0, 0, 8}};
+  bool mono = false;
+  std::array<int, 11> equip_order{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}};
   // Where it was saved: a room id ("no3_05") and Alucard's position there.
   std::string room;
   int x = 0, y = 0;

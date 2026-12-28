@@ -5486,7 +5486,7 @@ void Game::step_front_end(uint16_t held) {
       save_icon_ = front_->icon();
       front_.reset();
       relics_ = Relics{};  // he sets out with none, whatever the last game found
-      menu_.settings.buttons = {};  // (they belong to a file, as in the original)
+      menu_.settings = {};  // (the System settings belong to a file, as in the original)
       if (!world_.empty()) enter_room(start_room_);
       else reset();
       save_slot_ = slot;
@@ -5532,6 +5532,9 @@ SaveData Game::make_save() const {
   s.cloak_lining = menu_.settings.cloak_lining_reversed;
   s.cloak_colours = menu_.settings.cloak_colours;
   s.buttons = menu_.settings.buttons;
+  s.window_color = menu_.settings.window_color;
+  s.mono = menu_.settings.mono;
+  s.equip_order = menu_.settings.equip_order;
   return s;  // the place is filled in by a save room (none yet: a new file starts a new game)
 }
 
@@ -5553,6 +5556,9 @@ void Game::take_saved_state(const SaveData& s) {
   menu_.settings.cloak_lining_reversed = s.cloak_lining;
   menu_.settings.cloak_colours = s.cloak_colours;
   menu_.settings.buttons = s.buttons;
+  menu_.settings.window_color = s.window_color;
+  menu_.settings.mono = s.mono;
+  menu_.settings.equip_order = s.equip_order;
 }
 
 // Loading a game: entering its room with its state already in place, so

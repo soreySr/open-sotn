@@ -95,6 +95,9 @@ std::string save_to_text(const SaveData& s) {
   if (s.cloak_lining) o << "cloak_lining 1\n";
   if (s.cloak_colours != std::array<int, 6>{}) o << "cloak_colours " << join(s.cloak_colours) << "\n";
   if (!s.buttons.usual()) o << "buttons " << join(s.buttons.button) << "\n";
+  if (s.window_color != SaveData{}.window_color) o << "window_color " << join(s.window_color) << "\n";
+  if (s.mono) o << "mono 1\n";
+  if (s.equip_order != SaveData{}.equip_order) o << "equip_order " << join(s.equip_order) << "\n";
   if (!s.room.empty()) o << "room " << s.room << " " << s.x << " " << s.y << " " << s.facing_left << "\n";
   return o.str();
 }
@@ -151,6 +154,15 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     else if (key == "buttons") {
       // (a set-up that leaves something without a button is not taken)
       if (!split(val, s.buttons.button) || !s.buttons.complete()) s.buttons = {};
+    }
+    else if (key == "window_color") {
+      if (!split(val, s.window_color)) s.window_color = SaveData{}.window_color;
+      for (int& c : s.window_color) c = std::clamp(c, 0, 15);
+    }
+    else if (key == "mono") s.mono = val == "1";
+    else if (key == "equip_order") {  // (each kind of item once, or as the game starts)
+      const auto usual = SaveData{}.equip_order;
+      if (!split(val, s.equip_order) || !std::is_permutation(usual.begin(), usual.end(), s.equip_order.begin())) s.equip_order = usual;
     }
     else if (key == "blood_drunk") ok = bool(v >> st.blood_drunk);
     else if (key == "enemies_struck") ok = split(val, st.enemies_struck);
