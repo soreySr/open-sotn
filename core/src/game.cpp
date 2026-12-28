@@ -3686,6 +3686,10 @@ void Game::step(const InputFrame& input) {
     if (before == 2 && death_.step == 3) {  // the gear is gone
       player_.start_robbed();  // the manager's scripted input 0x10000: he reels, then "What?!"
       hero_effects_.cue(player_, maker::BURST);
+      // He turns red and the light of a turned-away blow runs over him.
+      red_tint_ = 6;
+      struck_colours_ = kRedColours;
+      hero_lights_.shimmer(hero_light::DODGE);
       status_.make_all(items_);
       player_.weapon_item = status_.equipment[slot::HAND_1];
       player_.weapon_item2 = status_.equipment[slot::HAND_2];

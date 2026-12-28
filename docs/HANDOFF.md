@@ -18,6 +18,26 @@ object lists: nothing big. The librarian's tune (the echo's section, "Left").
 Nobody has played it through from a new file yet: that is the check that every
 relic can be reached.
 
+## Done 2026-12-28: the red flash as Death robs him
+
+Branch `death-flash`, on top of `last-details`. No importer change, nothing new
+from the disc. Written and tested without a disc.
+
+- As he starts to reel (`PlayerStepUnk48`) he takes the red colours (palette
+  0x166) and the light that also runs over him when the Talisman turns a blow
+  away (0x58, `hero_light::DODGE`, a row of `hero.lights`). Both were in the
+  engine already; `Game` now starts them at the robbery, beside the dust.
+- The timer is 6 but red shows for five frames: the original gives his own
+  colours back on the frame it runs out.
+- Pictures only, outside the state hash. Test: `test_robbed_flash` in
+  `tests/detail_tests.cpp`.
+
+To run on the Mac:
+1. ctest, `tools/regression.sh` (no state hash should change; pictures only
+   where Death's robbery is played) and both stand-in sweeps.
+2. A new game up to Death: as his gear flies off he turns red for a moment, then
+   a light swells over him and fades as he reels.
+
 ## Done 2026-12-28: the normal castle's last details
 
 Branch `last-details`, on top of `main-castle`. **Importer version 50** (48 and
@@ -75,8 +95,6 @@ To run on the Mac:
    Death robs him.
 
 Seen, not done:
-- The original also flashes him red for 6 frames and runs a shimmer over him
-  (0x58) as Death robs him.
 - The small words that pop up by him (maker 47, `EntityGuardText`): GUARD,
   POISON, CURSE, STONE and those of the drinks. None is drawn anywhere; which
   word is which is read off their places in the picture, not seen.
