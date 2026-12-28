@@ -689,6 +689,7 @@ struct Player {
   void step_swing_kind(uint16_t held, uint16_t pressed);
   void step_swing_swap(uint16_t held);
   fx swing_drag() const;
+  void raise_dash_dust();
   void step_spell(uint16_t held);
   void step_sword_warp();
   void step_carried();

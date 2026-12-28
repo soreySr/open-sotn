@@ -48,7 +48,18 @@ Left:
   (blueprint 85, most likely the entity of `func_80123B40`, his own picture
   twice, one red) is made at every hit he takes in it, not at his death. To
   confirm with the disc's blueprint table, then draw.
-- The dust of two of his swings, and of sliding back down a slope.
+- The dust of two of his swings (done 2026-12-28, `Player::raise_dash_dust`,
+  engine only): the dash (kind 23, the back, forward + attack move of four
+  great swords) and the lunge (kind 27, the Estoc) scuff up a puff every other
+  frame, on the ground, until six poses before the lock ends. The slope's dust
+  was already in: it is his being flung into one (`step_flung`, the only place
+  the original makes it). He skims a slope more than he slides on it, so it is
+  rare and brief, a puff at most in our test rooms. Tests for both. With the
+  disc: the core tests with `REQUIEM_TABLES`, and a look at both.
+  `awk '$1=="equip" && ($8==23||$8==27)'` on the cache's `player/weapons.txt`
+  lists the records; column 10, the lock, has to be over 6 for any dust.
+- A hard landing raises no dust: the original makes maker 0 there
+  (`func_8010FDF8`, wherever `Player::land` plays the hard stomp).
 
 ## Done 2026-12-28: the rough visuals
 

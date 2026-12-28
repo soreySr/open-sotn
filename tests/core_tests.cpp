@@ -18,6 +18,7 @@
 #include "requiem/disc_image.h"
 #include "requiem/importer.h"
 #include "requiem/game_tables.h"
+#include "requiem/hero_effects.h"
 #include "requiem/game.h"
 #include "requiem/cutscene.h"
 #include "requiem/json.h"
@@ -6546,6 +6547,153 @@ static void test_flung() {
   }
 }
 
+// The dust he raises: at a dash's or a lunge's start, on the ground alone,
+// and as a heavy blow drives him along a slope.
+static void test_dash_and_slope_dust(bool have_tables) {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "requiem_dust_test";
+  fs::create_directories(dir);
+  constexpr int kLock = 10, kClear = kLock - 6;  // the poses that raise dust come before kClear
+  {
+    std::ofstream f(dir / "p.anim");
+    const char* poses = " 3:1 3:1 3:1 3:1 3:1 3:1 3:1 3:1 3:1 3:1 3:1 3:1 ffff:0\n";
+    for (int a = 0x41; a <= 0x47; ++a) f << "anim " << std::hex << a << poses;
+    f << "anim 6c" << poses;
+  }
+  const auto arm = [&](Game& g, int swing_kind) {
+    std::string err;
+    const fs::path file = dir / "weapons.txt";
+    {
+      std::ofstream f(file);
+      f << "equip 0 0 0 0 3 -1 0 36 5 8 4 0 Empty hand\n"
+        << "equip 123 42 0 64 1 43 " << swing_kind << " 65 " << kLock << " 14 4 0 Test sword\n"
+        << "weapon 43 41 0 0\n";
+      for (int v = 0; v < 7; ++v) f << "wposes 43 " << v << " 0 0 0 0 0 0 0 0 0 0\n";
+      f << "wbox 43 0 0 0 0\n";
+    }
+    CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+    CHECK(g.load_weapons(file.string(), err), "%s", err.c_str());
+  };
+  const auto cued = [](const Player& p, int kind) {
+    int n = 0;
+    for (int i = 0; i < p.effect_cues; ++i) n += p.effect_cue[size_t(i)].maker == maker::PUFF && p.effect_cue[size_t(i)].kind == kind;
+    return n;
+  };
+  // Made-up numbers for the makers and the smoke, enough to see a puff made.
+  if (!have_tables)
+    for (GameTableBase* t : game_tables()) {
+      const std::string id = t->id();
+      std::vector<long long> v(t->ints(), id == "hero.smoke_size" ? 0x40 : 0);
+      if (id == "hero.effect_makers") { v[maker::PUFF * 6] = 2; v[maker::PUFF * 6 + 1] = v[maker::PUFF * 6 + 2] = 1; v[maker::PUFF * 6 + 4] = 0x10; }
+      if (id == "hero.effect_makers" || id.starts_with("hero.smoke_")) t->set(v);
+    }
+
+  // On open floor; `late` waits a frame first, for the clock's other half.
+  for (const int swing_kind : {kind::PLAIN, kind::DASH, kind::LUNGE})
+    for (const bool late : {false, true}) {
+      Game g;
+      g.set_room(make_room(kHall));
+      arm(g, swing_kind);
+      run(g, late ? 11 : 10, 0);
+      const Player& p = g.player();
+      HeroEffects seen;
+      g.step(InputFrame{BTN_ATTACK});
+      CHECK(p.swing.active && p.swing.data && p.swing.kind == swing_kind, "kind %d swings", swing_kind);
+      CHECK(cued(p, 1) == 0, "no dust as it starts");
+      int raised = 0, puffs = 0;
+      for (int f = 0; f < 60 && p.swing.active; ++f) {
+        const int pose = p.anim.pose;
+        g.step(InputFrame{0});
+        const bool due = swing_kind != kind::PLAIN && pose < kClear && (p.effect_clock & 1);
+        CHECK(cued(p, 1) == int(due), "kind %d pose %d: %d of dust", swing_kind, pose, cued(p, 1));
+        raised += cued(p, 1);
+        const size_t before = seen.puffs.size();
+        seen.update(p);
+        puffs += seen.puffs.size() > before;
+      }
+      CHECK(swing_kind == kind::PLAIN ? raised == 0 : raised >= 4, "kind %d raised %d", swing_kind, raised);
+      CHECK(have_tables ? (puffs > 0) == (raised > 0) : puffs == raised, "%d puffs made of %d", puffs, raised);
+    }
+
+  {  // Off a ledge in the middle of it: none in the air.
+    Game g;
+    g.set_room(make_room(
+        "####################\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#..................#\n"
+        "#...P..............#\n"
+        "######.............#\n"
+        "######.............#\n"
+        "######.............#\n"
+        "######.............#\n"
+        "####################\n"));
+    arm(g, kind::DASH);
+    run(g, 10, 0);
+    const Player& p = g.player();
+    g.step(InputFrame{uint16_t(BTN_ATTACK | BTN_RIGHT)});
+    int on_floor = 0, in_air = 0, flew = 0;
+    for (int f = 0; f < 24 && p.swing.active; ++f) {
+      const bool ground = p.contact.ground;
+      g.step(InputFrame{0});
+      (ground ? on_floor : in_air) += cued(p, 1);
+      flew += !ground;
+    }
+    CHECK(on_floor > 0 && flew > 0 && in_air == 0, "dust %d on the ground, %d in %d frames off it", on_floor, in_air, flew);
+  }
+
+  // Flung into a rising slope: whenever the frame before left him on it and
+  // the clock is even. He is moved in eight small steps a frame and rises a
+  // little in each, so he mostly skims it: the start is tried at every pixel.
+  for (const bool from_right : {false, true}) {
+    int raised = 0, puffs = 0;
+    for (int start = 0; start < 32; ++start) {
+      Game g;
+      g.set_room(make_room(from_right ? "##############################\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#####\\.......................#\n"
+                                        "######\\......................#\n"
+                                        "#######\\.............P.......#\n"
+                                        "##############################\n"
+                                      : "##############################\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#............................#\n"
+                                        "#......................./#####\n"
+                                        "#....................../######\n"
+                                        "#.......P............./#######\n"
+                                        "##############################\n"));
+      run(g, 10 + start / 16, 0);
+      g.mutable_player().x += fx_from_int(start % 16);
+      g.mutable_player().hit(from_right, 4);
+      g.step(InputFrame{0});
+      const Player& p = g.player();
+      HeroEffects seen;
+      for (int f = 0; f < 100 && p.sub == sub::HIT_FLUNG; ++f) {
+        const bool on = p.contact.vram & fx_bits::FLOOR_SLOPE;
+        g.step(InputFrame{0});
+        CHECK(cued(p, 10) == int(on && !(p.effect_clock & 1)), "%d of dust, on the slope %d", cued(p, 10), on);
+        raised += cued(p, 10);
+        const size_t before = seen.puffs.size();
+        seen.update(p);
+        puffs += seen.puffs.size() > before;
+      }
+    }
+    CHECK(raised > 0 && (have_tables ? puffs > 0 : puffs == raised), "flung %s: dust in %d frames, %d puffs", from_right ? "left" : "right", raised, puffs);
+  }
+  if (!have_tables)
+    for (GameTableBase* t : game_tables())
+      if (const std::string id = t->id(); id == "hero.effect_makers" || id.starts_with("hero.smoke_")) t->set({});
+}
+
 int main() {
   // Tests of game content (enemies, scenes, tables) need the game's number
   // tables, which come from the player's disc (game_tables.h): set
@@ -6658,6 +6806,7 @@ int main() {
   test_new_game_relics();
   test_death();
   test_flung();
+  test_dash_and_slope_dust(have_tables);
   if (have_tables) test_familiars();
   if (have_tables) test_faerie_and_sword();
   test_water();

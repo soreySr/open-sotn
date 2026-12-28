@@ -453,6 +453,7 @@ void Player::step_stand(uint16_t held, uint16_t pressed, const Relics& r, Player
   // A dash carries on over an edge until its fifth pose (step_swing_kind).
   const bool dashing = swing_drag() != phys::GROUND_DECEL;
   if (physics(dashing ? GROUND_FLAGS & ~F_FALL_OFF_EDGE : GROUND_FLAGS, held, pressed, r, start)) return;
+  raise_dash_dust();
 
   int local = 3;  // 1: may start walking, 2: may press up, 4: return to plain standing
   if (sub == sub::BACKDASH) {
@@ -2478,6 +2479,17 @@ void Player::step_swing_swap(uint16_t held) {
 fx Player::swing_drag() const {
   const bool dash = swing.active && swing.data && (swing.kind == kind::DASH || swing.kind == kind::LUNGE);
   return dash && anim.pose < 5 ? FX(1.0 / 16) : phys::GROUND_DECEL;
+}
+
+// A dash and a lunge scuff up dust behind his feet every other frame, but
+// only on the ground and until six poses before he may move again. The frame
+// that starts one raises none. (PlayerStepStand, sub-steps 0x57 and 0x5B.)
+void Player::raise_dash_dust() {
+  constexpr int kSettling = 6;
+  if (!swing.active || !swing.data || swing.timer == 0 || !contact.ground || !(effect_clock & 1)) return;
+  if (swing.kind != kind::DASH && swing.kind != kind::LUNGE) return;
+  const WeaponData::Equip* e = weapons ? weapons->equip(swing.item) : nullptr;
+  if (e && anim.pose + kSettling < e->lock) cue_effect(maker::PUFF, 1);
 }
 
 // Throwing something lets the rest of him carry on: only standing still (or,
