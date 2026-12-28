@@ -210,6 +210,7 @@ bool Game::cast_spell(uint16_t pressed) {
       {HandCommands::HELLFIRE, spell::HELLFIRE, foot || low},
       {HandCommands::TETRA_SPIRIT, spell::TETRA_SPIRIT, low},
       {HandCommands::SOUL_STEAL, spell::SOUL_STEAL, foot},
+      {HandCommands::SWORD_BROTHERS, spell::SWORD_BROTHERS, low},
   };
   for (const auto& k : kSpells) {
     const int cost = subweapon_table_.spells[size_t(k.spell)].mp;
@@ -235,6 +236,12 @@ bool Game::cast_spell(uint16_t pressed) {
         c.flash_colour = {0x7F, 0x7F, 0x7F};
         break;
       case spell::HELLFIRE: hands_.cast(k.spell, c); break;
+      case spell::SWORD_BROTHERS:  // the sword's own to carry out
+        if (familiar_) {
+          FamiliarContext f = familiar_context();
+          familiar_->great_spell(f);
+        }
+        break;
       default:
         c.sound(sfx::VO_ALU_ATTACK_D);
         hands_.cast(k.spell, c);
@@ -253,6 +260,7 @@ bool Game::decide_attack(uint16_t held, uint16_t pressed) {
   player_.order = Player::Order{};
   player_.ordered = weapons_ != nullptr;  // without the disc's weapons: the stand-in sword
   commands_.update(held, pressed, player_.facing_left, player_.low_ceiling != 0);
+  if (relics_.familiar() != Familiar::SWORD) commands_.used(HandCommands::SWORD_BROTHERS);
   if (player_.hit_pending || !player_.can_swing() || dying_ || hands_.holds_world()) return false;
   if (player_.input_lock_timer > 0) return false;
   if (cast_spell(pressed)) return true;

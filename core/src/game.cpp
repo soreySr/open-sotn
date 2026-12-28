@@ -318,6 +318,7 @@ void Game::step_room_transition() {
       snap_camera_ = false;
       bg_blocks_.update(scenery_x(), view_extra());  // makers place what's already on screen
       spawn_objects(true);
+      settle_familiar();
       t.phase = Transition::BLACK;
       t.timer = transition::BLACK_FRAMES;
       return;
@@ -879,7 +880,9 @@ void Game::defeat_enemy(Enemy& e) {
   const auto def_it = enemy_defs_.find(e.def_name);
   if (def_it == enemy_defs_.end()) return;
   const EnemyDef& def = def_it->second;
+  const bool grows = def.exp && status_.level < 99;
   status_.add_exp(items_, def.exp, def.level);
+  if (const int f = relics_.familiar(); f >= 0 && grows) status_.familiars[size_t(f)].learn(def.exp);
   if (e.flags & eflag::COUNTS_KILL) ++status_.kills;
   if (e.kind == EnemyKind::BoneScimitar) beaten_guards_ |= e.params;
   if (e.kind == EnemyKind::ArmorLord) armor_lord_beaten_ = true;
@@ -1012,6 +1015,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   const bool stone = player_.state == PlayerState::Stone;
   const PlayerDamage d = handle_player_damage(status_, amount, element, stone);
   if (d.immune) return;
+  hurt_by_ = uint16_t(element);
   if (d.stone || d.struck_stone) {
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
     if (d.struck_stone) {
@@ -1104,6 +1108,7 @@ void Game::resolve_combat() {
     }
   }
   hands_hit();
+  familiar_hits();
   for (const Effect& f : effects_)
     if (f.kind == Effect::Fireball && f.age <= 1000) mechanisms_.attack(f.box(), f.attack, f.invincible);
   if (!dying_) mechanisms_.touch(hurt);
@@ -1313,7 +1318,7 @@ void Game::update_entities() {
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
     // The stopwatch, or the Ferryman's talk (the original's pauseEnemies).
-    if ((subs_.time_stop || hands_.holds_world() || mechanisms_.hold_enemies || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
+    if ((subs_.time_stop || hands_.holds_world() || familiar_holds_ || mechanisms_.hold_enemies || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
       const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
@@ -2418,6 +2423,7 @@ void Game::update_maria_scene() {
 // (the pack's stage "music": the Alchemy Laboratory's is 0x32E).
 int Game::music_id() const {
   if (front_) return front_->music();
+  if (familiar_voice_.speaking()) return familiar_voice_.line;  // a familiar has something to say
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
@@ -2697,6 +2703,9 @@ int Game::music_volume() const {
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
   // A save room and the map screen: the music at half its volume.
   const int half = (room_.save_room || map_screen_.active()) ? 2 : 1;
+  if (familiar_voice_.active())
+    return familiar_voice_.speaking() ? 128 * level / 10
+                                      : 128 * familiar_voice_.fade / FamiliarVoice::kFade * level / 10 / half;
   if (music_hushed() && music_fade_ > 0) return 128 * music_fade_ / fade_frames_ * level / 10 / half;
   return 128 * level / 10 / half;
 }
@@ -2746,6 +2755,9 @@ void Game::reset() {
   if (loading_) take_saved_state(*loading_);
   start_room_scenery();
   spawn_room_enemies();
+  familiar_.reset();  // (placed again as play goes on)
+  familiar_kind_ = Familiar::NONE;
+  familiar_voice_.stop();
   hits_landed_ = 0;
   player_.spawn(room_);
   if (loading_) {
@@ -2779,6 +2791,7 @@ void Game::step_menu(uint16_t held) {
     status_.make_all(items_);
     player_.weapon_item = status_.equipment[slot::HAND_1];
     player_.weapon_item2 = status_.equipment[slot::HAND_2];
+    if (relics_.familiar() != familiar_kind_) call_familiar(Familiar::CALLED);
   }
 }
 
@@ -2880,6 +2893,30 @@ void Game::update_water() {
   }
 }
 
+// A fireball from his bat's mouth (or a familiar bat's): two frames of
+// travel ahead of it and 4 px up; its numbers from spell 9 (GetSpellDef:
+// attack + (INT * 2 + 0-11) / 10).
+void Game::shoot_fireball(fx x, int y) {
+  Effect f{Effect::Fireball, 0, y - 4, 0};
+  f.fx_vx = (player_.facing_left ? -1 : 1) * FX(3.5);
+  f.fx_x = x + 2 * f.fx_vx;
+  f.x = fx_floor(f.fx_x);
+  f.facing_left = player_.facing_left;
+  const SpellDef& sp = subweapon_table_.spells[spell::BAT_FIREBALL];
+  if (subweapon_table_.spells_loaded) {
+    f.attack = sp.attack + (status_.stats_total[stat::INT] * 2 + int(rand8() % 12)) / 10;
+    f.element = sp.element;
+    f.stun = sp.stun;
+    f.invincible = sp.invincible;
+  } else {
+    f.attack = damage::FIREBALL;  // without the disc's table
+    f.element = 0x8000;
+    f.invincible = 16;
+  }
+  play_sfx(sfx::QUICK_STUTTER_EXPLODE_A);
+  effects_.push_back(f);
+}
+
 void Game::step(const InputFrame& input) {
   // The title screen and the file menu, before a game starts.
   if (front_) {
@@ -2967,7 +3004,7 @@ void Game::step(const InputFrame& input) {
     }
     const bool can_pause = !dying_ && !run_.active && !door_.active && !red_door_control() && !death_.active &&
                            !maria_.walker && !clock_meeting_.guide && !hip_meeting_.guide && !arena_scene_.guide && !richter_scene_.guide && !dream_scene_.holding() && !(dialogue_.active && !librarian_.here) && !librarian_.locked && !coffin_frame_.pause_locked &&
-                           !mechanisms_.no_pause && !warp_.holds_player();
+                           !mechanisms_.no_pause && !warp_.holds_player() && !familiar_busy_;
     if ((raw_pressed & BTN_START) && can_pause) {
       // The original opens it without a sound, holding the music.
       menu_.open();
@@ -2991,7 +3028,7 @@ void Game::step(const InputFrame& input) {
   // door opens (the original's demo_timer: counted down as it's used).
   const bool dop_hold = dop_.active && dop_.hold > 0;
   if (dop_hold) --dop_.hold;
-  const uint16_t held = dying_         ? 0
+  const uint16_t held = dying_ || familiar_holds_ ? 0
                         : warp_.holds_player() ? 0
                         : dop_hold       ? dop_.pad
                         : run_.active    ? run_.pad
@@ -3069,6 +3106,7 @@ void Game::step(const InputFrame& input) {
   }
   launch_attack(held, pressed);
   update_hands(held, pressed);
+  update_familiar();
   // Food eaten, drinks taking effect: health back, shown in green.
   hand_items_.update(room_, player_.hurtbox(), fx_floor(player_.x), fx_floor(player_.y));
   for (const HandItems::Restore& r : hand_items_.restores) {
@@ -3149,26 +3187,7 @@ void Game::step(const InputFrame& input) {
   if (player_.cast_fireball && subweapon_table_.spells_loaded)  // CastSpell(9) spends its MP
     status_.mp = std::max(0, status_.mp - subweapon_table_.spells[spell::BAT_FIREBALL].mp);
   if (player_.fired_fireball) {
-    // Two frames of travel ahead of the bat and 4 px up; its numbers from
-    // spell 9 (GetSpellDef: attack + (INT * 2 + 0-11) / 10).
-    Effect f{Effect::Fireball, 0, py - 4, 0};
-    f.fx_vx = dir * FX(3.5);
-    f.fx_x = player_.x + 2 * f.fx_vx;
-    f.x = fx_floor(f.fx_x);
-    f.facing_left = player_.facing_left;
-    const SpellDef& sp = subweapon_table_.spells[spell::BAT_FIREBALL];
-    if (subweapon_table_.spells_loaded) {
-      f.attack = sp.attack + (status_.stats_total[stat::INT] * 2 + int(rand8() % 12)) / 10;
-      f.element = sp.element;
-      f.stun = sp.stun;
-      f.invincible = sp.invincible;
-    } else {
-      f.attack = damage::FIREBALL;  // without the disc's table
-      f.element = 0x8000;
-      f.invincible = 16;
-    }
-    play_sfx(sfx::QUICK_STUTTER_EXPLODE_A);
-    effects_.push_back(f);
+    shoot_fireball(player_.x, py);
   }
   if (player_.sent_sonar) {
     Effect e{Effect::Sonar, px, py, 0};
@@ -3220,7 +3239,7 @@ void Game::step(const InputFrame& input) {
   // The stopwatch holds time: enemies and their spawners stand still.
   subs_.update(room_, player_, cam_x_, cam_y_, view_w_, [this] { return rand8(); }, shot_ids_);
   for (int id : subs_.sounds) play_sfx(id);
-  if (!subs_.time_stop && !hands_.holds_world()) {
+  if (!subs_.time_stop && !hands_.holds_world() && !familiar_holds_) {
     update_zombie_spawner();
     update_merman_spawner();
     update_ghost_spawners();
@@ -4648,7 +4667,10 @@ void Game::render(Framebuffer& fb) const {
   } else {
     set_save_coffin(nullptr, nullptr);
   }
-  set_hand_fx(hands_.any() ? &hands_.fx : nullptr, scenery_offset());
+  // What flies about him: the familiar's pictures, then what his hands let go.
+  FxList about = familiar_ ? familiar_->look : FxList{};
+  if (hands_.any()) about.prims.insert(about.prims.end(), hands_.fx.prims.begin(), hands_.fx.prims.end());
+  set_hand_fx(about.prims.empty() ? nullptr : &about, scenery_offset());
   // The glow is put in his sword's colours for this picture only.
   constexpr size_t kGlowing = 11;
   uint16_t glow = 0, unlit = 0;
@@ -4720,7 +4742,7 @@ void Game::render(Framebuffer& fb) const {
   }
   set_hand_fx(nullptr, 0);
   if (sprites_) draw_subweapons(fb, subs_, *sprites_, vx, cam_y_);
-  if (hands_.any()) draw_fx(fb, hands_.fx, sprites_.get(), 2, 2, vx, cam_y_, scenery_offset());
+  if (!about.prims.empty()) draw_fx(fb, about, sprites_.get(), 2, 2, vx, cam_y_, scenery_offset());
   if (flash_ & 1) {  // a spell lighting the whole screen, every other frame
     for (int y = 0; y < fb.height(); ++y)
       for (int x = 0; x < fb.width(); ++x) {
@@ -4985,6 +5007,9 @@ uint64_t Game::state_hash() const {
   if (dream_.active) { mix(dream_.hash()); mix(dream_scene_.hash()); }
   if (status_.curse) mix(uint32_t(status_.curse) | 0xC0000000u);
   if (hands_.any()) mix(hands_.hash());
+  if (familiar_) mix(familiar_->hash());
+  if (relics_.any_card())
+    for (const auto& f : status_.familiars) mix(uint32_t(f.exp) | uint32_t(f.calls) << 16);
   if (commands_.ready(HandCommands::BACK_FORWARD)) mix(commands_.hash());
   if (status_.metamorphosis) mix(uint32_t(status_.metamorphosis) | 0xE0000000u);
   for (size_t i = 0; i < status_.buffs.size(); ++i)

@@ -166,6 +166,7 @@ bool import_disc(const std::string& cue_path, const std::string& content_dir, co
   report("The title screen, menus and map", 0.65f);
   if (!import_menus(disc, content_dir, pack.string(), error)) return false;
   if (!import_extras(disc, content_dir, pack.string(), error)) return false;
+  if (!import_familiars(disc, content_dir, pack.string(), error)) return false;
 
   report("Enemies and stage data", 0.7f);
   if (!import_enemies(disc, content_dir, pack.string(), error)) return false;

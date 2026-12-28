@@ -4507,6 +4507,142 @@ static void test_drops_and_inventory() {
   CHECK(!g.paused() && g.player().weapon_item == item::SHORT_SWORD, "and the player swings it");
 }
 
+// The familiars: their experience, the Relics page calling and dismissing
+// them, their greeting, and what a save keeps of them.
+static void test_familiars() {
+  Status::FamiliarGrowth grown;
+  CHECK(grown.level == 1, "starts at level 1");
+  grown.learn(0);
+  CHECK(grown.exp == 1, "at least a point (%d)", grown.exp);
+  for (int i = 0; i < 99; ++i) grown.learn(1);
+  CHECK(grown.level == 2 && grown.exp == 100, "a level every hundred (%d, %d)", grown.level, grown.exp);
+
+  Game g;
+  g.set_room(make_room(kHall));
+  run(g, 60, 0);
+  Relics& r = g.mutable_relics();
+  for (int n = 0; n < 5; ++n) r.obtain(Relics::FIRST_CARD + n);
+  CHECK(r.any_card() && r.familiar() == -1 && !g.familiar(), "a card is found switched off");
+  auto press = [&g](uint16_t b) { g.step(InputFrame{b}); g.step(InputFrame{0}); };
+  // Start, down to Relics, and over the cards.
+  auto toggle = [&](int card) {
+    press(BTN_START);
+    run(g, 20, 0);
+    for (int i = 0; i < 6 && g.menu().step() != PauseMenu::RELIC; ++i) {
+      press(BTN_JUMP);
+      if (g.menu().step() == PauseMenu::RELIC) break;
+      if (g.menu().step() != PauseMenu::OPENED) press(BTN_BACKDASH);
+      press(BTN_DOWN);
+    }
+    CHECK(g.menu().step() == PauseMenu::RELIC, "the Relics page");
+    const int row = Relics::FIRST_CARD + card;  // two to a line
+    while (g.menu().cursor_relic + 1 < row) press(BTN_DOWN);
+    if (g.menu().cursor_relic < row) press(BTN_RIGHT);
+    CHECK(g.menu().cursor_relic == row, "on the card (%d)", g.menu().cursor_relic);
+    press(BTN_JUMP);
+    press(BTN_START);
+    for (int i = 0; i < 60 && g.paused(); ++i) g.step(InputFrame{0});
+  };
+  toggle(Familiar::DEMON);
+  CHECK(g.relics().familiar() == Familiar::DEMON && g.familiar(), "the demon comes");
+  CHECK(g.status().familiars[Familiar::DEMON].calls == 1, "called once");
+  bool spoke = false, paused = false;
+  for (int i = 0; i < 1500 && !(spoke && !g.familiar_talks()); ++i) {
+    g.step(InputFrame{uint16_t(g.familiar_talks() && i % 2 ? BTN_START : 0)});
+    spoke |= g.familiar_talks();
+    paused |= g.paused();
+  }
+  CHECK(spoke && !paused, "it greets him, and he hears it out");
+
+  // What a save keeps.
+  g.mutable_status().familiars[Familiar::GHOST].set_exp(1234);
+  SaveData d, e;
+  std::string err;
+  d.status = g.status();
+  d.relics = g.relics();
+  d.castle.set(UpperFlag::SwordGiven);
+  d.room = "x";
+  CHECK(save_from_text(save_to_text(d), e, err), "%s", err.c_str());
+  CHECK(e.relics.familiar() == Familiar::DEMON && e.relics.has(Relics::FIRST_CARD + 4), "the cards");
+  CHECK(e.status.familiars[Familiar::GHOST].exp == 1234 && e.status.familiars[Familiar::GHOST].level == 13 &&
+            e.status.familiars[Familiar::DEMON].calls == 1, "their experience and calls");
+  CHECK(e.castle.has(UpperFlag::SwordGiven), "the sword's gift");
+  run(g, 30, 0);
+  toggle(Familiar::DEMON);
+  CHECK(g.relics().familiar() == -1 && !g.familiar(), "switched off, it goes");
+}
+
+// The faerie's care: a potion when he is low, the Life Apple when he falls.
+// And the sword: its gift, and Sword Brothers.
+static void test_faerie_and_sword() {
+  auto fresh = [](Game& g, int which, int level) {
+    g.set_room(make_room(kHall));
+    run(g, 30, 0);
+    g.mutable_status().familiars[size_t(which)].set_exp((level - 1) * 100);
+    g.mutable_relics().obtain(Relics::FIRST_CARD + which);
+    g.mutable_relics().call_familiar(which);
+  };
+  {
+    Game g;
+    fresh(g, Familiar::FAERIE, 90);
+    Status& s = g.mutable_status();
+    s.hp_max = 200;
+    s.hp = 15;
+    s.hand_count[hand_item::HIGH_POTION] = 1;
+    s.hand_count[hand_item::POTION] = 0;
+    run(g, 400, 0);
+    CHECK(s.hand_count[hand_item::HIGH_POTION] == 0 && s.hp > 15, "a potion for him (%d HP)", s.hp);
+    s.curse = 100000;
+    s.hand_count[0x91] = 1;
+    run(g, 800, 0);
+    CHECK(!s.curse && !s.hand_count[0x91], "the curse lifted");
+  }
+  {
+    Game g;
+    fresh(g, Familiar::FAERIE, 90);
+    g.mutable_status().hand_count[0x93] = 1;
+    g.mutable_player().petrify(4, 1, false);
+    int broke = -1;
+    for (int i = 0; i < 600 && broke < 0; ++i) {
+      g.step(InputFrame{0});
+      if (g.player().state != PlayerState::Stone) broke = i;
+    }
+    CHECK(broke > 0 && !g.status().hand_count[0x93], "her hammer breaks the stone (%d)", broke);
+  }
+  {
+    Game g;
+    fresh(g, Familiar::SWORD, 50);
+    const int had = g.status().hand_count[item::SWORD_FAMILIAR];
+    run(g, 200, 0);
+    CHECK(g.status().hand_count[item::SWORD_FAMILIAR] == had + 1, "the sword's gift");
+    CHECK(g.relics().familiar() == -1 && !g.familiar() && g.castle_flags().has(UpperFlag::SwordGiven), "and it is gone");
+    g.mutable_relics().call_familiar(Familiar::SWORD);
+    run(g, 400, 0);
+    CHECK(g.familiar() && g.status().hand_count[item::SWORD_FAMILIAR] == had + 1, "called again it stays, and gives nothing");
+  }
+  {
+    HandCommands k;
+    auto hold = [&](uint16_t b, int n) { for (int i = 0; i < n; ++i) k.update(b, i ? 0 : b, false, false); };
+    hold(BTN_DOWN, 3);
+    hold(BTN_DOWN | BTN_RIGHT, 3);
+    hold(BTN_RIGHT, 3);
+    hold(BTN_UP | BTN_RIGHT, 3);
+    hold(BTN_UP, 70);
+    hold(0, 2);
+    hold(BTN_DOWN, 2);
+    CHECK(k.ready(HandCommands::SWORD_BROTHERS), "the command for Sword Brothers");
+    k.clear();
+    hold(BTN_DOWN, 3);
+    hold(BTN_DOWN | BTN_RIGHT, 3);
+    hold(BTN_RIGHT, 3);
+    hold(BTN_UP | BTN_RIGHT, 3);
+    hold(BTN_UP, 40);
+    hold(0, 2);
+    hold(BTN_DOWN, 2);
+    CHECK(!k.ready(HandCommands::SWORD_BROTHERS), "up has to be held for a second");
+  }
+}
+
 // Water: deep enough, it slows Alucard and (without the Holy Symbol) hurts.
 static void test_water() {
   std::string grid;
@@ -5904,7 +6040,7 @@ int main() {
     have_tables = load_game_tables(tables, err);
     if (!have_tables) std::printf("cannot load REQUIEM_TABLES: %s\n", err.c_str());
   }
-  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 19);
+  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 21);
 
   test_room_parsing();
   test_turned_to_stone();
@@ -5999,6 +6135,8 @@ int main() {
   if (have_tables) test_entrance_enemies();
   if (have_tables) test_status_and_menu();
   if (have_tables) test_drops_and_inventory();
+  if (have_tables) test_familiars();
+  if (have_tables) test_faerie_and_sword();
   test_water();
   test_water_effects();
   test_cavern_scenery();

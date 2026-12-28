@@ -24,6 +24,7 @@ struct Step {
   uint8_t dirs;
   int window;          // frames until the next step must be done
   bool aim = false;    // which way is forward is settled here
+  bool loose = false;  // (Kept, Let_go) other directions beside them don't matter
 };
 
 constexpr Step kBackForward[] = {{Read::Held, B, 15, true}, {Read::Held, F, 15}};
@@ -40,6 +41,12 @@ constexpr Step kTetraSpirit[] = {{Read::Alone, U, 32},          {Read::Kept, U, 
 constexpr Step kSoulSteal[] = {{Read::Alone, B, 24, true}, {Read::Held, F, 24}, {Read::Within, D | F, 24}, {Read::Held, D, 24},
                                {Read::Within, D | B, 24},  {Read::Held, B, 24}, {Read::Held, F, 24}};
 
+// (This one goes by the way he faces at each step.)
+constexpr Step kSwordBrothers[] = {
+    {Read::Held, D, 20, true},     {Read::Held, D | F, 20, true},       {Read::Held, F, 20, true},
+    {Read::Held, U | F, 20, true}, {Read::Held, U, 64, true},           {Read::Kept, U, 20, true, true},
+    {Read::Let_go, U, 20, true, true}, {Read::Held, D, 20, true}};
+
 std::span<const Step> steps_of(int id) {
   switch (id) {
     case HandCommands::BACK_FORWARD: return kBackForward;
@@ -48,6 +55,7 @@ std::span<const Step> steps_of(int id) {
     case HandCommands::SUMMON_SPIRIT: return kSummonSpirit;
     case HandCommands::HELLFIRE: return kHellfire;
     case HandCommands::TETRA_SPIRIT: return kTetraSpirit;
+    case HandCommands::SWORD_BROTHERS: return kSwordBrothers;
     default: return kSoulSteal;
   }
 }
@@ -86,6 +94,7 @@ void HandCommands::update(uint16_t held, uint16_t pressed, bool facing_left, boo
       const Step& next = steps[size_t(t.step)];
       const bool way = next.aim ? facing_left : t.facing_left;
       const uint8_t now = seen(held & kDirections, way), tap = seen(pressed & kDirections, way);
+      const bool on = next.loose ? (now & next.dirs) == next.dirs : now == next.dirs;
       bool done = false;
       switch (next.how) {
         case Read::Held: done = now == next.dirs; break;
@@ -93,11 +102,11 @@ void HandCommands::update(uint16_t held, uint16_t pressed, bool facing_left, boo
         case Read::Tapped: done = (tap & next.dirs) == next.dirs; break;
         case Read::Alone: done = tap == next.dirs && !(pressed & ~kDirections); break;
         case Read::Kept:
-          if (now != next.dirs) { t = Track{}; continue; }
+          if (!on) { t = Track{}; continue; }
           done = t.left_frames <= 1;
           break;
         case Read::Let_go:
-          if (now == next.dirs) continue;
+          if (on) continue;
           done = true;
           break;
       }

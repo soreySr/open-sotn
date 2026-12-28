@@ -17,7 +17,7 @@ inline std::string stage_folder(const std::string& upper) {
 
 // Bumped whenever the importer's output changes; a cache made by another
 // version is imported again.
-constexpr int IMPORTER_VERSION = 38;
+constexpr int IMPORTER_VERSION = 39;
 
 // The release the importer knows how to read.
 constexpr const char* SUPPORTED_SERIAL = "SLUS-00067";
@@ -103,6 +103,10 @@ bool import_menus(DiscImage& disc, const std::string& content_dir, const std::st
 // (sprites/red_door.isprites) and the sub-weapons' and spells' stats and
 // pictures (sprites/subweapons.txt, .isprites), as content/importer/extras.json says.
 bool import_extras(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
+
+// Reads the familiars' poses, picture sheets and colours (sprites/fam_*.isprites,
+// familiars.palettes), as content/importer/familiars.json says.
+bool import_familiars(DiscImage& disc, const std::string& content_dir, const std::string& pack_dir, std::string& error);
 
 // Reads the stats of the enemies the engine has a behaviour for into
 // `pack_dir`/enemies.json, as content/importer/enemies.json says.

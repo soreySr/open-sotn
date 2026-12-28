@@ -98,6 +98,8 @@ exactly with this build.
 The castle map's hidden ways and the lift cage's roof (Dec 28 2026, importer
 38): every line is unchanged.
 
+The familiars (Dec 28 2026, importer 39): every line is unchanged.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22

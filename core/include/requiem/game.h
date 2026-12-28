@@ -48,6 +48,7 @@
 #include "requiem/subweapons.h"
 #include "requiem/hand_commands.h"
 #include "requiem/hand_items.h"
+#include "requiem/familiar.h"
 #include "requiem/hand_shots.h"
 #include "requiem/shield.h"
 #include "requiem/castle_map.h"
@@ -262,6 +263,8 @@ class Game {
   // Thrown sub-weapons (subweapons.h) and their table from your disc.
   const Subweapons& subweapons() const { return subs_; }
   const HandShots& hand_shots() const { return hands_; }
+  const Familiar* familiar() const { return familiar_.get(); }
+  bool familiar_talks() const { return familiar_voice_.active(); }
   // Food lying about and a drink taking effect (hand_items.h).
   const HandItems& hand_items() const { return hand_items_; }
   // The shield held up, or knocked away (shield.h).
@@ -630,6 +633,24 @@ private:
   bool shield_strikes() const;
   void shield_struck();
   void step_shield_power();
+  // The familiar that is out (game_familiar.cpp).
+  std::unique_ptr<Familiar> familiar_;
+  int familiar_kind_ = Familiar::NONE;   // whose it is, and in which room it was placed
+  uint32_t familiar_room_ = 0;
+  FamiliarVoice familiar_voice_;
+  bool familiar_holds_ = false;          // it keeps everything else still
+  bool familiar_busy_ = false;           // it is speaking to him: no pausing
+  PlayerState state_seen_ = PlayerState::Stand;  // his state in the frame before
+  int sub_seen_ = 0;
+  uint16_t hurt_by_ = 0;                 // the element of the last blow, until it has seen it
+  FamiliarContext familiar_context();
+  void call_familiar(Familiar::Arrival how);
+  void settle_familiar();
+  void update_familiar();
+  void familiar_hits();
+  bool led_by_scene() const;
+  bool castle_flag(int n) const;
+  void shoot_fireball(fx x, int y);
   HandItems hand_items_;      // food tossed, a drink taking effect
   ShieldState shield_;
   // A cutscene that stops the music: from then until the scene gives the

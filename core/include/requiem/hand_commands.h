@@ -15,7 +15,7 @@ namespace rq {
 
 class HandCommands {
  public:
-  enum Id { BACK_FORWARD, QUARTER_CIRCLE, DARK_METAMORPHOSIS, SUMMON_SPIRIT, HELLFIRE, TETRA_SPIRIT, SOUL_STEAL, COUNT };
+  enum Id { BACK_FORWARD, QUARTER_CIRCLE, DARK_METAMORPHOSIS, SUMMON_SPIRIT, HELLFIRE, TETRA_SPIRIT, SOUL_STEAL, SWORD_BROTHERS, COUNT };
   // One frame of the pad.
   void update(uint16_t held, uint16_t pressed, bool facing_left, bool low_ceiling);
   // The directions are done: an attack now does it.

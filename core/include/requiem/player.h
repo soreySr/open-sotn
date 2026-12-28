@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <vector>
 #include "requiem/collision.h"
@@ -109,13 +110,26 @@ struct Relics {
   bool faerie_scroll = false; // names the enemies hit
   bool jewel_of_open = false;
   bool merman_statue = false;
+  // The familiars' cards (relics 18-22, in the familiars' own order: bat,
+  // ghost, faerie, demon, sword). Found switched off; one on at a time, and
+  // the one switched on is the familiar that is out.
+  static constexpr int FIRST_CARD = 18;
+  std::array<bool, 5> cards{};
+  int familiar() const {  // 0-4, -1 none
+    for (int i = 0; i < 5; ++i) if (cards[size_t(i)]) return i;
+    return -1;
+  }
+  void call_familiar(int which) {
+    for (int i = 0; i < 5; ++i) cards[size_t(i)] = i == which;
+  }
+  bool any_card() const { return (found >> FIRST_CARD) & 0x1F; }
   // Which relics have been found (bit n: the original's relic n). The menu
   // lists only these, and switches each on or off (the flags above). Starts
   // with the ones switched on above (the engine's testing set).
   uint32_t found = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 4) | (1u << 6) | (1u << 7) | (1u << 10) |
                    (1u << 12) | (1u << 13);
   bool has(int n) const { return n >= 0 && n < 32 && ((found >> n) & 1); }
-  void obtain(int n) { if (bool* r = by_number(n)) { *r = true; found |= 1u << n; } }
+  void obtain(int n) { if (bool* r = by_number(n)) { *r = n < FIRST_CARD || n >= FIRST_CARD + 5; found |= 1u << n; } }
   // A relic by the original's number (RELIC_SOUL_OF_BAT = 0 ... RELIC_EYE_OF_VLAD
   // = 29); null for the ones the engine doesn't have yet.
   bool* by_number(int n);
@@ -129,6 +143,7 @@ inline bool* Relics::by_number(int n) {
     case 10: return &cube_of_zoe;   case 11: return &spirit_orb;   case 12: return &gravity_boots;
     case 13: return &leap_stone;    case 14: return &holy_symbol;  case 15: return &faerie_scroll;
     case 16: return &jewel_of_open; case 17: return &merman_statue;
+    case 18: case 19: case 20: case 21: case 22: return &cards[size_t(n - FIRST_CARD)];
     default: return nullptr;
   }
 }

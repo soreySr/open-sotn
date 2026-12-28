@@ -1,0 +1,23 @@
+{
+ "_about": "The familiars' pictures and colours (core/src/import_familiars.cpp). Each familiar has a program and a picture file under SERVANT; the program loads at `base`. `frames` is its list of picture pointers (absent: its body is a model, not pictures). `palettes` puts runs of the program's colours at the palettes the game gives a familiar, counted from its first; `blend` sets the blend bit on every colour but a palette's first.",
+ "base": "0x80170000",
+ "shift": "0x6C",
+ "page": "0x1B",
+ "_blocks": "the picture file in video memory: file offset, x, y, words across, rows",
+ "blocks": [["0x0", "0x2C0", "0x100", 64, 128], ["0x4000", "0x2C0", "0x180", 32, 128]],
+ "palette_base": "0x7000",
+ "_menu": "the colours of their pictures on the menu's Familiars page (the pictures are on effect page 0x1E)",
+ "menu": {"program": "DRA.BIN", "base": "0x800A0000", "from": "0x800DB114", "colours": 112, "palette": "0x7100"},
+ "familiars": [
+  {"name": "bat", "program": "SERVANT/TT_000.BIN", "pictures": "SERVANT/FT_000.BIN", "frames": "0x80170040",
+   "palettes": [{"from": "0x80170448", "colours": 48, "to": 0}, {"from": "0x80170720", "colours": 32, "to": 3}]},
+  {"name": "ghost", "program": "SERVANT/TT_001.BIN", "pictures": "SERVANT/FT_001.BIN", "frames": "0x80170040",
+   "palettes": [{"from": "0x80170448", "colours": 48, "to": 0, "blend": true}, {"from": "0x80170580", "colours": 16, "to": 3}]},
+  {"name": "faerie", "program": "SERVANT/TT_002.BIN", "pictures": "SERVANT/FT_002.BIN", "frames": "0x80170040",
+   "palettes": [{"from": "0x801722E8", "colours": 64, "to": 0}]},
+  {"name": "demon", "program": "SERVANT/TT_003.BIN", "pictures": "SERVANT/FT_003.BIN", "frames": "0x80170040",
+   "palettes": [{"from": "0x80171990", "colours": 48, "to": 0}, {"from": "0x80171C24", "colours": 80, "to": 3}]},
+  {"name": "sword", "program": "SERVANT/TT_004.BIN", "pictures": "SERVANT/FT_004.BIN",
+   "palettes": [{"from": "0x80170040", "colours": 16, "to": 0, "blend": true}, {"from": "0x801701D8", "colours": 32, "to": 1}]}
+ ]
+}

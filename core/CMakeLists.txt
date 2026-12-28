@@ -62,6 +62,14 @@ add_library(requiem_core STATIC
   src/import_cutscene.cpp
   src/import_enemies.cpp
   src/import_extras.cpp
+  src/import_familiars.cpp
+  src/familiar.cpp
+  src/familiar_bat.cpp
+  src/familiar_ghost.cpp
+  src/familiar_demon.cpp
+  src/familiar_faerie.cpp
+  src/familiar_sword.cpp
+  src/game_familiar.cpp
   src/import_gfx.cpp
   src/import_rooms.cpp
   src/import_sounds.cpp

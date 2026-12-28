@@ -133,6 +133,8 @@ enum class UpperFlag : uint8_t {
   ColosseumCeiling, // ARE_SECRET_CEILING_OPEN: the blade masters' cracked ceiling
   ColosseumShutter, // ARE_TO_DAI_SHORTCUT: the shutter door to the Royal Chapel is down
   ArenaLastWord,    // RICHTER_CS_AFTER_M_AND_W: what Alucard says once the arena's two are beaten (arena_scene.h)
+  SwordGiven,       // SWORD_FAMILIAR past 0: the sword familiar has given him the weapon (familiar_sword.cpp)
+  SwordBack,        // and 4: it has been called again since
 };
 
 struct CastleFlags {

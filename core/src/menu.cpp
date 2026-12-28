@@ -28,6 +28,10 @@ constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E, FONT_RED = 0x15D;
 constexpr int CH_CIRCLE = 0xE8, CH_SQUARE = 0xEA;  // the font's button pictures
 constexpr int OFFSET_X = 12;  // the 360-wide windows centred on the 384-wide screen
 
+bool holds_sword(const Status& s) {
+  return s.equipment[slot::HAND_1] == item::SWORD_FAMILIAR || s.equipment[slot::HAND_2] == item::SWORD_FAMILIAR;
+}
+
 bool is_nothing(int kind, int id) {
   if (kind == 0) return id == item::EMPTY_HAND;
   return id == item::EMPTY_HEAD || id == item::NO_ARMOR || id == item::NO_CAPE || id == item::NO_ACCESSORY;
@@ -331,7 +335,11 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
             show(SETTINGS);
             next = SYSTEM;
             break;
-          case 4: break;  // no familiars
+          case 4:
+            if (!relics.any_card()) break;
+            show(FAMILIARS);
+            next = FAMILIAR;
+            break;
         }
         if (next == OPENED) sounds.push_back(SFX_UI_ERROR);
         else { hide(MAIN); hide(BG); sounds.push_back(SFX_UI_CONFIRM); step_ = next; }
@@ -390,6 +398,8 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       break;
     case EQUIP_PICK:
       if (pick(pressed, repeat, s, db, sounds)) step_ = EQUIP;
+      // The sword is in his hand or at his side, not both.
+      if (relics.cards[4] && holds_sword(s)) relics.call_familiar(-1);
       break;
     case SPELL: {
       cursor_input(cursor_spell, int(s.spell_order.size()), 3, repeat, sounds);
@@ -414,6 +424,17 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
         // Only relics that are found can be switched.
         sounds.push_back(SFX_UI_CONFIRM);
         *r = !*r;
+        if (const int card = id - Relics::FIRST_CARD; card >= 0 && card < 5 && *r) {
+          relics.call_familiar(card);  // one at a time
+          if (card == 4 && holds_sword(s)) {
+            for (const int hand : {slot::HAND_1, slot::HAND_2}) {
+              if (s.equipment[size_t(hand)] != item::SWORD_FAMILIAR) continue;
+              s.equipment[size_t(hand)] = item::EMPTY_HAND;
+              s.add_item(db, item::SWORD_FAMILIAR, true);
+            }
+            s.make_all(db);
+          }
+        }
       }
       if (before != cursor_relic || (pressed & BTN_JUMP)) {
         const auto& defs = db.relics;
@@ -485,7 +506,12 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       break;
     }
     case FAMILIAR:
-      step_ = OPENED;
+      if (pressed & (BTN_JUMP | BTN_BACKDASH)) {
+        show(MAIN);
+        show(BG);
+        hide(FAMILIARS);
+        step_ = OPENED;
+      }
       break;
     case EXIT_FADE:
       if (++fade_ >= 16) {
@@ -576,6 +602,20 @@ struct Painter {
         const uint16_t c = (*pal)[p.index[size_t(yy * p.w + xx)] & 15];
         if (c) put(x + xx, y + yy, psx_rgb(c));
       }
+  }
+  // A piece of an effect page (sprites/fxpages), or a plain box in its place.
+  void page_piece(int page, int u, int v, int w, int h, int palette, int x, int y) {
+    const SpriteSet* pages = bank ? bank->find("fxpages") : nullptr;
+    const auto* pal = bank ? bank->palettes.find(palette) : nullptr;
+    if (!pages || !pal || !pages->has_frame(page) || pages->frames[size_t(page)].empty()) {
+      rect(x + 2, y + 2, w - 4, h - 4, rgb(90, 90, 110));
+      return;
+    }
+    const SpriteSet::Part& sheet = pages->frames[size_t(page)][0];
+    for (int r = 0; r < h; ++r)
+      for (int k = 0; k < w; ++k)
+        if (const uint16_t c = (*pal)[sheet.index[size_t(v + r) * size_t(sheet.w) + size_t(u + k)] & 15])
+          put(x + k, y + r, psx_rgb(c));
   }
   // The portrait: 8-bit, palettes 0x150 on.
   void picture(int frame, int x, int y, bool fade) {
@@ -751,7 +791,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(db.menu(93, "Spells"), cx + 14, cy + 20, s.spell_order.empty() ? FONT_GREY : FONT_PALETTE);
         P.str(db.menu(94, "Relics"), cx + 14, cy + 36);
         P.str(db.menu(95, "System"), cx + 14, cy + 52);
-        P.str(db.menu(96, "Familiars"), cx + 2, cy + 68, FONT_GREY);  // no familiars
+        P.str(db.menu(96, "Familiars"), cx + 2, cy + 68, relics.any_card() ? FONT_PALETTE : FONT_GREY);
         break;
       }
       case BG:
@@ -851,6 +891,30 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
           if (!r) continue;  // not found
           if (k < int(db.relics.size())) P.str(db.relics[size_t(k)].name, x + 0x38, y + 4);
           P.str(*r ? "ON" : "OFF", x + 12, y + 4, *r ? FONT_PALETTE : FONT_GREY);
+        }
+        break;
+      }
+      case FAMILIARS: {
+        // Two to a row: the picture, then the name, level and experience
+        // towards the next one.
+        struct Card { int x, y, w, h, u, v, palette; const char* name; };
+        static constexpr Card kCards[5] = {{16, 64, 24, 30, 104, 129, 0x7102, "Bat"},
+                                           {176, 64, 40, 30, 32, 161, 0x7101, "Ghost"},
+                                           {12, 104, 32, 30, 72, 129, 0x7104, "Faerie"},
+                                           {180, 104, 32, 30, 0, 225, 0x7106, "Demon"},
+                                           {12, 144, 32, 54, 0, 129, 0x7100, "Sword"}};
+        P.str(db.menu(97, "Familiars"), ox + 120, 40);
+        for (int k = 0; k < 5; ++k) {
+          if (!relics.has(Relics::FIRST_CARD + k)) continue;
+          const Card& c = kCards[k];
+          const auto& grown = s.familiars[size_t(k)];
+          const int x = ox + 48 + k % 2 * 172, y = 68 + k / 2 * 40;
+          P.page_piece(3, c.u, c.v, c.w, c.h, c.palette, ox + c.x, c.y);
+          P.str(db.menu(46 + k, c.name), x, y);
+          P.str(db.menu(8, "LEVEL"), x + 56, y);
+          P.num(grown.level, x + 112, y);
+          P.str(db.menu(5, "EXP"), x + 56, y + 16);
+          P.num(grown.exp % 100, x + 112, y + 16);
         }
         break;
       }

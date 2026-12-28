@@ -184,13 +184,20 @@ int Status::calc_attack(const ItemDb& db, int id, int other, int own) const {
   total += bonus;
   // A few weapons grow in their own way: the Badelaire by the hours played,
   // the Muramasa by the blood it drank, the Shield Rod beside a shield.
-  // (TODO: the Sword familiar's, by its level.)
+  // The sword familiar's by its level.
   constexpr int SHIELD_ROD = 4, BADELAIRE = 125, MURAMASA = 141;
+  if (id == item::SWORD_FAMILIAR) total += familiars[4].level;
   if (id == BADELAIRE) total += int(frames / (60 * 60 * 60));
   if (id == MURAMASA) for (int r = 1; r * r <= blood_drunk; ++r) ++total;
   if (id == SHIELD_ROD && db.hand_item(other).category == item::SHIELD) total += 5;
   if (buffs[MORE_ATTACK]) total += 20;
   return std::clamp(total, 0, 999);
+}
+
+void Status::FamiliarGrowth::learn(int amount) {
+  int points = 0;
+  for (int share = amount / level; share > 0; share /= 2) ++points;
+  set_exp(exp + std::max(points, 1));
 }
 
 bool Status::step_buffs() {

@@ -59,7 +59,7 @@ bool load_item_db(const std::string& path, ItemDb& out, std::string& error);
 namespace item {
 constexpr int NUM_HAND = 169, NUM_BODY = 90;
 constexpr int EMPTY_HAND = 0x00, ALUCARD_SHIELD = 0x10, SHORT_SWORD = 0x13, RED_RUST = 0x1A,
-              ALUCARD_SWORD = 0x7B, POTION = 0x9F;
+              ALUCARD_SWORD = 0x7B, SWORD_FAMILIAR = 0x7E, POTION = 0x9F;
 // Body items (their own numbering).
 constexpr int NO_ARMOR = 0x00, SPIKE_BREAKER = 0x0E, ALUCARD_MAIL = 0x0F, EMPTY_HEAD = 0x1A, DRAGON_HELM = 0x2D, NO_CAPE = 0x30,
               TWILIGHT_CLOAK = 0x38, NO_ACCESSORY = 0x39, HOLY_GLASSES = 0x22, GOLD_RING = 0x48, SILVER_RING = 0x49,
@@ -121,6 +121,16 @@ struct Status {
   int curse = 0;  // frames left cursed: every weapon fumbles (never saved)
   uint32_t bosses_met = 0, tactics_bought = 0;
   int kills = 0, rooms = 0;
+  // The familiars (bat, ghost, faerie, demon, sword): how far each has grown,
+  // a level every 100 experience, and how many times each was called.
+  struct FamiliarGrowth {
+    int level = 1, exp = 0, calls = 0;
+    // For an enemy worth `amount` beaten while it is out: a point for each
+    // time the worth, shared by its level, can be halved (at least one).
+    void learn(int amount);
+    void set_exp(int e) { exp = std::clamp(e, 0, 9899); level = exp / 100 + 1; }
+  };
+  std::array<FamiliarGrowth, 5> familiars{};
   uint32_t frames = 0;  // play time
   // The time-attack records (the original's timeAttackRecords): for each
   // event (a boss beaten and the like, 0-31), the play time in frames when

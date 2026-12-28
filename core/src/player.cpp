@@ -2449,7 +2449,7 @@ void Player::start_spell(int which) {
   if (which == spell::DARK_METAMORPHOSIS) pose = 0xBA;
   if (which == spell::SOUL_STEAL) pose = 0xDA;
   if (which == spell::SUMMON_SPIRIT) pose = 0xF0;
-  if (which == spell::TETRA_SPIRIT) pose = 0xF1;
+  if (which == spell::TETRA_SPIRIT || which == spell::SWORD_BROTHERS) pose = 0xF1;
   anim.set(Anim(pose));
 }
 
@@ -2461,7 +2461,7 @@ void Player::step_spell(uint16_t held) {
     vx = vy = 0;
     if (spell == spell::SOUL_STEAL) spell_let_go = posed ? anim.pose == 7 && anim.timer == 1 : state_timer == 30;
     if (!over) return;
-    if (spell == spell::SUMMON_SPIRIT || spell == spell::TETRA_SPIRIT) start_crouch(sub::CROUCH_HOLD, 0);
+    if (spell == spell::SUMMON_SPIRIT || spell == spell::TETRA_SPIRIT || spell == spell::SWORD_BROTHERS) start_crouch(sub::CROUCH_HOLD, 0);
     else start_stand(0);
     return;
   }

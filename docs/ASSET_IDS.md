@@ -58,7 +58,9 @@ it. IDs are lowercase letters, digits, `_` and `-`.
 
 Set names inside `sprite_sets`: `dra<N>` (shared sets), `<stage>_ovl<N>` (a
 stage's own sets), `<stage>_water`, `items`, `menu`, `dialogue_font`,
-`weapon<NN>` / `weapon<NN>_front`, `<stage>_cutscene.bin`, `hud.txt`,
+`weapon<NN>` / `weapon<NN>_front`,
+`fam_<bat|ghost|faerie|demon>` and `fam_<name>_page` (`fam_sword_page` only: the
+sword is a solid), `familiars.palettes`, `<stage>_cutscene.bin`, `hud.txt`,
 `subweapons.txt`, `weapon_sprites.txt`.
 
 ### Per-stage assets (`stages.<stage>.<key>`)

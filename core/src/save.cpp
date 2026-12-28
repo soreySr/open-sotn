@@ -59,6 +59,11 @@ std::string save_to_text(const SaveData& s) {
   for (int id : st.spell_order) o << " " << id;  // in the order they were learnt
   o << "\n";
   if (st.blood_drunk) o << "blood_drunk " << st.blood_drunk << "\n";
+  if (s.relics.any_card()) {  // each familiar's experience and times called
+    o << "familiars";
+    for (const auto& f : st.familiars) o << " " << f.exp << " " << f.calls;
+    o << "\n";
+  }
   o << "enemies_struck " << join(st.enemies_struck) << "\nrare_drops_seen " << join(st.rare_drops_seen) << "\n";
   o << "bosses_met " << st.bosses_met << "\ntactics_bought " << st.tactics_bought << "\n";
   o << "time_attack " << join(st.time_attack) << "\n";
@@ -116,6 +121,13 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         if (id >= 0 && id < 8 && (known >> id & 1)) st.learn_spell(id);
       for (int id = 0; id < 8; ++id)
         if (known >> id & 1) st.learn_spell(id);  // older saves kept no order
+    }
+    else if (key == "familiars") {
+      for (auto& f : st.familiars) {
+        int points = 0;
+        ok = ok && bool(v >> points >> f.calls);
+        f.set_exp(points);
+      }
     }
     else if (key == "blood_drunk") ok = bool(v >> st.blood_drunk);
     else if (key == "enemies_struck") ok = split(val, st.enemies_struck);

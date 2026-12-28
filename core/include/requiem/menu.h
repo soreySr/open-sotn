@@ -18,7 +18,8 @@
 // - System: button settings, cloak lining and colour (when those cloaks are
 //   owned), window colour (changes every window's colour), sound (stereo or
 //   mono), time attack (after clearing the game).
-// - Familiars: none in the Castle Entrance (can't be opened).
+// - Familiars: each one whose card is found, with its level and experience
+//   (can't be opened without a card).
 //
 // Buttons as the US version: confirm = jump (cross), back = backdash
 // (triangle), swap/sort = attack (square), page up/down = L1/R1 (here the

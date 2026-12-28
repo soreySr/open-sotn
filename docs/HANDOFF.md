@@ -3,6 +3,37 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the familiars
+
+Importer version 39. All five: the bat, the ghost, the faerie, the demon and
+the sword. Where it is:
+
+- `familiar.h` / `familiar.cpp`: what they share (following, targets, flight,
+  the rooms' events, spoken lines with the music faded). A familiar sees the
+  game through a `FamiliarContext` and asks for things through it.
+- `familiar_bat.cpp`, `familiar_ghost.cpp`, `familiar_faerie.cpp`,
+  `familiar_demon.cpp`, `familiar_sword.cpp`: one file each.
+- `game_familiar.cpp`: the game's side (who is out, what they are told, what
+  comes of what they ask, their blows). `Enemy::immune_for` 14-17 are theirs.
+- `player.h` `Relics::cards`, `status.h` `FamiliarGrowth` (saved on the
+  `familiars` line), the menu's Relics and Familiars pages.
+- `import_familiars.cpp` with `content/importer/familiars.json`: `fam_*`
+  sprite sets and pages, `familiars.palettes`; their numbers are the `fam.*`
+  game tables.
+
+Done: the cards, levels and saves; the bat's friends and fireballs in bat
+form; the ghost's bites and soul steal; the faerie's medicines, hammer, Life
+Apple, hints and seat on his shoulder; the demon's spear and magic and the
+Mine's switch (rooms 4, 5 and 6 can now be reached in play); the sword's two
+ways of attacking, its gift at level 50 and Sword Brothers.
+
+Left:
+- Poison doesn't exist yet, so the faerie's Antivenom is never needed
+  (`FamiliarContext::poisoned` is where to tell her).
+- `TODO(verify)`: how long he can't be hurt after the Life Apple.
+
+Probes: `~/Documents/Requiem-assets/_probe/fam/` (`fam`, `fmenu`).
+
 ## Done 2026-12-27: sub-weapons, weapons, special moves and spells
 
 Importer version 36. Where it is:
@@ -35,7 +66,6 @@ from the left hand the thrown ones were seen to leave his hand, not to hit.
 
 Left:
 - The outline of Alucard that the blessings draw round him (only its sound plays).
-- The Sword Familiar's sword waits for the familiars (its level sets the attack).
 - The other potions and usable items are their own piece of work.
 
 ## Where things stand
@@ -263,8 +293,6 @@ Done: both stages with their bosses, chi and cat with bo7 (Cerberus) and bo1 (Gr
   `~/Documents/Requiem-assets/_probe/mine/` (`probe`, `links`, `col`, `tools/checks.sh`).
 
 Left for later:
-- The demon switch opens only to the demon familiar, so mine rooms 4, 5 and 6 (Venus Weed, the Ring of Ares) can't be
-  reached in play until the familiars exist.
 - The echo's light in the spike room ignores the bat's lean.
 - The Grave Keeper at a ledge: TODO(verify) in `catacombs_enemies.cpp`.
 - Kicked up past the top of his room, Granfaloon jumps to the left limit: the original's own slip, kept on purpose.
@@ -325,8 +353,7 @@ Left for later:
 The Center itself was finished 2026-12-27. Done now (importer 38, only `tables.json` changed):
 
 - The castle map draws the 15 hidden ways once they are open (`open_passages`, `CastleMap::draw_passage` in
-  `castle_map.cpp`; the places and flag numbers are the disc's table `map.passages`). The mine's demon switch waits for
-  the familiars, so its gap can't be seen in play yet. The inverted castle's flags are in the table's last column, unread.
+  `castle_map.cpp`; the places and flag numbers are the disc's table `map.passages`). The inverted castle's flags are in the table's last column, unread.
   One difference: a way opened from its far side shows only once the square it is listed under has been explored.
 - The lift cage has its roof (`Mechanisms::write_solids`), at both ends: Alucard dropping from the clock room lands on
   it and has to step off. Only the room's own tiles keep a crouching Alucard down now (`Player::ceiling_level`), as in
