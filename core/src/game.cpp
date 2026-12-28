@@ -594,12 +594,12 @@ void Game::update_sparkles() {
     if (k.life & 1) --k.y;
     k.x += k.left ? 2 : -2;
   }
-  if (!w || e->weapon / 8 != 43 || player_.anim.pose != 3 || player_.anim.timer != 1 || !sparkles_.empty()) return;
+  if (!w || e->weapon / WeaponData::PER_FILE != 43 || player_.anim.pose != 3 || player_.anim.timer != 1 || !sparkles_.empty()) return;
   const int variant = int(player_.anim.anim) - w->first_anim;
   if (variant < 0 || variant > 6 || player_.anim.pose >= int(w->poses[size_t(variant)].size())) return;
   const WeaponData::Box& b = w->boxes[w->poses[size_t(variant)][size_t(player_.anim.pose)]];
   const int cx = fx_floor(player_.x) + (player_.facing_left ? -b.x : b.x), cy = fx_floor(player_.y) + b.y;
-  const bool green = (e->weapon & 7) == 2;
+  const bool green = e->weapon % WeaponData::PER_FILE == 2;
   for (int i = 0; i < 16; ++i) {
     Sparkle k;
     k.x = cx + int(next_random() % 48) - 24;
@@ -612,6 +612,43 @@ void Game::update_sparkles() {
   }
 }
 
+namespace {
+constexpr int TWO_HANDED = 51, KATANAS = 53;  // weapon files
+constexpr int kAlucardSpell = 214;  // the Alucard Shield's numbers beside the Shield Rod
+const GameTable<int32_t> kBladeGlow("weapon.wave_glow", 64);
+}  // namespace
+
+// Three of the two-handed swords light up once as they are swung: one of
+// their colours rises to full, stays while the arms are at pose 4 and sinks
+// again. Drawing only.
+void Game::step_blade_glow() {
+  if (!player_.swing.active) { blade_glow_ = BladeGlow{}; return; }
+  if (blade_glow_.swing != player_.swing.id) { blade_glow_ = BladeGlow{}; blade_glow_.swing = player_.swing.id; }
+  if (blade_glow_.up < 32) blade_glow_.up += 2;
+  else if (player_.anim.pose != 4) blade_glow_.down += 2;
+}
+
+// The palette it changes and the colour now (-1: none).
+int Game::blade_glow(uint16_t& colour) const {
+  const WeaponData::Equip* e = weapons_ && player_.swing.active && player_.swing.data ? weapons_->equip(player_.swing.item) : nullptr;
+  if (!e || e->weapon / WeaponData::PER_FILE != TWO_HANDED || !(e->weapon & 3) || !kBladeGlow.loaded()) return -1;
+  const int which = (e->weapon & 3) - 1;
+  int v[3];
+  for (int i = 0; i < 3; ++i) {
+    const int low = kBladeGlow[size_t(which * 8 + i)], high = kBladeGlow[size_t(which * 8 + 4 + i)];
+    v[i] = blade_glow_.down ? std::max(low, high - blade_glow_.down) : std::min(high, low + blade_glow_.up);
+  }
+  colour = uint16_t(v[0] | v[1] << 5 | v[2] << 10 | (v[0] || v[1] || v[2] ? 0x8000 : 0));
+  return 0x2000 + TWO_HANDED * 0x100 + e->clut * 0x20 + 2 + which * 2;
+}
+
+// The swing going on is the Gurthang's, plain or its move.
+constexpr int GURTHANG_FILE = 54;
+bool Game::holds_gurthang() const {
+  const WeaponData::Equip* e = weapons_ && player_.swing.data && !player_.swing.failed ? weapons_->equip(player_.swing.item) : nullptr;
+  return e && e->weapon / WeaponData::PER_FILE == GURTHANG_FILE;
+}
+
 // The weapon's picture for the current pose of a swing (the original's
 // EntityWeaponAttack: the file's frame for this variant and pose, its blend,
 // palette 0x110 + the record's + the item's palette set).
@@ -619,13 +656,17 @@ bool Game::weapon_picture(WeaponPicture& out) const {
   if (!sprites_ || !weapons_ || !player_.swing.active || !player_.swing.data || player_.swing.failed) return false;
   const WeaponData::Equip* e = weapons_->equip(player_.swing.item);
   const WeaponData::Weapon* w = e ? weapons_->weapon(e->weapon) : nullptr;
+  if (w && status_.metamorphosis > 0 && holds_gurthang()) {  // it grows with blood
+    const WeaponData::Weapon* fed = weapons_->weapon(GURTHANG_FILE * WeaponData::PER_FILE + 2);
+    if (fed) w = fed;
+  }
   if (!w) return false;
   const int variant = int(player_.anim.anim) - w->first_anim;
   if (variant < 0 || variant > 6) return false;
   const auto& frames = w->frames[size_t(variant)];
   const int pose = player_.anim.pose;
   if (pose < 0 || pose >= int(frames.size()) || !frames[size_t(pose)]) return false;
-  const int file = e->weapon / 8;
+  const int file = e->weapon / WeaponData::PER_FILE;
   char name[24];
   std::snprintf(name, sizeof name, "weapon%02d", file);
   out.set = sprites_->find(name);
@@ -641,6 +682,13 @@ bool Game::weapon_picture(WeaponPicture& out) const {
   out.draw.blend = d != weapon_draw_.end() ? d->second[0] : 0;
   out.draw.palette = 0x2000 + file * 0x100 + e->clut * 0x20 + (d != weapon_draw_.end() ? d->second[1] : 0) +
                      w->palette;
+  const int record = e->weapon % WeaponData::PER_FILE;
+  if (file == KATANAS && record < 4) out.draw.blend = blend_mode::QUARTER;
+  if (file == TWO_HANDED) {  // the four of them, then their moves
+    static constexpr int kBlend[4] = {blend_mode::NONE, blend_mode::ADD, blend_mode::ADD, blend_mode::HALF};
+    out.draw.blend = kBlend[record & 3];
+    if (record >= 4) out.draw.palette += (record & 3) * 2;
+  }
   return true;
 }
 
@@ -654,7 +702,7 @@ bool Game::shield_picture(WeaponPicture& out) const {
   if (!sprites_ || !weapons_ || !shield_.visible()) return false;
   const WeaponData::Equip* e = weapons_->equip(shield_.item);
   if (!e || e->weapon < 0) return false;
-  const int file = e->weapon / 8;
+  const int file = e->weapon / WeaponData::PER_FILE;
   char name[24];
   std::snprintf(name, sizeof name, "weapon%02d", file);
   out.set = sprites_->find(name);
@@ -1009,6 +1057,7 @@ void Game::resolve_combat() {
     if (own_record) { element = we->element ? we->element : 0x20; hit_effect = we->hit_effect; }
   }
   if (!player_.swing.data) { atk = std::max(atk, damage::SWORD); }
+  if (blood_swing_.doubled && player_.swing.active && blood_swing_.swing == player_.swing.id) atk *= 2;
   const int crit = weapon.critical + isqrt_int(status_.stats_total[stat::LCK] * 2 + (rand8() & 15)) - 5;
   // The castle's breakable things and the trapdoor: hits and touches, as
   // the original's HitDetection gives them (read in their next update).
@@ -1078,8 +1127,11 @@ void Game::resolve_combat() {
     bool touched = false;
     if (!guard.empty() && e.can_be_hit() && !e.immune_for[4] && overlaps(guard, body)) {
       const bool projectile = e.kind == EnemyKind::Fireball || e.kind == EnemyKind::WaterBlast;
-      hit_enemy(e, 4, 1, 0, 0, guard_equip ? guard_equip->stun : 0,
-                guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6, 0, px > fx_floor(e.x));
+      const bool strikes = shield_strikes();
+      const HitStats power = strikes ? item_stats(kAlucardSpell, player_.guard_hand) : HitStats{};
+      const int struck = hit_enemy(e, 4, strikes ? power.attack : 1, strikes ? power.element : 0, 0, guard_equip ? guard_equip->stun : 0,
+                                   guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6, 0, px > fx_floor(e.x));
+      if (strikes && struck) shield_struck();
       if (projectile) {  // destroyed by the hit: blocked
         if (!blocked_any) play_sfx(SFX_METAL_CLANG);
         blocked_any = true;
@@ -2855,7 +2907,7 @@ void Game::step(const InputFrame& input) {
       case PlayerState::Bat: case PlayerState::UnmorphBat:
       case PlayerState::Mist: case PlayerState::UnmorphMist:
       case PlayerState::Wolf: case PlayerState::UnmorphWolf: return true;
-      default: return false;
+      default: return status_.shield_power > 0 && shield_.item == item::ALUCARD_SHIELD && shield_.visible();
     }
   }();
   if (!mp_waits && !(frame_ & 0x3F) && status_.mp < status_.mp_max) ++status_.mp;
@@ -2965,6 +3017,7 @@ void Game::step(const InputFrame& input) {
   break_spikes();
   explore_map();
   if (weapons_) shield_.update(player_, *weapons_);
+  step_shield_power();
   if (player_.threw && using_hand_ >= 0) {
     // One used: another from the inventory takes its place, or the hand empties.
     const int s_slot = using_hand_ == 0 ? slot::HAND_1 : slot::HAND_2;
@@ -4405,7 +4458,9 @@ void Game::render(Framebuffer& fb) const {
   set_hall_shade(crypt_.here() ? crypt_.tile_state() : hall_shade_);
   // While the cloud stands in for him (mist, and turning back until it has
   // gone), the player isn't drawn, as in the original (PAL_PLAYER_HIDDEN).
-  set_player_hidden((mist_.active() && mist_.step != MistCloud::DONE) || player_.vanished);
+  const bool dashing = player_.state == PlayerState::SwordWarp;
+  set_player_hidden((mist_.active() && mist_.step != MistCloud::DONE) || player_.vanished || dashing);
+  set_player_shadow(dashing ? &player_.shadow : nullptr);
   set_transform_fx(&transform_fx_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
@@ -4431,9 +4486,17 @@ void Game::render(Framebuffer& fb) const {
     set_save_coffin(nullptr, nullptr);
   }
   set_hand_fx(hands_.any() ? &hands_.fx : nullptr, scenery_offset());
+  // The glow is put in his sword's colours for this picture only.
+  constexpr size_t kGlowing = 11;
+  uint16_t glow = 0, unlit = 0;
+  const int glowing = sprites_ ? blade_glow(glow) : -1;
+  const auto lit = glowing >= 0 ? sprites_->palettes.palettes.find(glowing) : decltype(sprites_->palettes.palettes.end()){};
+  const bool lights = glowing >= 0 && lit != sprites_->palettes.palettes.end();
+  if (lights) { unlit = lit->second[kGlowing]; lit->second[kGlowing] = glow; }
   render_world(fb, room_, player_, vx, cam_y_, show_collision_, &enemies_, lightning_.lit, &props_,
                candle_sprites_.get(), &object_slot_, &bg_blocks_.blocks(), stage_sprites(), &bridge_,
                run_.hide_player || mechanisms_.hide_player || blink_hidden(), &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
+  if (lights) lit->second[kGlowing] = unlit;
   draw_room_foregrounds(fb, vx, cam_y_, true);  // the pieces in front of the player
   set_room_foregrounds(nullptr, nullptr);
   if (death_.active || death_.death_here)
@@ -4761,6 +4824,9 @@ uint64_t Game::state_hash() const {
   if (hands_.any()) mix(hands_.hash());
   if (commands_.ready(HandCommands::BACK_FORWARD)) mix(commands_.hash());
   if (status_.metamorphosis) mix(uint32_t(status_.metamorphosis) | 0xE0000000u);
+  for (size_t i = 0; i < status_.buffs.size(); ++i)
+    if (status_.buffs[i]) mix(uint32_t(status_.buffs[i]) | uint32_t(i) << 16 | 0xE4000000u);
+  if (status_.shield_power) mix(uint32_t(status_.shield_power) | 0xE5000000u);
   if (status_.blood_drunk) mix(uint32_t(status_.blood_drunk) | 0xE8000000u);
   if (castle_flags_.dream_name || castle_flags_.succubus_talk) mix(uint32_t(castle_flags_.dream_name) | uint32_t(castle_flags_.succubus_talk) << 1 | 0xD0000000u);
   if (armor_lord_beaten_) mix(0xA4u);  // (left out while false, so older hashes hold)
@@ -4860,6 +4926,8 @@ SaveData Game::make_save() const {
   s.status = status_;
   s.status.curse = 0;
   s.status.metamorphosis = 0;
+  s.status.buffs = {};
+  s.status.shield_power = 0;
   s.relics = relics_;
   s.castle = castle_flags_;
   s.castle.trapdoor = s.castle.no1_rising = false;

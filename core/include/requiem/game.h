@@ -618,7 +618,12 @@ private:
   void launch_attack(uint16_t held, uint16_t pressed);
   void update_hands(uint16_t held, uint16_t pressed);
   void hands_hit();
-  void bless(int which);
+  void bless(int which, HandContext& c);
+  // The Alucard Shield's power: whether the guard strikes in earnest, what a
+  // touch gives him, and its cost.
+  bool shield_strikes() const;
+  void shield_struck();
+  void step_shield_power();
   HandItems hand_items_;      // food tossed, a drink taking effect
   ShieldState shield_;
   // A cutscene that stops the music: from then until the scene gives the
@@ -770,6 +775,12 @@ private:
   int rand8() { return int(next_random() >> 8) & 0xFF; }  // the original's rand() & 0xFF
   void draw_notice(Framebuffer& fb) const;
   bool weapon_picture(struct WeaponPicture& out) const;
+  struct BladeGlow { uint32_t swing = 0; int up = 0, down = 0; } blade_glow_;  // a two-handed sword's light
+  void step_blade_glow();
+  int blade_glow(uint16_t& colour) const;
+  // The Gurthang, swung while Dark Metamorphosis is on: twice its attack.
+  struct BloodSwing { uint32_t swing = 0; bool doubled = false; } blood_swing_;
+  bool holds_gurthang() const;
   struct Sparkle { int x = 0, y = 0, life = 0, delay = 0; bool left = false, green = false; };
   std::vector<Sparkle> sparkles_;  // the sword's sparks (display only)
   void update_sparkles();

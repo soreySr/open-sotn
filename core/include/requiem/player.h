@@ -522,6 +522,8 @@ struct Player {
   // The sword warp: held in its pose while the weapon does the moving, until
   // the game says it is over (`warp_over`), then 16 frames more.
   bool warp_over = false;
+  // What is seen of him meanwhile: his shadow, dashing out and back.
+  struct Shadow { bool on = false, left = false, solid = false; fx x = 0, y = 0; } shadow;
   bool start_throw(int anim_id);
   bool strike_pose(const Order& o);
   // Death takes the gear (the original's scripted input 0x10000, its

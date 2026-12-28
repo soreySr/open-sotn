@@ -109,16 +109,9 @@ const GameTable<int16_t> kDynamiteDirs("weapon.dynamite_dir_x", 32);
 const GameTable<uint16_t> kDynamiteBlast("weapon.dynamite_blast", 16);
 const GameTable<int16_t> kHolbein("weapon.holbein_slashes", 91);
 
-// The box a list's pose names, from the file's own list of {x, y, w, h}.
-void boxed(HandShot& s, int n, const GameTable<int8_t>& boxes, bool reversed = false) {
-  const size_t at = size_t(n) * 4;
-  if (at + 3 >= boxes.size() || !boxes.loaded()) return;
-  box(s, boxes[at + 2], boxes[at + 3], reversed ? -boxes[at] : boxes[at], boxes[at + 1]);
-}
-void restart(HandShot& s) { s.pose = s.pose_t = 0; s.posed_out = false; }
 int file_of(const HandShot& s, const HandContext& c) {
   const WeaponData::Equip* e = c.weapons->equip(s.item);
-  return e && e->weapon >= 0 ? e->weapon / 8 : -1;
+  return e && e->weapon >= 0 ? e->weapon / WeaponData::PER_FILE : -1;
 }
 
 // --- stars and TNT ---
@@ -1410,7 +1403,7 @@ void step_holbein_arc(HandShot& s, HandShots& all, HandContext& c) {
 bool start_thrown(int item, int hand, HandShots& all, HandContext& c) {
   const WeaponData::Equip* e = c.weapons->equip(item);
   if (!e || e->weapon < 0) return false;
-  const int file = e->weapon / 8;
+  const int file = e->weapon / WeaponData::PER_FILE;
   auto make = [&](ShotKind k) -> HandShot& {
     HandShot& s = piece(all, c, k, item, hand);
     s.param = e->param;
@@ -1418,7 +1411,6 @@ bool start_thrown(int item, int hand, HandShots& all, HandContext& c) {
   };
   switch (file) {
     case 12:
-      if (e->effect == 56) { make(ShotKind::ShotelThrow); return true; }
       for (int i = 0; i < (e->effect == 52 ? 4 : 1); ++i) {
         HandShot& s = make(ShotKind::Slash);
         s.t = i * 4;
@@ -1436,6 +1428,10 @@ bool start_thrown(int item, int hand, HandShots& all, HandContext& c) {
     case 19: make(ShotKind::Buffalo); return true;
     case 20: make(ShotKind::Coin); return true;
     case 22: make(ShotKind::Missile); return true;
+    case 34:  // the Shotel, let go by its move
+      if (e->effect != 56) return false;
+      make(ShotKind::ShotelThrow);
+      return true;
     case 40: case 41: case 42: make(ShotKind::Vial); return true;
     case 46: {
       HandShot& s = make(e->effect == 56 ? ShotKind::HolbeinArc : ShotKind::HolbeinCut);

@@ -4925,6 +4925,88 @@ static void test_shield() {
         "then put away");
 }
 
+// What the Shield Rod's spells leave him with, Heart Refresh and the Gurthang
+// (status.h's buffs, hand_shots_rod.cpp, game_hands.cpp), with made-up records.
+static void test_weapon_powers() {
+  namespace fs = std::filesystem;
+  std::string err;
+  {
+    Status s;
+    s.new_game();
+    ItemDb db = builtin_item_db();
+    s.make_all(db);
+    const int def = s.defense, wits = s.stats_total[stat::INT];
+    const int blow = s.calc_attack(db, item::SHORT_SWORD, item::EMPTY_HAND);
+    for (Status::Buff b : {Status::MORE_DEF, Status::MORE_INT, Status::MORE_ATTACK}) s.buffs[b] = 2;
+    s.make_all(db);
+    CHECK(s.defense == def + 20 && s.stats_total[stat::INT] == wits + 20 * 4,
+          "20 more DEF, and 20 INT as worn things give it: four times over in the total (%d, %d)", s.defense - def,
+          s.stats_total[stat::INT] - wits);
+    CHECK(s.calc_attack(db, item::SHORT_SWORD, item::EMPTY_HAND) == blow + 20, "20 more attack");
+    CHECK(!s.step_buffs() && s.step_buffs(), "they run out together, and say so once");
+    s.make_all(db);
+    CHECK(!s.step_buffs() && s.defense == def && s.stats_total[stat::INT] == wits &&
+              s.calc_attack(db, item::SHORT_SWORD, item::EMPTY_HAND) == blow,
+          "and he is as he was");
+  }
+
+  const fs::path dir = fs::temp_directory_path() / "requiem_powers_test";
+  fs::create_directories(dir);
+  {
+    std::ofstream f(dir / "p.anim");
+    for (int a = 0x41; a <= 0x47; ++a)
+      f << "anim " << std::hex << a << " 2:1 1:1 1:1 1:1 1:1 1:1 1:1 1:1 2:1 4:1 6:1 ffff:0\n";
+    f << "anim be 4:1 4:1 ffff:0\n";
+    std::ofstream w(dir / "weapons.txt");
+    w << "equip 0 0 0 0 3 -1 0 36 5 8 4 0 Empty hand\n"
+         "equip 121 25 0 64 1 864 1 65 13 12 4 0 Test blade\n"
+         "equip 142 0 0 0 10 704 131 190 0 0 0 0 Test heart\n"
+         "euse 142 50 0 0 0 0 1 0 1 0 0\n"
+         "weapon 864 41 6a8 4\n";
+    for (int v = 0; v < 7; ++v) w << "wposes 864 " << v << " 1 1 1 1 1 1 1 1 1 1 1\n";
+    w << "wbox 864 0 0 0 0\nwbox 864 28 -8 30 20\n";
+  }
+  auto setup = [&](Game& g) {
+    g.set_room(make_room(kHall));
+    CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+    CHECK(g.load_weapons((dir / "weapons.txt").string(), err), "%s", err.c_str());
+    run(g, 10, 0);
+  };
+  {
+    // Heart Refresh is used up, holds the world still and fills his hearts.
+    Game g;
+    setup(g);
+    Status& s = g.status_mut();
+    s.equipment[slot::HAND_1] = 142;
+    s.hearts = 3;
+    g.step(InputFrame{BTN_ATTACK});
+    run(g, 30, 0);
+    CHECK(!g.hand_shots().shots.empty() && s.hearts == 3, "the heart gathers first");
+    CHECK(s.equipment[slot::HAND_1] == item::EMPTY_HAND, "used up");
+    run(g, 500, 0);
+    CHECK(s.hearts == s.hearts_max && g.hand_shots().shots.empty(), "all his hearts back (%d of %d)", s.hearts, s.hearts_max);
+  }
+  {
+    // The Gurthang strikes twice as hard with Dark Metamorphosis on.
+    int hurt[2] = {};
+    for (int fed = 0; fed < 2; ++fed) {
+      Game g;
+      setup(g);
+      g.status_mut().equipment[slot::HAND_1] = 121;
+      g.status_mut().make_all(builtin_item_db());
+      g.spawn_enemy(EnemyKind::Dummy, px(g.player().x) + 40, kHallFloor);
+      Enemy& e = const_cast<Enemy&>(g.enemies().back());
+      e.hp = 5000;
+      if (fed) g.status_mut().metamorphosis = 100;
+      g.step(InputFrame{BTN_ATTACK});
+      run(g, 12, 0);
+      hurt[fed] = 5000 - g.enemies().back().hp;
+    }
+    CHECK(hurt[0] > 0 && hurt[1] > hurt[0] * 3 / 2, "it drinks: %d, then %d", hurt[0], hurt[1]);
+  }
+  fs::remove_all(dir);
+}
+
 // The castle map (castle_map.h): squares marked as he walks, the picture
 // built by the original's recolouring rule, and the map screen's fade, with
 // a made-up blueprint.
@@ -5780,6 +5862,7 @@ int main() {
   test_subweapons();
   test_hand_items();
   test_shield();
+  test_weapon_powers();
   test_castle_map();
   test_relic_orb();
   test_room_foreground();

@@ -24,6 +24,7 @@
 #include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/json.h"
+#include "requiem/weapons.h"
 
 namespace rq {
 namespace {
@@ -607,6 +608,9 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
   const Json& wc = cfg["weapon_pictures"];
   std::vector<uint8_t> weapons;
   if (!disc.read_file("BIN/WEAPON0.BIN", weapons, error)) return false;
+  std::vector<uint8_t> dra_bytes;
+  if (!disc.read_file("DRA.BIN", dra_bytes, error)) return false;
+  const Memory dra{&dra_bytes, kDraBase};
   // Which palette sets each weapon file's items load, and which frames its
   // poses use: from the weapon data imported beside the player.
   std::map<int, std::set<int>> sets;
@@ -622,7 +626,7 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
       if (word == "equip") {
         int id, attack, defense, element, category, wid;
         in >> id >> attack >> defense >> element >> category >> wid;
-        if (wid >= 0) file_of_item[id] = wid / 8;
+        if (wid >= 0) file_of_item[id] = wid / WeaponData::PER_FILE;
       } else if (word == "epal") {
         int id, pal;
         in >> id >> pal;
@@ -630,7 +634,7 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
       } else if (word == "wframes") {
         int wid, variant, frame;
         in >> wid >> variant;
-        while (in >> frame) needed[wid / 8].insert(frame);
+        while (in >> frame) needed[wid / WeaponData::PER_FILE].insert(frame);
       }
     }
   }
@@ -655,25 +659,39 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
           vram.set(0x240 + k, y0 + r, uint16_t(weapons[o] | weapons[o + 1] << 8));
         }
     const int shift = weapon_lookup(wc["unk5a"], n, int(num(wc["unk5a_default"])));
-    const auto found = find_weapon_set(prg, needed[n]);
+    // A few files draw a list that the game itself keeps, over their own sheet.
+    const int kept = weapon_lookup(wc["shared_list"], n, -1);
+    const Memory& lists = kept >= 0 ? dra : prg;
+    auto found = kept >= 0 ? std::optional<std::pair<uint32_t, int>>{} : find_weapon_set(prg, needed[n]);
+    if (kept >= 0) {
+      const uint32_t from = dra.u32(num(wc["dra_sprite_banks"]) + 4 * uint32_t(kept));
+      int frames = 1;
+      auto good = [&](int i) {
+        if (!dra.has(from + 4 * uint32_t(i), 4)) return false;
+        const uint32_t p = dra.u32(from + 4 * uint32_t(i));
+        return p == 0 || weapon_frame_ok(dra, p);
+      };
+      while (frames < 160 && good(frames)) ++frames;
+      found = {from, frames};
+    }
     if (!found) continue;
     const auto [at, count] = *found;
     // Parts flagged 0x100 draw in front of Alucard, the rest just behind
     // him: two sets, frame 0 empty in both.
     std::vector<Frame> back(1), front(1);
     for (int f = 1; f < count; ++f) {
-      const uint32_t p = prg.u32(at + 4 * uint32_t(f));
+      const uint32_t p = lists.u32(at + 4 * uint32_t(f));
       Frame b, fr;
       if (p)
-        for (int k = 0; k < prg.u16(p); ++k) {
+        for (int k = 0; k < lists.u16(p); ++k) {
           std::vector<uint8_t> one{1, 0};  // one rectangle at a time, each with its own flags
-          one.insert(one.end(), prg.at(p + 2 + 22 * uint32_t(k)), prg.at(p + 2 + 22 * uint32_t(k)) + 22);
+          one.insert(one.end(), lists.at(p + 2 + 22 * uint32_t(k)), lists.at(p + 2 + 22 * uint32_t(k)) + 22);
           Frame part = read_frame(Memory{&one, 0}, 0, vram, shift);
           // Past the weapon's own colours: one of the shared palettes,
           // counted from the first hand's.
           for (auto& pp : part)
             if (pp.palette >= 0x20) pp.palette = 0x8000 | (0x110 + pp.palette);
-          Frame& into = (prg.u16(p + 2 + 22 * uint32_t(k)) & 0x100) ? fr : b;
+          Frame& into = (lists.u16(p + 2 + 22 * uint32_t(k)) & 0x100) ? fr : b;
           into.insert(into.end(), part.begin(), part.end());
         }
       back.push_back(std::move(b));
@@ -688,7 +706,7 @@ bool import_weapon_pictures(DiscImage& disc, const std::string& content_dir, con
     }
     // Its second list of frames, when it has one: explosions and flames
     // that aren't held in the hand.
-    if (const auto second = next_weapon_set(prg, at + 4 * uint32_t(count))) {
+    if (const auto second = kept >= 0 ? std::nullopt : next_weapon_set(prg, at + 4 * uint32_t(count))) {
       const int loose_shift = weapon_lookup(wc["unk5a_second"], n, int(num(wc["unk5a_second_default"])));
       std::vector<Frame> loose(1);
       for (int f = 1; f < second->second; ++f) {

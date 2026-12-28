@@ -108,6 +108,16 @@ struct Status {
   std::array<uint8_t, 19> enemies_struck{}, rare_drops_seen{};
   int metamorphosis = 0;  // frames of Dark Metamorphosis left: blood heals him (never saved)
   int blood_drunk = 0;    // by the Muramasa in both hands; its attack grows with it
+  // Frames left of what drinks and the Shield Rod's spells give (never saved;
+  // the original's order): 20 more DEF, attack, LCK, INT or STR, then half
+  // the hurt of fire, ice, thunder, curses, holy blows, stone and dark.
+  enum Buff { MORE_DEF, MORE_ATTACK, MORE_LCK, MORE_INT, MORE_STR, LESS_FIRE, LESS_ICE, LESS_THUNDER, LESS_CURSE, LESS_HOLY,
+              LESS_STONE, LESS_DARK, BUFFS };
+  static constexpr int BUFF_FRAMES = 0x1000;
+  std::array<int, BUFFS> buffs{};
+  int shield_power = 0;   // frames of the Alucard Shield's power left, while it is held up (never saved)
+  // One frame of them; true when one has run out (make_all again).
+  bool step_buffs();
   int curse = 0;  // frames left cursed: every weapon fumbles (never saved)
   uint32_t bosses_met = 0, tactics_bought = 0;
   int kills = 0, rooms = 0;

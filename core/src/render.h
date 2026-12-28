@@ -106,6 +106,8 @@ void draw_fx(Framebuffer& fb, const FxList& list, const SpriteBank* bank, int fr
 void set_hand_fx(const FxList* list, int screen_x);
 // Hide the player for the frame being drawn (the mist form's cloud stands in).
 void set_player_hidden(bool hidden);
+// What is seen of him while a sword's dash hides him (Player::Shadow); null: nothing.
+void set_player_shadow(const Player::Shadow* shadow);
 // The room's foreground pieces and the shared sets they draw from, for the
 // frame being drawn: render_world draws those behind the player (after the
 // foreground tiles); draw_room_foregrounds(front = true) the rest after it.

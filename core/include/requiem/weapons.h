@@ -23,12 +23,13 @@
 namespace rq {
 
 struct WeaponData {
+  static constexpr int PER_FILE = 16;  // `Equip::weapon` is the weapon file's number * this + the record in it
   struct Equip {
     std::string name;
     int attack = 0, defense = 0;
     int element = 0;          // element bits (0x40 cut, 0x20 hit, ...)
     int category = 0;         // item category (sword, shield, food...)
-    int weapon = -1;          // weapon file number (-1: none)
+    int weapon = -1;          // weapon file * PER_FILE + its record there (-1: none)
     int kind = 0;             // how it attacks: 0-18 ordinary swings, 128 shields, 129+ other items
     bool shield() const { return kind == 128; }
     int player_anim = 0;      // first of the swing's player animations
@@ -68,7 +69,7 @@ struct WeaponData {
     std::vector<Anim> anims;
   };
   std::vector<Equip> equips;    // by item id
-  std::vector<Weapon> weapons;  // by weapon number: file * 8 + the record an item uses
+  std::vector<Weapon> weapons;  // by weapon number: file * PER_FILE + the record an item uses
 
   const Equip* equip(int id) const {
     return id >= 0 && id < int(equips.size()) && !equips[size_t(id)].name.empty() ? &equips[size_t(id)] : nullptr;
@@ -87,7 +88,7 @@ constexpr int ALUCARD_SWORD = 123;
 
 // The text file import_player.cpp writes:
 //   equip ID ATTACK DEFENSE ELEMENT CATEGORY WEAPON KIND ANIM LOCK INVINCIBLE STUN MP NAME...
-//   weapon N FIRST_ANIM SOUND SOUND_POSE      (FIRST_ANIM and SOUND in hex; N: file * 8 + record)
+//   weapon N FIRST_ANIM SOUND SOUND_POSE      (FIRST_ANIM and SOUND in hex; N: file * 16 + record)
 //   wposes N VARIANT HITBOX...                (hitbox index per pose)
 //   wbox N X Y W H
 //   wframes N VARIANT FRAME...                (the weapon's picture per pose)

@@ -51,6 +51,7 @@ add_library(requiem_core STATIC
   src/hand_shots.cpp
   src/hand_shots_thrown.cpp
   src/hand_shots_moves.cpp
+  src/hand_shots_dawn.cpp
   src/hand_shots_rod.cpp
   src/hand_items.cpp
   src/standin.cpp

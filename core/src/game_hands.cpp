@@ -137,7 +137,8 @@ void Game::settle_hands(HandContext& c) {
     // The Muramasa in both hands remembers the blood it drank.
     if (both_hands(MURAMASA)) ++status_.blood_drunk;
   }
-  if (c.blessing >= 0) bless(c.blessing);
+  if (c.blink) transform_fx_.start(TransformFx::FlashSlow);
+  if (c.blessing >= 0) bless(c.blessing, c);
 }
 
 bool Game::both_hands(int item) const {
@@ -148,7 +149,7 @@ bool Game::within_limit(int item, int hand) const {
   const WeaponData::Equip* e = weapons_->equip(item);
   if (!e) return false;
   if (e->limit & 0x80) return !player_.swing_locked();
-  return hands_.out(item, hand) < e->limit;
+  return hands_.out(item, hand) < std::max(1, int(e->limit));  // (counted only once one is out, so 0 still lets one go)
 }
 
 // The joint attack of what the two hands hold (0: none), and whose hand it
@@ -413,12 +414,16 @@ void Game::update_hands(uint16_t held, uint16_t pressed) {
     if (player_.state == PlayerState::Hit && player_.state_timer <= 1) status_.metamorphosis = 0;  // a blow ends it
   }
   if (both_hands(MURAMASA)) status_.metamorphosis = std::max(status_.metamorphosis, 0x20);
+  if (status_.step_buffs()) status_.make_all(items_);
+  step_blade_glow();
+  if (player_.swing.active && player_.swing.id != blood_swing_.swing)
+    blood_swing_ = {player_.swing.id, holds_gurthang() && status_.metamorphosis > 0};
   HandContext c = hand_context(held, pressed);
   hands_.hellfire = player_.state == PlayerState::Spell ? hands_.hellfire : 0;
   hands_.update(c);
   player_.beam = hands_.hellfire;
   if (player_.state != PlayerState::Spell) player_.vanished = false;
-  if (player_.state == PlayerState::SwordWarp) player_.warp_over = !hands_.any();
+  if (player_.state == PlayerState::SwordWarp) player_.warp_over = !player_.shadow.on;
   settle_hands(c);
 }
 
@@ -430,7 +435,7 @@ void Game::hands_hit() {
     if (!s.can_hit()) continue;
     const Rect box = s.box();
     const bool everywhere = s.stats.hitbox_state & 0x80;
-    const int slot = std::clamp(s.slot, 5, int(std::tuple_size_v<decltype(Enemy::immune_for)>) - 1);
+    const int slot = std::clamp(s.slot, 0, int(std::tuple_size_v<decltype(Enemy::immune_for)>) - 1);
     for (Enemy& e : enemies_) {
       if (e.gone || e.defeated || !e.can_be_hit() || e.immune_for[size_t(slot)]) continue;
       const int ex = fx_floor(e.x), ey = fx_floor(e.y);
@@ -465,7 +470,38 @@ void Game::hands_hit() {
   for (const Taken& t : bloods) hands_.blood(t.x, t.y, c);
 }
 
-// The Shield Rod's blessings (the records' effect 86 names them).
-void Game::bless(int which) { (void)which; }
+// The Shield Rod's blessings (the records' effect 86 brings them).
+void Game::bless(int which, HandContext& c) {
+  constexpr Status::Buff kGives[] = {Status::MORE_DEF, Status::MORE_ATTACK, Status::MORE_INT,
+                                     Status::LESS_FIRE, Status::LESS_THUNDER, Status::LESS_DARK};
+  if (which == blessing::SHIELD_POWER) { status_.shield_power = Status::BUFF_FRAMES; return; }
+  if (which < 0 || which >= int(std::size(kGives))) return;
+  status_.buffs[kGives[which]] = Status::BUFF_FRAMES;
+  status_.make_all(items_);
+  hands_.bless(which, c);
+}
+
+bool Game::shield_strikes() const { return status_.shield_power > 0 && shield_.up() && shield_.item == item::ALUCARD_SHIELD; }
+
+void Game::shield_struck() {
+  player_.invincible_timer = std::max(player_.invincible_timer, 0x60);
+  if (status_.hp < status_.hp_max) {
+    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 8, 0, false, true});
+    status_.hp = std::min(status_.hp_max, status_.hp + 8);
+  }
+  status_.add_hearts(1);
+}
+
+// It lasts while the shield is held up, and drinks his magic: the cards fly
+// off when either has run out.
+void Game::step_shield_power() {
+  if (status_.shield_power <= 0 || shield_.item != item::ALUCARD_SHIELD || !shield_.visible() || shield_.flying()) return;
+  if (frame_ % 16 == 0) status_.mp = std::max(0, status_.mp - 1);
+  if (!shield_.up() || (--status_.shield_power > 0 && status_.mp > 0)) return;
+  status_.shield_power = 0;
+  HandContext c = hand_context(0, 0);
+  hands_.bless(blessing::SHIELD_POWER, c);
+  settle_hands(c);
+}
 
 }  // namespace rq

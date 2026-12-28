@@ -144,10 +144,6 @@ void spark(HandShots& all, HandContext& c, const HandShot& s, int x, int y, fx v
   p.image.c[0] = colour;
 }
 
-}  // namespace shots
-
-namespace {
-
 void draw_smoke(HandShots& all, int x, int y, int cell, int palette, int blend, int layer) {
   // Six pictures on the shared page; the first three 16 px, the rest 8.
   const int half = cell < 3 ? 6 : 4;
@@ -157,6 +153,10 @@ void draw_smoke(HandShots& all, int x, int y, int cell, int palette, int blend, 
   if (kSmokeUv.loaded())
     for (size_t i = 0; i < 4; ++i) { p.u[i] = kSmokeUv[at + i * 2]; p.v[i] = kSmokeUv[at + i * 2 + 1]; }
 }
+
+}  // namespace shots
+
+namespace {
 
 void step_common(HandShot& s, HandShots& all, HandContext& c) {
   switch (s.kind) {
@@ -1038,8 +1038,8 @@ void HandShots::swing(HandContext& c) {
   SwingFrame f;
   f.item = p.swing.item;
   f.hand = p.swing.hand;
-  f.file = e->weapon / 8;
-  f.record = e->weapon % 8;
+  f.file = e->weapon / WeaponData::PER_FILE;
+  f.record = e->weapon % WeaponData::PER_FILE;
   f.param = e->param;
   f.variant = int(p.anim.anim) - w->first_anim;
   f.pose = p.anim.pose;
@@ -1105,16 +1105,27 @@ void HandShots::update(HandContext& c) {
   if (held) fx.prims = still_;  // what stands still keeps its last picture
   else still_.clear();
   swing(c);
+  const rq::fx along = fx_from_int(c.cam_x - cam_x_), down = fx_from_int(c.cam_y - cam_y_);
+  cam_x_ = c.cam_x;
+  cam_y_ = c.cam_y;
+  if (along || down)
+    for (HandShot& s : shots) {
+      if (!s.pinned) continue;
+      s.x += along;
+      s.y += down;
+      for (HandShot::Grain& g : s.grains) { g.x += along; g.y += down; }
+    }
   for (HandShot& s : made_) shots.push_back(std::move(s));
   made_.clear();
   for (size_t i = 0; i < shots.size(); ++i) {
     HandShot& s = shots[i];
     if (!s.alive) continue;
     // While a spell keeps the world still only its own pieces go on.
-    if (held && !s.blocking && s.kind != ShotKind::Spirit) continue;
+    const bool of_rod = s.kind >= ShotKind::RodShield && s.kind <= ShotKind::BlessingRing;
+    if (held && !s.blocking && s.kind != ShotKind::Spirit && !of_rod) continue;
     const size_t drawn = fx.prims.size();
     step(s, c);
-    if (!held && !s.blocking) still_.insert(still_.end(), fx.prims.begin() + long(drawn), fx.prims.end());
+    if (!held && !s.blocking && !of_rod) still_.insert(still_.end(), fx.prims.begin() + long(drawn), fx.prims.end());
     ++s.age;
     s.hit = 0;
   }

@@ -2254,6 +2254,16 @@ const WeaponData::Weapon& fist_weapon(int first_anim) {
   }
   return w;
 }
+// Only his own pose: no blade to draw and nothing that strikes.
+const WeaponData::Weapon& empty_swing(int first_anim) {
+  static WeaponData::Weapon w;
+  if (!w.present || w.first_anim != first_anim) {
+    w = WeaponData::Weapon{};
+    w.present = true;
+    w.first_anim = first_anim;
+  }
+  return w;
+}
 }  // namespace
 
 bool Player::data_swing_for(int item, const WeaponData::Equip*& equip, const WeaponData::Weapon*& wpn) const {
@@ -2261,6 +2271,10 @@ bool Player::data_swing_for(int item, const WeaponData::Equip*& equip, const Wea
   wpn = equip ? weapons->weapon(equip->weapon) : nullptr;
   if (equip && !wpn && equip->weapon < 0 && equip->category == 3 /* item::FIST */ && equip->player_anim > 0)
     wpn = &fist_weapon(equip->player_anim);
+  // Throwing both Heaven Swords is a swing to him, though the file has no
+  // blade of its own for it: what flies is all of it (hand_shots_thrown.cpp).
+  if (equip && !wpn && equip->weapon >= 0 && equip->kind < 128 && equip->player_anim > 0)
+    wpn = &empty_swing(equip->player_anim);
   // Ordinary swings only for now (the original's kinds below 128; thrown,
   // food, medicine and shields behave differently). TODO: special kinds
   // (Shotel, Muramasa, Estoc's lunge...) and two-handed weapons.
@@ -2678,7 +2692,10 @@ Rect Player::attack_box() const {
     if (anim.pose < 0 || anim.pose >= int(list.size())) return Rect{};
     const WeaponData::Box& b = w->boxes[list[size_t(anim.pose)]];
     if (b.w <= 0 || b.h <= 0) return Rect{};
-    return place(Rect{b.x - b.w, b.y - b.h, 2 * b.w, 2 * b.h}, fx_floor(x), fx_floor(y), facing_left);
+    // The Star Flail's move reaches 14 px further at full stretch.
+    constexpr int kStarFlailMove = 5 * WeaponData::PER_FILE + 1;
+    const int further = e->weapon == kStarFlailMove && (anim.pose == 6 || anim.pose == 7) ? 14 : 0;
+    return place(Rect{b.x - b.w, b.y - b.h, 2 * b.w + further, 2 * b.h}, fx_floor(x), fx_floor(y), facing_left);
   }
   if (swing.data || !swing_hits()) return Rect{};
   const AttackSpec& a = attacks::BASIC_SWORD;

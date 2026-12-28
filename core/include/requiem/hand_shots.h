@@ -48,11 +48,13 @@ enum class ShotKind : uint8_t {
   HeavenCopy, Slash, ShotelThrow, Pentagram, BatPentagram, BatBurst, Buffalo, Coin, CoinTails, Angel, Feather, Missile, MissileHit,
   Vial, VialMonster, VialShot, VialBat, VialThrow, Dynamite, Blast, HolbeinCut, HolbeinArc,
   // What swings and moves throw off (hand_shots_moves.cpp).
-  Katana, KatanaDash, Flurry, FistFire, MoonStar, MoonSparkle, FlailStar, DawnSword, GoldPuffs, GoldCoin, Thrusts, Zigzag,
+  Katana, KatanaDash, Flurry, FistFire, MoonStar, FlailStar, GoldPuffs, GoldCoin, Thrusts, Zigzag,
   WarpSlash, Wheel, BladeLightning, SkyLightning, FireOrb, BladeFlames, FrostPull, IceLines, BladeSmoke, Wave, Terminus,
-  // The Shield Rod's spells (hand_shots_rod.cpp).
-  RodShield, RodSpear, RodKnight, RodStone, RodQuake, RodLaser, LaserHit, RodBeam, RodDragon, DragonHit, RodStarRing, RodSwirl, RodMist,
-  RodRise, RodSkeleton, SkeletonShot, RodCard, RodCurtain, RodQuestion, Blessing,
+  // The Sword of Dawn's (hand_shots_dawn.cpp).
+  DawnSword, DawnWarrior, DawnArrow, DawnBlade, DawnOrb,
+  // The Shield Rod's spells and the Heart Refresh (hand_shots_rod.cpp).
+  RodShield, RodSpear, RodKnight, RodRise, RodHalo, RodStar, RodMist, RodStone, RodLaser, LaserHit, RodBeam, RodDragon,
+  DragonHit, RodCards, HeartRefresh, Blessing, BlessingRing,
   Count
 };
 
@@ -61,6 +63,7 @@ struct HandShot {
   bool alive = true, left = false;
   bool loose = false;          // doesn't count towards its item's limit
   bool blocking = false;       // keeps the world standing still
+  bool pinned = false;         // to the screen: it goes along when the view moves
   int item = 0, hand = 0;      // the record it came from
   int sub = 0;                 // or the sub-weapon
   int param = 0, index = 0;
@@ -84,6 +87,11 @@ struct HandShot {
 };
 
 struct HandTarget { uint32_t id = 0; int x = 0, y = 0; };
+
+// What a Shield Rod's spell can leave him with (HandContext::blessing): 20
+// more defence, attack or INT, or half the hurt of an element, for a while;
+// or the Alucard Shield's power to strike.
+namespace blessing { enum { DEFENCE, ATTACK, WITS, FIRE, THUNDER, DARK, SHIELD_POWER }; }
 
 struct HandSound { int id = 0, volume = 0x7F; };
 
@@ -109,7 +117,8 @@ struct HandContext {
   FxColour flash_colour;
   int hearts = 0, gold = 0, heal = 0;
   int protect = 0;           // frames he can't be hurt
-  int blessing = -1;         // a Shield Rod blessing taking effect
+  int blessing = -1;         // a Shield Rod blessing taking effect (blessing::)
+  bool blink = false;        // he flashes white
   int stretch_metamorphosis = 0;  // at least this many frames of it left
   void sound(int id, int volume = 0x7F) { sounds.push_back({id, volume}); }
 };
@@ -130,6 +139,8 @@ class HandShots {
   bool throw_sub(int sub, HandContext& c);
   bool use_item(int item, int hand, HandContext& c);
   void cast(int spell, HandContext& c);
+  // A blessing's rings of light; for the Alucard Shield's power, its end.
+  void bless(int which, HandContext& c);
   void soul_orb(int x, int y, HandContext& c);
   void blood(int x, int y, HandContext& c);
   // Once a frame: what the swing under way throws off, then every object.
@@ -145,6 +156,7 @@ class HandShots {
   std::deque<HandShot> made_;   // new this frame: they join `shots` next update
   std::vector<FxPrim> still_;   // the pictures of what a held world keeps still
   std::vector<uint32_t> aimed_;
+  int cam_x_ = 0, cam_y_ = 0;   // the view last frame
   uint32_t swing_seen_ = 0;
   int swing_pose_ = -1;
   int swing_left_ = 0;

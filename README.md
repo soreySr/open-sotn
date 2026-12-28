@@ -177,7 +177,14 @@ Sub-weapons (`core/include/requiem/subweapons.h`): Up + attack throws the
 one carried for its hearts, no more at once than the original's table
 allows, with Alucard's throwing animation: the dagger, holy water (its
 glass and four flames) and the stopwatch (time held about 514 frames, its
-countdown and ring), the three the Castle Entrance's candles give.
+countdown and ring). The axe, cross, bible, rebound stone, vibhuti and agunea
+are in `core/include/requiem/hand_shots.h`.
+
+Weapons, moves and spells (`hand_shots.h`): each weapon swings or is thrown
+with its own pictures and reach; the special moves (a quarter circle or back
+and forward, then attack), the spells typed on the buttons (they then appear
+on the menu's Spells page), the Shield Rod with each shield (both attack
+buttons), the Heaven Sword pair and Heart Refresh.
 
 Food and drinks (`core/include/requiem/hand_items.h`): a hand's attack
 button uses the food or drink it holds (the next comes out of the bag, the
@@ -214,8 +221,7 @@ swims (half a pixel a frame each way, rising while deep). The wolf idling or
 crouching with its hind legs over nothing backs off the ledge at a pixel a
 frame, then drops.
 
-Not yet: each weapon's real swing (its animation, timing and reach come from
-the disc; `attacks::BASIC_SWORD` is a stand-in) and the mist's real look.
+Not yet: the mist's real look. (Without a disc, `attacks::BASIC_SWORD` stands in for every swing.)
 Red doors between areas work as in the original (`core/include/requiem/red_door.h`):
 solid while shut; walking into one facing its way swings it open (input locked)
 and walks you through to the next room; arriving through one, it walks you clear

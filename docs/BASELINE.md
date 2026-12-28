@@ -87,6 +87,8 @@ rooms packed after the disc's, so the `layered` scenario's state hash
 changes. Its frame hash is the same, and the previous cache (without wrp)
 gives the previous lines exactly with this build.
 
+Weapons, moves and spells (Dec 27 2026, importer 36): every line is unchanged.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:0c9f26abbe74bb45 n=22

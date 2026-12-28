@@ -189,7 +189,15 @@ int Status::calc_attack(const ItemDb& db, int id, int other, int own) const {
   if (id == BADELAIRE) total += int(frames / (60 * 60 * 60));
   if (id == MURAMASA) for (int r = 1; r * r <= blood_drunk; ++r) ++total;
   if (id == SHIELD_ROD && db.hand_item(other).category == item::SHIELD) total += 5;
+  if (buffs[MORE_ATTACK]) total += 20;
   return std::clamp(total, 0, 999);
+}
+
+bool Status::step_buffs() {
+  bool over = false;
+  for (int& t : buffs)
+    if (t > 0 && --t == 0) over = true;
+  return over;
 }
 
 void Status::make_all(const ItemDb& db) {
@@ -201,6 +209,9 @@ void Status::make_all(const ItemDb& db) {
       if (b > 128) b -= 256;
       stats_equip[size_t(k)] += b;
     }
+  constexpr Buff kRaised[4] = {MORE_STR, BUFFS, MORE_INT, MORE_LCK};
+  for (size_t k = 0; k < 4; ++k)
+    if (kRaised[k] != BUFFS && buffs[kRaised[k]]) stats_equip[k] += 20;
   for (int k = 0; k < 4; ++k) {
     if (stats_equip[size_t(k)] > 99) stats_equip[size_t(k)] = 99;
     stats_total[size_t(k)] = stats_base[size_t(k)] + stats_equip[size_t(k)];
@@ -222,7 +233,11 @@ void Status::make_all(const ItemDb& db) {
     immune |= b.immune;
     absorb |= b.absorb;
   }
+  constexpr int kEased[] = {0x8000, 0x2000, 0x4000, 0x100, 0x1000, 0x200, 0x800};  // from LESS_FIRE on
+  for (size_t i = 0; i < std::size(kEased); ++i)
+    if (buffs[LESS_FIRE + i]) resist |= kEased[i];
   def += int(isqrt(stats_total[stat::CON])) - 2;
+  if (buffs[MORE_DEF]) def += 20;
   defense = std::clamp(def, 0, 999);
 }
 

@@ -3,19 +3,40 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
-## IN PROGRESS: sub-weapons, weapons, special moves, spells (2026-12-28)
+## Done 2026-12-27: sub-weapons, weapons, special moves and spells
 
-The importer half is committed (2545e4b): item records 170-216, `euse`
-lines, weapon sheets and effect pages, the `weapon.*` tables. The runtime
-half is being written:
+Importer version 36. Where it is:
 
-- `core/include/requiem/hand_shots.h`: every piece that leaves his hands (`HandShots`).
-- `core/src/hand_shots.cpp` (sub-weapons, spells), `hand_shots_thrown.cpp`
-  (thrown weapons), `hand_shots_moves.cpp` (what swings and moves throw off),
-  `hand_shots_rod.cpp` (Shield Rod spells); helpers in `hand_shots_internal.h`.
+- `core/include/requiem/hand_shots.h`: every piece that leaves his hands
+  (`HandShots`, one `HandShot` per piece, `ShotKind`). `blocking` holds the
+  world still, `pinned` goes with the camera, `loose` doesn't count towards
+  an item's limit.
+- `core/src/hand_shots.cpp` (sub-weapons, spells, the update),
+  `hand_shots_thrown.cpp` (thrown and used-up weapons, `start_thrown`),
+  `hand_shots_moves.cpp` (what swings and moves throw off, `start_move`),
+  `hand_shots_dawn.cpp` (the Sword of Dawn's warriors), `hand_shots_rod.cpp`
+  (the 13 Shield Rod spells, Heart Refresh, the blessings); helpers in
+  `hand_shots_internal.h`. `game_hands.cpp` joins them to the game (limits,
+  pairs, costs, fumbles, damage). `hand_commands.cpp` reads the button commands.
 - `fx_draw.h` / `render_fx.cpp`: the display list they draw with.
+- `status.h`: `buffs` (0x1000 frames of more DEF, attack or INT, or of an
+  element halved) and `shield_power` (the Alucard Shield's: it strikes, gives
+  8 HP and a heart a touch, and costs 1 MP every 16 frames). The potions and
+  resist items can use the same `buffs`.
+- The menu's Spells page: `spells` / `spell_order`; a spell is learnt by casting it.
 
-This section says at the end of the work what is done, left and untested.
+Done: the six sub-weapons, the thrown, used-up and swung weapons, the 24
+special moves, five spells and the Spells page, the 13 Shield Rod
+spells, the Heaven Sword pair, Heart Refresh, the Gurthang under Dark
+Metamorphosis, the Muramasa once it has drunk blood. The moves and rod
+spells were looked at in a room, and every weapon that strikes was seen to
+hurt an enemy, thrown standing from the right hand. Crouched, in the air and
+from the left hand the thrown ones were seen to leave his hand, not to hit.
+
+Left:
+- The outline of Alucard that the blessings draw round him (only its sound plays).
+- The Sword Familiar's sword waits for the familiars (its level sets the attack).
+- The other potions and usable items are their own piece of work.
 
 ## Where things stand
 

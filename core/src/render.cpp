@@ -442,6 +442,7 @@ bool draw_wolf(Framebuffer& fb, const Player& pl, int cx, int cy) {
   return true;
 }
 
+const Player::Shadow* g_player_shadow = nullptr;  // set per frame too (set_player_shadow)
 bool g_player_hidden = false;  // set per frame by Game::render (set_player_hidden)
 
 // The player's picture as it stands this frame, without the transformation
@@ -563,6 +564,22 @@ uint32_t blend(uint32_t back, uint32_t front, int mode) {
     return uint8_t(v < 0 ? 0 : (v > 255 ? 255 : v));
   };
   return rgb(mix(red(back), red(front)), mix(green(back), green(front)), mix(blue(back), blue(front)));
+}
+
+// Himself in his present pose somewhere else, see-through unless solid.
+void draw_player_shadow(Framebuffer& fb, const Player& pl, int cam_x, int cam_y) {
+  if (!g_player_shadow || !g_player_shadow->on) return;
+  Player there = pl;
+  there.x = g_player_shadow->x;
+  there.y = g_player_shadow->y;
+  there.facing_left = g_player_shadow->left;
+  const int x = fx_floor(there.x) - cam_x, y = fx_floor(there.y) - cam_y;
+  if (g_player_shadow->solid) { draw_player_plain(fb, there, x, y); return; }
+  const Framebuffer before = fb;
+  draw_player_plain(fb, there, x, y);
+  for (int sy = std::max(0, y - 80); sy < std::min(fb.height(), y + 80); ++sy)
+    for (int sx = std::max(0, x - 80); sx < std::min(fb.width(), x + 80); ++sx)
+      if (const uint32_t was = before.get(sx, sy), now = fb.get(sx, sy); was != now) fb.put(sx, sy, blend(was, now, 0x00));
 }
 
 // Blit one 16x16 tile picture. See-through pixels are skipped; pixels with
@@ -2136,6 +2153,7 @@ void set_mechanisms(const Mechanisms* m, const StageSprites* set1, const Tileset
 void set_marble_sky(const MarbleSky* sky) { g_marble_sky = sky; }
 void set_screen_offset(int x) { g_screen_off = x; }
 void set_player_hidden(bool hidden) { g_player_hidden = hidden; }
+void set_player_shadow(const Player::Shadow* shadow) { g_player_shadow = shadow; }
 void set_transform_fx(const TransformFx* fx) { g_transform_fx = fx; }
 void set_water_effects(const WaterEffects* fx) { g_water_fx = fx; }
 std::string g_sprite_stage = "no3";
@@ -3470,6 +3488,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     if (shield && !g_shield_flying) draw_shield(g_shield->set);
     if (g_hand_fx) draw_fx(fb, *g_hand_fx, g_sprite_bank, -1, -1, cam_x, cam_y, g_hand_fx_x);
     if (!hide_player) draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
+    if (!hide_player) draw_player_shadow(fb, player, cam_x, cam_y);
     draw_save_coffin(fb, true, cam_x, cam_y);  // its near side, in front of him
     if (weapon && g_weapon->front)
       draw_sprite(fb, g_sprite_bank->palettes, *g_weapon->front, g_weapon->frame, g_weapon->x - cam_x,

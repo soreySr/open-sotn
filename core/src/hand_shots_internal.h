@@ -21,6 +21,7 @@ inline constexpr int kWhite = 0x8000 | 0x15F;  // the palette that is white all 
 // Each file's behaviours: true if the shot's kind was one of its own.
 bool step_thrown(HandShot& s, HandShots& all, HandContext& c);
 bool step_move(HandShot& s, HandShots& all, HandContext& c);
+bool step_dawn(HandShot& s, HandShots& all, HandContext& c);
 bool step_rod(HandShot& s, HandShots& all, HandContext& c);
 // What using an item makes (false: nothing).
 bool start_thrown(int item, int hand, HandShots& all, HandContext& c);
@@ -97,17 +98,25 @@ inline int pose_box(const HandShot& s, const GameTable<uint16_t>& list) {
   return i < list.size() ? int(list[i]) >> 9 : 0;
 }
 
+// The box a list's pose names, from the file's own list of {x, y, w, h}.
+inline void boxed(HandShot& s, int n, const GameTable<int8_t>& boxes, bool reversed = false) {
+  const size_t at = size_t(n) * 4;
+  if (at + 3 >= boxes.size() || !boxes.loaded()) return;
+  box(s, boxes[at + 2], boxes[at + 3], reversed ? -boxes[at] : boxes[at], boxes[at + 1]);
+}
+inline void restart(HandShot& s) { s.pose = s.pose_t = 0; s.posed_out = false; }
+
 // --- drawing ---
 // A weapon file's palette `n` (the original's numbers, 0x110 up), in the
 // set the item uses.
 inline int weapon_palette(const HandShot& s, const HandContext& c, int n) {
   const WeaponData::Equip* e = c.weapons ? c.weapons->equip(s.item) : nullptr;
-  return e && e->weapon >= 0 ? 0x2000 + e->weapon / 8 * 0x100 + e->clut * 0x20 + (n - 0x110) : 0;
+  return e && e->weapon >= 0 ? 0x2000 + e->weapon / WeaponData::PER_FILE * 0x100 + e->clut * 0x20 + (n - 0x110) : 0;
 }
 inline std::string weapon_set(const HandShot& s, const HandContext& c, const char* which = "") {
   const WeaponData::Equip* e = c.weapons ? c.weapons->equip(s.item) : nullptr;
   char name[24];
-  std::snprintf(name, sizeof name, "weapon%02d%s", e && e->weapon >= 0 ? e->weapon / 8 : 0, which);
+  std::snprintf(name, sizeof name, "weapon%02d%s", e && e->weapon >= 0 ? e->weapon / WeaponData::PER_FILE : 0, which);
   return name;
 }
 struct Look {
@@ -158,6 +167,8 @@ inline FxList::Page page(int number, int u, int v, int w, int h, int palette) {
 // `from` until it is under `end`.
 HandShot& leave_ghost(HandShots& all, HandContext& c, const HandShot& s, int from, int by, int end,
                       int blend = blend_mode::ADD);
+// One of the six pictures of a small puff of smoke.
+void draw_smoke(HandShots& all, int x, int y, int cell, int palette, int blend, int layer = 1);
 // Small smoke, starting after `wait` frames; it rises 1 px a frame.
 void puff(HandShots& all, HandContext& c, const HandShot& s, int x, int y, int wait = 0, fx rise = FX(1));
 // A bright line that shrinks away: for sparks and lightning.

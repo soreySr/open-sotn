@@ -19,9 +19,8 @@
 // drink, here) and their pink glow (not drawn); whether eating plays a
 // sound and how the HP regained is shown (a green number here). Not yet:
 // the Peanuts (caught in the mouth), the Toadstool, the Meal Ticket, the
-// other drinks (cures, stat and resistance potions, the Heart Refresh, the
-// Life Apple, the Library Card), shields' guard, and thrown hand items
-// (kinds 129, 130: shuriken, boomerangs, vials, the Runesword...).
+// other drinks (cures, stat and resistance potions, the Life Apple, the
+// Library Card). The Heart Refresh and thrown hand items are in hand_shots.h.
 #include <cstdint>
 #include <functional>
 #include <vector>

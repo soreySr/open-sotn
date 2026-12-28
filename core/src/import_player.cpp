@@ -17,6 +17,8 @@
 #include "requiem/importer.h"
 #include "requiem/json.h"
 
+#include "requiem/weapons.h"
+
 namespace rq {
 namespace {
 namespace fs = std::filesystem;
@@ -125,52 +127,66 @@ std::vector<WeaponRecord> weapon_records(const Memory& blk) {
     std::vector<std::array<int64_t, 7>> recs;
     for (uint32_t k = 0; k < 16 && o + 16 * (k + 1) <= size; ++k) {
       const auto r = rec(o + 16 * k);
-      if (r[0] != r0[0] || r[6] != 0 || !in(uint32_t(r[1])) || r[4] < 0x20) break;
+      if (r[6] != 0 || !in(uint32_t(r[0])) || !in(uint32_t(r[1])) || r[4] < 0x20) break;  // (records may name different lists)
       recs.push_back(r);
     }
     if (recs.empty()) continue;
-    const uint32_t frames = uint32_t(r0[0]);
-    std::vector<uint32_t> groups;
-    for (uint32_t v = 0; v < 7; ++v) groups.push_back(blk.has(frames + 4 * v, 4) ? blk.u32(frames + 4 * v) : 0);
-    if (!std::all_of(groups.begin(), groups.end(), in)) continue;
-    std::vector<std::vector<int>> poses, pics;
-    for (uint32_t g : groups) {
-      std::vector<int> box, pic;
-      bool ended = false;
-      for (uint32_t p = g; box.size() < 64 && blk.has(p, 2); p += 2) {
-        const int w = blk.u16(p);
-        if (w == 0xFFFF) { ended = true; break; }
-        box.push_back(w >> 9);
-        pic.push_back(w & 0x1FF);
+    // Each record names a list of seven frame lists (one per variant); the
+    // two-handed swords' file has several.
+    struct Lists { std::vector<uint32_t> groups; std::vector<std::vector<int>> poses, pics; int most = 0; };
+    std::map<uint32_t, Lists> lists;
+    auto read_lists = [&](uint32_t frames, Lists& l) {
+      for (uint32_t v = 0; v < 7; ++v) l.groups.push_back(blk.has(frames + 4 * v, 4) ? blk.u32(frames + 4 * v) : 0);
+      if (!std::all_of(l.groups.begin(), l.groups.end(), in)) return false;
+      for (uint32_t g : l.groups) {
+        std::vector<int> box, pic;
+        bool ended = false;
+        for (uint32_t p = g; box.size() < 64 && blk.has(p, 2); p += 2) {
+          const int w = blk.u16(p);
+          if (w == 0xFFFF) { ended = true; break; }
+          box.push_back(w >> 9);
+          pic.push_back(w & 0x1FF);
+          l.most = std::max(l.most, w >> 9);
+        }
+        if (!ended) return false;
+        l.poses.push_back(box);
+        l.pics.push_back(pic);
       }
-      if (!ended) break;
-      poses.push_back(box);
-      pics.push_back(pic);
+      return true;
+    };
+    std::set<uint32_t> tables, stops;
+    size_t good = 0;
+    for (; good < recs.size(); ++good) {
+      const uint32_t frames = uint32_t(recs[good][0]);
+      if (!lists.count(frames)) {
+        Lists l;
+        if (!read_lists(frames, l)) break;
+        for (uint32_t g : l.groups) stops.insert(g);
+        lists[frames] = std::move(l);
+      }
+      stops.insert(frames);
+      tables.insert(uint32_t(recs[good][1]));
     }
-    if (poses.size() != 7) continue;
-    std::set<uint32_t> tables;
-    for (const auto& r : recs) tables.insert(uint32_t(r[1]));
-    int most = 0;
-    for (const auto& p : poses)
-      for (int b : p) most = std::max(most, b);
+    if (!good) continue;
+    recs.resize(good);
     std::vector<WeaponRecord> out;
     bool ok = true;
     for (const auto& r : recs) {
       const uint32_t b = uint32_t(r[1]);
+      const Lists& l = lists[uint32_t(r[0])];
       uint32_t end = 0;
       auto consider = [&](uint32_t a) { if (a > b && (!end || a < end)) end = a; };
-      for (uint32_t g : groups) consider(g);
-      consider(frames);
+      for (uint32_t g : stops) consider(g);
       for (uint32_t t : tables) consider(t);
       const int count = end ? int((end - b) / 4) : 0;
-      if (count <= 0 || count > 128 || most >= count) { ok = false; break; }
+      if (count <= 0 || count > 128 || l.most >= count) { ok = false; break; }
       WeaponRecord w;
       w.first = int(r[4]);
       w.sound = int(r[3]);
       w.sound_pose = int(r[5]);
       w.palette = int(r[2]);
-      w.poses = poses;
-      w.frames = pics;
+      w.poses = l.poses;
+      w.frames = l.pics;
       for (int k = 0; k < count; ++k)
         w.boxes.push_back({s8(blk, b + 4 * uint32_t(k)), s8(blk, b + 4 * uint32_t(k) + 1), s8(blk, b + 4 * uint32_t(k) + 2),
                            s8(blk, b + 4 * uint32_t(k) + 3)});
@@ -422,6 +438,9 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
     if (i >= first_move) it.name = "(move " + std::to_string(i) + ")";
     else if (it.name.empty()) { named = false; continue; }
     if (it.weapon == 0xFF) it.weapon = -1;
+    // The two-handed swords' moves use the second half of their file's records.
+    if (const std::string key = std::to_string(i); cfg.has("second_records") && cfg["second_records"].has(key))
+      it.record += cfg["second_records"][key].as_int();
     items.push_back(it);
   }
   const uint32_t block_size = num(cfg["weapon_block"]);
@@ -443,7 +462,7 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
   std::ostringstream w;
   w << "# Hand equipment and weapon attack data, read from your disc (numbers only).\n"
     << "# equip ID ATTACK DEFENSE ELEMENT CATEGORY WEAPON KIND ANIM LOCK INVINCIBLE STUN MP NAME\n"
-    << "#   (WEAPON: weapon file * 8 + the item's record in it; -1 none)\n"
+    << "#   (WEAPON: weapon file * 16 + the item's record in it; -1 none)\n"
     << "# weapon N FIRST_ANIM SOUND SOUND_POSE (hex)   wposes N VARIANT HITBOX...   wbox N X Y W H\n"
     << "# wframes N VARIANT FRAME... (the weapon's picture per pose)   wpal N PALETTE (added to the\n"
     << "#   weapon's palettes)   epal ID CLUT (which set of weapon palettes an item loads)\n"
@@ -455,7 +474,7 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
     int wid = -1;
     if (it.weapon >= 0) {
       const auto& recs = files[it.weapon];
-      wid = it.weapon * 8 + (!recs.empty() && size_t(it.record) < recs.size() ? it.record : 0);
+      wid = it.weapon * WeaponData::PER_FILE + (!recs.empty() && size_t(it.record) < recs.size() ? it.record : 0);
     }
     w << "equip " << it.id << " " << it.attack << " " << it.defense << " " << it.element << " " << it.category << " " << wid
       << " " << it.kind << " " << it.anim << " " << it.lock << " " << it.invincible << " " << it.stun << " " << it.mp << " "
@@ -468,7 +487,7 @@ bool import_player(DiscImage& disc, const std::string& content_dir, const std::s
   for (const auto& [n, recs] : files)
     for (size_t r = 0; r < recs.size(); ++r) {
       const WeaponRecord& x = recs[r];
-      const int wid = n * 8 + int(r);
+      const int wid = n * WeaponData::PER_FILE + int(r);
       std::snprintf(buf, sizeof buf, "weapon %d %x %x %d\n", wid, x.first, x.sound, x.sound_pose);
       w << buf;
       for (size_t v = 0; v < x.poses.size(); ++v)
