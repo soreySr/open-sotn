@@ -28,6 +28,7 @@ constexpr int HEAL_A = 0x44, HEAL_B = 0x48, GUARD_A = 0x43, GUARD_B = 0x51, DODG
 // The blow that struck him, and the one that killed him.
 constexpr int CUT_OPEN = 0x42, BURNING = 0x45, SHOCKED = 0x46, DARKENED = 0x62, BLESSED = 0x68, BLESSED_DOUBLE = 0x63, DEATH_FIRE = 0x4F,
               DEATH_THUNDER = 0x59, DEATH_ICE = 0x5A, DEATH_PLAIN = 0x53;
+constexpr int GHOST = 0x26;  // the colours of the Talisman's red ghost (hero_effects.h)
 }
 
 struct HeroLights {

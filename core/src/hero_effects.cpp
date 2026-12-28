@@ -17,7 +17,7 @@ namespace {
 // at once (its low six bits), frames between, where from, frames before.
 struct MakerRow { int what, amount, at_once, pause, from; int delay; };
 const GameTable<uint8_t> kMakers("hero.effect_makers", 120 * 6);
-enum What { SMOKE = 2, DOTS = 5, FIRE = 16, DARKNESS = 54, THUNDER = 30, FROST = 33, SMASH = 35, HOLINESS = 47 };
+enum What { SMOKE = 2, DOTS = 5, FIRE = 16, DARKNESS = 54, THUNDER = 30, FROST = 33, SMASH = 35, GHOST = 46, HOLINESS = 47 };
 enum From { HERE = 1, WITH_HIM = 2, WHILE_WALKING = 4, WHILE_STRUCK = 7 };
 
 MakerRow row_of(int row) {
@@ -72,6 +72,38 @@ bool show_pose(HeroEffects::Puff& f, int n) {
   f.left_of_pose = p[0];
   f.frame = p[1];
   return true;
+}
+
+// The Talisman's ghosts: thrown as he is by a blow, but at half the pace.
+constexpr fx kGhostRise = FX(3), kGhostWeight = FX(5.0 / 32), kGhostBack = 0x1AAAA;
+constexpr int GHOST_SWAY = 4, GHOST_WIDEST = 0x60, GHOST_WAVE = 0x100, GHOST_STRIP = 0x600;
+
+// In the armor, as mist, inside a spell's light or between two shapes there
+// is nothing of him to throw.
+bool leaves_ghosts(const Player& p) {
+  if (p.armored() || p.vanished) return false;
+  switch (p.state) {
+    case PlayerState::Mist: case PlayerState::UnmorphMist: case PlayerState::UnmorphBat: case PlayerState::UnmorphWolf: return false;
+    case PlayerState::Bat: return p.sub != sub::BAT_ENTER;
+    case PlayerState::Wolf: return p.sub != sub::WOLF_ENTER;
+    default: return true;
+  }
+}
+
+// One frame of a ghost; false once it has swayed as wide as it goes.
+bool step_ghost(HeroEffects::Ghost& g) {
+  if (++g.age & 1) {
+    g.x += g.vx;
+    g.y += g.vy;
+    g.vy += kGhostWeight;
+  }
+  if (g.falling) {
+    g.wave += GHOST_WAVE;
+    g.sway += GHOST_SWAY;
+  }
+  g.falling = g.vy > 0;
+  if (!g.red || g.falling) --g.light;
+  return g.sway <= GHOST_WIDEST;
 }
 
 bool struck_now(const Player& p) { return p.state == PlayerState::Hit; }
@@ -280,6 +312,18 @@ void HeroEffects::make_dots(const Player& p, int kind, fx x, fx y) {
   dots.push_back(std::move(d));
 }
 
+void HeroEffects::make_ghost(const Player& p, bool red) {
+  if (!leaves_ghosts(p)) return;
+  Ghost g;
+  g.x = p.x;
+  g.y = p.y;
+  g.vx = p.facing_left ? kGhostBack : -kGhostBack;
+  g.vy = -kGhostRise;
+  g.left = p.facing_left;
+  g.red = red;
+  ghosts.push_back(g);
+}
+
 // One of a maker's effects, the `step`th of its run.
 void HeroEffects::make(const Player& p, Maker& m, int step, bool dying) {
   switch (row_of(m.row).what) {
@@ -329,6 +373,7 @@ void HeroEffects::make(const Player& p, Maker& m, int step, bool dying) {
       ices.push_back(i);
       break;
     }
+    case GHOST: make_ghost(p, m.kind + step == 0); break;
     case SMASH: shapes.push_back({p.x, p.y, 0x80, 0x100, p.facing_left}); break;
     case HOLINESS: {
       const Rect body = p.hurtbox();
@@ -490,6 +535,9 @@ void HeroEffects::update(const Player& p, bool dying) {
     return s.light < 0 || !smashing;
   });
 
+  if (!leaves_ghosts(p)) ghosts.clear();
+  std::erase_if(ghosts, [](Ghost& g) { return !step_ghost(g); });
+
   for (int i = 0; i < p.effect_cues; ++i) {
     const EffectCue& c = p.effect_cue[size_t(i)];
     cue(p, c.maker, c.kind, c.dx, c.dy);
@@ -512,6 +560,8 @@ void HeroEffects::update(const Player& p, bool dying) {
     return false;
   });
 }
+
+int HeroEffects::Ghost::edge_shift(int k) const { return ((isin(wave + k * GHOST_STRIP) >> 7) * sway) / 0x100; }
 
 DotLook dot_look(int kind) {
   if (!kDots.loaded() || kind < 0 || kind >= 15) return {};

@@ -15,6 +15,7 @@
 #include "requiem/scylla.h"
 #include "requiem/succubus.h"
 #include "requiem/water_effects.h"
+#include "requiem/hero_effects.h"
 #include "requiem/disc_image.h"
 #include "requiem/importer.h"
 #include "requiem/game_tables.h"
@@ -6243,6 +6244,118 @@ static void test_axe_lord_armor() {
   CHECK(p.state == PlayerState::Stand, "himself again");
 }
 
+// A blow the Talisman turns away: he stands unhurt while two ghosts of him,
+// one red, are thrown up and back in his place. In the Axe Lord armor he is
+// spared as well, but nothing shows.
+static void test_talisman_ghosts() {
+  constexpr size_t kGhostRow = size_t(maker::TURNED_AWAY) * 6;
+  GameTable<uint8_t>* makers = nullptr;
+  GameTableBase* sizes = nullptr;
+  for (GameTableBase* t : game_tables()) {
+    if (std::string(t->id()) == "hero.effect_makers") makers = dynamic_cast<GameTable<uint8_t>*>(t);
+    if (std::string(t->id()) == "hero.smoke_size") sizes = t;
+  }
+  CHECK(makers && sizes, "the makers' tables");
+  if (!makers || !sizes) return;
+  const bool from_disc = makers->loaded();
+  if (!from_disc) {  // a stand-in for the disc's row: two of effect 46 at once, with him
+    std::vector<long long> rows(makers->ints(), 0);
+    rows[kGhostRow] = 46;
+    rows[kGhostRow + 1] = 2;
+    rows[kGhostRow + 2] = 2;
+    rows[kGhostRow + 4] = 0x20;
+    makers->set(rows);
+    sizes->set(std::vector<long long>(sizes->ints(), 0));
+  }
+  {
+    Player p;
+    p.x = FX(100);
+    p.y = FX(100);
+    HeroEffects fx;
+    fx.cue(p, maker::TURNED_AWAY);
+    fx.update(p);
+    CHECK(fx.ghosts.size() == 2 && fx.ghosts[0].red && !fx.ghosts[1].red, "two of them, the red one first (%d)", int(fx.ghosts.size()));
+    CHECK(fx.ghosts[0].x == p.x && fx.ghosts[0].y == p.y && fx.ghosts[0].edge_shift(3) == 0, "where he is, and still");
+    p.x = FX(140);  // he may walk on; they don't follow
+    rq::fx old_y = 0, top = p.y;
+    int frames = 0, fell = 0;
+    bool together = true;
+    while (!fx.ghosts.empty() && frames < 200) {
+      const HeroEffects::Ghost a = fx.ghosts[0], b = fx.ghosts[1];
+      together &= a.x == b.x && a.y == b.y;
+      if (frames == 30) CHECK(a.light == 0x80 && b.light == 0x80 - 30, "his own dims, the red doesn't yet (%d %d)", a.light, b.light);
+      if (a.falling && !fell) { fell = frames; CHECK(a.light == 0x7F, "the red dims from the top on (%d)", a.light); }
+      top = std::min(top, a.y);
+      old_y = a.y;
+      ++frames;
+      fx.update(p);
+    }
+    CHECK(together && frames == 64 && fell == 39, "seen for %d frames, falling from %d", frames, fell);
+    CHECK(px(top) == 100 - 31 && old_y > top, "31 px up at most (%d)", 100 - px(top));
+  }
+  {  // Facing left they are thrown to the right; a change of shape ends them.
+    Player p;
+    p.facing_left = true;
+    HeroEffects fx;
+    fx.cue(p, maker::TURNED_AWAY);
+    fx.update(p);
+    fx.update(p);
+    CHECK(fx.ghosts.size() == 2 && fx.ghosts[0].x > p.x && fx.ghosts[0].left, "away from where he faces");
+    p.state = PlayerState::Mist;
+    fx.update(p);
+    CHECK(fx.ghosts.empty(), "gone with the mist");
+    fx.cue(p, maker::TURNED_AWAY);
+    fx.update(p);
+    CHECK(fx.ghosts.empty(), "and none off it");
+  }
+  for (bool armor : {false, true}) {
+    Game g;
+    g.set_room(make_room(kHall));
+    run(g, 60, 0);
+    Status& s = g.mutable_status();
+    s.equipment[slot::OTHER_1] = item::TALISMAN;
+    if (armor) s.equipment[slot::BODY] = item::AXE_LORD_ARMOR;
+    run(g, 2, 0);
+    const Player& p = g.player();
+    const PlayerState was = p.state;
+    CHECK(p.armored() == armor, "%s", player_state_name(p.state));
+    s.stats_total[stat::LCK] = 511;  // (it never fails him)
+    Enemy d = make_enemy(EnemyKind::Dummy, px(p.x) + 8, kHallFloor);
+    d.contact_damage = 30;
+    g.add_entity(d);
+    const int hp = g.stats().hp;
+    bool ghosts = false, moved = false;
+    for (int f = 0; f < 40; ++f) {
+      g.step(InputFrame{0});
+      if (p.unblinking > 0) g.clear_enemies();
+      ghosts |= g.hero_effects().ghosts.size() == 2;
+      moved |= p.state != was;
+    }
+    CHECK(g.stats().hp == hp && !moved, "unhurt and on his feet (hp %d of %d, %s)", g.stats().hp, hp, player_state_name(p.state));
+    CHECK(ghosts == !armor, "ghosts %d in the armor %d", ghosts, armor);
+    if (armor) CHECK(g.hero_lights().shimmers.empty(), "no light runs over the armor");
+  }
+  if (!from_disc) {
+    makers->set({});
+    sizes->set({});
+  }
+}
+
+// What the disc's own table says of the two makers: 115 makes the Talisman's
+// ghosts (46), two at once, and nothing else does; 85, asked for as a blow
+// knocks him over in the Axe Lord armor, makes its feet (49).
+static void test_ghost_makers_on_disc() {
+  for (GameTableBase* t : game_tables()) {
+    const auto* rows = dynamic_cast<GameTable<uint8_t>*>(t);
+    if (std::string(t->id()) != "hero.effect_makers" || !rows) continue;
+    const auto row = [&](size_t n) { return rows->data() + n * 6; };
+    CHECK(row(115)[0] == 46 && row(115)[1] == 2 && (row(115)[2] & 0x3F) == 2, "maker 115: %d, %d of them, %d at once",
+          row(115)[0], row(115)[1], row(115)[2] & 0x3F);
+    CHECK(row(85)[0] == 49 && row(85)[1] == 1, "maker 85: %d, %d of them", row(85)[0], row(85)[1]);
+    for (size_t n = 0; n < rows->size() / 6; ++n) CHECK(n == 115 || row(n)[0] != 46, "maker %d makes ghosts too", int(n));
+  }
+}
+
 // A new game starts with no relics, whatever was found in the last one; a
 // save brings back its own; and without them his other shapes, the high jump
 // and the second jump don't come.
@@ -6556,7 +6669,7 @@ int main() {
     have_tables = load_game_tables(tables, err);
     if (!have_tables) std::printf("cannot load REQUIEM_TABLES: %s\n", err.c_str());
   }
-  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 21);
+  if (!have_tables) std::printf("no game tables (REQUIEM_TABLES): skipping %d content tests\n", 23);
 
   test_room_parsing();
   test_turned_to_stone();
@@ -6655,6 +6768,8 @@ int main() {
   test_equipment_effects();
   test_library_card();
   test_axe_lord_armor();
+  test_talisman_ghosts();
+  if (have_tables) test_ghost_makers_on_disc();
   test_new_game_relics();
   test_death();
   test_flung();

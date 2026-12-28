@@ -2,7 +2,8 @@
 // What flies off Alucard (and the Doppelganger, who moves as he does): dust
 // at his feet as he sets off or strikes a wall, chips and blood as he is
 // struck, the flames, lightning, ice, dark smoke and sparkles of what struck
-// him, bubbles under water, and the bat's fading shapes behind a wing smash.
+// him, bubbles under water, the bat's fading shapes behind a wing smash, and
+// the two ghosts of himself that the Talisman throws to a blow in his place.
 // Drawing only: it has its own random numbers and nothing reads it back.
 //
 // Behaviour as the original's effect maker and the effects it makes
@@ -24,7 +25,7 @@ struct Player;
 namespace maker {
 constexpr int BURST = 0, STEPS = 1, SPLASH = 4, SLIDE = 12, RUBBLE = 13, SPARKS = 10, CLOUD = 16, BURNT = 17, FLAMES = 18,
               FLARE = 19, CUT = 20, CUT_DEEP = 21, LOW_CLOUD = 29, LOW_DUST = 30, WALL_DUST = 31, LOW_BURST = 32,
-              LIGHTNING = 45, ICE = 46, BLOOD = 49, PYRE = 51, SMASH_SHAPE = 65, PUFF = 69, DARK = 113, HOLY = 119;
+              LIGHTNING = 45, ICE = 46, BLOOD = 49, PYRE = 51, SMASH_SHAPE = 65, PUFF = 69, DARK = 113, TURNED_AWAY = 115, HOLY = 119;
 }
 
 struct EffectCue {
@@ -74,6 +75,16 @@ struct HeroEffects {
   };
   struct Sparkle { int x = 0, y = 0, wait = 0, age = -1; bool sub = false; };
   struct Shape { fx x = 0, y = 0; int light = 0x80, scale = 0x100; bool left = false; };
+  // Him, thrown up and back as if the blow had landed: one ghost of red
+  // light, one in his own colours. They part as the second dims from the
+  // start, the first only once they fall; then both sway apart and are gone.
+  struct Ghost {
+    fx x = 0, y = 0, vx = 0, vy = 0;
+    int age = 0, light = 0x80, sway = 0, wave = 0;
+    bool red = false, left = false, falling = false;
+    // How far edge k of its eight strips (0 top .. 8 bottom) is pushed aside, px.
+    int edge_shift(int k) const;
+  };
 
   std::vector<Maker> makers;
   std::vector<Puff> puffs;
@@ -82,11 +93,13 @@ struct HeroEffects {
   std::vector<Ice> ices;
   std::vector<Sparkle> sparkles;
   std::vector<Shape> shapes;
+  std::vector<Ghost> ghosts;
   uint32_t seed = 0x2F6E2B1;
   uint32_t dark_count = 0;
 
   bool any() const {
-    return !makers.empty() || !puffs.empty() || !dots.empty() || !ribbons.empty() || !ices.empty() || !sparkles.empty() || !shapes.empty();
+    return !makers.empty() || !puffs.empty() || !dots.empty() || !ribbons.empty() || !ices.empty() || !sparkles.empty() || !shapes.empty() ||
+           !ghosts.empty();
   }
   void clear() { const uint32_t keep = seed; *this = HeroEffects{}; seed = keep; }
   // `dying`: he has just been struck down (what then clings to him stays).
@@ -108,6 +121,7 @@ struct HeroEffects {
   bool step_dots(const Player& p, Dots& d);
   bool step_ribbon(const Player& p, Ribbon& r);
   bool step_ice(const Player& p, Ice& i);
+  void make_ghost(const Player& p, bool red);
 };
 
 // How each kind of dot is drawn: its size (px), and blend_mode.

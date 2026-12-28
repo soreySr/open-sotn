@@ -3,6 +3,44 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the Talisman's ghosts (the "Axe Lord armor's burst")
+
+Engine only: the importer's version stays 42. Written and tested without a
+disc.
+
+- **What it was.** The light once noted as the Axe Lord armor's, at his death
+  or at each blow, is the Talisman's. `func_80123B40` is effect 46; only
+  blueprint 115 makes it, two at once, and that is asked for in one place:
+  when the Talisman turns a blow away (`HandleDamage` giving 2). In the armor
+  the effect removes itself at once, so the armor has no burst at all. A blow
+  in the armor asks for blueprint 85, which makes its feet as he lies knocked
+  over (`UnknownEntId49`); `Game::draw_armor` already drew those.
+- **How that is known without the disc.** The decomp's Saturn source has its
+  whole blueprint table: 115 makes 46 there, and its other rows agree with what
+  is known of the PlayStation's (its code's comments, this engine). For 85 it
+  is a deduction, as the Saturn numbers the armor's two effects otherwise: 49
+  shows only while he is knocked over in the armor.
+- **The ghosts** (`HeroEffects::Ghost`, `draw_hero_ghost`): his picture 0x9F
+  twice, thrown up and back where he stood, one in red light, one in his own
+  colours. His own dims from the start, the red once they fall; after 39
+  frames they sway in eight strips and at 64 are gone. No after-images
+  meanwhile. Which effect a maker makes and the red one's palette are read
+  from the disc's tables (`hero.effect_makers`, `hero.lights`).
+- **Behaviour**: a blow the Talisman turns away in the armor no longer knocks
+  him over, as in the original. Nor does any shimmer show on the armor.
+
+To run on the Mac: the core tests with `REQUIEM_TABLES`
+(`test_ghost_makers_on_disc` checks 115 and 85 against the disc),
+`tools/regression.sh` (no line should change), and a look at the ghosts.
+
+Left:
+- To compare with the original: the ripple of a change of shape
+  (`TransformFx::edge_shift`) runs down him, while by the original's code the
+  same sway runs up, as the ghosts' does here. Not touched.
+- Maker 32 (`maker::LOW_BURST`, breaking out of one look of stone) makes effect
+  24 by the Saturn's table, which `HeroEffects::make` doesn't draw. To check on
+  the disc.
+
 ## Done 2026-12-28: no test relics, his death, being flung
 
 Engine only: the importer's version stays 42, so no new import. Written and
@@ -43,10 +81,8 @@ Left:
   (0xC0), drowning pose (0xC1), feet on the wall (0x2C, turned a quarter) and
   the dust. Whether every relic can be reached in a new game hasn't been
   walked either.
-- The Axe Lord armor's burst of light: by the original's code he dies out of
-  the armor in the ordinary way, as here now, and what flies off the armor
-  (blueprint 85, most likely the entity of `func_80123B40`, his own picture
-  twice, one red) is made at every hit he takes in it, not at his death. To
+- The Axe Lord armor's burst of light turned out to be the Talisman's, and is
+  in (first section). It isn't blueprint 85. The plan here had been to
   confirm with the disc's blueprint table, then draw.
 - The dust of two of his swings, and of sliding back down a slope.
 
@@ -133,7 +169,6 @@ piece of armour, cloak and accessory does, Secret Boots, the relics of Vlad's
 numbers; all cloaks; the Axe Lord armor.
 
 Left:
-- The Axe Lord armor's burst of light (see the first section).
 - The Talisman, Blood Cloak, Fury Plate, Cat-eye Circlet and Ballroom Mask are
   checked by tests, not seen in play.
 

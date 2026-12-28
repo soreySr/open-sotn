@@ -112,8 +112,10 @@ void draw_sparkle(Framebuffer& fb, const HeroEffects::Sparkle& s, int cam_x, int
 }  // namespace
 
 void draw_hero_effects(Framebuffer& fb, const HeroEffects& fx, const Player& who, bool front, int cam_x, int cam_y) {
-  if (!front)
+  if (!front) {
+    for (const HeroEffects::Ghost& g : fx.ghosts) draw_hero_ghost(fb, who, g, cam_x, cam_y);
     for (const HeroEffects::Shape& s : fx.shapes) draw_bat_shape(fb, who, SHAPE_COLOURS, s, cam_x, cam_y);
+  }
   for (const HeroEffects::Puff& f : fx.puffs)
     if (f.front == front) draw_puff(fb, f, fx_floor(f.x) - cam_x, fx_floor(f.y) - cam_y);
   for (const HeroEffects::Dots& d : fx.dots)

@@ -72,8 +72,8 @@ void HeroLights::outline(int look) {
 }
 
 void HeroLights::update(const Player& p, int poison, int curse) {
-  // Nothing of it shows on the mist, on stone or on the dead.
-  if (p.state == PlayerState::Mist || p.state == PlayerState::UnmorphMist) { clear(); return; }
+  // Nothing of it shows on the mist, in the Axe Lord armor, on stone or on the dead.
+  if (p.armored() || p.state == PlayerState::Mist || p.state == PlayerState::UnmorphMist) { clear(); return; }
   if (p.state == PlayerState::Stone || p.state == PlayerState::Dying) outlines.clear();
   const bool transformed = p.state == PlayerState::Bat || p.state == PlayerState::UnmorphBat ||
                            p.state == PlayerState::Wolf || p.state == PlayerState::UnmorphWolf;
