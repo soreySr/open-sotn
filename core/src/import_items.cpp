@@ -310,8 +310,16 @@ bool import_items(DiscImage& disc, const std::string& content_dir, const std::st
       for (int u = 0; u < 64; ++u) p.index.push_back(uint8_t(vram.get(px + (u >> 1), py + v0 + v) >> ((u & 1) * 8)));
     frames.push_back({std::move(p)});
   }
+  // The Relics page's lamps, ON and OFF.
+  for (const Json& lamp : cfg["lamps"].a) {
+    const int page = int(num(lamp.a[0])), u0 = int(num(lamp.a[1])), v0 = int(num(lamp.a[2]));
+    IndexPart p{0, 0, lamp.a[3].as_int(), lamp.a[4].as_int(), int(num(cfg["lamp_palette"])), {}};
+    for (int v = 0; v < p.h; ++v)
+      for (int u = 0; u < p.w; ++u) p.index.push_back(uint8_t(vram.texel4(page, u0 + u, v0 + v)));
+    frames.push_back({std::move(p)});
+  }
   if (!write_index_set((out / "menu.isprites").string(), frames)) { error = "cannot write menu.isprites"; return false; }
-  std::printf("items.isprites: %d icons; menu.isprites: font and portrait\n", icons);
+  std::printf("items.isprites: %d icons; menu.isprites: font, portrait and lamps\n", icons);
   return true;
 }
 

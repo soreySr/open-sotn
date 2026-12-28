@@ -94,6 +94,7 @@ std::string save_to_text(const SaveData& s) {
     << "\n";
   if (s.cloak_lining) o << "cloak_lining 1\n";
   if (s.cloak_colours != std::array<int, 6>{}) o << "cloak_colours " << join(s.cloak_colours) << "\n";
+  if (!s.buttons.usual()) o << "buttons " << join(s.buttons.button) << "\n";
   if (!s.room.empty()) o << "room " << s.room << " " << s.x << " " << s.y << " " << s.facing_left << "\n";
   return o.str();
 }
@@ -146,6 +147,10 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     else if (key == "cloak_colours") {
       ok = split(val, s.cloak_colours);
       for (int& c : s.cloak_colours) c = std::clamp(c, 0, 31);
+    }
+    else if (key == "buttons") {
+      // (a set-up that leaves something without a button is not taken)
+      if (!split(val, s.buttons.button) || !s.buttons.complete()) s.buttons = {};
     }
     else if (key == "blood_drunk") ok = bool(v >> st.blood_drunk);
     else if (key == "enemies_struck") ok = split(val, st.enemies_struck);
@@ -290,6 +295,7 @@ std::string SaveStore::path(int slot) const {
 
 void SaveStore::scan() {
   for (auto& s : slots_) s.reset();
+  unreadable_.fill(false);
   if (dir_.empty()) return;
   for (int i = 0; i < kSaveSlots; ++i) {
     std::ifstream f(path(i));
@@ -299,6 +305,7 @@ void SaveStore::scan() {
     SaveData s;
     std::string err;
     if (save_from_text(text.str(), s, err)) slots_[size_t(i)] = std::move(s);
+    else unreadable_[size_t(i)] = true;
   }
 }
 

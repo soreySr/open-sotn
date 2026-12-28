@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "requiem/button_setup.h"
 #include "requiem/castle_map.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/player.h"
@@ -40,6 +41,7 @@ struct SaveData {
   bool opening_done = false;
   bool cloak_lining = false;            // the Reverse Cloak's lining shown
   std::array<int, 6> cloak_colours{};   // Joseph's Cloak (MenuSettings)
+  ButtonSetup buttons;                  // which button does what; older saves have none
   // Where it was saved: a room id ("no3_05") and Alucard's position there.
   std::string room;
   int x = 0, y = 0;
@@ -69,6 +71,15 @@ class SaveStore {
   bool any() const;
   const SaveData* get(int slot) const { return has(slot) ? &*slots_[size_t(slot)] : nullptr; }
   bool write(int slot, const SaveData& s, std::string& error);
+  // A block whose file is there but can't be read (damaged, or not ours):
+  // nothing is written over it.
+  bool unreadable(int slot) const { return slot >= 0 && slot < kSaveSlots && unreadable_[size_t(slot)]; }
+  // The file menu's work on whole files (save_files.cpp). Each leaves
+  // everything as it was when it fails. The files' text is carried over as
+  // it stands, so lines a later version wrote aren't lost.
+  bool rename(int slot, const std::string& name, std::string& error);
+  bool copy(int from, int to, std::string& error);  // over what is there: the menu asks first
+  bool erase(int slot, std::string& error);         // for good: likewise
   FrontSettings load_settings() const;
   bool save_settings(const FrontSettings& s) const;
   // For tests: a slot's save without touching the disk.
@@ -78,6 +89,7 @@ class SaveStore {
   std::string path(int slot) const;
   std::string dir_;
   std::array<std::optional<SaveData>, kSaveSlots> slots_{};
+  std::array<bool, kSaveSlots> unreadable_{};
 };
 
 }  // namespace rq

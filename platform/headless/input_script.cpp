@@ -37,6 +37,7 @@ bool parse_input_script(const std::string& text, std::vector<InputFrame>& out, s
       else if (b == "BAT") held |= BTN_BAT;
       else if (b == "MIST") held |= BTN_MIST;
       else if (b == "WOLF") held |= BTN_WOLF;
+      else if (b == "L2") held |= BTN_L2;
       else { error = "line " + std::to_string(line_no) + ": unknown button '" + b + "'"; return false; }
     }
     out.insert(out.end(), size_t(count), InputFrame{held});

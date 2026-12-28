@@ -14,8 +14,11 @@
 //   both hands. The inventory is the original's (counts and list order).
 // - Spells: the spells learnt, with their commands (none yet in the Castle
 //   Entrance, so it can't be opened, as in the original).
-// - Relics: every relic found, each switched on or off with confirm.
-// - System: button settings, cloak lining and colour (when those cloaks are
+// - Relics: every relic found, each switched on or off with confirm; every
+//   place has its lamp, lit or not, and the one under the cursor pulses.
+// - System: button settings (button_setup.h: left and right give the deed on
+//   the row another button; the page, and the menu, can't be left while two
+//   share one), cloak lining and colour (when those cloaks are
 //   owned), window colour (changes every window's colour), sound (stereo or
 //   mono), time attack (after clearing the game).
 // - Familiars: each one whose card is found, with its level and experience
@@ -29,13 +32,13 @@
 // icons (import_items.cpp); without them, the engine's own font and
 // plain boxes. The original writes ATT, DEF, the descriptions and the relic
 // names in the console's own 12x16 letters, which aren't on the disc; the
-// 8x8 ones stand in. Not done: the relic switches' pictures, and the button
-// settings' remapping.
+// 8x8 ones stand in.
 #include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "requiem/button_setup.h"
 #include "requiem/framebuffer.h"
 #include "requiem/player.h"
 #include "requiem/sprites.h"
@@ -46,6 +49,7 @@ namespace rq {
 constexpr int MENU_SCREEN_W = 384;  // the original's DISP_MENU_W
 
 struct MenuSettings {
+  ButtonSetup buttons;
   std::array<int, 3> window_color{{0, 0, 8}};  // 0-15 each (the original's default dark blue)
   bool mono = false;
   bool cloak_lining_reversed = false;
@@ -113,6 +117,7 @@ class PauseMenu {
   int fade_ = 0;
   bool selecting_swap_ = false;
   int swap_cursor_ = 0;
+  int relic_pulse_ = 0;       // frames into the lamp's pulse on the Relics page
   std::string info_;          // the info bar's text
   int info_icon_ = -1, info_icon_pal_ = 0;
   // The list being picked from: item ids in list order, by kind.
@@ -135,6 +140,7 @@ class PauseMenu {
   void describe_item(const Status& s, const ItemDb& db, int item);
   int pick(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& db, std::vector<int>& sounds);
   void sort_hand_items(Status& s, const ItemDb& db);
+  bool buttons_settled(std::vector<int>& sounds);
 };
 
 }  // namespace rq

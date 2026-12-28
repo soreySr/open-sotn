@@ -11,6 +11,8 @@
 //           F11 fullscreen, Esc quit.
 // Gamepad:  d-pad/left stick move, South (A/Cross) jump, West (X/Square) attack,
 //           North (Y/Triangle) backdash, R1 bat, L1 mist, R2 wolf.
+//           L2 (G on the keyboard) is free; the pause menu's button settings
+//           say what each button does (core button_setup.h).
 // Touch:    on iPhone and iPad (or --touch on a computer, the mouse as a
 //           finger), on-screen controls (touch_controls.h); they hide while
 //           a gamepad is connected. On a foldable held part way open, the
@@ -162,6 +164,7 @@ uint16_t read_input(SDL_Gamepad* pad, bool typing = false) {
   if (k[SDL_SCANCODE_V]) held |= BTN_BAT;
   if (k[SDL_SCANCODE_B]) held |= BTN_MIST;
   if (k[SDL_SCANCODE_N]) held |= BTN_WOLF;
+  if (k[SDL_SCANCODE_G]) held |= BTN_L2;  // free, for the pause menu's button settings
   if (k[SDL_SCANCODE_RETURN]) held |= BTN_START;
   if (k[SDL_SCANCODE_TAB] || k[SDL_SCANCODE_M]) held |= BTN_SELECT;
 
@@ -180,6 +183,7 @@ uint16_t read_input(SDL_Gamepad* pad, bool typing = false) {
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) held |= BTN_BAT;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) held |= BTN_MIST;
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16000) held |= BTN_WOLF;
+    if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) held |= BTN_L2;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)) held |= BTN_START;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)) held |= BTN_SELECT;
   }
@@ -730,7 +734,7 @@ int main(int argc, char** argv) {
       uint16_t touch_held = touch_mode && !pad && !title ? touch.held() : 0;
       if (title_tap) touch_held |= BTN_START;  // a tap is Start for one frame
       title_tap = false;
-      game->step(InputFrame{uint16_t(read_input(pad, typing) | touch_held)});
+      game->step(InputFrame{read_input(pad, typing), touch_held});
       const std::vector<int> sounds = game->take_sound_events_with_levels();
       if (audio_stream && !sounds.empty()) {
         std::lock_guard<std::mutex> hold(audio->lock);
