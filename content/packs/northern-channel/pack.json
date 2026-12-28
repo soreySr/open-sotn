@@ -88,7 +88,11 @@
    "sprites_like": "no3",
    "data": "stage.json",
    "music": 769,
-   "own_map": true
+   "own_map": true,
+   "map_shift": [
+    -1,
+    0
+   ]
   }
  },
  "sprite_sets": "sprites"

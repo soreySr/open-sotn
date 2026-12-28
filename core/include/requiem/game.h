@@ -143,7 +143,12 @@ class Game {
   bool standins() const { return standins_; }
   // Sound, music and menu pictures the packs named, for the platform to load.
   const PackMedia& pack_media() const { return pack_media_; }
-  void enter_room(int index);  // jump straight to a room's spawn point
+  void enter_room(int index);  // jump straight to a room's spawn point, in a fresh game
+  // The room browser and the restart key: to a room's spawn point with
+  // everything the game remembers kept (the map, items, what is open), as a
+  // loaded save has it. restart_room: the room he is in.
+  void jump_to_room(int index);
+  void restart_room();
 
   // Alucard's animation data from your disc (import_player.cpp). Without
   // it, built-in copies of the movement-relevant timing are used.
@@ -157,6 +162,13 @@ class Game {
   // it Select does nothing, though squares are still marked explored.
   bool load_castle_map(const std::string& path, std::string& error);
   const CastleMap& castle_map() const { return castle_map_; }
+  const CastleMapData* castle_map_data() const { return castle_map_data_.get(); }
+  const std::vector<uint8_t>& map_picture() const { return map_picture_; }  // as last opened
+  const MapSpan& map_span() const { return map_span_; }
+  int map_at() const { return map_at_; }
+  bool own_map() const;  // the room's stage has a map page of its own
+  bool off_map() const;  // the room has no square on any map
+  void take_shop_deal(const ShopDeal& d);  // a purchase or sale at the librarian's
   const MapScreen& map_screen() const { return map_screen_; }
   bool has_weapons() const { return weapons_ != nullptr; }
   const WeaponData* weapons() const { return weapons_.get(); }
@@ -195,6 +207,8 @@ class Game {
     int music = 0;
     std::vector<StageTeleport> teleports;
     bool own_map = false;  // its squares are off the castle's map: a page of its own (stage_map.h)
+    bool joins_map = false;  // or drawn on the castle's map, this many squares on
+    int map_dx = 0, map_dy = 0;
     std::vector<std::array<int, 5>> einit;  // the entity set-ups (EnemyContext::einit)
     // Breakable types (the parameter's top four bits), from the stage's table.
     struct BreakableType {
@@ -611,7 +625,6 @@ class Game {
   void uncover(const Mechanisms::Find& found);
   LibrarianScene librarian_;  // the Master Librarian and his shop (librarian.h)
   void update_librarian();
-  void take_shop_deal(const ShopDeal& d);
   uint16_t raw_held_ = 0;                   // the pad as held this frame (the shop's menu reads it)
   std::array<int, 16> shop_held_for_{};    // frames each button has been held (the shop's repeats)
 public:
@@ -989,11 +1002,14 @@ private:
   CastleMap castle_map_;
   MapScreen map_screen_;
   std::vector<uint8_t> map_picture_;  // rebuilt when the map opens
-  StagePage stage_page_;              // where a stage with a page of its own lies on it
-  void step_map_screen(uint16_t pressed);
+  StagePage stage_page_;              // from the squares of the room he is in to the picture's
+  MapSpan map_span_;                  // what the picture shows
+  int map_at_ = 0;                    // where it stands on the screen: its left edge
+  void open_map_screen();
+  void place_map();
+  void step_map_screen(uint16_t pressed, uint16_t held);
   void draw_map_screen(Framebuffer& fb) const;
   void explore_map();
-  bool own_map() const;  // the room's stage has a map page of its own
   EnemyDefs enemy_defs_ = builtin_enemy_defs();
   // Guard skeletons (bone_scimitar placed with parameters) beaten this game,
   // by their parameter bits: they don't come back (the original's flag).

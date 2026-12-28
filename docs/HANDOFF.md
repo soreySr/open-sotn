@@ -3,6 +3,66 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the castle map, checked as a whole
+
+Branch `map-tracking`, on top of `main-castle`. **Importer version 49** (48 is
+left to the librarian's tune): the disc is imported again. Asked for because
+squares seemed to vanish after a save was loaded. Saving and loading the map
+were sound, and are now tested everywhere. What took squares away:
+
+- **The room keys and the restart key** (PageUp, PageDown, [, ], F5) began a
+  fresh game without saying so: the map, items and flags were wiped, and the
+  next save wrote that over the file. They now keep everything
+  (`Game::jump_to_room`, `restart_room`). `enter_room` and `reset` still start
+  fresh, for tests and tools.
+- Before f290f43 (Dec 8) a death wiped the map too. Already mended.
+- Not known: which of these the owner met, or whether it was either.
+
+Also mended:
+
+- Rooms the disc hides from the map (the trees at the start, the nightmare)
+  were marked and counted. The importer now writes `hide_on_map`.
+- Stepping out over an edge could mark a square where there is no room.
+- The librarian's castle map did nothing. It now partly shows the squares in
+  the disc's table `map.bought`, also for a save that already has it.
+- A hidden way opened from its far side shows at once, and after a load. (The
+  original loses that gap until the near square is explored.) All 15 are tested.
+- Six Caverns squares drawn only for the inverted castle are blanked, as the
+  original does.
+- The count of squares is taken from the squares when a save is read.
+
+As the original, so left alone: quitting without saving, or a game over, goes
+back to the last save's map.
+
+The Northern Channel is part of the castle's map (asked for the same day):
+`join_stage` and `map_place` in `stage_map.cpp`, `"map_shift"` in its pack. All
+of it fits at 16:9 and wider; at 16:10 too; at 4:3 and the original's width
+Left and Right slide the map. Until he has been in the channel the map is the
+original's. Saves are unchanged. It isn't counted in ROOMS or the percentage,
+which also feed the Walk Armor and spell damage. The owner's decision
+(2026-12-28): it stays out, since the channel counts as a modded level, to be
+switched on and off once there is a mod manager. Switched off, its squares stay
+in the save. For the mod manager: a save made inside the channel, loaded with
+it off, names a room that isn't there, and `apply_save` then puts him in the
+start room.
+
+Tests: `tests/map_tests.cpp`: made-up rooms for all 26 stages, the Channel's
+own rooms (60 squares), two sessions from the title screen, the hidden ways,
+the bought map. `requiem_headless --check-map DIR` (`map_check.h`) stands
+Alucard in every square of every loaded room, then saves and loads in each.
+
+To run on the Mac:
+1. Import the disc. A line `note: ROOM stands at ... in the room table but ...`
+   means that room's place on the map may be wrong.
+2. `requiem_headless --check-map /tmp/map --disc-cache CACHE`: it should end
+   `map OK`. This is the check of the real castle's rooms. "nothing drawn there"
+   and "no open space" are notes to look at, not faults.
+3. In the cache's `tables.json`, `map.bought` begins 0, 6, 8, 38 and ends 255.
+4. ctest, `tools/regression.sh` (see `docs/BASELINE.md`) and the stand-in sweep.
+5. From the channel and from the entrance, press Select: the channel should
+   meet the entrance's shaft at the red door, over none of the castle's rooms.
+6. Buy the castle map and look at it; open a hidden way and press Select.
+
 ## Joined 2026-12-28: one version of the day's eleven branches
 
 Branch `main-castle`: no test relics, his death and being flung, the dust, the
@@ -1092,7 +1152,7 @@ The Center itself was finished 2026-12-27. Done now (importer 38, only `tables.j
 
 - The castle map draws the 15 hidden ways once they are open (`open_passages`, `CastleMap::draw_passage` in
   `castle_map.cpp`; the places and flag numbers are the disc's table `map.passages`). The inverted castle's flags are in the table's last column, unread.
-  One difference: a way opened from its far side shows only once the square it is listed under has been explored.
+  A way opened from its far side shows too (see "the castle map, checked as a whole").
 - The lift cage has its roof (`Mechanisms::write_solids`), at both ends: Alucard dropping from the clock room lands on
   it and has to step off. Only the room's own tiles keep a crouching Alucard down now (`Player::ceiling_level`), as in
   the original; objects used to count too, which would have held him down in the cage for good.

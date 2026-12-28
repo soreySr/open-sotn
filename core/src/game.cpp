@@ -63,6 +63,25 @@ void Game::enter_room(int index) {
   reset();
 }
 
+void Game::jump_to_room(int index) {
+  if (world_.empty() || front_ || over_ || ending_) return;
+  SaveData now = make_save();  // (names no room: he starts at the spawn point)
+  if (now.status.hp <= 0) now.status.hp = now.status.hp_max;
+  loading_ = &now;
+  enter_room(index);
+  loading_ = nullptr;
+}
+
+void Game::restart_room() {
+  if (!world_.empty()) { jump_to_room(room_index_); return; }
+  if (front_ || over_ || ending_) return;
+  SaveData now = make_save();
+  if (now.status.hp <= 0) now.status.hp = now.status.hp_max;
+  loading_ = &now;
+  reset();
+  loading_ = nullptr;
+}
+
 int Game::find_room_at(int wx, int wy) const {
   for (size_t i = 0; i < world_.size(); ++i) {
     const Room& r = world_[i];
@@ -2804,21 +2823,54 @@ bool Game::own_map() const {
   return sd != stage_data_.end() && sd->second.own_map;
 }
 
+// The nightmare is nowhere in the castle, nor are the rooms the disc hides.
+bool Game::off_map() const { return !room_.has_map || room_.hide_on_map || in_dream(); }
+
 void Game::explore_map() {
-  if (!room_.has_map || in_dream()) return;  // the nightmare is nowhere in the castle
+  if (off_map()) return;
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   if (px < 0 || py < 0) return;
+  // Stepping out over the room's edge he is still in this room: what lies
+  // beyond is marked once he is there (it may be no room at all).
+  const int tx = room_.map_x + std::clamp(px / 256, 0, std::max(1, room_.width / 16) - 1);
+  const int ty = room_.map_y + std::clamp(py / 256, 0, std::max(1, room_.height / 16) - 1);
   if (own_map()) {
-    const int tx = std::min(px / 256, room_.width / 16 - 1), ty = std::min(py / 256, room_.height / 16 - 1);
-    castle_map_.pages[room_.stage].insert({room_.map_x + std::max(tx, 0), room_.map_y + std::max(ty, 0)});
+    castle_map_.pages[room_.stage].insert({tx, ty});
     return;
   }
-  castle_map_.explore(room_.map_x + px / 256, room_.map_y + py / 256);
+  castle_map_.explore(tx, ty);
   status_.rooms = castle_map_.squares;  // the pause menu's ROOMS
 }
 
+// The picture for where he is: the castle's with the stages joined to it that
+// he has been in, or the page of a stage that has one to itself.
+void Game::open_map_screen() {
+  map_span_ = MapSpan{};
+  stage_page_ = StagePage{};
+  const auto here = stage_data_.find(room_.stage);
+  if (own_map() && !here->second.joins_map) {
+    stage_page_ = build_stage_page(world_, room_.stage, castle_map_.pages[room_.stage], here->second.teleports, map_picture_);
+  } else {
+    castle_map_.build_picture(*castle_map_data_, map_picture_, open_passages(castle_flags_));
+    for (const auto& [stage, seen] : castle_map_.pages) {
+      const auto sd = stage_data_.find(stage);
+      if (sd == stage_data_.end() || !sd->second.joins_map || seen.empty()) continue;
+      join_stage(world_, stage, seen, sd->second.teleports, sd->second.map_dx, sd->second.map_dy, map_picture_, map_span_);
+    }
+    if (own_map()) stage_page_ = {here->second.map_dx, here->second.map_dy};
+  }
+  place_map();
+  map_screen_.step = MapScreen::Opening;
+  map_screen_.opacity = 0;
+}
+
+void Game::place_map() {
+  map_at_ = map_place(map_span_, view_w_, room_.map_x + std::max(0, fx_floor(player_.x)) / 256 + stage_page_.x);
+}
+
 // Opening: 8 frames of 8 to full; Start or Select closes it the same way.
-void Game::step_map_screen(uint16_t pressed) {
+// Left and right slide a map wider than the screen.
+void Game::step_map_screen(uint16_t pressed, uint16_t held) {
   ++map_screen_.timer;
   switch (map_screen_.step) {
     case MapScreen::Opening:
@@ -2827,6 +2879,8 @@ void Game::step_map_screen(uint16_t pressed) {
       break;
     case MapScreen::Shown:
       if (pressed & (BTN_START | BTN_SELECT)) map_screen_.step = MapScreen::Closing;
+      if (const int spare = view_w_ - map_span_.width(); map_span_.wide() && spare < 0)
+        map_at_ = std::clamp(map_at_ + ((held & BTN_LEFT) ? 4 : 0) - ((held & BTN_RIGHT) ? 4 : 0), spare, 0);
       break;
     case MapScreen::Closing:
       map_screen_.opacity = std::max(0, map_screen_.opacity - MapScreen::kStep);
@@ -2849,12 +2903,12 @@ void Game::draw_map_screen(Framebuffer& fb) const {
       auto f = [k](int v) { return uint8_t(std::max(0, v - k)); };
       fb.put(x, y, rgb(f(red(c)), f(green(c)), f(blue(c))));
     }
-  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2, oy = 1;
+  const int ox = map_at_ + (fb.width() - view_w_) / 2, oy = 1, wide = map_span_.width();
   const CastleMapData& d = *castle_map_data_;
-  if (map_picture_.size() >= 256 * 256)
+  if (map_picture_.size() >= size_t(wide) * 256)
     for (int y = 0; y < 256 && y + oy < fb.height(); ++y)
-      for (int x = 0; x < 256; ++x) {
-        const uint8_t ix = map_picture_[size_t(y) * 256 + size_t(x)];
+      for (int x = 0; x < wide; ++x) {
+        const uint8_t ix = map_picture_[size_t(y) * size_t(wide) + size_t(x)];
         const uint16_t c = d.palette[ix & 15];
         if (!c || x + ox < 0 || x + ox >= fb.width()) continue;
         const uint32_t p = psx_rgb(c), under = fb.get(x + ox, y + oy);
@@ -2862,10 +2916,9 @@ void Game::draw_map_screen(Framebuffer& fb) const {
         fb.put(x + ox, y + oy, rgb(mix(red(p), red(under)), mix(green(p), green(under)), mix(blue(p), blue(under))));
       }
   // The cursor: a soft disc over his square, shrinking and growing, added.
-  if (!room_.has_map) return;
-  const bool page = own_map();
-  const int tx = room_.map_x + std::max(0, fx_floor(player_.x)) / 256 + (page ? stage_page_.x : 0);
-  const int ty = room_.map_y + std::max(0, fx_floor(player_.y)) / 256 + (page ? stage_page_.y : 0);
+  if (off_map()) return;
+  const int tx = room_.map_x + std::max(0, fx_floor(player_.x)) / 256 + stage_page_.x - map_span_.left;
+  const int ty = room_.map_y + std::max(0, fx_floor(player_.y)) / 256 + stage_page_.y;
   const int tick = map_screen_.cursor_tick();
   const int x0 = ox + tx * 4 - 14 + tick, y0 = ty * 4 - 13 + tick, size = 32 - 2 * tick;
   const int shade = tick * 16 * k / MapScreen::kFull;
@@ -2956,7 +3009,7 @@ void Game::reset() {
   familiar_song_.stop();
   hits_landed_ = 0;
   player_.spawn(room_);
-  if (loading_) {
+  if (loading_ && !loading_->room.empty()) {
     place_player(loading_->x, loading_->y);
     player_.facing_left = loading_->facing_left;
   }
@@ -3146,7 +3199,7 @@ void Game::step(const InputFrame& input) {
   }
   // The map screen: likewise (castle_map.h).
   if (map_screen_.active()) {
-    step_map_screen(uint16_t(input.held & ~raw_prev_));
+    step_map_screen(uint16_t(input.held & ~raw_prev_), input.held);
     prev_held_ = raw_prev_ = input.held;
     return;
   }
@@ -3234,10 +3287,7 @@ void Game::step(const InputFrame& input) {
       return;
     }
     if ((raw_pressed & BTN_SELECT) && can_pause && castle_map_data_ && room_.has_map) {
-      if (own_map()) stage_page_ = build_stage_page(world_, room_.stage, castle_map_.pages[room_.stage], stage_data_[room_.stage].teleports, map_picture_);
-      else castle_map_.build_picture(*castle_map_data_, map_picture_, open_passages(castle_flags_));
-      map_screen_.step = MapScreen::Opening;
-      map_screen_.opacity = 0;
+      open_map_screen();
       prev_held_ = input.held;
       return;
     }
@@ -3893,6 +3943,7 @@ void Game::set_view_width(int w) {
   w = std::clamp(w, MIN_VIEW_W, MAX_VIEW_W) & ~1;
   const int old_scenery_x = scenery_x();
   view_w_ = w;
+  place_map();
   // The picture's new width moves the scenery camera: screen-space scenery
   // shifts with it as if the camera had scrolled, so nothing jumps.
   bg_blocks_.scroll(old_scenery_x - scenery_x(), 0);
@@ -4028,6 +4079,7 @@ void Game::take_shop_deal(const ShopDeal& d) {
     relics_.obtain(LibrarianShop::relic_of(l.id));
   } else if (l.id == 0) {
     castle_flags_.bought_map = true;
+    castle_map_.show_bought();
   } else if (const int spell = LibrarianShop::scroll_spell(l.id); spell >= 0) {
     status_.learn_spell(spell);
   }
@@ -5482,6 +5534,7 @@ void Game::take_saved_state(const SaveData& s) {
   relics_ = s.relics;
   castle_flags_ = s.castle;
   castle_map_ = s.map;
+  if (castle_flags_.bought_map) castle_map_.show_bought();  // (older saves kept only the purchase)
   taken_ = s.taken;
   status_.rooms = castle_map_.squares;
   set_robbed(s.robbed);

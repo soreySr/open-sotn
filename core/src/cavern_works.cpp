@@ -27,7 +27,7 @@
 //   CastleFlags::no4_bridge: 1 the block pushed, 3 the bridge gone.
 //
 // TODO(verify) against the original: the box's and block's underside (solid
-// here); the map square the broken floor and wall reveal (not drawn).
+// here).
 #include <algorithm>
 #include <cstdlib>
 #include <string>

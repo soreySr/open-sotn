@@ -98,6 +98,10 @@ Made for original stages (the Northern Channel uses all of them):
 - A stage's `"own_map": true` gives it a page of its own on the map screen, for
   squares off the castle's map. It fills in as rooms are visited, is kept in
   the save, and doesn't count towards the castle's percentage.
+- `"map_shift": [x, y]` draws such a stage on the castle's map instead, its
+  squares moved by so many, once it has been entered. The map is made wider
+  as needed; rows above 0 or below 63 aren't shown. On a screen too narrow
+  for all of it, the map opens at his square and Left and Right slide it.
 - A background's `"flags": 65536` repeats it at its own size rather than the
   room's.
 - A stage's own animation sets are `<stage>_ovl<n>.isprites` in its pack's
@@ -203,6 +207,7 @@ no tile pictures, so the game draws it from its collision.
 | `stage` | Rooms join only with rooms of the same stage. Default: the id up to its first `_`. |
 | `name` | Shown in the debug overlay. |
 | `map` | Top-left map square `[x, y]`. One square is 256×256 px (16×16 tiles). Optional. |
+| `hide_on_map` | `true`: joined by its `map` square, but never marked on the map (the way through the trees at the start). |
 | `lightning` | `true` for the outdoor sky with lightning flashes. |
 | `exit_right` | Room id entered past the right edge when no room lies there on the map. |
 | `backdrop` | What a room without tile pictures shows behind its tiles: `sky` (the default night sky), `wall` (a plain wall) or `arches` (two rows of arches scrolling slower than the room). Stand-ins for scenery. |

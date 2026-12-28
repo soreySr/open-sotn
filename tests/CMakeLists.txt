@@ -19,6 +19,10 @@ add_test(NAME detail_tests COMMAND requiem_detail_tests)
 add_executable(requiem_word_tests word_tests.cpp)
 target_link_libraries(requiem_word_tests PRIVATE requiem_core)
 add_test(NAME word_tests COMMAND requiem_word_tests)
+add_executable(requiem_map_tests map_tests.cpp)
+target_link_libraries(requiem_map_tests PRIVATE requiem_core)
+target_compile_definitions(requiem_map_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
+add_test(NAME map_tests COMMAND requiem_map_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
   add_test(NAME determinism_tour

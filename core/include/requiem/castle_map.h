@@ -18,6 +18,11 @@
 // - The castle's 15 hidden ways (the disc's table `map.passages`): once one is
 //   open and the square it is listed under explored, the middle of that wall
 //   is drawn over with what lies just inside it, leaving a gap.
+//   Opened from its far side first, the gap shows from that side.
+// - The librarian's castle map partly shows a list of squares (the disc's
+//   table `map.bought`).
+// - Six squares of the Underground Caverns are drawn in the blueprint for the
+//   inverted castle only; for this one the original blanks them.
 // - Select (when the game could pause) opens the map screen; Start or
 //   Select closes it. Opening, the world darkens and the map fades in, 8 a
 //   frame to 0x40 (8 frames); closing reverses it. The map is drawn 1:1 one
@@ -28,8 +33,7 @@
 // TODO(verify): whether the original's entities keep moving while the map
 // is open (frozen here); the darkening's blend (subtracted here) and the
 // half-faded map's (mixed by its opacity here); the cursor's blend (added,
-// shaded by its pulse); the blueprint's per-castle tile corrections; the
-// librarian's bought map.
+// shaded by its pulse).
 #include <array>
 #include <cstdint>
 #include <map>
@@ -52,6 +56,10 @@ struct CastleMapData {
     const uint8_t b = blueprint[size_t(y) * 128 + size_t(x) / 2];
     return (x & 1) ? b >> 4 : b & 15;
   }
+  void set_pixel(int x, int y, int colour) {
+    uint8_t& b = blueprint[size_t(y) * 128 + size_t(x) / 2];
+    b = uint8_t((x & 1) ? (b & 0x0F) | colour << 4 : (b & 0xF0) | colour);
+  }
 };
 bool load_castle_map(const std::string& path, CastleMapData& out, std::string& error);
 
@@ -73,6 +81,11 @@ struct CastleMap {
   bool explored(int tx, int ty) const { return in(tx, ty) && (bits[index(tx, ty)] & (1 << shift(tx))); }
   bool partly_seen(int tx, int ty) const { return in(tx, ty) && (bits[index(tx, ty)] & (2 << shift(tx))); }
   void set_partly_seen(int tx, int ty) { if (in(tx, ty)) bits[index(tx, ty)] |= uint8_t(2 << shift(tx)); }
+  // The squares the librarian's castle map shows, partly seen from now on
+  // (none without the disc's table). Harmless when done again.
+  void show_bought();
+  // Counts `squares` afresh from the bits.
+  void recount();
   // The map picture (256 x 256 indices) for what has been explored, with the
   // hidden ways that are open.
   void build_picture(const CastleMapData& data, std::vector<uint8_t>& out,

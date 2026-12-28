@@ -605,17 +605,17 @@ int main(int argc, char** argv) {
           if (text_input && e.key.scancode == SDL_SCANCODE_BACKSPACE) game->type_text('\b');
           if (e.key.scancode == SDL_SCANCODE_F1) game->set_debug_overlay(!game->debug_overlay());
           if (e.key.scancode == SDL_SCANCODE_F2) game->set_show_collision(!game->show_collision());
-          if (e.key.scancode == SDL_SCANCODE_F5) game->reset();
+          if (e.key.scancode == SDL_SCANCODE_F5) game->restart_room();
           if (e.key.scancode == SDL_SCANCODE_F9) {  // the next aspect ratio
             aspect_choice = (aspect_choice + 1) % std::size(kAspects);
             game->set_aspect(kAspects[aspect_choice]);
           }
           // Room browser: PageUp/PageDown (or [ and ]) jump to the previous or
-          // next room's spawn point.
+          // next room's spawn point, keeping the game's progress.
           if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEDOWN || e.key.scancode == SDL_SCANCODE_RIGHTBRACKET))
-            game->enter_room(game->room_index() + 1);
+            game->jump_to_room(game->room_index() + 1);
           if (have_world && (e.key.scancode == SDL_SCANCODE_PAGEUP || e.key.scancode == SDL_SCANCODE_LEFTBRACKET))
-            game->enter_room(game->room_index() - 1);
+            game->jump_to_room(game->room_index() - 1);
           break;
         case SDL_EVENT_FINGER_DOWN:
 #if defined(SDL_PLATFORM_IOS)
