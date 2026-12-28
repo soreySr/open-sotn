@@ -38,6 +38,8 @@ add_library(requiem_core STATIC
   src/transform_fx.cpp
   src/after_images.cpp
   src/hero_effects.cpp
+  src/break_pieces.cpp
+  src/breakable_list.cpp
   src/status_words.cpp
   src/hero_lights.cpp
   src/library_card.cpp

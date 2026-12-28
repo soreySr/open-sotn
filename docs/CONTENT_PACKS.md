@@ -107,7 +107,16 @@ Made for original stages (the Northern Channel uses all of them):
 - A stage's own animation sets are `<stage>_ovl<n>.isprites` in its pack's
   sprite folder; they are looked for before the ones of the stage it is like.
 - A breakable type's `"drop": -3` drops what its object's parameters name each
-  visit, with or without the Cube of Zoe.
+  visit, with or without the Cube of Zoe. `-1` gives the prize of the stage's
+  `prize_drops` they name, `0` and up that prize, until it has been picked up.
+- What else a breakable type may say: `"sound"`, the effect it breaks with (a
+  number of `sfx_ids.h`; 0 none; left out, a candle's), `"sound_placed": true`
+  to hear it from its place; `"falls"`: `"tall_candelabrum"`,
+  `"short_candelabrum"` (the pictures `<stage>_candelabrum_pieces`: top, neck,
+  stem), `"brazier"` or `"tall_brazier"` (frames 28 to 34 of the stage's set 1);
+  `"burst"`, the effect as a candelabrum's piece meets the floor;
+  `"smoky": true`, dull smoke for its explosion; `"name"`, for
+  `requiem_headless --list-breakables`.
 - The enemy behaviour `water_sheet` is see-through water: parameter bits 0-7
   width and 8-15 height in tiles, bit 16 no open surface, bits 17-22 how many
   tiles under the surface it starts. Its palette's first five colours are the

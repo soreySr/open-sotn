@@ -975,6 +975,7 @@ const GameTable<uint32_t> kBgBlockFacing("no0.bg_block_facing", 19);
 const GameTable<uint8_t> kNo1Weathers("game.no1_weathers", 16);
 const GameTable<uint8_t> kCandleTable("lib.candle_table", 16);
 const GameTable<uint8_t> kCandleTableGlow("lib.candle_table_glow", 18);
+constexpr int kCandleTablePrize = 1;  // the one every candle table holds (e_candle_table.c)
 const GameTable<uint32_t> kBgBlockAnimPtrs("no0.bg_block_anim_ptrs", 19);
 
 const GameTable<int> kSubweapons("game.subweapons", 9);
@@ -1027,32 +1028,59 @@ void Game::collect_drop(Enemy& d) {
   }
 }
 
-// A candle breaks: the explosion, its sound, and (with the Cube of Zoe) the
-// item its parameter names, as the original's ReplaceBreakableWithItemDrop.
+int Game::prize_of(const std::string& stage, const Room::Object& o) const {
+  if (o.name == "persistent_item_drop") return o.params;
+  if (o.name == "candle_table") return o.params & 0x600 ? -1 : kCandleTablePrize;
+  if (o.name != "breakable") return -1;
+  const StageData* d = stage_data(stage);
+  const size_t type = size_t(o.params >> 12);
+  if (!d || type >= d->breakables.size()) return -1;
+  const int drop = d->breakables[type].drop;
+  return drop == -1 ? o.params & 0x1FF : std::max(drop, -1);
+}
+
+bool Game::prize_given(int which, bool broken_out) const {
+  for (const Room& r : world_) {
+    if (r.stage != room_.stage) continue;
+    for (size_t k = 0; k < r.objects.size(); ++k)
+      if (prize_of(r.stage, r.objects[k]) == which && !(broken_out && r.objects[k].name == "persistent_item_drop") &&
+          taken_.count(r.id + ":" + std::to_string(k)))
+        return true;
+  }
+  return false;
+}
+
+// A candle or another of the stage's breakables breaks: its explosion, its
+// sound, the pieces it falls into, and what it held. Most hold what their
+// parameters name, let go only with the Cube of Zoe (the original's
+// ReplaceBreakableWithItemDrop); an urn, a jug and some busts hold a prize of
+// the stage's own, given to anyone until it has been picked up.
 void Game::break_prop(Prop& p) {
   if (p.broken) return;
   p.smash();
-  // Marble Gallery's have their own sounds: its lamps (type 1) glass.
-  if (room_.stage == "no0")
-    play_sfx(p.object >= 0 && room_.objects[size_t(p.object)].params >> 12 == 1 ? sfx::GLASS_BREAK_C : sfx::CANDLE_HIT_WHOOSH_A);
-  else
-    play_sfx(SFX_CANDLE_HIT);
+  const bool placed = p.object >= 0 && size_t(p.object) < room_.objects.size();
+  const Room::Object* o = placed ? &room_.objects[size_t(p.object)] : nullptr;
+  const StageData* stage = stage_data(room_.stage);
+  const size_t type = o && o->name == "breakable" ? size_t(o->params >> 12) : SIZE_MAX;
+  const StageData::BreakableType* kind = stage && type < stage->breakables.size() ? &stage->breakables[type] : nullptr;
+  int sound = kind && kind->sound >= 0 ? kind->sound : int(SFX_CANDLE_HIT);
+  if (o && o->name == "candle_table") sound = 0;  // the Long Library's break without one
+  if (sound && kind && kind->sound_placed) play_sfx_at(sound, p.x - cam_x_, p.y - cam_y_);
+  else if (sound) play_sfx(sound);
   if (p.object >= 0 && size_t(p.object) < beaten_.size()) beaten_[size_t(p.object)] = 1;
   enemies_.push_back(make_explosion(p.x, p.y + p.explosion_dy, p.explosion));
-  if (p.drop != -2 && p.drop != -3) {  // its prize, once (an urn's for good: PreventEntityFromRespawning)
-    const std::string key = room_.id + ":" + std::to_string(p.object);
-    const auto sd = stage_data_.find(room_.stage);
-    const int which = p.drop >= 0 ? p.drop : p.object >= 0 ? room_.objects[size_t(p.object)].params & 0x1FF : -1;
-    if (sd != stage_data_.end() && which >= 0 && size_t(which) < sd->second.prize_drops.size() && !taken_.count(key)) {
-      Enemy d = make_drop(sd->second.prize_drops[size_t(which)], p.x, p.y, true, false);
-      d.object = p.object;
-      enemies_.push_back(d);
-    }
-    if (p.for_good && p.object >= 0) taken_.insert(key);
+  enemies_.back().smoky = kind && kind->smoky;
+  if (kind) pieces_.fall(kind->falls, p.x, p.y, p.x > fx_floor(player_.x), kind->burst);
+  if (p.drop != -2 && p.drop != -3) {
+    const int which = p.drop >= 0 ? p.drop : o ? o->params & 0x1FF : -1;
+    if (!stage || which < 0 || size_t(which) >= stage->prize_drops.size() || prize_given(which)) return;
+    Enemy d = make_drop(stage->prize_drops[size_t(which)], p.x, p.y, true, false);
+    d.object = p.object;
+    enemies_.push_back(d);
     return;
   }
-  if ((!relics_.cube_of_zoe && p.drop != -3) || p.object < 0 || size_t(p.object) >= room_.objects.size()) return;
-  const int item = room_.objects[size_t(p.object)].params & 0xFFF;
+  if ((!relics_.cube_of_zoe && p.drop != -3) || !o) return;
+  const int item = o->params & 0xFFF;
   if (item == prize::DUMMY) return;
   enemies_.push_back(make_drop(item, p.x, p.y, false, false));
 }
@@ -1707,6 +1735,7 @@ void Game::start_room_scenery() {
   object_slot_.assign(n, -1);
   in_view_.assign(n, 0);
   beaten_.assign(n, 0);
+  pieces_.clear();
   bg_blocks_.clear();
   lightning_ = Lightning{};
   if (room_.lightning) lightning_.step = 0;  // the first flash right away
@@ -2218,7 +2247,7 @@ void Game::spawn_object(int i) {
     // An item the room places (the stage's PrizeDrops table), until taken.
     const auto sd = stage_data_.find(room_.stage);
     const int which = o.name == "succubus_prize" ? SUCCUBUS_PRIZE : o.params;
-    if (!taken_.count(room_.id + ":" + std::to_string(i)) && sd != stage_data_.end() && which >= 0 &&
+    if (!taken_.count(room_.id + ":" + std::to_string(i)) && !prize_given(which, true) && sd != stage_data_.end() && which >= 0 &&
         size_t(which) < sd->second.prize_drops.size()) {
       Enemy d = make_drop(sd->second.prize_drops[size_t(which)], o.x, o.y, true, false);
       d.object = i;
@@ -2293,7 +2322,7 @@ void Game::spawn_object(int i) {
       p.explosion = 2;
       p.explosion_dy = -8;
       p.remains = 8;
-      p.drop = 1;
+      p.drop = kCandleTablePrize;
       p.lamp_anim = pairs(kCandleTableGlow);
       p.lamp_set = p.set;
       p.lamp_palette = p.palette;
@@ -2310,8 +2339,20 @@ void Game::spawn_object(int i) {
     // DRA's candle unless the stage's table draws it from its own set).
     const auto sd = stage_data_.find(room_.stage);
     const size_t type = size_t(o.params >> 12);
-    if (sd == stage_data_.end() || type >= sd->second.breakables.size() || !(sd->second.breakables[type].set & 0x8000))
-      return false;
+    if (sd == stage_data_.end() || type >= sd->second.breakables.size()) return false;
+    if (!(sd->second.breakables[type].set & 0x8000)) {
+      // DRA's candle under another number, or, with no picture, one that is
+      // struck but not seen (Prop::unseen).
+      const std::vector<std::array<int, 2>>& anim = sd->second.breakables[type].anim;
+      if (type == 0 || anim.empty()) return false;
+      if (anim[0][1]) {
+        p = Prop{};
+        p.object = i;
+        p.x = o.x;
+        p.y = o.y;
+        return true;
+      }
+    }
     {
       const StageData::BreakableType& t = sd->second.breakables[type];
       p = Prop{};
@@ -2327,8 +2368,6 @@ void Game::spawn_object(int i) {
       p.explosion = t.explosion;
       p.remains = t.remains;
       p.drop = t.drop;
-      p.for_good = t.drop != -2 && t.drop != -3;
-      if (p.for_good && taken_.count(room_.id + ":" + std::to_string(i))) return false;  // broken for good
       p.lamp_anim = t.lamp_anim;
       p.lamp_set = t.lamp_set;
       p.lamp_blend = t.lamp_blend;
@@ -3531,6 +3570,8 @@ void Game::step(const InputFrame& input) {
     update_medusa_spawners();
   }
   update_entities();
+  pieces_.step(room_, cam_x_, cam_y_, view_extra());
+  for (int id : pieces_.sounds) play_sfx(id);
   update_relic_orbs();
   if (stage_name_.active() && stage_name_.update([this] { return int(next_random() >> 24) & 0xFF; }))
     mark_stage_name_shown();
@@ -5015,6 +5056,7 @@ void Game::render(Framebuffer& fb) const {
   set_hero_lights(&hero_lights_);
   set_after_images(&after_images_);
   set_hero_effects(&hero_effects_);
+  set_break_pieces(&pieces_);
   set_water_effects(&water_fx_);
   set_cavern_scenery(&cavern_, fx_floor(player_.x), room_.pixel_width(), scylla_stage() ? &scylla_ : nullptr);
   set_warp_room(&warp_);

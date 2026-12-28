@@ -232,6 +232,19 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
         if (b.has("hitbox_y")) t.hitbox_y = b["hitbox_y"].as_int();
         if (b.has("remains")) t.remains = b["remains"].as_int();
         if (b.has("drop")) t.drop = b["drop"].as_int();
+        if (b.has("sound")) t.sound = b["sound"].as_int();
+        if (b.has("sound_placed")) t.sound_placed = b["sound_placed"].as_bool() || b["sound_placed"].as_int();
+        if (b.has("smoky")) t.smoky = b["smoky"].as_bool() || b["smoky"].as_int();
+        if (b.has("burst")) t.burst = b["burst"].as_int();
+        if (b.has("name")) t.name = b["name"].as_string();
+        if (b.has("falls")) {
+          const std::string how = b["falls"].as_string();
+          t.falls = how == "tall_candelabrum"    ? FallsApart::TallCandelabrum
+                    : how == "short_candelabrum" ? FallsApart::ShortCandelabrum
+                    : how == "brazier"           ? FallsApart::Brazier
+                    : how == "tall_brazier"      ? FallsApart::TallBrazier
+                                                 : FallsApart::No;
+        }
         if (b.has("lamp") && b["lamp"].is_object()) {
           const Json& l = b["lamp"];
           if (l.has("anim") && l["anim"].is_array())

@@ -19,11 +19,11 @@
  "stages": {
   "no2": {
    "_about": "Olrox's Quarters: overlay sets 1 Skelerang, 2 the stage's own objects, 3 the prisoners, 4 Spectral Sword, 5 Valhalla Knight, 6 Hammer, Gurkha and Blade, 7 the breakables, 8 Owl and its knight, 9 Bloody Zombie; the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
-   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
+   "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x255"], [22, 152, 148, 15, 15, "0x255"], [22, 152, 164, 15, 15, "0x255"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
      "backdrop": [[15, 4, 3, 121, 156, "0x46"], [15, 194, 108, 61, 65, "0x46"], [15, 130, 108, 61, 57, "0x45"]],
      "sealed_door": [[18, 0, 0, 64, 72, "0x21B"]], "shelves": [[15, 128, 0, 72, 104, "0x36"]],
      "chips": [[15, 168, 200, 16, 16, "0x33"], [15, 184, 200, 16, 16, "0x33"], [15, 128, 240, 23, 15, "0x21"]]},
-   "rect_banks": {"stage_name": 1, "backdrop": 6, "sealed_door": 4, "shelves": 3, "chips": 3},
+   "rect_banks": {"candelabrum_pieces": "set 7", "stage_name": 1, "backdrop": 6, "sealed_door": 4, "shelves": 3, "chips": 3},
    "sets": {"1": [null, "0x48"], "2": [1, "0x0"], "3": [2, "0x49"], "4": [null, "0x50"], "5": [null, "0x4C"], "6": [null, "0x4C"], "7": [null, "0x5B"], "9": [null, "0x4A"]}
   },
   "are": {
@@ -83,16 +83,16 @@
   },
   "dai": {
    "_about": "Royal Chapel: overlay sets 1 the stage's own objects, 2 the confessional's ghosts and blades, 3 the chairs (shift 0x20), 4 Corner Guard, 5 Bone Pillar, 7 Bone Halberd, 8 Winged Guard, 9 Bat, 10 the crows, 11 Skelerang, 12 Hunting Girl, 13 Spectral Sword, 14 the breakables, 15 Maria in the chapel's scene; the stage-name banner from page 17 (its room's bank, 5); the halls of stained glass from page 15: a window (glass, also drawn in palette 0x204 as its light on the floor), half an arch and half the end wall. Page shifts from the stage's set-up table (EInit), the chair, the breakable table and the scene's actors; banks left to the first that fills every block.",
-   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "sky_land": [[15, 65, 169, 62, 29, "0xC5"]], "sky_clouds": [[15, 129, 129, 62, 29, "0xC0"], [15, 193, 129, 62, 29, "0xC0"], [15, 129, 161, 62, 29, "0xC0"], [15, 193, 161, 62, 29, "0xC0"], [15, 129, 193, 62, 29, "0xC0"], [15, 129, 225, 62, 29, "0xC0"]], "spike_ring": [[18, 208, 48, 32, 32, "0x218"]], "curtain": [[18, 0, 0, 40, 65, "0xCC"]], "glass": [[15, 4, 1, 25, 174, "0xE"]], "glass_arch": [[15, 35, 1, 58, 62, "0xF"]], "glass_end": [[15, 129, 1, 46, 126, "0x5"]], "bell_cap": [[15, 96, 0, 32, 24, "0x76"]], "bell_rope": [[15, 120, 65, 8, 30, "0x76"]], "bell_knob": [[15, 96, 36, 32, 26, "0x76"]], "bell": [[15, 177, 1, 47, 96, "0x75"]], "castle_wall_1": [[15, 34, 67, 82, 96, "0x74"]], "castle_wall_2": [[15, 193, 193, 61, 61, "0xC8"]], "girl_spirit": [[21, 48, 0, 31, 79, "0x231"], [21, 80, 0, 31, 79, "0x231"], [21, 0, 0, 47, 55, "0x231"], [21, 0, 56, 47, 71, "0x231"], [21, 48, 80, 55, 47, "0x231"]]},
-   "rect_banks": {"stage_name": 5, "sky_land": 3, "sky_clouds": 3, "spike_ring": "set 5", "girl_spirit": "set 12", "curtain": "set 2", "bell_cap": 3, "bell_rope": 3, "bell_knob": 3, "bell": 3, "castle_wall_1": 3, "castle_wall_2": 3, "glass": 3, "glass_arch": 3, "glass_end": 3},
+   "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x24D"], [22, 152, 148, 15, 15, "0x24D"], [22, 152, 164, 15, 15, "0x24D"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "sky_land": [[15, 65, 169, 62, 29, "0xC5"]], "sky_clouds": [[15, 129, 129, 62, 29, "0xC0"], [15, 193, 129, 62, 29, "0xC0"], [15, 129, 161, 62, 29, "0xC0"], [15, 193, 161, 62, 29, "0xC0"], [15, 129, 193, 62, 29, "0xC0"], [15, 129, 225, 62, 29, "0xC0"]], "spike_ring": [[18, 208, 48, 32, 32, "0x218"]], "curtain": [[18, 0, 0, 40, 65, "0xCC"]], "glass": [[15, 4, 1, 25, 174, "0xE"]], "glass_arch": [[15, 35, 1, 58, 62, "0xF"]], "glass_end": [[15, 129, 1, 46, 126, "0x5"]], "bell_cap": [[15, 96, 0, 32, 24, "0x76"]], "bell_rope": [[15, 120, 65, 8, 30, "0x76"]], "bell_knob": [[15, 96, 36, 32, 26, "0x76"]], "bell": [[15, 177, 1, 47, 96, "0x75"]], "castle_wall_1": [[15, 34, 67, 82, 96, "0x74"]], "castle_wall_2": [[15, 193, 193, 61, 61, "0xC8"]], "girl_spirit": [[21, 48, 0, 31, 79, "0x231"], [21, 80, 0, 31, 79, "0x231"], [21, 0, 0, 47, 55, "0x231"], [21, 0, 56, 47, 71, "0x231"], [21, 48, 80, 55, 47, "0x231"]]},
+   "rect_banks": {"candelabrum_pieces": "set 14", "stage_name": 5, "sky_land": 3, "sky_clouds": 3, "spike_ring": "set 5", "girl_spirit": "set 12", "curtain": "set 2", "bell_cap": 3, "bell_rope": 3, "bell_knob": 3, "bell": 3, "castle_wall_1": 3, "castle_wall_2": 3, "glass": 3, "glass_arch": 3, "glass_end": 3},
    "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x20"], "4": [null, "0x48"], "5": [null, "0x49"], "7": [null, "0x48"], "8": [null, "0x4B"], "9": [null, "0x4A"], "10": [null, "0x4F"], "11": [null, "0x48"], "12": [null, "0x54"], "13": [null, "0x51"], "14": [null, "0x5B"], "15": [null, "0x48"]}
   },
   "top": {
    "_about": "Castle Keep: overlay sets 1 the stage's own objects, 2 (kept the way Alucard's pictures are), 4 and 5 the actors of the scene after Richter, 3 Flea Rider, 6 the breakables, 7 Axe Knight (blue); the little lifts' rope and the lifts' glow from page 14; the stage-name banner from page 17 (its room's bank, 1). The clock tower, the moon and the eight clouds behind the great hall from page 15, as the graphics bank of the room they stand in leaves it. Page shifts from the stage's set-up table (EInit), the breakable table and the scene's actors; banks left to the first that fills every block.",
-   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "keep_rope": [[14, 56, 48, 8, 7, "0xD1"], [14, 64, 49, 8, 6, "0xD1"]], "keep_glow": [[14, 64, 112, 32, 16, "0xD2"]],
+   "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x23C"], [22, 152, 148, 15, 15, "0x23C"], [22, 152, 164, 15, 15, "0x23C"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "keep_rope": [[14, 56, 48, 8, 7, "0xD1"], [14, 64, 49, 8, 6, "0xD1"]], "keep_glow": [[14, 64, 112, 32, 16, "0xD2"]],
    "keep_tower": [[15, 0, 0, 232, 128, "0x44"]], "keep_moon": [[15, 0, 128, 102, 124, "0x46"]],
    "keep_clouds": [[15, 129, 193, 62, 30, "0x4A"], [15, 129, 225, 62, 30, "0x4A"], [15, 129, 193, 62, 30, "0x4A"], [15, 129, 225, 62, 30, "0x4A"], [15, 129, 129, 62, 32, "0x48"], [15, 129, 160, 62, 31, "0x48"], [15, 193, 129, 62, 32, "0x48"], [15, 193, 160, 62, 31, "0x48"]]},
-   "rect_banks": {"stage_name": 1, "keep_rope": "set 1", "keep_glow": "set 1", "keep_tower": "object 25", "keep_moon": "object 26", "keep_clouds": "object 26"},
+   "rect_banks": {"candelabrum_pieces": "set 6", "stage_name": 1, "keep_rope": "set 1", "keep_glow": "set 1", "keep_tower": "object 25", "keep_moon": "object 26", "keep_clouds": "object 26"},
    "sheet_sets": {"2": ["0x80182E44", "0x230"]},
    "sets": {"1": [null, "0x0"], "3": [null, "0x4B"], "4": [null, "0x46"], "5": [null, "0x48"], "6": [null, "0x5B"], "7": [null, "0x50"]}
   },
@@ -138,8 +138,8 @@
   },
   "nz1": {
    "_about": "Clock Tower: the sky's clouds from texture page 0x15 (room 10's bank, 3). Overlay sets 3 Skull Lord, 4 Harpy, 5 Cloaked Knight, 6 Sword Lord and Vandal Sword, 7 Phantom Skull and Flail Guard, 8 Flea Armor and Flea Man, 9 the wall sconce, 10 the candelabras, urns, jug and bust (breakables), 11 Karasuman, 12 Medusa Head; 1 the stage's own objects. Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
-   "rects": {"bg_gears": [[15, 0, 0, 128, 128, "0x8"], [15, 128, 0, 128, 128, "0x8"], [15, 0, 128, 128, 128, "0x8"]], "clouds": [[21, 0, 0, 128, 128, "0x3"]], "skull_eye": [[19, 64, 112, 8, 8, "0x16D"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
-   "rect_banks": {"clouds": 3, "stage_name": 5},
+   "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x22E"], [22, 152, 148, 15, 15, "0x22E"], [22, 152, 164, 15, 15, "0x22E"]], "bg_gears": [[15, 0, 0, 128, 128, "0x8"], [15, 128, 0, 128, 128, "0x8"], [15, 0, 128, 128, 128, "0x8"]], "clouds": [[21, 0, 0, 128, 128, "0x3"]], "skull_eye": [[19, 64, 112, 8, 8, "0x16D"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
+   "rect_banks": {"candelabrum_pieces": "set 10", "clouds": 3, "stage_name": 5},
    "sets": {"1": [null, "0x0"], "3": [null, "0x4C"], "4": [null, "0x4C"], "5": [null, "0x48"], "6": [null, "0x50"], "7": [null, "0x4A"], "8": [null, "0x48"], "9": [null, "0x57"], "10": [null, "0x5B"], "11": [null, "0x48"], "12": [null, "0x56"]}
   },
   "lib": {
@@ -151,8 +151,8 @@
    "sets": {"1": [7, "0x0"], "2": [null, "0x54"], "3": [null, "0x4D"], "4": [null, "0x4E"], "5": [null, "0x4A"], "6": [null, "0x49"], "7": [null, "0x50"], "8": [null, "0x50"], "9": [null, "0x4B"], "10": [null, "0x4C"], "11": [8, "0x48"], "12": [null, "0x5B"], "13": [null, "0x49"], "14": [null, "0x53"]}
   },
   "no1": {
-   "_about": "Outer Wall: overlay sets 3 Axe Knight (blue), 5 Skeleton, 6 Wereskeleton, 7 Bone Archer, 9 Bone Musket, 10 Sword Lord, 11 Armor Lord, 12 Spear Guard, 14 Skeleton Ape, 15 Medusa Head; 1, 4, 8 and 13 the stage's own objects. scope: the spyglass's view (hills, far sea, sea, the ferryman's two pictures, the eyepiece's disc and light), fog, the lift's rope and notice, a stone of the cracked wall; lord_flame and lord_light, the Armor Lord's fire. Page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1: most enemies stand in the tower (room 13, bank 2); the Armor Lord's room is room 4 (bank 3).",
-   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
+   "_about": "Outer Wall: overlay sets 3 Axe Knight (blue), 5 Skeleton, 6 Wereskeleton, 7 Bone Archer, 9 Bone Musket, 10 Sword Lord, 11 Armor Lord, 12 Spear Guard, 14 Skeleton Ape, 15 Medusa Head, 24 the breakables; 1, 4, 8 and 13 the stage's own objects. scope: the spyglass's view (hills, far sea, sea, the ferryman's two pictures, the eyepiece's disc and light), fog, the lift's rope and notice, a stone of the cracked wall; lord_flame and lord_light, the Armor Lord's fire. Page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1: most enemies stand in the tower (room 13, bank 2); the Armor Lord's room is room 4 (bank 3).",
+   "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x231"], [22, 152, 148, 15, 15, "0x231"], [22, 152, 164, 15, 15, "0x231"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
              "sky_glow": [[14, 249, 217, 4, 38, "0x46"]], "sky_night": [[14, 241, 202, 5, 51, "0x45"]],
              "sky_sea": [[15, 0, 0, 128, 48, "0xF8"]], "sky_moon": [[15, 167, 0, 89, 96, "0x3A"]],
              "sky_clouds": [[15, 128, 152, 128, 104, "0xFE"]],
@@ -160,8 +160,8 @@
              "scope": [[14, 1, 128, 126, 111, "0x206"], [14, 1, 65, 126, 16, "0x205"], [14, 1, 90, 126, 31, "0x205"], [14, 208, 0, 40, 21, "0x44"], [14, 208, 24, 40, 21, "0x44"], [26, 0, 192, 64, 64, "0x15F"], [26, 0, 192, 64, 64, "0x19F"]],
              "fog": [[15, 2, 57, 124, 63, "0x40"]], "rope": [[14, 248, 192, 8, 16, "0x2F"]], "stone": [[14, 112, 246, 8, 7, "0x2"]],
              "notice": [[17, 0, 0, 128, 24, "0x19C"], [17, 0, 0, 128, 24, "0x19F"]]},
-   "rect_banks": {"stage_name": 5, "lord_flame": "set 11", "lord_light": "set 11"},
-   "sets": {"1": [2, "0x0"], "3": [2, "0x48"], "4": [2, "0x4A"], "5": [2, "0x4D"], "6": [2, "0x4E"], "7": [2, "0x4B"], "8": [2, "0x48"], "9": [2, "0x4C"], "10": [2, "0x50"], "11": [3, "0x52"], "12": [2, "0x53"], "13": [2, "0x50"], "14": [2, "0x4F"], "15": [2, "0x56"]}
+   "rect_banks": {"candelabrum_pieces": "set 24", "stage_name": 5, "lord_flame": "set 11", "lord_light": "set 11"},
+   "sets": {"1": [2, "0x0"], "3": [2, "0x48"], "4": [2, "0x4A"], "5": [2, "0x4D"], "6": [2, "0x4E"], "7": [2, "0x4B"], "8": [2, "0x48"], "9": [2, "0x4C"], "10": [2, "0x50"], "11": [3, "0x52"], "12": [2, "0x53"], "13": [2, "0x50"], "14": [2, "0x4F"], "15": [2, "0x56"], "24": [null, "0x5B"]}
   },
   "cen": {
    "_about": "The Center: overlay sets 1 Maria and 2 her chamber's platform and the stone under it (her room's bank, 1); the platform's pole, a strip of page 15 stretched below it; overlay set 11 the lift (bank 2, the same pictures as Marble Gallery's); the lift's rope (straight down, across, the pulley over the cage) cut from the shared texture page 0x12.",
