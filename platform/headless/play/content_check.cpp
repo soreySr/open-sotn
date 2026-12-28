@@ -127,9 +127,14 @@ void check_content(Game& g, const Tell& tell) {
 }
 
 void check_asked(Game& g, const Asked& a, const Tell& tell) {
+  // Drawn or played by the room as a whole (catacombs_scenery.h, chapel_sky.h,
+  // hippogryph.h), not one by one.
+  static const std::set<std::string> elsewhere{"lava_glow", "lava_shadow", "spike_room_darkness", "spike_room_light", "spike_room_backdrop",
+                                               "background_sky_land", "play_boss_music"};
   for (const std::string& u : g.unknown_objects()) {
     const size_t c = u.find(':');
     const std::string id = u.substr(0, c), name = u.substr(c + 1);
+    if (elsewhere.count(name)) continue;
     int x = 0, y = 0;
     if (const int k = find_room(g, id); k >= 0)
       for (const Room::Object& o : g.world_room(k).objects)
