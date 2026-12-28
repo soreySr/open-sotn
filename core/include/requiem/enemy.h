@@ -531,6 +531,12 @@ struct EnemyContext {
   // 256 in a wide view), and the shield's box while he holds one up.
   int view_left = 0, view_right = 0;
   Rect guard{};
+  bool* guard_met = nullptr;        // set by what turns away at the shield by itself
+  bool meets_guard(const Rect& box) const {
+    const bool met = overlaps(box, guard);
+    if (met && guard_met) *guard_met = true;
+    return met;
+  }
   // The camera's limits across (the original's g_Tilemap.x and width): the
   // room, or the area a camera lock holds it to.
   int bound_left = 0, bound_right = 0;

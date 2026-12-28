@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "requiem/player.h"
+#include "requiem/status.h"
 
 namespace rq {
 
@@ -54,6 +55,11 @@ void ShieldState::tick(const WeaponData::Weapon& w) {
   timer = a.steps[size_t(step)].duration;
 }
 
+void ShieldState::stop(bool broken) {
+  if (up() && (item == item::IRON_SHIELD || item == item::HERALD_SHIELD))
+    stopped = broken ? Stopped::Broken : Stopped::Turned;
+}
+
 void ShieldState::knock_away(const Player& p) {
   if (phase == Phase::Off || phase == Phase::Flying) return;
   phase = Phase::Flying;
@@ -92,6 +98,8 @@ void ShieldState::update(const Player& p, const WeaponData& data) {
     weapon = e->weapon;
     if (phase == Phase::Off || phase == Phase::Lower || p.guard_started) {
       phase = Phase::Raise;
+      stopped = Stopped::Nothing;
+      heart_wait = 0;
       crouch = crouching;
       play(10 + (crouch ? 1 : 0), *w);
     } else if (phase == Phase::Raise) {
@@ -142,6 +150,7 @@ uint32_t ShieldState::hash() const {
   mix(uint32_t(timer)); mix(done | crouch << 1 | facing_left << 2 | launching << 3);
   mix(uint32_t(frame)); mix(uint32_t(box)); mix(uint32_t(x)); mix(uint32_t(y)); mix(uint32_t(vx)); mix(uint32_t(vy));
   mix(uint32_t(angle)); mix(uint32_t(life));
+  if (stopped != Stopped::Nothing || heart_wait) mix(uint32_t(stopped) | uint32_t(heart_wait) << 8);
   return h;
 }
 

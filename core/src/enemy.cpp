@@ -11171,7 +11171,7 @@ void update_musket_shot(Enemy& e, EnemyContext& c) {
       break;
     case 1:
       e.aux_state = 1;
-      if (overlaps(e.body(), c.guard)) {
+      if (c.meets_guard(e.body())) {
         e.hitbox_state = 0;
       } else {
         reach(true);

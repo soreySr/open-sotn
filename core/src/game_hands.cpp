@@ -500,15 +500,6 @@ void Game::bless(int which, HandContext& c) {
 
 bool Game::shield_strikes() const { return status_.shield_power > 0 && shield_.up() && shield_.item == item::ALUCARD_SHIELD; }
 
-void Game::shield_struck() {
-  player_.invincible_timer = std::max(player_.invincible_timer, 0x60);
-  if (status_.hp < status_.hp_max) {
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 8, 0, false, true});
-    status_.hp = std::min(status_.hp_max, status_.hp + 8);
-  }
-  give_hearts(1);
-}
-
 // It lasts while the shield is held up, and drinks his magic: the cards fly
 // off when either has run out.
 void Game::step_shield_power() {
