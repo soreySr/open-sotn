@@ -2,6 +2,8 @@
 // scripts and numbers: the view and the balloons in the talk after the
 // Hippogryph, the bridge in the Clock Tower, the stone he breaks out of,
 // the stomps and dust of his landings, of Death's robbery and of the castle's door, and the faerie's song.
+// the stomps and dust of his landings, and what shows on him as Death robs
+// him and as the castle's door lets him in.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -495,6 +497,59 @@ static void test_robbed_dust() {
   fill_effect_tables(false);
 }
 
+// As he reels he is red for five frames, and a light runs over him: it rises
+// by 10 a frame to full, stays, and fades by 10 a frame.
+static void test_robbed_flash() {
+  constexpr size_t kLook = 10, kRow = (hero_light::DODGE & 0x3F) * kLook;
+  constexpr int kStays = 20;
+  std::vector<uint64_t> hashes[2];
+  std::vector<uint32_t> pictures[2];
+  for (const bool on : {true, false}) {
+    std::vector<long long> v(on ? table("hero.lights")->ints() : 0);
+    if (on) {
+      const long long row[kLook] = {0, 2, 4, 0x15F, 2, 2, 2, kStays, 0x35, 0x100};
+      std::copy(row, row + kLook, v.begin() + kRow);
+    }
+    table("hero.lights")->set(v);
+    Room r = hall(16, 11, 1);
+    r.objects.push_back({"death_sky_swirl", 128, 64, 0});
+    r.objects.push_back({"cutscene", 128, 64, 0});
+    Game g;
+    g.set_room(r);
+    run(g, 1);
+    int since = -1, lit = 0, brightest = 0;
+    std::string red;
+    for (int f = 0; f < 4000 && g.death_encounter().active; ++f) {
+      run(g, 1);
+      if (f % 16 == 0) hashes[on].push_back(g.state_hash());
+      const auto& lights = g.hero_lights().shimmers;
+      if (since < 0 && g.player().state != PlayerState::Robbed) {
+        CHECK(!g.player().tint && lights.empty(), "nothing on him before");
+        continue;
+      }
+      if (++since < 12) red += g.player().tint == 0x166 ? 'R' : g.player().tint ? '?' : '.';
+      if (!lights.empty()) {
+        ++lit;
+        CHECK(lights.size() == 1 && lights[0].code == hero_light::DODGE, "that light alone");
+        brightest = std::max(brightest, lights[0].level);
+      }
+      if (since == 26) {
+        Framebuffer fb(ORIGINAL_SCREEN_W, SCREEN_H);
+        g.render(fb);
+        for (int y = 0; y < fb.height(); ++y)
+          for (int x = 0; x < fb.width(); ++x) pictures[on].push_back(fb.get(x, y));
+      }
+    }
+    CHECK(red == ".RRRRR......", "red: %s", red.c_str());
+    // 26 frames up, 20 at full, one to turn, 26 down.
+    CHECK(on ? lit >= 70 && lit <= 74 && brightest == 0x100 : lit == 0, "lit for %d frames, up to %d", lit, brightest);
+    CHECK(!g.player().tint && g.hero_lights().shimmers.empty(), "and gone when the scene ends");
+  }
+  CHECK(!pictures[0].empty() && pictures[0].size() == pictures[1].size() && pictures[0] != pictures[1], "the light is drawn");
+  CHECK(hashes[0] == hashes[1], "only a picture");
+  table("hero.lights")->set({});
+}
+
 static void test_door_dust() {
   std::vector<uint64_t> hashes[2];
   for (const bool on : {true, false}) {
@@ -589,6 +644,7 @@ int main() {
   test_song();
   test_landing_stomps();
   test_robbed_dust();
+  test_robbed_flash();
   test_door_dust();
   test_bridge_cut();
   test_statue();
