@@ -16,6 +16,7 @@
 #include "requiem/game_tables.h"
 #include "requiem/font.h"
 #include "requiem/game.h"
+#include "requiem/map_check.h"
 
 using namespace rq;
 namespace fs = std::filesystem;
@@ -37,6 +38,7 @@ struct Options {
   std::string sheet;      // optional contact sheet path
   int sheet_cols = 4;
   bool check_determinism = false;
+  std::string check_map;  // a folder for its save file
   bool trace = false;
   std::string csv;        // optional per-frame trace in raw 16.16 units
   std::string world;      // optional folder of joined .room files
@@ -85,6 +87,7 @@ void usage() {
       "  --tables FILE         load the game's number tables from FILE (the importer's tables.json)\n"
       "  --csv FILE            write a per-frame trace (raw 16.16 values) for comparison\n"
       "  --aspect W:H          picture shape (default 16:9); 'original' for 256 x 240\n"
+      "  --check-map DIR       stand Alucard in every map square of every room, save, load everywhere (DIR: for the save)\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
       "  --tap-to-start        (with --front-end) the title as on a touch screen\n"
@@ -137,6 +140,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--standins") o.standins = true;
     else if (a == "--tables") o.tables = next();
     else if (a == "--check-determinism") o.check_determinism = true;
+    else if (a == "--check-map") o.check_map = next();
     else if (a == "--front-end") o.front_end = next();
     else if (a == "--tap-to-start") o.tap = true;
     else if (a == "--menu") o.menu = next();
@@ -213,6 +217,15 @@ int main(int argc, char** argv) {
   };
   Game game;
   if (!setup(game)) return 1;
+
+  if (!o.check_map.empty()) {
+    const MapCheck c = check_map(game, o.check_map);
+    for (const std::string& n : c.notes) std::printf("note: %s\n", n.c_str());
+    for (const std::string& f : c.faults) std::printf("FAULT: %s\n", f.c_str());
+    std::printf("map %s: %d rooms (%d off the map), %d castle squares, %d on pages of their own, loaded in %d rooms\n",
+                c.ok() ? "OK" : "FAILED", c.rooms, c.hidden, c.squares, c.page_squares, c.loads);
+    return c.ok() ? 0 : 1;
+  }
 
   if (o.check_determinism) {
     std::vector<uint64_t> hashes;

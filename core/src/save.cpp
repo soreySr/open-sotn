@@ -276,6 +276,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
   s.castle.upper = upper;
   s.castle.warps = uint8_t(warps & 0x1F);
   s.castle.inverted_open = s.castle.has(UpperFlag::InvertedOpen);
+  s.map.recount();  // (the figure always goes by the squares themselves)
   if (!header) { error = "not a Requiem save"; return false; }
   out = std::move(s);
   return true;

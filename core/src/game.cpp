@@ -63,6 +63,25 @@ void Game::enter_room(int index) {
   reset();
 }
 
+void Game::jump_to_room(int index) {
+  if (world_.empty() || front_ || over_ || ending_) return;
+  SaveData now = make_save();  // (names no room: he starts at the spawn point)
+  if (now.status.hp <= 0) now.status.hp = now.status.hp_max;
+  loading_ = &now;
+  enter_room(index);
+  loading_ = nullptr;
+}
+
+void Game::restart_room() {
+  if (!world_.empty()) { jump_to_room(room_index_); return; }
+  if (front_ || over_ || ending_) return;
+  SaveData now = make_save();
+  if (now.status.hp <= 0) now.status.hp = now.status.hp_max;
+  loading_ = &now;
+  reset();
+  loading_ = nullptr;
+}
+
 int Game::find_room_at(int wx, int wy) const {
   for (size_t i = 0; i < world_.size(); ++i) {
     const Room& r = world_[i];
@@ -2791,16 +2810,22 @@ bool Game::own_map() const {
   return sd != stage_data_.end() && sd->second.own_map;
 }
 
+// The nightmare is nowhere in the castle, nor are the rooms the disc hides.
+bool Game::off_map() const { return !room_.has_map || room_.hide_on_map || in_dream(); }
+
 void Game::explore_map() {
-  if (!room_.has_map || in_dream()) return;  // the nightmare is nowhere in the castle
+  if (off_map()) return;
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
   if (px < 0 || py < 0) return;
+  // Stepping out over the room's edge he is still in this room: what lies
+  // beyond is marked once he is there (it may be no room at all).
+  const int tx = room_.map_x + std::clamp(px / 256, 0, std::max(1, room_.width / 16) - 1);
+  const int ty = room_.map_y + std::clamp(py / 256, 0, std::max(1, room_.height / 16) - 1);
   if (own_map()) {
-    const int tx = std::min(px / 256, room_.width / 16 - 1), ty = std::min(py / 256, room_.height / 16 - 1);
-    castle_map_.pages[room_.stage].insert({room_.map_x + std::max(tx, 0), room_.map_y + std::max(ty, 0)});
+    castle_map_.pages[room_.stage].insert({tx, ty});
     return;
   }
-  castle_map_.explore(room_.map_x + px / 256, room_.map_y + py / 256);
+  castle_map_.explore(tx, ty);
   status_.rooms = castle_map_.squares;  // the pause menu's ROOMS
 }
 
@@ -2849,7 +2874,7 @@ void Game::draw_map_screen(Framebuffer& fb) const {
         fb.put(x + ox, y + oy, rgb(mix(red(p), red(under)), mix(green(p), green(under)), mix(blue(p), blue(under))));
       }
   // The cursor: a soft disc over his square, shrinking and growing, added.
-  if (!room_.has_map) return;
+  if (off_map()) return;
   const bool page = own_map();
   const int tx = room_.map_x + std::max(0, fx_floor(player_.x)) / 256 + (page ? stage_page_.x : 0);
   const int ty = room_.map_y + std::max(0, fx_floor(player_.y)) / 256 + (page ? stage_page_.y : 0);
@@ -2939,7 +2964,7 @@ void Game::reset() {
   familiar_voice_.stop();
   hits_landed_ = 0;
   player_.spawn(room_);
-  if (loading_) {
+  if (loading_ && !loading_->room.empty()) {
     place_player(loading_->x, loading_->y);
     player_.facing_left = loading_->facing_left;
   }
@@ -3996,6 +4021,7 @@ void Game::take_shop_deal(const ShopDeal& d) {
     relics_.obtain(LibrarianShop::relic_of(l.id));
   } else if (l.id == 0) {
     castle_flags_.bought_map = true;
+    castle_map_.show_bought();
   } else if (const int spell = LibrarianShop::scroll_spell(l.id); spell >= 0) {
     status_.learn_spell(spell);
   }
@@ -5449,6 +5475,7 @@ void Game::take_saved_state(const SaveData& s) {
   relics_ = s.relics;
   castle_flags_ = s.castle;
   castle_map_ = s.map;
+  if (castle_flags_.bought_map) castle_map_.show_bought();  // (older saves kept only the purchase)
   taken_ = s.taken;
   status_.rooms = castle_map_.squares;
   set_robbed(s.robbed);

@@ -32,8 +32,7 @@
 // TODO(verify): the librarian's "thank you" (no voice work yet: the nod
 // comes at once); the panel's stat comparison for accessories puts the
 // ring in whichever slot loses less (as the original); spells are only
-// remembered (no spell system yet); the castle map purchase is remembered
-// (the map screen does not yet show the whole castle for it).
+// remembered (no spell system yet).
 #include <cstdint>
 #include <string>
 #include <vector>

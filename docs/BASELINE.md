@@ -127,6 +127,11 @@ The chapel's glass and bells (Dec 28 2026, importer 43): no scenario goes into
 the chapel. `hall`, `packs_repo` and `no_disc` are unchanged; the rest haven't
 been run yet.
 
+The castle map (Dec 28 2026, importer 49): `hall`, `packs_repo` and `no_disc`
+are unchanged. The disc scenarios haven't been run: those that begin among the
+trees (no3_18) should change their state hash only, since that room is no
+longer marked on the map.
+
 ```
 hall: hash ef278c158e382c8b frames:d84f219e7a377bf8 n=22
 packs_repo: hash c912051ca8c7ce5a frames:bab9095fe510494e n=22

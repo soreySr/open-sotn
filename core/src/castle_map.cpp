@@ -1,6 +1,8 @@
 #include "requiem/castle_map.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <fstream>
 
 #include "requiem/castle_mechanisms.h"
@@ -13,6 +15,13 @@ namespace {
 // The hidden ways: square x, y, wall (1 up, 2 left, 3 down, 4 right), the
 // original's flag for it in the normal castle and in the inverted one.
 const GameTable<std::array<uint8_t, 5>> kPassages("map.passages", 15);
+
+// The librarian's map: blocks of squares, each a header (left, top, bytes a
+// row, rows) and its rows, a bit a square from the lowest; 0xFF ends the list.
+const GameTable<uint8_t> kBought("map.bought", 309);
+
+// The Caverns' squares only the inverted castle's walker can reach.
+constexpr std::array<std::pair<int, int>, 6> kInvertedOnly{{{14, 43}, {16, 43}, {43, 42}, {44, 42}, {45, 42}, {48, 42}}};
 
 // The castle's flags by the numbers that table uses.
 bool way_open(const CastleFlags& f, int number) {
@@ -66,6 +75,10 @@ bool load_castle_map(const std::string& path, CastleMapData& out, std::string& e
     error = path + ": cut short";
     return false;
   }
+  // Blank those squares: their left and top walls, the inside, and the wall
+  // shared with the square to the right; the row below is that square's own.
+  for (const auto& [tx, ty] : kInvertedOnly)
+    for (int k = 0; k < 20; ++k) d.set_pixel(tx * 4 + k % 5, ty * 4 + k / 5, 0);
   out = std::move(d);
   return true;
 }
@@ -75,6 +88,25 @@ bool CastleMap::explore(int tx, int ty) {
   bits[index(tx, ty)] |= uint8_t(1 << shift(tx));
   ++squares;
   return true;
+}
+
+void CastleMap::show_bought() {
+  if (!kBought.loaded()) return;
+  const size_t end = kBought.size();
+  for (size_t at = 0; at + 4 <= end && kBought[at] != 0xFF;) {
+    const int left = kBought[at], top = kBought[at + 1], across = kBought[at + 2] * 8, rows = kBought[at + 3];
+    at += 4;
+    const size_t bytes = size_t(across / 8) * size_t(rows);
+    if (!bytes || at + bytes > end) return;
+    for (int n = 0; n < across * rows; ++n)
+      if (kBought[at + size_t(n / 8)] >> (n % 8) & 1) set_partly_seen(left + n % across, top + n / across);
+    at += bytes;
+  }
+}
+
+void CastleMap::recount() {
+  squares = 0;
+  for (uint8_t b : bits) squares += std::popcount(unsigned(b & 0x55));
 }
 
 void CastleMap::draw_square(const CastleMapData& data, std::vector<uint8_t>& pic, int tx, int ty, int mode) {
@@ -110,8 +142,11 @@ void CastleMap::build_picture(const CastleMapData& data, std::vector<uint8_t>& o
       if (explored(tx, ty)) draw_square(data, out, tx, ty, 0);
       else if (partly_seen(tx, ty)) draw_square(data, out, tx, ty, 1);
     }
-  for (const MapPassage& p : passages)
+  for (const MapPassage& p : passages) {
     if (explored(p.tx, p.ty)) draw_passage(out, p);
+    // Opened from beyond: the same gap, from the square on that side.
+    else if (explored(p.tx + p.dx, p.ty + p.dy)) draw_passage(out, {p.tx + p.dx, p.ty + p.dy, -p.dx, -p.dy});
+  }
 }
 
 uint32_t CastleMap::hash() const {

@@ -224,7 +224,7 @@ struct RoomOut {
   std::string id, stage, name;
   int w = 0, h = 0, spawn_x = 0, spawn_y = 0, map_x = 0, map_y = 0, fg_z = 0, bg_z = 0;
   int gfx_bank = -1;
-  bool save_room = false, loading_room = false, lightning = false;
+  bool save_room = false, loading_room = false, hide_on_map = false, lightning = false;
   std::string exit_right;
   std::vector<Swap> swaps;
   struct Obj { std::string name; int x, y, params, slot, mode; };
@@ -246,6 +246,7 @@ struct RoomOut {
     if (gfx_bank >= 0) o << ",\n  \"gfx_bank\": " << gfx_bank;
     if (save_room) o << ",\n  \"save_room\": true";
     if (loading_room) o << ",\n  \"loading_room\": true";
+    if (hide_on_map) o << ",\n  \"hide_on_map\": true";
     if (!swaps.empty()) {
       o << ",\n  \"swaps\": [";
       for (size_t i = 0; i < swaps.size(); ++i)
@@ -371,6 +372,10 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
       ro.bg_z = set.has_bg ? set.bg.z : 0;
       ro.save_room = fg.save_room;
       ro.loading_room = fg.loading_room;
+      ro.hide_on_map = fg.hide_on_map;
+      if (!ro.hide_on_map && (fg.left != r.left || fg.top != r.top))  // (the original marks the map by the layer's place)
+        std::fprintf(stderr, "note: %s stands at %d,%d in the room table but %d,%d in its layer\n", ro.id.c_str(),
+                     r.left, r.top, fg.left, fg.top);
       ro.fg_set = &ts;
       ro.bg_set = set.has_bg && set.bg.tile_set ? &st.tile_sets.at(set.bg.tile_set) : nullptr;
       // The room's tile swaps: eight tile numbers down a column.

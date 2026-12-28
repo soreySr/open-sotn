@@ -146,6 +146,7 @@ bool room_json_to_text(const Json& j, std::string& out, std::string& error) {
   }
   if (j["save_room"].as_bool()) t += "save_room\n";
   if (j["loading_room"].as_bool()) t += "loading_room\n";
+  if (j["hide_on_map"].as_bool()) t += "hide_on_map\n";
   if (j.has("exit_right")) {
     const std::string e = j["exit_right"].as_string();
     if (!valid_content_id(e)) return fail(error, "\"exit_right\" must be a room id");

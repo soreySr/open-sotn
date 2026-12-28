@@ -113,6 +113,10 @@ struct Room {
   // A loading room (the layout flag the original's func_800E414C checks):
   // the corridor between two areas, where the music stops.
   bool loading_room = false;
+  // Off the castle's map though it has a place there (the original's layout
+  // flag that turns revealing off: the way through the trees at the start,
+  // the nightmare): the place still joins rooms, but no square is marked.
+  bool hide_on_map = false;
   // A room this one leads to past its right edge when no room lies there on
   // the map (the importer's hand-picked links; see import_rooms.cpp).
   std::string exit_right;
@@ -200,6 +204,7 @@ struct Room {
 //   lightning         (optional: background lightning)
 //   save_room         (optional: the save coffin floats here)
 //   loading_room      (optional: a corridor between areas; the music stops)
+//   hide_on_map       (optional: joined by its map place, never marked on the map)
 //   swap door_open 5 34 00 06a3   (optional, repeatable: name, tile x y, code, picture, hex)
 //   layer_z 96 32     (optional: the foreground and background layers' draw priorities)
 //   gfx_bank 18       (optional: the graphics bank the room loads)
