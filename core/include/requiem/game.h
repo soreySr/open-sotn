@@ -25,6 +25,7 @@
 #include "requiem/menu_graphics.h"
 #include "requiem/save.h"
 #include "requiem/palette_anims.h"
+#include "requiem/stage_colours.h"
 #include "requiem/water_effects.h"
 #include "requiem/catacombs_scenery.h"
 #include "requiem/cavern_scenery.h"
@@ -494,6 +495,8 @@ class Game {
   // ones the original runs all game start at once.
   bool load_palette_effects(const std::string& path, std::string& error);
   const PaletteEffects& palette_effects() const { return palette_fx_; }
+  // The colours that move by themselves in the stage he is in.
+  const StageColours& stage_colours() const { return stage_colours_; }
   const EnemyBook& enemy_book() const { return enemy_book_; }
 
   // Draw the room from its collision codes even when it has artwork.
@@ -511,6 +514,8 @@ class Game {
   std::unique_ptr<SaveCoffinData> coffin_data_;
   std::map<int, PaletteProgram> palette_programs_;
   PaletteEffects palette_fx_;
+  std::map<std::string, StageColourSet> stage_colour_sets_;
+  StageColours stage_colours_;
   EnemyBook enemy_book_;  // the librarian's enemy list (enemy_book.h)
   SaveCoffin coffin_;
   mutable SaveCoffin::Picture coffin_pic_;
@@ -840,6 +845,18 @@ private:
   CavernScenery cavern_;      // the Underground Caverns' falls and pools
   int roar_ = 0;              // the great fall's sound as last set (volume << 8 | pan + 8), 0 off
   void update_roar();
+  // The Outer Wall's rain and lift, and the moving colours (game_scenery.cpp).
+  bool rain_heard_ = false;
+  int hum_ = 0;                     // the lift's hum as last set (as roar_), 0 off
+  bool lift_seen_running_ = false;  // its lever has come near, and been thrown
+  bool room_colours_on_ = false;    // the room's objects have started theirs
+  std::string colours_stage_;
+  void enter_room_colours();
+  void scenery_comes_near(const Room::Object& o);
+  void stop_rain();
+  void stop_hum();
+  void update_scenery_sounds();
+  const PaletteTable& stage_palettes() const;
   int water_pain_ = 0;        // deep water: frames before the next pain voice
   bool bat_screech_ = false;
   int pending_damage_ = -1;   // damage of an enemy's hit about to land; -1: none queued

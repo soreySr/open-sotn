@@ -171,7 +171,8 @@ void Game::start_game_over() {
   over_ = std::make_unique<GameOver>(music, volume, frame_ | 1u);
   play_sfx(Mixer::RELEASE_LOOP);
   play_sfx(Mixer::FADE_OUT_SLOW);
-  roar_ = 0;
+  roar_ = hum_ = 0;
+  stop_rain();
 }
 
 // The game itself stands still behind it. Afterwards: the title screen,

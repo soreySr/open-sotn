@@ -4,6 +4,9 @@ add_library(requiem_core STATIC
   src/room.cpp
   src/collision.cpp
   src/room_io.cpp
+  src/stage_colours.cpp
+  src/import_stage_colours.cpp
+  src/game_scenery.cpp
   src/weapons.cpp
   src/json.cpp
   src/content_pack.cpp

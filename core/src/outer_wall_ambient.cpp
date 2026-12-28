@@ -108,6 +108,9 @@ constexpr int kLookWait = 0x80;
 const GameTable<int16_t> kSkySpans("no1.sky_spans", 12);
 const GameTable<int16_t> kRainAngles("no1.rain_angles", 8);
 const GameTable<int16_t> kRainLengths("no1.rain_lengths", 8);
+// How the sky looks in each weather: 16 bytes a kind, the first the colour
+// program's number, 12 to 14 the red, green and blue behind everything.
+const GameTable<uint8_t> kSkyLooks("no1.sky_looks", 48);
 constexpr int kRainStreaks = 128;
 constexpr int kRainSpeed = 0x30;
 enum Weathers { kRain = 0, kClear = 1, kFog = 2 };
@@ -154,6 +157,11 @@ void mouse_anim(Mechanism& m, int which, int pose) {
 void mouse_runs(Mechanism& m) { m.vx = kMouseSpeeds[m.facing_left ? 1 : 0]; }
 
 }  // namespace
+
+Mechanisms::SkyLook Mechanisms::sky_look(int no1_weather) {
+  const uint8_t* row = kSkyLooks.data() + 16 * std::clamp(no1_weather & 0x7F, 0, 2);
+  return {row[0], row[12], row[13], row[14]};
+}
 
 void Mechanisms::spawn_outer_wall_ambient(Mechanism& m, const CastleFlags& f) {
   const int visit = f.no1_birds;

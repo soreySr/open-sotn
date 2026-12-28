@@ -102,7 +102,12 @@ class Mixer {
   // FADE_OUT and FADE_OUT_SLOW are the fades of all sound as he changes
   // stage, a game starts and he dies (0x80, 0x81). The music's own fade is
   // the game's (music_volume); here they switch the echo off.
-  enum Command { FADE_OUT = 0x80, FADE_OUT_SLOW = 0x81, RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0 };
+  // RELEASE_RAIN lets go of channels 20-21, the other long loop's (the rain
+  // on the Outer Wall, Death's scene). HOLD_LOOPS and RESUME_LOOPS: both
+  // loops fall silent for the pause menu, and start again after it (its 0xA3
+  // and 0xA7, 0xA4 and 0xA8).
+  enum Command { FADE_OUT = 0x80, FADE_OUT_SLOW = 0x81, RELEASE_RAIN = 0xA1, HOLD_LOOPS = 0xA3, RESUME_LOOPS = 0xA4,
+                 RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0 };
   // Play a song: `first` once, then `loop` over and over (or `first` again
   // if `loop` is empty and `first_loops`). An empty `first` stops the music.
   void set_music(MusicTrack first, MusicTrack loop, bool first_loops);
@@ -155,6 +160,9 @@ class Mixer {
   std::vector<Voice> voices_;
   std::array<Group, 9> groups_{};       // 0-3 effects, 4-6 scripts, 7 channels 20-21, 8 channels 22-23
   std::array<Running, 3> scripts_{};
+  // What the two single channels last played, to start again after a pause.
+  struct Loop { int effect = 0, volume = 127, pan = 0; std::string stage; bool held = false; };
+  std::array<Loop, 2> loops_{};  // channels 20-21, 22-23
   const SoundLibrary* lib_ = nullptr;
   Reverb echo_;
   EchoDepth depth_;
@@ -183,6 +191,7 @@ class Mixer {
   void cut(int g);                      // stop them at once (keyed on again)
   bool key_on(int group, int bank, int program, int tone, int note, int volume, const std::string& stage);
   void step_scripts();
+  void level_loop(int g, int volume, int pan);
 };
 
 }  // namespace rq

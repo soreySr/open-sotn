@@ -137,6 +137,12 @@ bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox) {
   return true;
 }
 
+uint32_t outer_wall_sky_colour(const Mechanisms* ms, uint32_t sky) {
+  if (!ms || ms->weather.kind < 0) return sky;
+  const Mechanisms::SkyLook look = Mechanisms::sky_look(ms->weather.kind);
+  return rgb(look.r, look.g, look.b);
+}
+
 // The lift's rope, from its cage up: the same 16 px over and over.
 void draw_lift_rope(Framebuffer& fb, int x, int top, int bottom) {
   const Framebuffer* pic = stage_picture_piece("rope", 0x2F, 1);

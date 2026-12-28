@@ -1610,6 +1610,7 @@ constexpr int kButtonSkeleton = 0x4000;
 
 void Game::start_room_scenery() {
   stage_name_ = StageNameBanner{};  // the banner goes with its room
+  enter_room_colours();
   // A save room sets its coffin's colours on the way in (func_801042C4).
   if (room_.save_room) palette_fx_.start(SaveCoffin::kRoomColours);
   else loaded_quiet_ = false;
@@ -2489,6 +2490,7 @@ void Game::spawn_objects(bool entering) {
   for (size_t i = 0; i < room_.objects.size(); ++i) {
     const Room::Object& o = room_.objects[i];
     const bool inside = o.x >= x0 && o.x <= x1 && o.y >= y0 && o.y <= y1;
+    if (inside && (entering || !in_view_[i])) scenery_comes_near(o);
     if (inside && (entering || !in_view_[i]) && object_slot_[i] < 0) spawn_object(int(i));
     in_view_[i] = inside;
   }
@@ -2958,6 +2960,8 @@ int Game::music_volume() const {
 
 void Game::reset() {
   words_.clear();
+  stop_rain();
+  stop_hum();
   scylla_ = ScyllaFight{};
   // A restart: the room as converted (undoing tile swaps), the opening not
   // yet played and full health, so a reset always reproduces the same run.
@@ -3037,6 +3041,7 @@ void Game::step_menu(uint16_t held) {
   for (int id : sounds) play_sfx(id);
   if (closed || !menu_.active()) {
     armor_aloud_ = true;
+    play_sfx(Mixer::RESUME_LOOPS);
     // Back to the game with what is now equipped.
     status_.make_all(items_);
     player_.weapon_item = status_.equipment[slot::HAND_1];
@@ -3189,6 +3194,7 @@ void Game::step(const InputFrame& input) {
   if (sprites_) {
     update_cloak_colours();
     palette_fx_.step(sprites_->palettes);
+    stage_colours_.step(stage_palettes());
     palette_fx_.apply(sprites_->palettes);
   }
   // The pause menu: while it is open, the game stands still.
@@ -3283,6 +3289,7 @@ void Game::step(const InputFrame& input) {
                           player_.state == PlayerState::Wolf || player_.state == PlayerState::UnmorphWolf;
       menu_.stone = player_.state == PlayerState::Stone;
       menu_.open();
+      play_sfx(Mixer::HOLD_LOOPS);
       prev_held_ = input.held;
       return;
     }
@@ -3589,6 +3596,7 @@ void Game::step(const InputFrame& input) {
     if (m.kind == Mechanism::Kind::OxFlame && m.home_x >= 0) m.open = beaten_[size_t(m.home_x)];
   mechanisms_.update(room_, player_, cam_y_, castle_flags_, frame_, [this] { return rand8(); });
   for (int id : mechanisms_.sounds) play_sfx(id);
+  update_scenery_sounds();
   if (mechanisms_.message) open_message_box(mechanisms_.message);
   mechanisms_.message = 0;
   if (mechanisms_.call_ape) place_ape(mechanisms_.ape_x, mechanisms_.ape_y, 2, -1);
@@ -4985,6 +4993,7 @@ void Game::render(Framebuffer& fb) const {
   if (sprites_) {
     sprites_->select_stage(sprite_look(room_.stage));  // this stage's colours
     palette_fx_.apply(sprites_->palettes);              // with the effects' over them
+    stage_colours_.apply(sprites_->palettes);           // and those that move by themselves
     crypt_.colour(sprites_->palettes);
     if (mechanisms_.reddened)  // the fountain in Olrox's Quarters: its water turns to blood
       for (int id : {0x44, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D}) {
@@ -5022,6 +5031,7 @@ void Game::render(Framebuffer& fb) const {
   set_room_foregrounds(&room_fgs_, &shared_sets_);
   set_background_effects(sky_swirl_ ? sky_angle_ : -1, death_.active ? death_.fade : 0);
   set_mechanisms(&mechanisms_, stage_sprites(), room_.tiles, cam_y_);
+  set_stage_colours(&stage_colours_, room_.tiles);
   set_marble_sky(&marble_sky_);
   set_chapel_sky(&chapel_sky_);
   set_twin_fight(&twin_);

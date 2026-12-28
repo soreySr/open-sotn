@@ -15,6 +15,7 @@
 #include <sstream>
 
 #include "requiem/import_gfx.h"
+#include "requiem/import_stage_colours.h"
 #include "requiem/importer.h"
 #include "requiem/json.h"
 #include "requiem/stage_file.h"
@@ -108,6 +109,17 @@ struct TileBank {
     }
     ids[k] = id;
     return id;
+  }
+
+  // The colour numbers of the picture `k` was made from.
+  std::array<uint8_t, 256> index_of(const Key& k) const {
+    std::array<uint8_t, 256> out{};
+    for (int y = 0; y < 16; ++y)
+      for (int x = 0; x < 16; ++x) {
+        const int u = (k.cell & 15) * 16 + x, v = (k.cell >> 4) * 16 + y;
+        out[size_t(y * 16 + x)] = uint8_t(k.list < 0 ? gfx->pixel(k.page, u, v) : shared->vram(k.list).texel4(8 + k.page, u, v));
+      }
+    return out;
   }
 
   // A layer's picture numbers, row by row.
@@ -224,6 +236,7 @@ struct RoomOut {
   std::string id, stage, name;
   int w = 0, h = 0, spawn_x = 0, spawn_y = 0, map_x = 0, map_y = 0, fg_z = 0, bg_z = 0;
   int gfx_bank = -1;
+  int colour_program = -1;
   bool save_room = false, loading_room = false, hide_on_map = false, lightning = false;
   std::string exit_right;
   std::vector<Swap> swaps;
@@ -244,6 +257,7 @@ struct RoomOut {
       << ",\n  \"size\": [" << w << ", " << h << "],\n  \"spawn\": [" << spawn_x << ", " << spawn_y
       << "],\n  \"map\": [" << map_x << ", " << map_y << "],\n  \"layer_z\": [" << fg_z << ", " << bg_z << "]";
     if (gfx_bank >= 0) o << ",\n  \"gfx_bank\": " << gfx_bank;
+    if (colour_program >= 0) o << ",\n  \"colour_program\": " << colour_program;
     if (save_room) o << ",\n  \"save_room\": true";
     if (loading_room) o << ",\n  \"loading_room\": true";
     if (hide_on_map) o << ",\n  \"hide_on_map\": true";
@@ -368,6 +382,7 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
       ro.map_x = r.left;
       ro.map_y = r.top;
       ro.gfx_bank = r.gfx - 1;  // objGfxId 0: none
+      ro.colour_program = r.tile_set - 1;  // (the room's fifth number: 0 none)
       ro.fg_z = fg.z;
       ro.bg_z = set.has_bg ? set.bg.z : 0;
       ro.save_room = fg.save_room;
@@ -448,6 +463,19 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
 
     // The stage's pictures, and their variants.
     if (!write_tiles(art / (stage + ".tiles"), bank.pixels)) { error = "cannot write " + stage + ".tiles"; return false; }
+    // The stage's colour programs, and the pictures they change
+    // (stage_colours.h). The shared tiles in the shared colours aren't theirs.
+    const std::map<int, PaletteProgram> programs = read_stage_programs(ovl);
+    const std::set<int> moved = moving_palettes(programs);
+    std::vector<MovingTile> moving;
+    for (size_t k = 0; k < bank.keys.size(); ++k)
+      if (!bank.keys[k].alt && moved.count(bank.keys[k].palette))
+        moving.push_back({int(k + 1), bank.keys[k].palette, bank.index_of(bank.keys[k])});
+    if (!programs.empty() && (!write_stage_programs((art / (stage + ".colours.txt")).string(), programs) ||
+                              !write_moving_tiles((art / (stage + ".moving.tiles")).string(), moving))) {
+      error = "cannot write " + stage + "'s colour programs";
+      return false;
+    }
     std::map<int, int> remap;
     if (cfg.has("lightning")) remap = lightning_palettes(ovl, num(cfg["lightning"]));
     const bool lit = !remap.empty();
@@ -614,6 +642,8 @@ bool import_rooms(DiscImage& disc, const std::string& content_dir, const std::st
     stages << (first_stage ? "" : ",") << "\n    " << quote(stage) << ": {\n      \"tiles\": \"art/" << stage << ".tiles\"";
     if (lit) stages << ",\n      \"lit_tiles\": \"art/" << stage << ".lit.tiles\"";
     if (hall) stages << ",\n      \"hall_tiles\": \"art/" << stage << ".hall.tiles\"";
+    if (!programs.empty())
+      stages << ",\n      \"colours\": \"art/" << stage << ".colours.txt\",\n      \"moving_tiles\": \"art/" << stage << ".moving.tiles\"";
     if (pages) stages << ",\n      \"pages\": \"art/" << stage << ".pages\"";
     // The stage's objects in colour (import_sprite_sets) and its data tables
     // (import_stage_data), written later in the import.

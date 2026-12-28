@@ -58,6 +58,19 @@ the core tests guard the importer's output. A developer cache:
   player needs nothing but their disc. (The engine still draws a
   `dialogue_font` if a mod supplies one.)
 
+- **Colour programs.** Scenery whose colours move by themselves does so
+  through its stage's list of programs (the header's word 6, read by
+  `import_stage_colours.cpp`; no end mark, so it is read until an entry
+  isn't one). Each room names the one it runs (its fifth number, less one:
+  `colour_program`; 0 only puts the stage's own colours in place), and some
+  objects start others. The programs are kept as text
+  (`art/<stage>.colours.txt`), and the tiles they touch as colour numbers
+  (`art/<stage>.moving.tiles`), coloured again as they are drawn
+  (`stage_colours.h`). Pictures the importer colours itself and the engine
+  can't colour again stay still: the lightning's tiles, the hallway's and
+  lamps' states, and the objects' coloured sets (`.sprites`).
+  `tools/list_moving_colours.py CACHE` lists the rooms that use them.
+
 ## Open items (must not be dropped)
 
 - **The warp rooms (wrp)** are imported: five rooms and five loading corridors,
@@ -444,8 +457,9 @@ the core tests guard the importer's output. A developer cache:
     room (`ow_furniture`) take their depth and shade from
     `no1.furniture_*` and draw from set 8 as room 10's graphics bank
     (7) leaves it (`no1_ovl8_b7`), in their EInit palette.
-  - Object 0x3D (`id_3d`, in most rooms) only sets the sound's release
-    rate; with sound left for later it does nothing here.
+  - The rain is heard from a room with `ow_weather` until one with object
+    0x3D (`ow_rain_ends`, in most rooms); the lift hums by its lever
+    (`game_scenery.cpp`).
   - The tower's bottom-left wall (`ow_tower_tiles`, room 13) puts in its
     shut tiles (`ow_tower_shut`): the floor switch that would open it
     (object 0x2C) isn't placed in this version's rooms.
@@ -485,6 +499,8 @@ the core tests guard the importer's output. A developer cache:
     `no1.rain_angles` and `no1.rain_lengths`. The weather (castle flag
     `no1_weather`: rain, clear or fog) is picked again from
     `game.no1_weathers` on every change of stage once it has been seen.
+    `no1.sky_looks` has each weather's colour program and the colour behind
+    everything.
     Drawn from the disc's pictures; the rain and fog use their own
     random numbers, so they never touch the game's.
 - **More stages.** The stage reader handles all 46 stages and boss areas;

@@ -156,6 +156,9 @@ struct Room {
   // memory from one bank to the next, so the importer cuts a set again for
   // each bank that changes it (render.cpp's enemy_set).
   int gfx_bank = -1;
+  // The stage's colour program that runs while he is in this room
+  // (stage_colours.h; "colour_program N"), or -1.
+  int colour_program = -1;
   // Texture pages the room's scenery objects draw from (background bushes
   // and trees), when the importer wrote them.
   const ScenePages* pages = nullptr;
@@ -208,6 +211,7 @@ struct Room {
 //   swap door_open 5 34 00 06a3   (optional, repeatable: name, tile x y, code, picture, hex)
 //   layer_z 96 32     (optional: the foreground and background layers' draw priorities)
 //   gfx_bank 18       (optional: the graphics bank the room loads)
+//   colour_program 3  (optional: the stage's colour program the room starts)
 //   ---codes
 //   <height lines of width two-digit hex codes>
 //   ---fg FLAGS       (optional: tile picture ids, four hex digits each)

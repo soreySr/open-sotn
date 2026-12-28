@@ -3,6 +3,57 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: the living scenery
+
+Branch `living-scenery`, on top of `main-castle` (620dbb2). **Importer version
+56**: the disc is imported again. Written and tested without a disc, so nobody
+has seen or heard any of it. Gaps 16 to 20 of the comparison with the original;
+each was found on both sides. Pictures and sound only, outside the state hash.
+
+- **The rain** on the Outer Wall is heard (0x7AF) from a room that shows it
+  until a room with `ow_rain_ends` (object 0x3D, was `id_3d`), a loading room or
+  another stage. Clear and foggy nights are silent.
+- **The lift hums** (0x7AA) once its lever is thrown: heard within 160 px up or
+  down and 320 across, from the lever's side. As in the original, how loud it
+  last was stays if he leaves by a door near the lever.
+- **The sky** has the colour behind it that its weather brings, and the
+  weather's colour program runs (`no1.sky_looks`). The rope's program runs from
+  when the lever is near. The gears turn, as before, but have no program: the
+  comparison was wrong there.
+- **Every room's own colour program** runs (`colour_program`, all 26 stages),
+  and the Castle Keep's nine that `castle_warp_trigger` starts: `stage_colours.h`
+  and docs/IMPORTER.md, "Colour programs". Tiles, and pictures drawn in a stage
+  palette, take the colours as they change.
+- **The pause menu** silences the long loops and brings them back after it, as
+  the original does. The caverns' great fall too.
+- `Mixer::LOOP_LEVEL` now counts on top of the sound's own volume in the effect
+  table, as the original's does; it counted as if that were full. So the great
+  fall may be quieter than it was.
+
+Not done: pictures the importer colours itself can't change (the objects' `.sprites`
+sets, the lightning's tiles). The Outer Wall's object 45 (`id_2d`) is still not
+made: it waits for a flag that only the floor switch 0x2C sets, and that switch
+isn't placed (docs/IMPORTER.md); the list below says whether 45 is.
+
+Tests: `tests/scenery_tests.cpp`, with a made-up stage program, rooms and sounds.
+
+To run on the Mac:
+1. Import the disc, then `python3 tools/list_moving_colours.py CACHE` (add
+   stage names to see only those). It lists every room with moving colours, how
+   many of its tiles change and where the first is, and where the objects above
+   stand. "objects only" rooms are the ones to look at for a coloured set that
+   should move and doesn't.
+2. ctest, `tools/regression.sh` (no state hash should change; pictures do in
+   rooms on the list) and both stand-in sweeps.
+3. Rain: enter the Outer Wall until it rains (it is picked again each time he
+   comes in from another area). Is it heard, does it stop indoors, does it stop
+   in the pause menu and come back?
+4. The lift: throw its lever, walk away and back. Leave by the nearest door:
+   does the hum stay on?
+5. The sky in each weather, the rope, then the Clock Tower, Colosseum, Library
+   and the Castle Keep's room with `castle_warp_trigger`, beside the original.
+6. The caverns' great fall: how loud it is from each side.
+
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
 Branch `main-castle`: no test relics, his death and being flung, the dust, the

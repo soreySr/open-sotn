@@ -23,6 +23,9 @@ add_executable(requiem_map_tests map_tests.cpp)
 target_link_libraries(requiem_map_tests PRIVATE requiem_core)
 target_compile_definitions(requiem_map_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
 add_test(NAME map_tests COMMAND requiem_map_tests)
+add_executable(requiem_scenery_tests scenery_tests.cpp)
+target_link_libraries(requiem_scenery_tests PRIVATE requiem_core)
+add_test(NAME scenery_tests COMMAND requiem_scenery_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
   add_test(NAME determinism_tour

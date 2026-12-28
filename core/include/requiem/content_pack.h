@@ -33,6 +33,8 @@ struct StageTeleport {
 
 struct StageFiles {
   std::string tiles, lit_tiles, hall_tiles, pages;
+  // Its colour programs and the tiles they move (stage_colours.h).
+  std::string colours, moving_tiles;
   // The stage's music (the original's stage table; 0: none named) and its
   // ways to other stages.
   int music = 0;

@@ -21,6 +21,8 @@ bool load_palette_programs(const std::string& path, std::map<int, PaletteProgram
       int id = -1;
       PaletteProgram p;
       if (!(in >> id >> p.kind >> p.freq) || id < 0) { error = path + ": bad anim line"; return false; }
+      p.groups = p.kind & 0xFF00;
+      p.kind &= 0xFF;
       cur = &(progs[id] = std::move(p));
     } else if (key == "set" && cur) {
       PaletteProgram::Frame fr;
@@ -41,14 +43,19 @@ bool load_palette_programs(const std::string& path, std::map<int, PaletteProgram
 }
 
 bool PaletteEffects::start(int code) {
-  if (!programs_ || (code & 0x8000)) return false;  // the stages' own programs aren't imported yet
-  const auto it = programs_->find(code & 0xFF);
+  if (code & 0x8000) return false;  // a stage's own (stage_colours.h)
+  return start_program(code & 0xFF, code & 0xFF00);
+}
+
+bool PaletteEffects::start_program(int id, int groups) {
+  if (!programs_) return false;
+  const auto it = programs_->find(id);
   if (it == programs_->end()) return false;
   for (Slot& s : slots_) {
     if (s.prog) continue;
     s = Slot{};
     s.prog = &it->second;
-    s.groups = uint16_t(code & 0xFF00);
+    s.groups = uint16_t(groups | it->second.groups);
     s.steps_left = 0x1F;
     return true;
   }
@@ -73,14 +80,19 @@ uint16_t PaletteEffects::colour(const PaletteTable& base, int at) const {
   return p ? (*p)[size_t(at & 15)] : 0;
 }
 
-void PaletteEffects::write(const PaletteProgram::Frame& f) {
-  for (size_t i = 0; i < f.colours.size(); ++i) colours_[f.offset + int(i)] = f.colours[i];
+void PaletteEffects::write(const PaletteTable& base, const PaletteProgram::Frame& f) {
+  ++writes_;
+  for (size_t i = 0; i < f.colours.size(); ++i) {
+    const int at = f.offset + int(i);
+    if (!only_changes_ || colour(base, at) != f.colours[i]) colours_[at] = f.colours[i];
+  }
 }
 
 // Moves each colour one step per channel toward the frame's; true if any
 // changed. The current colour's blend bit is kept.
 bool PaletteEffects::approach(const PaletteTable& base, const PaletteProgram::Frame& f) {
   bool moved = false;
+  ++writes_;
   for (size_t i = 0; i < f.colours.size(); ++i) {
     const int at = f.offset + int(i);
     const uint16_t now = colour(base, at), goal = f.colours[i];
@@ -106,15 +118,15 @@ void PaletteEffects::step(const PaletteTable& base) {
     const int rest = p.freq > 0 ? p.freq - 1 : 0;
     switch (p.kind) {
       case COPY:
-        write(p.frames.front());
+        write(base, p.frames.front());
         s.prog = nullptr;
         break;
       case BULK:
-        for (const auto& f : p.frames) write(f);
+        for (const auto& f : p.frames) write(base, f);
         s.prog = nullptr;
         break;
       case CYCLE:
-        write(p.frames[s.frame]);
+        write(base, p.frames[s.frame]);
         s.frame = (s.frame + 1) % n;
         s.wait = rest;
         break;

@@ -132,6 +132,8 @@ int Game::load_world_dir(const std::string& dir, std::string& error) {
     f.lit_tiles = (fs::path(dir) / (r.stage + ".lit.tiles")).string();
     f.hall_tiles = (fs::path(dir) / (r.stage + ".hall.tiles")).string();
     f.pages = (fs::path(dir) / (r.stage + ".pages")).string();
+    f.colours = (fs::path(dir) / (r.stage + ".colours.txt")).string();
+    f.moving_tiles = (fs::path(dir) / (r.stage + ".moving.tiles")).string();
     f.sprite_dir = (parent / "objects").string();
     f.sprite_prefix = r.stage + "_ovl1";
     f.data = (fs::path(dir) / (r.stage + ".stage.json")).string();
@@ -158,6 +160,8 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
       f.lit_tiles.clear();
       f.hall_tiles.clear();
       f.pages.clear();
+      f.colours.clear();
+      f.moving_tiles.clear();
       f.sprite_dir.clear();
     }
   // Indexed animation sets and item data (each optional).
@@ -314,7 +318,13 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     const ScenePages* pages = nullptr;
   };
   std::map<std::string, Art> art;
+  stage_colour_sets_.clear();
+  stage_colours_ = StageColours{};
+  colours_stage_.clear();
   for (const auto& [stage, f] : stages) {
+    std::string colour_error;  // optional: without them the scenery's colours stand still
+    if (std::error_code cec; !f.colours.empty() && fs::exists(f.colours, cec))
+      load_stage_colours(f.colours, f.moving_tiles, stage_colour_sets_[stage], colour_error);
     Art& a = art[stage];
     a.tiles = load_tiles(f.tiles);
     a.lit = a.tiles ? load_tiles(f.lit_tiles) : nullptr;
