@@ -35,6 +35,11 @@
   ["block_free", "menu", "0x0C", 128, 128, 16, 16, 4, ["sel", "0xCD54", 16]],
   ["block_used", "menu", "0x0C", 144, 128, 16, 16, 4, ["sel", "0xCD54", 16]]
  ],
+ "_flat_pictures": "the game over screen's: plain rows of pixels, then colours, at these offsets in the file. The words are four 256 x 32 pictures, one above the other",
+ "flat_pictures": [
+  {"name": "gameover_bg", "file": "BIN/F_GO.BIN", "pixels": "0x8000", "w": 256, "h": 240, "bits": 8, "colours": "0x1A000", "count": 256},
+  {"name": "gameover_words", "file": "BIN/F_GO.BIN", "pixels": "0x0", "w": 256, "h": 128, "bits": 4, "colours": "0x18000", "count": 16}
+ ],
  "_icons": "the save icons: 4-bit pixels (low half first) in SEL.BIN, 16 x 48 each (three 16 x 16 frames), each with its own palette",
  "icons": {"count": 16, "pixels": "0xAE4", "pixels_step": "0x180", "palettes": "0x8E4", "palettes_step": "0x20", "w": 16, "h": 48},
  "_palettes": "extra colour sets: the font's three, and the original's glowing palettes 0x203 and 0x204 as their colour sets (SEL.BIN offsets)",

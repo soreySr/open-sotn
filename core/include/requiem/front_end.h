@@ -59,6 +59,8 @@ class FrontEnd {
   // "Fit to screen": the title's background zoomed to cover the whole
   // picture (else the whole of it is shown, bars at the sides).
   void set_cover_title(bool on) { cover_ = on; }
+  // After a game over: the menu opens on load file, and that on this block.
+  void offer(int slot) { offered_ = saves_ && saves_->has(slot) ? slot : -1; }
   int music() const;                 // 0 or MU_PRAYER
   int canvas_width() const { return screen_ == Screen::Title ? kTitleWidth : kMenuWidth; }
   // Draws the screen into fb, its picture centred across the width.
@@ -108,6 +110,7 @@ class FrontEnd {
   std::string name_ = std::string(kNameLength, ' ');
   int name_pos_ = 0, letter_ = 0;  // field position, grid letter (row * 8 + column)
   int slot_ = -1, icon_ = 0;
+  int offered_ = -1;       // the save last played, after a game over
   std::string chosen_name_;
   Action pending_ = Action::None;  // after the fade-out
   bool leaving_ = false;           // fading out of the menus

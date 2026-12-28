@@ -94,7 +94,8 @@ bool import_menus(DiscImage& disc, const std::string& content_dir, const std::st
   put32(b, 1);
   const auto& pictures = cfg["pictures"].a;
   const Json& icons = cfg["icons"];
-  put32(b, uint32_t(pictures.size()) + num(icons["count"]));
+  const auto& flat = cfg["flat_pictures"].a;
+  put32(b, uint32_t(pictures.size() + flat.size()) + num(icons["count"]));
   auto put_picture = [&](const std::string& name, int w, int h, const std::vector<uint16_t>& colours,
                          const std::vector<uint8_t>& index) {
     put_name(b, name);
@@ -137,6 +138,19 @@ bool import_menus(DiscImage& disc, const std::string& content_dir, const std::st
     put_picture("icon" + std::to_string(i), iw, ih, sel_colours(num(icons["palettes"]) + i * num(icons["palettes_step"]), 16),
                 index);
   }
+  // Pictures kept as plain rows, with their colours further on in the file.
+  for (const Json& p : flat) {
+    std::vector<uint8_t> data;
+    if (!disc.read_file(p["file"].as_string(), data, error)) return false;
+    const FlatPicture at{num(p["pixels"]), p["w"].as_int(), p["h"].as_int(), p["bits"].as_int(), num(p["colours"]), p["count"].as_int()};
+    std::vector<uint16_t> colours;
+    std::vector<uint8_t> index;
+    if (!read_flat_picture(data, at, colours, index)) {
+      error = p["file"].as_string() + " is too short for " + p["name"].as_string();
+      return false;
+    }
+    put_picture(p["name"].as_string(), at.w, at.h, colours, index);
+  }
   put32(b, uint32_t(cfg["palettes"].a.size()));
   for (const Json& p : cfg["palettes"].a) {
     put_name(b, p.a[0].as_string());
@@ -172,7 +186,7 @@ bool import_menus(DiscImage& disc, const std::string& content_dir, const std::st
   game_palette(m, num(map_cfg["cursor_palette"]));
   fs::create_directories(fs::path(pack_dir) / "map", ec);
   if (!save(fs::path(pack_dir) / "map" / "castle.rqmap", m, error)) return false;
-  std::printf("menu.rqmn: %zu pictures; castle.rqmap\n", pictures.size() + num(icons["count"]));
+  std::printf("menu.rqmn: %zu pictures; castle.rqmap\n", pictures.size() + flat.size() + num(icons["count"]));
   return true;
 }
 

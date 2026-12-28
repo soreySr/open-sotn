@@ -61,9 +61,9 @@ constexpr int FIREBALL = 8;   // the bat's fireball
 constexpr int SPIKES = 10;    // touching spikes
 }  // namespace damage
 
-// At 0 HP he dies his death (Player::die), then the screen fades out for
-// DEATH_FADE frames (ours: the original goes to its Game Over screen) and he
-// comes back. DEATH_LIMIT: the longest any of it may take.
+// At 0 HP he dies his death (Player::die), then comes the game over screen
+// (game_over.h). In a test run with no title screen the picture fades out for
+// DEATH_FADE frames instead and the room starts over. DEATH_LIMIT: the longest any of it may take.
 constexpr int DEATH_FADE = 60, DEATH_LIMIT = 600;
 
 namespace attacks {

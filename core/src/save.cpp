@@ -85,6 +85,11 @@ std::string save_to_text(const SaveData& s) {
     for (const auto& [x, y] : seen) o << " " << x << " " << y;
     o << "\n";
   }
+  if (!s.taken.empty()) {
+    o << "taken";
+    for (const std::string& t : s.taken) o << " " << t;
+    o << "\n";
+  }
   o << "robbed " << s.robbed << "\ncastle_turned_on " << s.castle_turned_on << "\nopening_done " << s.opening_done
     << "\n";
   if (s.cloak_lining) o << "cloak_lining 1\n";
@@ -256,6 +261,8 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
         ok = bool(v >> y);
         if (ok) s.map.pages[stage].insert({x, y});
       }
+    } else if (key == "taken") {
+      for (std::string t; v >> t;) s.taken.insert(t);
     } else if (key == "robbed") ok = bool(v >> s.robbed);
     else if (key == "castle_turned_on") ok = bool(v >> s.castle_turned_on);
     else if (key == "opening_done") ok = bool(v >> s.opening_done);
