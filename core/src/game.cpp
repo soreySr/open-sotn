@@ -1065,7 +1065,8 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     untouchable(12);
     return;
   }
-  if (d.dodged && !player_.armored()) {
+  if (d.dodged) {  // (in the armor too: he stays on his feet, and nothing shows)
+    hero_effects_.cue(player_, maker::TURNED_AWAY);
     hero_lights_.shimmer(hero_light::DODGE);
     red_tint_ = 6;
     struck_colours_ = kRedColours;
@@ -3273,7 +3274,8 @@ void Game::step(const InputFrame& input) {
   {
     const uint16_t changed = (held ^ prev_held_) & ~(BTN_START | BTN_SELECT);
     const bool can = leaves_after_images(player_) && !status_.poison && !status_.curse && !player_.water_depth &&
-                     !subs_.time_stop && !dying_ && !run_.hide_player && !mechanisms_.hide_player && !card_.hides_him();
+                     !subs_.time_stop && !dying_ && !run_.hide_player && !mechanisms_.hide_player && !card_.hides_him() &&
+                     hero_effects_.ghosts.empty();
     after_images_.update(player_, changed != 0, can, run_.active);
   }
   prev_held_ = held;

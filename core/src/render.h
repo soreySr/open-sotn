@@ -158,6 +158,8 @@ void set_hero_effects(const HeroEffects* effects);
 // The bat's picture as it is now at a shape he left behind in a wing smash,
 // lit and shrunk, added in.
 void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y);
+// One of the Talisman's ghosts of him.
+void draw_hero_ghost(Framebuffer& fb, const Player& who, const HeroEffects::Ghost& g, int cam_x, int cam_y);
 // What flies off him (hero_effects.h): the part behind him, or in front.
 void draw_hero_effects(Framebuffer& fb, const HeroEffects& fx, const Player& who, bool front, int cam_x, int cam_y);
 void draw_after_images(Framebuffer& fb, const AfterImages& images, const Player& who, int palette, int cam_x, int cam_y);

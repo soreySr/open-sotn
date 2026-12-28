@@ -2277,6 +2277,48 @@ void draw_after_images(Framebuffer& fb, const AfterImages& images, const Player&
   }
 }
 
+// Always his picture 0x9F, whatever he is doing, in eight strips that sway.
+// The red one takes only the red of its colours, a quarter of it added in;
+// the other his own colours, added in. Without the picture: its box.
+void draw_hero_ghost(Framebuffer& fb, const Player& who, const HeroEffects::Ghost& g, int cam_x, int cam_y) {
+  constexpr size_t kPose = 0x9F;
+  constexpr int kStrips = 8, kAdd = 0x20, kAddQuarter = 0x60;
+  const PlayerAnimData* data = who.anim.data;
+  const auto* boxes = data ? frame_boxes(*data, FrameSet::Alucard) : nullptr;
+  const auto* pics = data ? frame_pictures(*data, FrameSet::Alucard) : nullptr;
+  PlayerAnimData::Box box;
+  box.x = -8; box.y = -24; box.w = 16; box.h = 48;
+  if (boxes && kPose < boxes->size() && (*boxes)[kPose].w > 0) box = (*boxes)[kPose];
+  const PlayerAnimData::Picture* pic = pics && kPose < pics->size() && (*pics)[kPose].w > 0 ? &(*pics)[kPose] : nullptr;
+  HeroLights::Shimmer tone;
+  tone.code = hero_light::GHOST;
+  HeroLightLook look;
+  const int palette = g.red && hero_light_look(tone, look) ? look.palette : g_hero_palette;
+  const auto* colours = pic && g_sprite_bank && pic->index.size() == pic->pixels.size() ? g_sprite_bank->palettes.find(palette) : nullptr;
+  const int left = fx_floor(g.x) - cam_x + (g.left ? 1 - box.x - box.w : box.x), top = fx_floor(g.y) - cam_y + box.y;
+  const int w = pic ? pic->w : box.w, h = pic ? pic->h : box.h;
+  const auto lit = [&](int v) { return uint8_t(std::min(255, v * g.light / 128)); };
+  for (int y = 0; y < h; ++y) {
+    const int strip = y * kStrips / h, from = h * strip / kStrips, to = std::max(from + 1, h * (strip + 1) / kStrips);
+    const int above = g.edge_shift(strip), below = g.edge_shift(strip + 1);
+    const int px = left + above + (below - above) * (y - from) / (to - from), py = top + y;
+    for (int x = 0; x < w; ++x) {
+      uint32_t c = rgb(70, 150, 170);
+      bool sheer = true;
+      if (pic) {
+        const size_t at = size_t(y) * size_t(w) + size_t(g.left ? w - 1 - x : x);
+        if (!(pic->pixels[at] >> 24)) continue;
+        const uint16_t own = colours ? (*colours)[pic->index[at]] : 0x8000;
+        c = colours ? psx_rgb(own) : pic->pixels[at];
+        if (!(c >> 24)) continue;
+        sheer = own & 0x8000;
+      }
+      const uint32_t shade = g.red ? rgb(lit(red(c)), 0, 0) : rgb(lit(red(c)), lit(green(c)), lit(blue(c)));
+      fb.put(px + x, py, sheer ? blend(fb.get(px + x, py), shade, g.red ? kAddQuarter : kAdd) : shade);
+    }
+  }
+}
+
 void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y) {
   if (!who.anim.data || frame_set_of(who.anim.anim) != FrameSet::Bat || at.scale <= 0) return;
   const size_t frame = size_t(who.anim.frame());
