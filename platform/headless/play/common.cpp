@@ -107,8 +107,22 @@ void put_in(Game& g, int room, int x, int y) {
   g.apply_save(s);
 }
 
+static SaveData g_fresh;
+static bool g_has_fresh = false;
+
+void start_fresh(Game& g) {
+  g_fresh = g.make_save();
+  g_has_fresh = true;
+}
+
 bool set_down(Game& g, int room, int x, int y, bool all_open) {
-  g.enter_room(room);
+  if (g_has_fresh) {  // nothing kept from what was tried before
+    SaveData s = g_fresh;
+    s.room = g.world_room(room).id;
+    s.x = x;
+    s.y = y;
+    g.apply_save(s);
+  } else g.enter_room(room);
   if (all_open) open_everything(g);
   // In again, as a loaded game: the camera is with him from the start, and
   // the room's objects stand as they would.
@@ -165,13 +179,104 @@ bool leads_on(const Game& g, const Room& r, const Opening& o) {
   return o.dir_x > 0 && !r.exit_right.empty();
 }
 
+Reach& Reach::known() {
+  static Reach r;
+  return r;
+}
+
+void Reach::find(const Game& g) {
+  rooms_.assign(size_t(g.room_count()), {});
+  struct At { int room, x, y; };  // cells
+  std::vector<At> line;
+  const auto reach = [&](int k, int x, int y, int slack) {  // room px; the nearest cell that fits
+    Map& m = rooms_[size_t(k)];
+    int bx = -1, by = 0, how = slack + 1;
+    for (int cy = std::max(0, (y - slack) / CELL); cy <= (y + slack) / CELL && cy < m.h; ++cy)
+      for (int cx = std::max(0, (x - slack) / CELL); cx <= (x + slack) / CELL && cx < m.w; ++cx) {
+        const int d = std::abs(cx * CELL + 4 - x) + std::abs(cy * CELL + 4 - y);
+        if (m.fits[size_t(cy * m.w + cx)] && d < how) { how = d; bx = cx; by = cy; }
+      }
+    if (bx < 0 || m.had[size_t(by * m.w + bx)]) return;
+    m.had[size_t(by * m.w + bx)] = 1;
+    line.push_back({k, bx, by});
+  };
+  for (int k = 0; k < g.room_count(); ++k) {
+    const Room& r = g.world_room(k);
+    Map& m = rooms_[size_t(k)];
+    m.w = r.pixel_width() / CELL;
+    m.h = r.pixel_height() / CELL;
+    m.fits.resize(size_t(m.w * m.h));
+    m.had.resize(m.fits.size());
+    for (int y = 0; y < m.h; ++y)
+      for (int x = 0; x < m.w; ++x)  // (at the edges, the part of him that is inside)
+        m.fits[size_t(y * m.w + x)] = body_fits(r, std::clamp(x * CELL + 4, 6, r.pixel_width() - 7), std::clamp(y * CELL + 4, 20, r.pixel_height() - 21), true);
+  }
+  if (g.room_index() >= 0 && g.room_index() < g.room_count()) reach(g.room_index(), px(g), py(g), 32);
+  for (int k = 0; k < g.room_count(); ++k) {
+    const Room& r = g.world_room(k);
+    if (r.save_room) reach(k, 128, 152, 48);
+    if (!r.has_map) reach(k, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, 32);
+    for (const Room::Object& o : r.objects)
+      if (o.name == "relic_orb" || o.name == "persistent_item_drop" || o.name == "breakable" || o.name == "warp" || o.name == "red_door") reach(k, o.x, o.y, 40);
+    if (const Game::StageData* d = g.stage_data(r.stage); d && r.has_map)
+      for (const StageTeleport& t : d->teleports)
+        if (const int to = find_room(g, t.room); to >= 0) reach(to, t.x, t.y, 48);
+  }
+  while (!line.empty()) {
+    const At a = line.back();
+    line.pop_back();
+    const Room& r = g.world_room(a.room);
+    Map& m = rooms_[size_t(a.room)];
+    constexpr int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+    for (int n = 0; n < 4; ++n) {
+      const int x = a.x + DX[n], y = a.y + DY[n];
+      if (x >= 0 && y >= 0 && x < m.w && y < m.h) {
+        uint8_t& had = m.had[size_t(y * m.w + x)];
+        if (m.fits[size_t(y * m.w + x)] && !had) { had = 1; line.push_back({a.room, x, y}); }
+        continue;
+      }
+      if (!r.has_map) continue;
+      const int wx = r.map_x * 256 + x * CELL + 4, wy = r.map_y * 256 + y * CELL + 4;
+      for (int k = 0; k < g.room_count(); ++k) {
+        const Room& to = g.world_room(k);
+        if (k == a.room || !to.has_map || to.stage != r.stage) continue;
+        const int tx = wx - to.map_x * 256, ty = wy - to.map_y * 256;
+        if (tx >= 0 && ty >= 0 && tx < to.pixel_width() && ty < to.pixel_height()) { reach(k, tx, ty, 16); break; }
+      }
+    }
+  }
+}
+
+bool Reach::here(int room, int x, int y) const {
+  if (rooms_.empty()) return true;
+  const Map& m = rooms_[size_t(room)];
+  const int cx = std::clamp(x / CELL, 0, m.w - 1), cy = std::clamp(y / CELL, 0, m.h - 1);
+  return m.w && m.had[size_t(cy * m.w + cx)];
+}
+
+bool Reach::trim(int room, Opening& o) const {
+  if (rooms_.empty()) return true;
+  const Map& m = rooms_[size_t(room)];
+  int from = -1, to = -1;
+  for (int k = o.from + CELL / 2; k < o.to; k += CELL)
+    if (here(room, o.dir_x ? (o.dir_x < 0 ? 0 : m.w * CELL - 1) : k, o.dir_x ? k : (o.dir_y < 0 ? 0 : m.h * CELL - 1))) {
+      if (from < 0) from = k;
+      to = k;
+    }
+  if (from < 0) return false;
+  // (By where his middle can be: his body reaches further.)
+  o.from = std::max(o.from, from - (o.dir_x ? 24 : 8));
+  o.to = std::min(o.to, to + (o.dir_x ? 24 : 8));
+  return true;
+}
+
 Asked& asked() {
   static Asked a;
   return a;
 }
 
 void note_sounds(Game& g) {
-  for (int id : g.take_sound_events()) asked().sounds.insert({g.room().stage, id});
+  for (int id : g.take_sound_events()) asked().sounds.insert({g.sound_stage(), id});
   if (const int m = g.music_id()) asked().music.insert({g.room().stage, m});
 }
 

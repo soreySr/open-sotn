@@ -79,6 +79,15 @@ struct Things {
     return false;
   }
 
+  // Back on his feet, from whatever was done to him.
+  void himself() {
+    const auto free = [&] {
+      const PlayerState s = g.player().state;
+      return (s == PlayerState::Stand || s == PlayerState::Walk || s == PlayerState::Crouch || s == PlayerState::Jump || s == PlayerState::Fall) && !g.player().swing.active;
+    };
+    for (int k = 0; k < 200 && !free(); ++k) { g.clear_enemies(); step(); }
+  }
+
   void enemy(int i, std::set<std::string>& struck, int& good) {
     const Room::Object& o = r.objects[size_t(i)];
     if (!go(i, 72)) { say(Finding::Missed, "enemies", o, o.name + ": a scene kept the test player from it"); return; }
@@ -108,6 +117,7 @@ struct Things {
         const int side = n % 2 ? 1 : -1;
         const int x = std::clamp(fx_floor(e->x) + side * (20 + n % 5 * 4), 8, r.pixel_width() - 8);
         const int y = std::clamp(fx_floor(e->y) + (n / 2 % 5 - 2) * 10, 24, r.pixel_height() - 30);
+        himself();
         g.place_player(x, y);
         g.mutable_player().facing_left = side > 0;
         g.mutable_player().invincible_timer = 40;
@@ -133,8 +143,8 @@ struct Things {
     const char* what = relic ? "relics" : "items";
     const std::string name = relic && o.params >= 0 && size_t(o.params) < g.items().relics.size() ? g.items().relics[size_t(o.params)].name
                              : relic ? "relic " + std::to_string(o.params) : "an item (" + std::to_string(o.params) + ")";
+    g.set_relics(Relics{});
     if (!go(i, 40)) { say(Finding::Missed, what, o, name + ": a scene kept the test player from it"); return; }
-    if (relic) g.set_relics(Relics{});
     for (int k = 0; k < 60 && !of(i); ++k) step();
     if (!of(i)) {
       if (relic || !waits(i)) say(g.object_alive(i) ? Finding::Fault : Finding::Look, what, o, name + " doesn't appear");
@@ -174,20 +184,34 @@ struct Things {
     if (!prop(i)) { if (!waits(i)) say(Finding::Fault, "breakables", o, o.name + " doesn't appear"); return; }
     const int prize = g.prize_of(r.stage, o);
     bool broken = false, gave = false;
-    for (int n = 0; n < 24 && !broken; ++n) {
-      const Rect box = prop(i) ? prop(i)->hitbox() : Rect{};
+    int swings = 0, near_x = 999, near_y = 999;  // for the report: how close his sword came
+    Rect box;
+    for (int n = 0; n < 36 && !broken; ++n) {
       if (!prop(i)) break;
+      box = prop(i)->hitbox();
       const int side = n % 2 ? 1 : -1;
       const int x = std::clamp(o.x + side * (24 + n % 3 * 6), 6, r.pixel_width() - 6);
       const int y = std::clamp(box.y + box.h / 2 + (n / 2 % 6 - 2) * 9, 24, r.pixel_height() - 30);
       g.clear_enemies();
+      himself();
       g.place_player(x, y);
+      g.mutable_player().invincible_timer = 40;
       g.mutable_player().facing_left = side > 0;
       step(BTN_ATTACK);
-      for (int k = 0; k < 24 && !broken; ++k) { step(); broken = !prop(i) || prop(i)->broken; }
+      swings += g.player().swing.active;
+      for (int k = 0; k < 24 && !broken; ++k) {
+        step();
+        broken = !prop(i) || prop(i)->broken;
+        if (const Rect a = g.player().attack_box(); !a.empty()) {
+          near_x = std::min(near_x, std::max({0, a.x - (box.x + box.w), box.x - (a.x + a.w)}));
+          near_y = std::min(near_y, std::max({0, a.y - (box.y + box.h), box.y - (a.y + a.h)}));
+        }
+      }
       if (g.room_index() != room) break;
     }
-    if (!broken) { say(Finding::Fault, "breakables", o, o.name + " can't be broken with the sword"); return; }
+    if (!broken) { say(Finding::Fault, "breakables", o, o.name + " can't be broken with the sword (kind " + std::to_string(o.params >> 12) + ", its box " + std::to_string(box.x - o.x) + "," +
+        std::to_string(box.y - o.y) + " " + std::to_string(box.w) + "x" + std::to_string(box.h) + ", " + std::to_string(swings) + " swings, nearest " + std::to_string(near_x) + "," +
+        std::to_string(near_y) + ", he is " + player_state_name(g.player().state) + " with " + std::to_string(g.status().equipment[0]) + ")"); return; }
     for (const Enemy& e : g.enemies()) gave |= e.is_drop();
     if (prize >= 0 || (o.name == "breakable" && (o.params >> 12) == 0 && (o.params & 0xFFF) != prize::DUMMY)) {
       if (!gave) { say(Finding::Look, "breakables", o, o.name + " gives nothing, though it should hold something"); return; }
@@ -245,6 +269,7 @@ struct Things {
 }  // namespace
 
 void check_things(Game& g, int room, const Speed& speed, const Tell& tell) {
+  start_fresh(g);
   g.set_debug_overlay(false);
   const Room r = g.world_room(room);
   Things t{g, tell, room, r, Framebuffer(g.view_width(), SCREEN_H)};
@@ -300,8 +325,12 @@ void check_things(Game& g, int room, const Speed& speed, const Tell& tell) {
 
 void check_same_twice(Game& g, int room, const Tell& tell) {
   uint64_t end[2] = {};
-  for (uint64_t& e : end) {
-    g.enter_room(room);
+  start_fresh(g);
+  const Room r = g.world_room(room);
+  uint64_t seen[2][400] = {};
+  for (int go = 0; go < 2; ++go) {
+    uint64_t& e = end[go];
+    set_down(g, room, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, false);
     uint32_t dice = 77;
     uint16_t held = 0;
     for (int k = 0; k < 400; ++k) {
@@ -310,11 +339,12 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
         held = uint16_t((dice >> 16) & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN | BTN_JUMP | BTN_ATTACK));
       }
       g.step(InputFrame{held});
-      e = e * 1099511628211ull ^ g.state_hash();
+      seen[go][k] = g.state_hash();
+      e = e * 1099511628211ull ^ seen[go][k];
     }
   }
   if (end[0] == end[1]) tell({Finding::Done, "same twice", g.world_room(room).id, 0, 0, 1, ""});
-  else tell({Finding::Fault, "same twice", g.world_room(room).id, 0, 0, 1, "the same buttons played twice don't give the same game"});
+  else tell({Finding::Fault, "same twice", g.world_room(room).id, 0, 0, 1, "the same buttons played twice don't give the same game (from frame " + std::to_string(std::mismatch(seen[0], seen[0] + 400, seen[1]).first - seen[0]) + " on)"});
 }
 
 }  // namespace rq::play

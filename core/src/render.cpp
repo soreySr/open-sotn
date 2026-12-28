@@ -2667,6 +2667,8 @@ const Framebuffer* stage_picture(const char* name, int palette, int frame) {
   }
   return &it->second.picture;
 }
+// (The Abandoned Mine keeps its colours elsewhere.)
+int weed_colours() { return g_sprite_stage == "chi" ? 0x206 : 0x252; }
 const Framebuffer* weed_picture(int palette) { return stage_picture("weed", palette); }
 
 // Plate Lord's legs, forearm and chain (enemy.cpp): strips of his armour
@@ -2721,7 +2723,7 @@ void draw_plate_lord_limbs(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y
 void draw_corpseweed_growth(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.path.size() < 20) return;
   const int* q = e.path.data();
-  const Framebuffer* pic = weed_picture(0x252);
+  const Framebuffer* pic = weed_picture(weed_colours());
   {
     const int x[4] = {q[8], q[9], q[10], q[11]}, y[4] = {q[12], q[13], q[14], q[15]};
     const int u[4] = {0x40, 0x18, 0x40, 0x18}, v[4] = {0, 0, q[18], q[19]};
@@ -2738,7 +2740,7 @@ void draw_spit_splash(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   const int* q = e.path.data();
   const int x[4] = {q[0], q[1], q[2], q[3]}, y[4] = {q[4], q[5], q[6], q[7]};
   const int u[4] = {0x40, 0x80, 0x40, 0x80}, v[4] = {0x40, 0x40, 0x80, 0x80};
-  draw_pic_quad(fb, weed_picture(0x255), x, y, u, v, q[8], true, rgb(40, 90, 40), cam_x, cam_y);
+  draw_pic_quad(fb, weed_picture(weed_colours() + 3), x, y, u, v, q[8], true, rgb(40, 90, 40), cam_x, cam_y);
 }
 
 void draw_enemy_placeholder(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
@@ -3790,10 +3792,10 @@ void draw_leaf_quad(Framebuffer& fb, const SpriteSet::Part& tex, int xa, int xb,
 }  // namespace
 
 // The sealed door (e_sealed_door.h): the red door's swing with its own
-// texture (page 0x15, palette 0x232: edge u 3-13, or 4-12 nearly face-on;
+// texture (page 0x15, its palette the stage's own: edge u 3-13, or 4-12 nearly face-on;
 // face u 0x13-0x3D, v 3-0x45). Shut, only its glow shows: a 16 x 72 strip
 // (u 0x40-0x50) added in at a quarter, its palette stepping through
-// 0x233-0x236 and back as a counter climbs by 0x20 to 0x380 and flips sign.
+// the four after the leaf's and back as a counter climbs by 0x20 to 0x380 and flips sign.
 void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_sealed_door") : nullptr;
   if (!set || !set->has_frame(1)) return;
@@ -3803,7 +3805,7 @@ void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
   if (d.step == RedDoor::Closed && !plain) {
     const SpriteSet::Part& part = set->frames[2][0];
     const int counter = (d.glow * 0x20 + 0x3A0) % 0x740 - 0x3A0;
-    const auto* pal = g_sprite_bank->palettes.find(0x233 + std::abs(counter) / 256);
+    const auto* pal = g_sprite_bank->palettes.find(part.palette + std::abs(counter) / 256);
     if (!pal) return;
     for (int yy = 0; yy < part.h; ++yy) {
       const int sy = d.y - 0x24 + yy - cam_y;
@@ -3818,7 +3820,7 @@ void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
     return;
   }
   const SpriteSet::Part& tex = set->frames[1][0];
-  const LeafTexture lt{plain ? 0x21B : 0x232, 3, 0x45, 0, 0};
+  const LeafTexture lt{tex.palette, 3, 0x45, 0, 0};
   const int a = d.angle;
   const int c = (icos(a) * 32) >> 12, sn = (isin(a) * 6) >> 12;
   const int turn = (a & 0x3FF) >> 4;

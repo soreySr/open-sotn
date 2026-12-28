@@ -18,6 +18,7 @@ namespace rq::play {
 struct RouteResult {
   bool finished = false;     // he has been taken up to the reversed castle
   int rooms = 0, helps = 0, blows = 0, relics = 0;
+  int cleared = 0;           // rooms where the enemies had to be beaten for him to keep to his way
   uint32_t frames = 0;       // played
 };
 // `notes`: a file to keep a running account in ("" none).

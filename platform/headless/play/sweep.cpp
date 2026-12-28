@@ -50,6 +50,7 @@ struct Watch {
   bool primed = false;
   std::array<int, 4> area{};  // the locks' area, and frames since it changed
   int since = 999;
+  int hx = 0, hy = 0;  // where he was
   std::set<std::string> said;
   int faults = 0;
 
@@ -75,7 +76,11 @@ struct Watch {
     since = g.camera_area() == area ? since + 1 : 0;
     area = g.camera_area();
     // (A lock moves the view a little way, then sets it: worth a look only.)
-    if (primed && (std::abs(g.view_x() - vx) > 24 || std::abs(g.camera_y() - vy) > 24))
+    // Nor is it a jump when he was moved that far himself.
+    const int by_x = std::abs(g.view_x() - vx) - std::abs(px(g) - hx), by_y = std::abs(g.camera_y() - vy) - std::abs(py(g) - hy);
+    hx = px(g);
+    hy = py(g);
+    if (primed && (by_x > 24 || by_y > 24))
       say(since < 20 ? Finding::Look : Finding::Fault, g, std::string(since < 20 ? "at a camera lock " : "") + "the picture jumps " + std::to_string(std::max(std::abs(g.view_x() - vx), std::abs(g.camera_y() - vy))) + " px in one frame");
     vx = g.view_x();
     vy = g.camera_y();
@@ -157,6 +162,7 @@ struct Tour {
 }  // namespace
 
 void check_camera(Game& g, int room, const Speed& speed, const Tell& tell) {
+  start_fresh(g);
   const Room r = g.world_room(room);
   struct Shape { Aspect a; const char* name; };
   std::vector<Shape> shapes{{DEFAULT_ASPECT, "wide"}};
@@ -208,6 +214,7 @@ static bool goes_on(const Game& g, const Room& r, const Opening& o, int x) {
 }
 
 void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
+  start_fresh(g);
   const Room r = g.world_room(room);
   const int w = r.pixel_width(), h = r.pixel_height();
   // Over an edge at `along`; how it went.
@@ -252,8 +259,9 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
     return false;
   };
   int good = 0;
-  for (const Opening& o : openings(r)) {
+  for (Opening o : openings(r)) {
     if (o.dir_y < 0 && !leads_on(g, r, o)) continue;  // open sky
+    if (!Reach::known().trim(room, o)) continue;      // emptiness behind the walls
     int along = o.dir_x ? std::min(o.to - 24, o.from + 200) : (o.from + o.to) / 2;
     if (o.dir_y) {
       // Where the hole goes on beyond the edge.
@@ -327,10 +335,11 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
 }
 
 void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
+  start_fresh(g);
   const Room r = g.world_room(room);
   std::vector<Opening> ways;
-  for (const Opening& o : openings(r))
-    if (leads_on(g, r, o)) ways.push_back(o);
+  for (Opening o : openings(r))
+    if (leads_on(g, r, o) && Reach::known().trim(room, o)) ways.push_back(o);
   if (ways.empty()) return;
   Relics all;
   for (int n = 0; n < 30; ++n) all.obtain(n);

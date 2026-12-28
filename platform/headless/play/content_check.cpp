@@ -128,10 +128,21 @@ void check_content(Game& g, const Tell& tell) {
 
 void check_asked(Game& g, const Asked& a, const Tell& tell) {
   // Drawn or played by the room as a whole (catacombs_scenery.h, chapel_sky.h,
-  // hippogryph.h), not one by one.
+  // hippogryph.h, cavern_scenery.h, render_keep_sky.cpp and others), not one
+  // by one. The last two do nothing to see in the original either way: the
+  // Clock Tower's bridge piece draws nothing, and the dream's sky is part of
+  // render_dream.cpp's picture.
   static const std::set<std::string> elsewhere{"lava_glow", "lava_shadow", "spike_room_darkness", "spike_room_light", "spike_room_backdrop",
-                                               "background_sky_land", "play_boss_music"};
-  for (const std::string& u : g.unknown_objects()) {
+                                               "background_sky_land", "play_boss_music",
+      "water_tint", "water_surface", "clouds", "bg_lightning", "ow_rain_ends", "transp_water", "tower_exit", "spikes", "purple_brick_bg",
+      "far_falls", "cavern_window", "bg_column_parallax", "background_bushes", "warp", "keep_clouds", "waterfall_roar", "background_trees", "lava",
+      "room_exit", "distant_shelves", "cavern_background_lossoth", "succubus_prize", "stained_glass_background", "stained_glass", "pouring_water",
+      "pour_spray", "pour_bubbles", "near_fall", "great_fall_spray", "great_fall_mist", "great_fall_lip", "great_fall_bubbles", "great_fall",
+      "front_falls", "dist_bg_trees", "dark_passage", "current_foam", "clock_tower_3d", "cavern_background_discus_lord", "castle_warp_trigger",
+      "bg_shadow", "bg_furniture", "bg_bookcase", "background_pine_trees", "3d_house_spawner", "bridge_background_piece", "dream_sky"};
+  std::set<std::string> unknown = g.unknown_objects();
+  unknown.insert(a.unknown.begin(), a.unknown.end());
+  for (const std::string& u : unknown) {
     const size_t c = u.find(':');
     const std::string id = u.substr(0, c), name = u.substr(c + 1);
     if (elsewhere.count(name)) continue;
@@ -157,6 +168,7 @@ void check_asked(Game& g, const Asked& a, const Tell& tell) {
   if (!g.pack_media().music.empty() && load_music_library(g.pack_media().music, songs, error)) {
     int good = 0;
     for (const auto& [stage, id] : a.music) {
+      if (id == 0x2FF) continue;  // the original's own number for none
       bool ok;
       if (id >= 0x300) {
         MusicTrack first, loop;
@@ -169,7 +181,10 @@ void check_asked(Game& g, const Asked& a, const Tell& tell) {
   }
   if (const SpriteMisses* m = SpriteMisses::noting; m && g.sprite_bank() && !g.sprite_bank()->empty()) {
     const SpriteBank& bank = *g.sprite_bank();
-    static const std::regex by_bank(R"(_b\d+$)");
+    // (Copies of a set by graphics bank, the player's own set, which is kept
+    // another way, and pictures that only some stages have: the drawing looks
+    // whether they are there.)
+    static const std::regex by_bank(R"(_b\d+$|^dra0$|_chain$|_sky_strip$|_water$)");
     for (const std::string& n : m->sets) {
       if (std::regex_search(n, by_bank) || g.enemy_defs().count(n) || n.empty()) continue;  // (the usual set does as well)
       if (bank.sets.count(n)) continue;

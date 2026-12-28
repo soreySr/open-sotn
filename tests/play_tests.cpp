@@ -197,6 +197,41 @@ static void test_doors_check() {
     check_doors(g, 0, {}, keep);
     CHECK(count(Finding::Fault, "leads nowhere") == 1, "so is a hole in the floor over nothing:%s", all_of_it().c_str());
   }
+  {
+    // A hollow under the floor that no one can get into, open at the bottom:
+    // no concern of anyone's. The door beside it still is.
+    Room c = box("t_00", 2, 2, 0, 0), walled = box("t_01", 1, 2, 2, 0);
+    fill(c, 0, 14, c.width, 16, col::BLOCK);
+    fill(c, 1, 18, c.width - 1, c.height, 0);
+    fill(c, c.width - 1, 10, c.width, 14, 0);
+    c.spawn_ty = 12;
+    Game g;
+    g.set_world({c, walled}, 0);
+    found.clear();
+    check_doors(g, 0, {}, keep);
+    CHECK(count(Finding::Fault, "leads nowhere") >= 1, "without knowing where he can get to it is told");
+    Game fresh;
+    fresh.set_world({c, walled}, 0);
+    Reach::known().find(fresh);
+    CHECK(Reach::known().here(0, 100, 190) && !Reach::known().here(0, 100, 400), "he can get about above, not below");
+    found.clear();
+    check_doors(g, 0, {}, keep);
+    CHECK(count(Finding::Fault, "leads nowhere") == 0 && count(Finding::Fault, "inside a wall") == 1, "only the door that he can reach:%s", all_of_it().c_str());
+    Reach::known() = {};
+  }
+}
+
+// What was done before a saved game was loaded has no part in it.
+static void test_same_twice_check() {
+  Room r = box("t_00", 2, 1, 0, 0);
+  Game g;
+  g.set_world({r}, 0);
+  found.clear();
+  for (int k = 0; k < 6; ++k) {
+    check_same_twice(g, 0, keep);
+    for (int n = 0; n < 7 + k * 3; ++n) g.step(InputFrame{uint16_t(n % 3 ? BTN_RIGHT : BTN_LEFT)});
+  }
+  CHECK(faults() == 0, "the same buttons, the same game:%s", all_of_it().c_str());
 }
 
 static void test_things_check() {
@@ -335,6 +370,7 @@ int main() {
   test_traps_check();
   test_camera_check();
   test_doors_check();
+  test_same_twice_check();
   test_things_check();
   test_route();
   test_whole_way();

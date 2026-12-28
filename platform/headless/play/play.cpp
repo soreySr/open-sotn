@@ -108,6 +108,7 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
   misses = {};
   SpriteMisses::noting = &misses;
   asked() = {};
+  Reach::known().find(g);
 
   struct Job { int check, room; };  // check -1: the route
   std::vector<Job> jobs;
@@ -136,79 +137,84 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
   check_content(g, [&](const Finding& x) { all.push_back(x); });
 
 #ifdef REQUIEM_PLAY_FORKS
-  // A process each, taking turns at the list, so that a crash costs one job.
-  // The route, which is long, has one to itself.
-  const int hands = std::clamp(o.workers > 0 ? o.workers : int(std::thread::hardware_concurrency()), 1, 64), workers = hands + 1;
-  std::vector<std::vector<int>> share{size_t(workers)};
-  int turn = 0;
-  for (size_t k = 0; k < jobs.size(); ++k) share[size_t(jobs[k].check < 0 ? hands : turn++ % hands)].push_back(int(k));
-  std::vector<size_t> from(size_t(workers), 0);
-  std::vector<int> tries(size_t(workers), 0);
-  std::map<pid_t, int> busy;
-  const auto part = [&](int w, int t) { return out / "work" / ("part_" + std::to_string(w) + "_" + std::to_string(t) + ".part"); };
-  const auto start = [&](int w) {
+  // A process for each job, so that a crash costs one and none finds the game
+  // as another left it; as many at a time as asked for, and one more for the
+  // route, which is long.
+  const size_t hands = size_t(std::clamp(o.workers > 0 ? o.workers : int(std::thread::hardware_concurrency()), 1, 64)) + (o.route ? 1 : 0);
+  std::map<pid_t, size_t> busy;
+  const auto part = [&](size_t k) { return out / "work" / ("job_" + std::to_string(k) + ".part"); };
+  const auto start = [&](size_t k) {
     std::fflush(nullptr);
     const pid_t pid = fork();
-    if (pid) { if (pid > 0) busy[pid] = w; return pid > 0; }
-    FILE* to = std::fopen(part(w, tries[size_t(w)]).string().c_str(), "w");
+    if (pid) { if (pid > 0) busy[pid] = k; return pid > 0; }
+    FILE* to = std::fopen(part(k).string().c_str(), "w");
     if (!to) _exit(3);
     int shot = 0;
-    for (size_t k = from[size_t(w)]; k < share[size_t(w)].size(); ++k) {
-      const int at = share[size_t(w)][k];
-      const Job& j = jobs[size_t(at)];
-      std::fprintf(to, "@%zu\n", k);
+    const Job& j = jobs[k];
+    alarm(j.check < 0 ? 3000 : 240);
+    run(g, j, [&](const Finding& x) {
+      std::fprintf(to, "%s\n", to_line(x).c_str());
       std::fflush(to);
-      alarm(j.check < 0 ? 3000 : 240);
-      run(g, j, [&](const Finding& x) {
-        std::fprintf(to, "%s\n", to_line(x).c_str());
-        std::fflush(to);
-        if (x.kind == Finding::Fault && shot < 40) {
-          Framebuffer fb(g.view_width(), SCREEN_H);
-          g.render(fb);
-          std::string n = "fault_" + (x.room.empty() ? "castle" : x.room) + "_" + x.what + "_" + std::to_string(w) + "_" + std::to_string(shot++) + ".png";
-          std::replace(n.begin(), n.end(), ' ', '-');
-          write_png((out / "pictures" / n).string(), fb, 2);
-        }
-      });
-    }
+      if (x.kind == Finding::Fault && shot < 3) {
+        Framebuffer fb(g.view_width(), SCREEN_H);
+        g.render(fb);
+        std::string n = "fault_" + (x.room.empty() ? "castle" : x.room) + "_" + x.what + "_" + std::to_string(shot++) + ".png";
+        std::replace(n.begin(), n.end(), ' ', '-');
+        write_png((out / "pictures" / n).string(), fb, 2);
+      }
+    });
     alarm(0);
-    check_asked(g, asked(), [&](const Finding& x) { std::fprintf(to, "%s\n", to_line(x).c_str()); });
+    // What was asked of the content, for check_asked() at the end.
+    for (const auto& [stage, id] : asked().sounds) std::fprintf(to, "?s %d %s\n", id, stage.c_str());
+    for (const auto& [stage, id] : asked().music) std::fprintf(to, "?m %d %s\n", id, stage.c_str());
+    for (const std::string& u : g.unknown_objects()) std::fprintf(to, "?u 0 %s\n", u.c_str());
+    for (const std::string& n : misses.sets) std::fprintf(to, "?p 0 %s\n", n.c_str());
+    for (const auto& [set, frame] : misses.frames)
+      for (const auto& [n, have] : g.sprite_bank()->sets)
+        if (&have == set) std::fprintf(to, "?f %d %s\n", frame, n.c_str());
     std::fprintf(to, "@end\n");
     std::fclose(to);
     _exit(0);
   };
-  for (int w = 0; w < workers; ++w)
-    if (!share[size_t(w)].empty() && !start(w)) { error = "no process could be started"; return -1; }
-  while (!busy.empty()) {
+  size_t next = 0;
+  while (next < jobs.size() || !busy.empty()) {
+    while (next < jobs.size() && busy.size() < hands) {
+      if (!start(next)) { error = "no process could be started"; return -1; }
+      ++next;
+    }
     int status = 0;
     const pid_t pid = wait(&status);
     if (pid < 0) break;
     const auto it = busy.find(pid);
     if (it == busy.end()) continue;
-    const int w = it->second;
+    const size_t k = it->second;
     busy.erase(it);
-    std::ifstream in(part(w, tries[size_t(w)]));
+    std::ifstream in(part(k));
     std::string line;
-    size_t last = from[size_t(w)];
     bool end = false;
     while (std::getline(in, line)) {
       if (line == "@end") end = true;
-      else if (!line.empty() && line[0] == '@') last = size_t(std::atoi(line.c_str() + 1));
-      else if (from_line(line, f)) all.push_back(f);
+      else if (line.size() > 3 && line[0] == '?') {
+        char* rest = nullptr;
+        const int n = int(std::strtol(line.c_str() + 3, &rest, 10));
+        const std::string name = *rest ? rest + 1 : "";
+        if (line[1] == 's') asked().sounds.insert({name, n});
+        else if (line[1] == 'm') asked().music.insert({name, n});
+        else if (line[1] == 'u') asked().unknown.insert(name);
+        else if (line[1] == 'p') misses.sets.insert(name);
+        else if (g.sprite_bank() && g.sprite_bank()->sets.count(name)) misses.frames.insert({&g.sprite_bank()->sets.at(name), n});
+      } else if (from_line(line, f)) all.push_back(f);
     }
     if (end) continue;
-    const Job& j = jobs[size_t(share[size_t(w)][last])];
+    const Job& j = jobs[k];
     const bool slow = WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM;
     all.push_back({slow ? Finding::Missed : Finding::Fault, name(j), j.check < 0 ? "" : g.world_room(j.room).id, 0, 0, 1,
                    slow ? "took too long and was stopped" : "the game crashes here"});
-    from[size_t(w)] = last + 1;
-    ++tries[size_t(w)];
-    start(w);  // (also with nothing left: what was asked for is told at the end)
   }
 #else
   for (const Job& j : jobs) run(g, j, [&](const Finding& x) { all.push_back(x); });
-  check_asked(g, asked(), [&](const Finding& x) { all.push_back(x); });
 #endif
+  check_asked(g, asked(), [&](const Finding& x) { all.push_back(x); });
   SpriteMisses::noting = nullptr;
 
   int faults = 0;

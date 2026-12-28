@@ -3119,6 +3119,8 @@ void Game::reset() {
   confession_bells_ = false;
   effects_.clear();
   rng_ = 0x2545F491u;
+  commands_ = HandCommands{};  // half a move put in before is no part of this game
+  if (loading_ && !loading_->room.empty()) flags_stage_.clear();  // a saved game: its stage starts anew, gears, bridge and lift as at first
   armor_lord_beaten_ = false;
   beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
   // A loaded game: what it remembers is in place before the room's objects

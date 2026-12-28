@@ -5,8 +5,8 @@ Read `CLAUDE.md` first (the project rules), then this note, then the
 
 ## Done 2026-12-28: the test play: the camera, the disc's tables and a test player
 
-Branch `test-player`, on top of `main-castle` (61fc0b4). The importer writes
-nothing new: version 60 still. Written and tested without a disc.
+Branch `test-player`, on top of `main-castle` (61fc0b4). Importer version 61:
+pictures added (below). Written and tested without a disc.
 
 **To run it, one command on a computer with the disc:**
 
@@ -21,6 +21,22 @@ beside them and the route step by step in `route.txt`. Later runs need no .cue;
 `PLAY_QUICK=1` stops after the first pass. Text may be passed on; pictures show
 the game's art and stay on that computer.
 
+- **After the first run with a disc** (Dec 28: 365 rooms, 599 faults told, the
+  route stopped in the Castle Entrance). Most came from the test player: one
+  room's checks left the game changed for the next (each has a process of its
+  own now, and goes back to the start of a game for each thing); it tried the
+  edges of the emptiness between walls (`Reach` finds what hangs together with
+  the start); and the music number 0x2FF is the original's own for none. Real,
+  and mended: the blue doors of the Marble Gallery and the Royal Chapel had no
+  picture (their rects in `sprites.json`, a leaf in each stage's own colours);
+  the sky by the Hippogryph (bo5's `sky_land`, `sky_clouds`); the Hunting
+  Girl's spirit in the Colosseum; the Corpseweed's stalk in the Abandoned Mine
+  and the Catacombs (the Mine's page and colours are its own); the Northern
+  Channel's water and mermen were silent (`Game::sound_stage()`: a stage with
+  "sprites_like" plays from that stage's bank); half a move put in, and the
+  Clock Tower's gears, lived through a load. Two of `core_tests`' checks took
+  for granted that no tables were loaded. **To do: a second run**, then what it
+  tells.
 - **Building on a Mac**: a name in `familiar_faerie.cpp` was a macro of
   Apple's math.h (now `SING_POSE`). Everything was compiled here with clang and
   libc++ and Apple's macro names defined; no other clash. That showed one more

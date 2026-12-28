@@ -42,6 +42,9 @@ bool held(const Game& g);
 // He is alone with the game: steps until nothing holds it (at most `most`
 // frames, tapping Start when a talk can be skipped). False: it never let go.
 bool wait_free(Game& g, int most = 1500);
+// Remembers the game as it is now: set_down() goes back to it each time, so
+// that nothing done before (a relic had, a candle broken) changes a check.
+void start_fresh(Game& g);
 // Into a room at a place with all he has and has done, as a loaded game.
 void put_in(Game& g, int room, int x, int y);
 bool set_down(Game& g, int room, int x, int y, bool all_open);  // puts him in a room at a place; false: he can't be there
@@ -64,6 +67,7 @@ void check_content(Game& g, const Tell& tell);
 struct Asked {
   std::set<std::pair<std::string, int>> sounds;  // stage, effect
   std::set<std::pair<std::string, int>> music;   // stage, song
+  std::set<std::string> unknown;                 // room:object, as Game::unknown_objects()
 };
 Asked& asked();
 void note_sounds(Game& g);
@@ -74,5 +78,23 @@ void check_same_twice(Game& g, int room, const Tell& tell);
 struct Opening { int dir_x = 0, dir_y = 0, from = 0, to = 0; };  // px along the edge
 std::vector<Opening> openings(const Room& r);
 bool leads_on(const Game& g, const Room& r, const Opening& o);   // a room or another stage lies beyond
+
+// The parts of the castle that hang together with where a game starts (or
+// with a thing to take or a candle to break), by where his body fits and what
+// lies over each edge. The rest is emptiness between walls that no one can
+// get into, and what its edges lead to doesn't matter. Made once, by play();
+// until then everything counts.
+class Reach {
+ public:
+  static Reach& known();
+  void find(const Game& g);
+  // Whether he can come by that opening; keeps only the part he can come by.
+  bool trim(int room, Opening& o) const;
+  bool here(int room, int x, int y) const;
+ private:
+  static constexpr int CELL = 8;
+  struct Map { int w = 0, h = 0; std::vector<uint8_t> fits, had; };
+  std::vector<Map> rooms_;
+};
 
 }  // namespace rq::play

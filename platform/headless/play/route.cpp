@@ -199,10 +199,18 @@ struct Route {
         continue;
       }
       lost = 0;
+      // Three goes among the enemies as they are; after that they are beaten
+      // and can't touch him on his way: it's the way that is being tried.
+      const bool alone = n >= 3;
+      if (alone && !boss_here()) {
+        if (n == 3) { ++done.cleared; note("(enemies out of the way in " + g.room().id + ")"); }
+        g.beat_everything();
+      }
       const std::vector<uint16_t> pads = s.pads(s.goal());
       const std::vector<std::pair<int, int>> path = s.path(s.goal());
       bool off = false;
       for (size_t k = 0; k < pads.size() && !off; ++k) {
+        if (alone) g.mutable_player().invincible_timer = std::max<int>(g.player().invincible_timer, 4);
         step(pads[k]);
         if (g.room_changes() != changes || g.in_room_transition()) { settle(); return Got::Away; }
         if (held(g)) off = true;
@@ -456,10 +464,37 @@ struct Route {
       went.insert(way);
       add_port(" from " + r.id);
     }
-    for (const Opening& o : openings(r)) {
+    for (Opening o : openings(r)) {
       const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
-      if (leads_on(g, r, o) && !went.count(way)) ports[which].left_over = true;
+      if (leads_on(g, r, o) && Reach::known().trim(port.room, o) && !went.count(way)) ports[which].left_over = true;
     }
+  }
+
+  // How close to a way out he can get by himself, from wherever he has come
+  // into its room, and what is there: for whoever reads the report.
+  std::string how_near(int room, const Opening& o) {
+    const Room& r = g.world_room(room);
+    const int ox = o.dir_x < 0 ? 0 : o.dir_x > 0 ? r.pixel_width() : (o.from + o.to) / 2;
+    const int oy = o.dir_y < 0 ? 0 : o.dir_y > 0 ? r.pixel_height() : std::max(o.from + 20, o.to - 24);
+    int best = 1 << 30, bx = 0, by = 0, places = 0;
+    std::string from;
+    for (const Port& p : std::vector<Port>(ports)) {
+      if (p.room != room || !to_port(p)) continue;
+      const Search s(g.room(), g.relics(), g.player(), options());
+      places += s.places();
+      from += (from.empty() ? "" : " and ") + std::to_string(p.x) + "," + std::to_string(p.y);
+      for (int k = 0; k < s.places(); ++k) {
+        const int x = fx_floor(s.place(k).x), y = fx_floor(s.place(k).y), d = std::abs(x - ox) + std::abs(y - oy);
+        if (d < best) { best = d; bx = x; by = y; }
+      }
+    }
+    std::string t = "from " + from + " he gets as near as " + std::to_string(bx) + "," + std::to_string(by) + " of the way out's " + std::to_string(o.from) + "-" + std::to_string(o.to) +
+                    " (" + std::to_string(places) + " places)";
+    std::string things;
+    for (const Room::Object& n : r.objects)
+      if (n.mode != 0x8000 && n.name != "breakable" && std::abs(n.x - bx) < 100 && std::abs(n.y - by) < 100) things += (things.empty() ? "" : ", ") + n.name;
+    if (!things.empty()) t += ", by " + things;
+    return t;
   }
 
   // Stuck: over the nearest edge he couldn't get to, into a room he hasn't
@@ -469,9 +504,11 @@ struct Route {
     if (done.helps >= 60) return false;
     for (const Port& p : std::vector<Port>(ports)) {
       const Room r = g.world_room(p.room);
-      for (const Opening& o : openings(r)) {
+      for (Opening o : openings(r)) {
         const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
-        if (went.count(way) || !leads_on(g, r, o) || !helped.insert(way).second) continue;
+        if (went.count(way) || !leads_on(g, r, o) || !Reach::known().trim(p.room, o) || !helped.insert(way).second) continue;
+        if (!to_port(p)) continue;
+        const std::string near = how_near(p.room, o);
         if (!to_port(p)) continue;
         const int along = o.dir_x ? std::min(o.to - 24, o.from + 200) : (o.from + o.to) / 2;
         const uint32_t changes = g.room_changes();
@@ -485,8 +522,9 @@ struct Route {
         const std::string side = o.dir_x < 0 ? "left" : o.dir_x > 0 ? "right" : o.dir_y < 0 ? "top" : "bottom";
         ++done.helps;
         story("HELP: found no way by himself out of " + r.id + " at the " + side + "; set down in " + where());
+        note(near);
         tell({Finding::Look, "route", r.id, o.dir_x < 0 ? 4 : o.dir_x > 0 ? r.pixel_width() - 4 : along, o.dir_x ? along : o.dir_y < 0 ? 4 : r.pixel_height() - 4, 1,
-              "the test player found no way of its own out at the " + side + " with the relics it had"});
+              "the test player found no way of its own out at the " + side + " with the relics it had: " + near});
         add_port(" (helped)");
         return true;
       }
@@ -552,7 +590,7 @@ RouteResult play_route(Game& g, const Speed& s, const std::string& notes, const 
   const uint32_t sec = d.frames / 60;
   r.story((d.finished ? "Reached the way into the reversed castle: " : r.time_up() ? "Time was up before the end: " : "Did not reach the way into the reversed castle: ") +
           std::to_string(d.rooms) + " rooms, " + std::to_string(d.relics) + " relics, " + std::to_string(d.helps) + " times helped, " +
-          std::to_string(d.blows) + " killing blows given, " + std::to_string(sec / 60) + " minutes of play. His health never ran out: the test player kept it full.");
+          std::to_string(d.blows) + " killing blows given, enemies cleared off his way " + std::to_string(d.cleared) + " times, " + std::to_string(sec / 60) + " minutes of play. His health never ran out: the test player kept it full.");
   return d;
 }
 

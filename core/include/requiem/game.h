@@ -406,6 +406,12 @@ class Game {
   // parameter 1) plays the quiet intro wind until the player gets past
   // x 0x300 there, as the original's lightning object does.
   int music_id() const;
+  // The stage whose own sound bank its effects play from: the room's, or the
+  // one a pack's stage draws like ("sprites_like": it borrows its enemies).
+  const std::string& sound_stage() const {
+    const auto it = stage_look_.find(room_.stage);
+    return it == stage_look_.end() ? room_.stage : it->second;
+  }
   // The tune kept as notes that plays beside it (Mixer::play_sequence); 0 none.
   int tune_id() const;
   // How loud the music stream plays, 0-128 (a scene fading the music out).

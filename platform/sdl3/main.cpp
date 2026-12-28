@@ -741,7 +741,7 @@ int main(int argc, char** argv) {
         std::lock_guard<std::mutex> hold(audio->lock);
         for (int s : sounds) {
           const int volume = (s >> 16) & 0xFF, pan = ((s >> 24) & 0xFF) ? ((s >> 24) & 0xFF) - 9 : 0;
-          audio->mixer.play(audio->library, s & 0xFFFF, game->room().stage, volume ? volume : 127, pan);
+          audio->mixer.play(audio->library, s & 0xFFFF, game->sound_stage(), volume ? volume : 127, pan);
         }
       }
       // Music: when the game asks for another song, load it in the background
