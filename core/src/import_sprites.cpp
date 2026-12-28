@@ -24,6 +24,7 @@
 #include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/json.h"
+#include "requiem/stage_file.h"
 #include "requiem/weapons.h"
 
 namespace rq {
@@ -368,12 +369,20 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
     // Pictures cut straight from the texture pages: frame 0 empty, then one
     // rectangle a frame.
     for (const auto& [name, rects] : scfg["rects"].o) {
-      // A bank by number, or "set N": whichever bank set N's pictures came from.
+      // A bank by number; "set N": whichever bank set N's pictures came from;
+      // or "object N": the bank of the room objects of type N stand in.
       const Json& which = scfg["rect_banks"][name];
       int bank = which.is_number() ? which.as_int() : 2;
       if (which.is_string() && which.s.rfind("set ", 0) == 0) {
         const auto it = set_banks.find(which.s.substr(4));
         if (it != set_banks.end()) bank = it->second;
+      }
+      if (which.is_string() && which.s.rfind("object ", 0) == 0) {
+        StageFile layout;
+        std::string why;
+        const int found = layout.parse(program, why) ? layout.bank_with_object(std::stoi(which.s.substr(7))) : -1;
+        if (found >= 0) bank = found;
+        std::printf("sprites: %s %s from graphics bank %d%s\n", stage.c_str(), name.c_str(), bank, found >= 0 ? "" : " (a guess: no room has the object)");
       }
       const Vram& v = stage_vram(bank);
       std::vector<Frame> frames(1);

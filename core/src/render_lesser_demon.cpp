@@ -202,6 +202,9 @@ void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], i
         } else if (blend == QUAD_SUB) {
           const uint32_t was = fb.get(x, y);
           fb.put(x, y, rgb(clamp8(red(was) - r), clamp8(green(was) - g), clamp8(blue(was) - bl)));
+        } else if (blend == QUAD_MIX) {
+          const uint32_t was = fb.get(x, y);
+          fb.put(x, y, rgb(uint8_t((red(was) + clamp8(r)) / 2), uint8_t((green(was) + clamp8(g)) / 2), uint8_t((blue(was) + clamp8(bl)) / 2)));
         } else if (blend == QUAD_HALF) {
           const uint32_t was = fb.get(x, y);
           fb.put(x, y, rgb(clamp8((red(was) + r) / 2), clamp8((green(was) + g) / 2), clamp8((blue(was) + bl) / 2)));

@@ -88,9 +88,11 @@
    "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x20"], "4": [null, "0x48"], "5": [null, "0x49"], "7": [null, "0x48"], "8": [null, "0x4B"], "9": [null, "0x4A"], "10": [null, "0x4F"], "11": [null, "0x48"], "12": [null, "0x54"], "13": [null, "0x51"], "14": [null, "0x5B"], "15": [null, "0x48"]}
   },
   "top": {
-   "_about": "Castle Keep: overlay sets 1 the stage's own objects, 2 (kept the way Alucard's pictures are), 4 and 5 the actors of the scene after Richter, 3 Flea Rider, 6 the breakables, 7 Axe Knight (blue); the little lifts' rope and the lifts' glow from page 14; the stage-name banner from page 17 (its room's bank, 1). Page shifts from the stage's set-up table (EInit), the breakable table and the scene's actors; banks left to the first that fills every block.",
-   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "keep_rope": [[14, 56, 48, 8, 7, "0xD1"], [14, 64, 49, 8, 6, "0xD1"]], "keep_glow": [[14, 64, 112, 32, 16, "0xD2"]]},
-   "rect_banks": {"stage_name": 1, "keep_rope": "set 1", "keep_glow": "set 1"},
+   "_about": "Castle Keep: overlay sets 1 the stage's own objects, 2 (kept the way Alucard's pictures are), 4 and 5 the actors of the scene after Richter, 3 Flea Rider, 6 the breakables, 7 Axe Knight (blue); the little lifts' rope and the lifts' glow from page 14; the stage-name banner from page 17 (its room's bank, 1). The clock tower, the moon and the eight clouds behind the great hall from page 15, as the graphics bank of the room they stand in leaves it. Page shifts from the stage's set-up table (EInit), the breakable table and the scene's actors; banks left to the first that fills every block.",
+   "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "keep_rope": [[14, 56, 48, 8, 7, "0xD1"], [14, 64, 49, 8, 6, "0xD1"]], "keep_glow": [[14, 64, 112, 32, 16, "0xD2"]],
+   "keep_tower": [[15, 0, 0, 232, 128, "0x44"]], "keep_moon": [[15, 0, 128, 102, 124, "0x46"]],
+   "keep_clouds": [[15, 129, 193, 62, 30, "0x4A"], [15, 129, 225, 62, 30, "0x4A"], [15, 129, 193, 62, 30, "0x4A"], [15, 129, 225, 62, 30, "0x4A"], [15, 129, 129, 62, 32, "0x48"], [15, 129, 160, 62, 31, "0x48"], [15, 193, 129, 62, 32, "0x48"], [15, 193, 160, 62, 31, "0x48"]]},
+   "rect_banks": {"stage_name": 1, "keep_rope": "set 1", "keep_glow": "set 1", "keep_tower": "object 25", "keep_moon": "object 26", "keep_clouds": "object 26"},
    "sheet_sets": {"2": ["0x80182E44", "0x230"]},
    "sets": {"1": [null, "0x0"], "3": [null, "0x4B"], "4": [null, "0x46"], "5": [null, "0x48"], "6": [null, "0x5B"], "7": [null, "0x50"]}
   },

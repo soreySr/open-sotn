@@ -13,11 +13,49 @@ steps "To run on the Mac" in each section still stand; one import does for all.
 
 Still missing from the normal castle, found by going through the original's
 object lists:
-- The Castle Keep's backdrop: the turning clock tower (`clock_tower_3d`, top
-  type 25) and the clouds (`keep_clouds`, type 26). No code handles either.
 - The statue and block that close the chapel's short cut to Olrox's Quarters
   (dai types 25 and 26, castle flag NO2_TO_DAI_SHORTCUT).
 - Echo on sounds (sections below).
+
+## Done 2026-12-28: what stands behind the Castle Keep
+
+Branch `keep-backdrop`, on top of `main-castle`. **Importer version 46**: the
+disc is imported again. Written and tested without a disc.
+
+- `core/src/render_keep_sky.cpp` draws both of the Keep's objects, pictures
+  only, outside the state hash. `keep_clouds` (top type 26): a dark violet
+  sky, the moon fixed to the screen, and two sheets of clouds, overhead and
+  below, that slide and roll in. `clock_tower_3d` (type 25): the tower as a
+  solid, 25 textured faces. It doesn't turn by itself; the camera passing
+  shows more of one side. (That the 101 x 123 picture is the moon is read off
+  its shape and place, not seen.)
+- A wider view keeps the original's 256 px in the middle and fills the sides.
+- From the disc: eight `top.*` tables (TOP.BIN 0x1C64 to 0x20AC) and the rects
+  `keep_tower`, `keep_moon`, `keep_clouds` (page 15). `rect_banks` takes a new
+  form, "object N": the graphics bank of the room that object stands in.
+- Moon and clouds change palette every frame, as in the original. The original
+  also keeps only the low byte of a cloud's light, so the nearest row
+  overhead turns dark at its front edge for a moment as it rolls in, seen only
+  with the camera near the top of the room. `light()` does the same; to have it
+  stay bright instead, clamp there.
+- Tests: `tests/keep_sky_tests.cpp` (its own program).
+
+To run on the Mac:
+1. `requiem_disc import CUE CACHE` should print `sprites: top keep_tower from
+   graphics bank N`, and the same for `keep_moon` and `keep_clouds`, none with
+   "(a guess ...)": that would mean no room of the Keep has the object.
+2. In the cache's `tables.json`: `top.tower_roof` begins 128, 1 and ends 255;
+   `top.tower_walls` begins 128, 0 and ends 255; `top.tower_parts` begins
+   -2145903296; `top.cloud_sheets` is 7268, -32744, -320, 24, 7332, -32744,
+   320, 28. Anything else: the offsets in `game_tables.json` are off.
+3. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` (no line
+   should change: no scenario enters the Keep) and both stand-in sweeps.
+4. `grep -l clock_tower_3d CACHE/packs/*/rooms/top_*` names the rooms. Look at
+   them against the original: the tower's place and size, its clock face and
+   roof, the moon, which way the clouds roll, the flicker, the top of the
+   highest screen, and a wide window. Wrong pictures: page 15's bank (step 1).
+   Wrong colours: palettes 0x46 to 0x4B (moon, clouds) or those in
+   `top.tower_*_cuts`.
 
 ## Done 2026-12-28: the Talisman's ghosts (the "Axe Lord armor's burst")
 

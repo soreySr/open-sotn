@@ -84,6 +84,8 @@ the core tests guard the importer's output. A developer cache:
   pictures are bo6's sets in `sprites.json`, its numbers the `ric.*` game
   tables. `sheet_sets` there names sets kept as a list of pointers to
   records that cut their frames from a sheet (bo6 and top's Richter).
+  The Keep's clock tower, moon and clouds are done (`render_keep_sky.cpp`,
+  `top.*` game tables, rects `keep_tower`, `keep_moon`, `keep_clouds`).
 
 - **np3's enemies.** np3's 147 placed objects are imported and every enemy
   among them has its behaviour: Slogra and Gaibon's first meeting

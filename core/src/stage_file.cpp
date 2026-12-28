@@ -148,4 +148,13 @@ bool StageFile::parse(const std::vector<uint8_t>& bin, std::string& error) {
   return true;
 }
 
+int StageFile::bank_with_object(int type) const {
+  for (const Room& r : rooms) {
+    if (!r.is_room() || r.gfx <= 0 || r.layout < 0 || size_t(r.layout) >= layouts.size()) continue;
+    for (const Placement& p : layouts[size_t(r.layout)])
+      if (p.type == type) return r.gfx - 1;
+  }
+  return -1;
+}
+
 }  // namespace rq
