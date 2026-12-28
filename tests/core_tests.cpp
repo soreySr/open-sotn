@@ -1021,6 +1021,189 @@ static void test_clock_meeting() {
   CHECK(s.step == ClockMeeting::Turning, "skipping sends her straight off");
 }
 
+// Where each stage's dialogue tables are (cutscene.json): they lie end to end,
+// padded to 4 bytes, so a place that is off shows without the disc.
+static void test_cutscene_places() {
+  std::ifstream f(std::string(REQUIEM_CONTENT_DIR) + "/importer/cutscene.json", std::ios::binary);
+  const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  Json cfg;
+  std::string err;
+  CHECK(parse_json(text, cfg, err), "cutscene.json: %s", err.c_str());
+  int checked = 0;
+  for (const auto& [stage, t] : cfg["stages"].o) {
+    if (!t.has("names")) continue;
+    const auto at = [&t = t](const char* what) { return std::stoi(t[what].a[0].as_string(), nullptr, 0); };
+    const int portraits = at("portrait_palettes"), texts = at("text_palettes"), sweep = at("sweep"), names = at("names");
+    // Portrait palettes, two 16-bit places in video memory, then as many text palettes.
+    CHECK(sweep - texts == texts - portraits - 4, "%s: the sweep follows the text palettes", stage.c_str());
+    CHECK(names - sweep == 2 * t["sweep"].a[1].as_int(), "%s: the names follow the sweep", stage.c_str());
+    if (t.has("actor_anims")) CHECK(at("actor_anims") >= names + 4 * t["names"].a[1].as_int(), "%s: the poses come after the names", stage.c_str());
+    ++checked;
+  }
+  CHECK(checked >= 11, "every stage with tables (%d)", checked);
+}
+
+// Maria in the Royal Chapel (chapel_meeting.h): the actors by themselves,
+// then the whole scene in a made-up room with a made-up script.
+static CutsceneData made_up_chapel_talk() {
+  CutsceneData d;
+  const uint32_t script = 0x80183A94, events = 0x80183C16;
+  d.segments.push_back({script, {12, 0x83, 0x0C, 0xC1, 0x16,  // SET_EVENTS
+                                 16, 0,                       // until he is in his place
+                                 7, 60, 148, 5, 0, 0, 2, 2, 'H', 'i',
+                                 3, 60,                       // a pause
+                                 6, 8,                        // the page, then the box, put away
+                                 17, 1, 17, 2,                // she may go; the talk is over
+                                 18, 0}});
+  d.segments.push_back({events, {0, 1, 0, 1, 70, 0, 0, 0, 0,        // the guide
+                                 0, 1, 0, 2, 71, 0x10, 0, 0x0A, 7,  // Maria at 256, 167
+                                 0xFF, 0xFF}});
+  d.scripts.push_back(script);
+  d.speakers.push_back({0x258, 0x1A1, {}});
+  d.sweep.assign(72, 40);
+  d.anims = {{4, 28, 4, 29, 4, 30, 4, 31, 0xFF, 0},
+             {2, 32, 4, 33, 4, 34, 4, 35, 4, 36, 4, 37, 4, 38, 4, 39, 2, 32, 0, 0},
+             {8, 40, 8, 41, 96, 42, 0xFF, 0}};
+  return d;
+}
+
+static void test_chapel_meeting() {
+  using M = ChapelMeeting;
+  const CutsceneData data = made_up_chapel_talk();
+  {
+    M m;
+    uint32_t flags = 0;
+    M::View v;
+    v.player_x = 420;
+    v.form_button = BTN_BAT;
+    m.spawn(M::kGuideId, 0, 0);
+    m.spawn(M::kMariaId, 256, 167);
+    int taps = 0;
+    for (uint16_t last = 0; v.clock < 8; ++v.clock) {
+      m.update(v, flags, data);
+      taps += m.pad == BTN_BAT && !last;
+      last = m.pad;
+    }
+    CHECK(taps == 4 && !flags && m.frame == 10, "a bat is told to turn back, over and over (%d)", taps);
+    v.form_button = 0;
+    m.update(v, flags, data);
+    CHECK(m.pad == BTN_LEFT, "then he is walked in");
+    v.player_x = M::kPlaceX;
+    m.update(v, flags, data);
+    CHECK(m.pad == 0 && m.place_x == M::kPlaceX && flags == M::F_IN_PLACE, "to his place");
+    flags = 0;  // as the script takes it
+    for (int i = 0; i < 48; ++i) m.update(v, flags, data);
+    CHECK(m.lead == M::kLeadTogether && m.place_x < 0, "the view slides over in 48 frames (%d)", m.lead);
+    for (int i = 0; i < 100; ++i) m.update(v, flags, data);
+    CHECK(m.act == M::Act::Waiting && m.holding(), "and waits for the talk");
+    flags |= M::F_LEAVING | M::F_TALKED;
+    int f = 0, freed = -1, landed = 0, steps = 0;
+    std::set<int> seen;
+    for (; f < 600 && m.here(); ++f) {
+      const M::Act before = m.act;
+      m.update(v, flags, data);
+      seen.insert(m.frame);
+      steps += int(m.sounds.size());
+      if (before == M::Act::Leaping && m.act == M::Act::Running) CHECK(fx_floor(m.y) == (landed++ ? 135 : 151), "on the step (%d)", fx_floor(m.y));
+      if (m.passed) flags &= ~uint32_t(M::F_PAST);  // even if a script takes it at once
+      if (freed < 0 && !m.holding()) freed = fx_floor(m.x);
+    }
+    CHECK(landed == 2 && fx_floor(m.x) > M::kGoneX && steps > 4, "two leaps, then away (%d, %d steps, %d frames)", landed, steps, f);
+    CHECK(freed > M::kPastX && freed < M::kGoneX && m.lead == M::kLeadAlone, "he is let go once she is past him (%d)", freed);
+    CHECK(seen.count(28) && seen.count(35) && seen.count(42), "turning, running, leaping");
+  }
+  // The room: its way in on the right, two steps down to the left.
+  std::string grid;
+  for (int y = 0; y < 16; ++y) {
+    std::string row(48, '.');
+    row[0] = '#';
+    for (int x = 0; x < 48; ++x)
+      if (y >= (x < 24 ? 12 : x < 29 ? 11 : 10)) row[size_t(x)] = '#';
+    if (y == 9) row[40] = 'P';
+    grid += row + "\n";
+  }
+  Room r = make_room(grid.c_str());
+  r.stage = "dai";
+  Room outside = r;  // the same floor, and nobody in it
+  r.id = outside.exit_right = "dai_00";
+  outside.id = r.exit_right = "dai_01";
+  r.objects.push_back({"cutscene_dialogue", 300, 128, 0});
+  const auto fresh = [&](Game& g, bool scripted) {
+    if (scripted) g.set_cutscene("dai", data);
+    g.set_world({r, outside}, 0);
+  };
+  {
+    Game g;
+    fresh(g, false);
+    run(g, 500, BTN_LEFT);
+    CHECK(px(g.player().x) < 100 && !g.chapel_meeting().active() && !g.castle_flags().has(UpperFlag::MetMariaDai),
+          "no script, no scene, and nothing remembered");
+  }
+  for (const bool skip : {false, true}) {
+    Game g;
+    fresh(g, true);
+    g.set_relics(Relics::for_testing());
+    run(g, 1, 0);
+    CHECK(!g.dialogue().active, "nothing until he comes near");
+    // In as mist, as through the grille.
+    int f = 0;
+    g.step(InputFrame{BTN_MIST});
+    CHECK(g.player().state == PlayerState::Mist, "as mist");
+    for (; f < 900 && !g.chapel_meeting().holding(); ++f) g.step(InputFrame{BTN_LEFT});
+    CHECK(g.chapel_meeting().holding() && px(g.player().x) > ChapelMeeting::kPlaceX, "the scene begins (%d)", px(g.player().x));
+    CHECK(g.view_extra() > 0 && std::abs(g.camera_x() - (300 + 0x40)) <= 6, "where the original's screen would bring it on, however wide the picture (%d)", g.camera_x());
+    Enemy still = make_enemy(EnemyKind::Walker, 700, 160);
+    g.add_entity(still);
+    const fx stood = g.enemies().back().x;
+    int widest = 0, end = -1, at_place = 0;
+    bool boxed = false, paused = false;
+    for (f = 0; f < 2500 && g.chapel_meeting().active(); ++f) {
+      const bool held = g.chapel_meeting().holding();
+      // Start skips once a box is open, and before that does nothing.
+      const uint16_t start = skip && f % 2 && !g.dialogue().skip ? BTN_START : 0;
+      g.step(InputFrame{uint16_t(held ? BTN_RIGHT | BTN_JUMP | start : 0)});
+      paused |= g.menu().active();
+      boxed |= g.dialogue().box == 2;
+      if (g.chapel_meeting().guide == ChapelMeeting::Guide::Showing) {
+        at_place += px(g.player().x) == ChapelMeeting::kPlaceX;
+        widest = std::max(widest, px(g.player().x) - g.camera_x());
+      }
+      if (held && g.chapel_meeting().holding()) CHECK(g.enemies().empty() || g.enemies().back().x == stood, "enemies hold still");
+      if (end < 0 && !g.dialogue().active) end = f;
+      if (f % 50 == 0) {  // drawn with stand-ins, it changes nothing
+        const uint64_t before = g.state_hash();
+        Framebuffer fb(g.view_extra() + ORIGINAL_SCREEN_W, SCREEN_H);
+        g.render(fb);
+        CHECK(g.state_hash() == before, "drawing leaves the scene alone");
+      }
+    }
+    CHECK(!g.chapel_meeting().active() && !g.dialogue().active && end > 0, "over in %d frames (skip %d)", f, skip);
+    CHECK(g.player().state != PlayerState::Mist && at_place > 0 && !paused, "himself again, in his place, his own buttons dead");
+    CHECK(skip || (boxed && widest == ChapelMeeting::kLeadTogether), "the view took them both in (%d)", widest);
+    CHECK(g.castle_flags().has(UpperFlag::MetMariaDai), "remembered");
+    SaveData back;
+    std::string err;
+    CHECK(save_from_text(save_to_text(g.make_save()), back, err) && back.castle.has(UpperFlag::MetMariaDai), "and kept in a save: %s", err.c_str());
+    CHECK(save_from_text("requiem_save 1\nupper 7\n", back, err) && !back.castle.has(UpperFlag::MetMariaDai) && back.castle.has(UpperFlag::Hippogryph),
+          "an older save hasn't met her, and keeps what it had");
+    // His own man again: to the far end, then up the steps and out.
+    run(g, 400, BTN_LEFT);
+    CHECK(px(g.player().x) < 60, "on to the ring (%d)", px(g.player().x));
+    const auto go_out = [&](int from) {
+      for (f = 0; f < 1500 && g.room_index() == from; ++f) g.step(InputFrame{uint16_t(BTN_RIGHT | (f % 60 < 20 ? BTN_JUMP : 0))});
+      return g.room_index() != from;
+    };
+    CHECK(go_out(0), "and out again (%d)", px(g.player().x));
+    CHECK(go_out(1), "and back in");
+    bool again = false;
+    for (f = 0; f < 600; ++f) {
+      g.step(InputFrame{BTN_LEFT});
+      again |= g.dialogue().active || g.chapel_meeting().active();
+    }
+    CHECK(g.room_index() == 0 && px(g.player().x) < 60 && !again, "she has been and gone (%d)", px(g.player().x));
+  }
+}
+
 // The Doppelganger (doppelganger.h): his blades and his room's door and blocks.
 static void test_doppelganger(bool have_tables) {
   DopFight f;
@@ -7082,6 +7265,8 @@ int main() {
   test_doppelganger(have_tables);
   test_maria_scene();
   test_clock_meeting();
+  test_cutscene_places();
+  test_chapel_meeting();
   test_center_chamber();
   test_sealed_door();
   if (have_tables) test_death_encounter();

@@ -376,6 +376,10 @@ either side he is walked in and turned to her, the script plays with its
 portraits and voice lines, and she runs off over the right ledge. It has its
 own copy of the room on the disc; after it, the ordinary clock room is there.
 
+Maria in the Royal Chapel, in the Silver Ring's room
+(`core/src/chapel_meeting.cpp`): once, the first time Alucard reaches it. He is
+walked in as himself, they talk, and she runs past him and out.
+
 Maria's gift, in the Center under Marble Gallery's clock room
 (`core/src/center_chamber.cpp`): standing on the platform carries Alucard
 up into her chamber, the dark clears, the stage's own script plays, and she

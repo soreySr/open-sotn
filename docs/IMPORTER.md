@@ -76,8 +76,9 @@ the core tests guard the importer's output. A developer cache:
   prizes, breakables, red door tiles, and names for every object type they
   place (`object_types.json`). The chapel's tower exits work (rooms that
   overlap on the map end where an exit stands, `Game::inner_right`). Next:
-  the chapel's sky and scenery, its enemies, mechanisms and Maria's scene,
-  the Hippogryph, the Keep. Richter's fight is done (`richter.cpp`): its
+  the chapel's sky and scenery, its enemies and mechanisms, the Hippogryph,
+  the Keep. Maria's talk in the chapel is done (`chapel_meeting.h`, script
+  `cutscene.json` "dai", her pictures overlay set 15 in palette 0x251). Richter's fight is done (`richter.cpp`): its
   pictures are bo6's sets in `sprites.json`, its numbers the `ric.*` game
   tables. `sheet_sets` there names sets kept as a list of pointers to
   records that cut their frames from a sheet (bo6 and top's Richter).

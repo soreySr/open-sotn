@@ -14,7 +14,7 @@ constexpr int kFamiliarSlot = 14;  // the first of its arms among an enemy's att
 // tongues.
 bool Game::led_by_scene() const {
   return run_.active || door_.active || red_door_control() || death_.active || maria_.walker || clock_meeting_.guide ||
-         hip_meeting_.guide || arena_scene_.guide || richter_scene_.guide || dream_scene_.holding() || dialogue_.active ||
+         hip_meeting_.guide || chapel_meeting_.holding() || arena_scene_.guide || richter_scene_.guide || dream_scene_.holding() || dialogue_.active ||
          librarian_.locked || warp_.holds_player() || mechanisms_.pad_active;
 }
 
