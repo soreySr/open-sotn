@@ -46,6 +46,7 @@ std::string save_to_text(const SaveData& s) {
   o << "requiem_save " << s.version << "\n";
   o << "name " << s.name << "\n";
   o << "icon " << s.icon << "\n";
+  if (s.mark) o << "mark " << s.mark << "\n";
   o << "level " << st.level << "\nexp " << st.exp << "\n";
   o << "hp " << st.hp << " " << st.hp_max << "\nmp " << st.mp << " " << st.mp_max << "\n";
   o << "hearts " << st.hearts << " " << st.hearts_max << "\ngold " << st.gold << "\n";
@@ -119,6 +120,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     if (key == "requiem_save") { header = true; ok = bool(v >> s.version); }
     else if (key == "name") s.name = val.substr(0, kNameLength);
     else if (key == "icon") ok = bool(v >> s.icon) && s.icon >= 0 && s.icon < 16;
+    else if (key == "mark") { ok = bool(v >> s.mark); s.mark &= SaveData::kCleared | SaveData::kReplay; }
     else if (key == "level") ok = bool(v >> st.level);
     else if (key == "exp") ok = bool(v >> st.exp);
     else if (key == "hp") ok = bool(v >> st.hp >> st.hp_max);
@@ -306,6 +308,18 @@ bool SaveStore::any() const {
   for (const auto& s : slots_)
     if (s) return true;
   return false;
+}
+
+bool SaveStore::any_marked() const {
+  return std::any_of(slots_.begin(), slots_.end(), [](const auto& s) { return s && s->mark; });
+}
+
+bool SaveStore::mark_cleared(int slot, std::string& error) {
+  const SaveData* kept = get(slot);
+  if (!kept) { error = "no save file"; return false; }
+  SaveData s = *kept;
+  s.mark |= SaveData::kCleared;
+  return write(slot, s, error);
 }
 
 bool SaveStore::write(int slot, const SaveData& s, std::string& error) {

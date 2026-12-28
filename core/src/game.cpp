@@ -597,8 +597,8 @@ bool Game::load_sprite_sets(const std::string& dir, std::string& error) {
     std::string credits_err;
     if (!load_credits(dir + "/credits.txt", credits_, credits_err)) credits_ = CreditsText{};
     // The films stay on the disk until one is wanted.
-    const char* const names[2] = {"end_ws", "tyk_ws"};
-    for (int k = 0; k < 2; ++k) {
+    const char* const names[3] = {"end_ws", "tyk_ws", "logo"};
+    for (int k = 0; k < 3; ++k) {
       films_[k] = dir + "/" + names[k] + ".rqmv";
       std::error_code ec;
       if (!std::filesystem::exists(films_[k], ec)) films_[k].clear();
@@ -3282,6 +3282,7 @@ void Game::step(const InputFrame& input) {
                           player_.state == PlayerState::Mist || player_.state == PlayerState::UnmorphMist ||
                           player_.state == PlayerState::Wolf || player_.state == PlayerState::UnmorphWolf;
       menu_.stone = player_.state == PlayerState::Stone;
+      menu_.finished = save_mark_ != 0;
       menu_.open();
       prev_held_ = input.held;
       return;
@@ -3657,7 +3658,10 @@ void Game::step(const InputFrame& input) {
     if (twin_.link.shake) { shake_ = 16; twin_.link.shake = false; }
     if (twin_.prize_due)
       enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + twin_.link.arena.prize_x, twin_.link.arena.prize_y, true, false));
-    if (twin_.won) castle_flags_.lab_twins = true;
+    if (twin_.won) {
+      castle_flags_.lab_twins = true;
+      status_.record(time_event::SLOGRA_GAIBON);
+    }
     if (twin_.link.meeting && (twin_.link.flags & twin::RETREATED)) castle_flags_.np3_twins = true;
   }
   update_dop_fight();
@@ -3777,6 +3781,7 @@ void Game::step(const InputFrame& input) {
     if (death_.castle_music) { castle_music_ = true; sky_swirl_ = false; }
     if (death_.done) {
       robbed_ = true;
+      status_.record(time_event::MET_DEATH);
       lightning_idle_ = false;
       lightning_ = Lightning{};
       lightning_.step = 0;  // its first flash right away
@@ -4017,13 +4022,14 @@ void Game::update_librarian() {
   // What the shop screens read (librarian_shop.h): the unlock level counts
   // the milestones the castle has (TODO(verify): the ones not in the engine
   // yet: Maria after the Hippogryph, Richter's scene, Maria in the Center,
-  // Death's scene, the Galamoth record, a cleared game).
+  // Death's scene, the Galamoth record). A finished file has it all.
   ShopHoldings& hold = librarian_.holdings;
   hold.status = &status_;
   hold.relics = &relics_;
   hold.spells = status_.spells;
   hold.map_bought = castle_flags_.bought_map;
-  hold.unlock_level = int(relics_.has(0)) + int(castle_flags_.inverted_open) + int(castle_flags_.met_maria_cen);
+  hold.unlock_level = save_mark_ ? 8 : int(relics_.has(0)) + int(castle_flags_.inverted_open) + int(castle_flags_.met_maria_cen);
+  librarian_.finished = save_mark_ != 0;
   librarian_.lists_status = &status_;
   // The menu's buttons: presses, and repeats while held (after 16 frames, every 4).
   const uint16_t tapped = pressed_now_;
@@ -4047,7 +4053,10 @@ void Game::update_librarian() {
     }
   }
   if (a.pin_x >= 0) player_.x = fx_from_int(a.pin_x + cam_x_);
-  if (a.met) castle_flags_.met_librarian = true;
+  if (a.met) {
+    castle_flags_.met_librarian = true;
+    status_.record(time_event::MET_LIBRARIAN);
+  }
   for (int id : a.sounds) play_sfx(id);
   for (int item : a.drops) enemies_.push_back(make_drop(item, librarian_.x, librarian_.y));
   for (const ShopDeal& d : a.deals) take_shop_deal(d);
@@ -4092,7 +4101,10 @@ void Game::update_lib_demon_fight() {
   lib_demon_.update(fx_floor(player_.x), fx_floor(player_.y));
   if (lib_demon_.prize_due)
     enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
-  if (lib_demon_.won) castle_flags_.lib_demon = true;
+  if (lib_demon_.won) {
+    castle_flags_.lib_demon = true;
+    status_.record(time_event::LESSER_DEMON);
+  }
   if (lib_demon_.release_camera && std::erase_if(camera_locks_, [](const CameraLock& c) { return c.object < 0; })) {
     cam_bounds_[0] = 0;
     cam_bounds_[2] = 0x500;
@@ -4220,7 +4232,10 @@ void Game::update_kara_fight() {
   }
   if (kara_.prize_due)
     enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
-  if (kara_.won) castle_flags_.nz1_karasuman = true;
+  if (kara_.won) {
+    castle_flags_.nz1_karasuman = true;
+    status_.record(time_event::KARASUMAN);
+  }
 }
 
 // ---- the Hippogryph (hippogryph.h) ----
@@ -4231,6 +4246,7 @@ void Game::update_hip_fight() {
   if (!hip_.active) return;
   using namespace hip_fight;
   if ((hip_.flags & ON) && hip_.music < 0 && !(hip_.flags & PRIZE)) hip_.music = BOSS_MUSIC;
+  if (hip_.flags & DOWN) status_.record(time_event::HIPPOGRYPH);  // (from then on the way in leads to the chapel's own gallery)
   if ((hip_.flags & PRIZE) && !hip_prize_out_ && !hip_.won) {
     hip_prize_out_ = true;
     hip_.music = 0;
@@ -4520,10 +4536,14 @@ void Game::step_ending(uint16_t held) {
   ++frame_;
   prev_held_ = raw_prev_ = held;
   if (!ending_->over()) return;
-  const bool freed = ending_->kind == Ending::Kind::Freed;
+  const Ending::Kind kind = ending_->kind;
   ending_.reset();
-  if (freed) { enter_throne_room(true); return; }
-  if (settings_read_) open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
+  if (kind == Ending::Kind::Freed) { enter_throne_room(true); return; }
+  if (std::string error; Ending::finishes(kind) && save_slot_ >= 0) saves_.mark_cleared(save_slot_, error);
+  if (settings_read_) {
+    open_front_end(saves_.dir(), uint32_t(frame_) | 1u);
+    show_logo();
+  }
   else dying_ = 1;  // no title screen to go to (a test run): the room starts over
 }
 
@@ -5386,6 +5406,7 @@ uint64_t Game::state_hash() const {
   }
   mix(uint32_t(beaten_guards_));
   // (Each left out while it isn't there, so older hashes hold.)
+  if (save_mark_) mix(uint32_t(save_mark_) | 0xC1000000u);
   if (ric_.active) mix(ric_.hash());
   if (ending_) mix(ending_->hash());
   if (lair_.active) mix(lair_.hash());
@@ -5449,6 +5470,13 @@ void Game::open_front_end(const std::string& saves_dir, uint32_t seed) {
   front_ = std::make_unique<FrontEnd>(&saves_, &front_settings_, seed);
   front_->set_tap_to_start(tap_to_start_);
   save_slot_ = -1;
+  save_mark_ = 0;
+}
+
+void Game::show_logo() {
+  Movie film;
+  std::string error;
+  if (front_ && !films_[2].empty() && film.load(films_[2], error)) front_->show_logo(std::move(film));
 }
 
 bool Game::load_menu_graphics(const std::string& path, std::string& error) {
@@ -5481,6 +5509,8 @@ void Game::step_front_end(uint16_t held) {
       if (!world_.empty()) enter_room(start_room_);
       else reset();
       save_slot_ = slot;
+      save_mark_ = saves_.any_marked() ? SaveData::kReplay : 0;
+      status_.name_bonus(save_name_, save_mark_ != 0, items_);
       std::string err;
       save_game(err);  // the new file, ready for the save rooms
       play_sfx(Mixer::FADE_OUT);
@@ -5507,6 +5537,7 @@ SaveData Game::make_save() const {
   SaveData s;
   s.name = save_name_;
   s.icon = save_icon_;
+  s.mark = save_mark_;
   s.status = status_;
   s.status.curse = s.status.poison = 0;
   s.status.metamorphosis = 0;
@@ -5550,6 +5581,7 @@ void Game::take_saved_state(const SaveData& s) {
 void Game::apply_save(const SaveData& s) {
   save_name_ = s.name;
   save_icon_ = s.icon;
+  save_mark_ = s.mark;
   int room = -1;
   if (!s.room.empty())
     for (int i = 0; i < int(world_.size()); ++i)

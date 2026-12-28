@@ -77,6 +77,11 @@ struct CreditsRoll {
 
 struct Ending {
   enum class Kind : uint8_t { Worst, Bad, Freed };
+  // Whether it marks the file as finished (save.h). In the original only the
+  // two endings after Dracula do (HandleEnding, dra/game_handlers.c, runs the
+  // step that marks it for ENDING_GOOD and ENDING_BEST alone): not these.
+  // Those two belong here once there is an inverted castle to reach them by.
+  static constexpr bool finishes(Kind) { return false; }
   enum class Phase : uint8_t { Off, Whiteout, Film, Cliff, Credits, Fade, Over };
   static constexpr int kFilmSound = 0x600, kFreedFilmSound = 0x601;  // music IDs (ending.json, "films")
   static constexpr int kRockSet = 1, kMariaSet = 3, kMariaWalkSet = 4;

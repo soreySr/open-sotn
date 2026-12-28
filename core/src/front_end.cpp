@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "render.h"
 #include "requiem/font.h"
 #include "requiem/input.h"
 #include "requiem/sfx_ids.h"
@@ -75,7 +76,14 @@ void FrontEnd::go(Screen s) {
   }
 }
 
+void FrontEnd::show_logo(Movie film) {
+  if (!film.pictures()) return;
+  logo_ = std::move(film);
+  go(Screen::Logo);
+}
+
 int FrontEnd::music() const {
+  if (screen_ == Screen::Logo) return kLogoSound;
   return screen_ == Screen::Title ? 0 : MU_PRAYER;
 }
 
@@ -99,6 +107,12 @@ FrontEnd::Action FrontEnd::step(uint16_t held, std::vector<int>& sounds) {
     return a;
   }
   switch (screen_) {
+    case Screen::Logo:
+      if (int(timer_) >= logo_.length() || (pressed & (BTN_START | BTN_JUMP | BTN_ATTACK2))) {
+        logo_ = Movie{};
+        go(Screen::Title);
+      }
+      break;
     case Screen::Title: return step_title(pressed, sounds);
     case Screen::Menu: return step_menu(pressed, sounds);
     case Screen::Grid: return step_grid(pressed, sounds);
@@ -376,6 +390,10 @@ struct Pen {
 void FrontEnd::draw(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank) const {
   fb.clear(rgb(0, 0, 0));
   const int ox = (fb.width() - canvas_width()) / 2;
+  if (screen_ == Screen::Logo) {
+    draw_film(fb, logo_, logo_.picture_at(int(timer_)));
+    return;
+  }
   if (screen_ == Screen::Title) {
     if (g && g->loaded()) draw_title(fb, *g, ox);
     else {
@@ -586,6 +604,7 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
         const int tenths = s->map.squares * 1000 / 942;
         std::snprintf(line, sizeof line, "%d.%d%%", tenths / 10, tenths % 10);
         P.text8(line, kSummaryX + 112, kSummaryY + 34);
+        if (s->mark) P.text8(s->mark & SaveData::kCleared ? "Clear" : "Replay", kSummaryX + 112, kSummaryY + 58);
       } else if (!load_) {
         P.text16("new game", kSummaryX + 24, kSummaryY + 32, font);
       }

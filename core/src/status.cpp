@@ -155,6 +155,19 @@ void Status::new_game() {
   body_count[item::NO_ACCESSORY] = 1;
 }
 
+void Status::name_bonus(const std::string& name, bool finished, const ItemDb& db) {
+  if (name == "x-x!v''q") {  // all luck, and next to nothing else
+    stats_base = {1, 0, 0, 99};
+    hp = hp_max = 25;
+    mp = mp_max = 1;
+    hearts = hearts_max = 5;
+    equipment[slot::OTHER_2] = item::LAPIS_LAZULI;
+  } else if (finished && name == "axearmor") {
+    add_item(db, item::AXE_LORD_ARMOR, false);
+  }
+  make_all(db);
+}
+
 int Status::count(const ItemDb&, int id, int kind) const {
   // The slots each kind of item can be worn in (-1: none): two hands, one
   // head, one body, one cloak, two accessories.

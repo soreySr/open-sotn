@@ -6735,18 +6735,20 @@ static void test_films() {
     fs::create_directories(p / "music");
     std::ofstream(p / "music" / "music.txt") << "# songs\n1 xa_000.rqxa 100 0\n";
     DiscImage disc;
-    const std::map<std::string, std::vector<uint8_t>> films = {{"END_WS.STR", film_sectors(14)}, {"TYK_WS.STR", film_sectors(9, false)}};
+    const std::map<std::string, std::vector<uint8_t>> films = {{"END_WS.STR", film_sectors(14)}, {"TYK_WS.STR", film_sectors(9, false)}, {"LOGO15XA.STR", film_sectors(5)}};
     CHECK(disc.open(p == pack ? make_disc(dir / "disc", {{"DRA.BIN", {1}}}, films) : make_disc(dir / "none", {{"DRA.BIN", {1}}}), err), "%s", err.c_str());
     CHECK(import_movies(disc, REQUIEM_CONTENT_DIR, p.string(), err), "films imported: %s", err.c_str());
   }
   CHECK(!fs::exists(bare / "sprites" / "end_ws.rqmv") && fs::exists(pack / "sprites" / "tyk_ws.rqmv"), "a disc without them does without");
   MusicLibrary lib;
   MusicTrack song, loop;
-  CHECK(load_music_library((pack / "music").string(), lib, err) && lib.entries.size() == 3 && load_music(lib, Ending::kFilmSound, song, loop) &&
+  CHECK(load_music_library((pack / "music").string(), lib, err) && lib.entries.size() == 4 && load_music(lib, Ending::kFilmSound, song, loop) &&
             song.rate == 37800 && loop.pcm.empty() && song.pcm.size() == 14 * 18 * 224 && song.pcm[0] == 4096 && lib.entries[0x300].then == 2,
         "its sound is a song of its own, only its own channel (%zu)", song.pcm.size());
   CHECK(load_music(lib, Ending::kFreedFilmSound, song, loop) && song.pcm.size() == 9 * 18 * 224 * 2 && song.pcm[1] == song.pcm[0],
         "sound on one side is played on both (%zu)", song.pcm.size());
+  CHECK(load_music(lib, FrontEnd::kLogoSound, song, loop) && song.pcm.size() == 5 * 18 * 224 && fs::exists(pack / "sprites" / "logo.rqmv"),
+        "the logo is one of them (%zu)", song.pcm.size());
   for (const auto kind : {Ending::Kind::Worst, Ending::Kind::Bad, Ending::Kind::Freed})
     for (const bool cut_short : {false, true}) {
       Movie film;

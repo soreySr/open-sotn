@@ -349,9 +349,9 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
   switch (m_step) {
     case M_SETUP: {
       entries.clear();
-      // A new game's list (the cleared game's adds the sound test), without
+      // A new game's list, or the finished game's with the sound test, without
       // Tactics: its recorded fights can't be played yet, so it isn't sold.
-      const size_t at = 8;
+      const size_t at = finished ? 16 : 8;
       if (kMenus.loaded())
         for (int i = 0; i < kMenus[at] && i < 7; ++i)
           if (const int e = kMenus[at + 1 + size_t(i)]; e != librarian::TACTICS) entries.push_back(e);

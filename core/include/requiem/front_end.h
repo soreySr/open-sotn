@@ -2,6 +2,9 @@
 // The front end: the title screen, then Requiem's own file menu in the
 // original's style (decomp src/st/sel: title.c, select.c, utils.c).
 //
+// - Logo (320 px wide): the maker's short film from your disc (movie.h;
+//   LOGO15XA.STR), as the game starts and again after an ending's credits
+//   (show_logo). Start, Cross or Circle ends it; without it, the title.
 // - Title (512 px wide, as the original's): the background and logo fade in
 //   over 16 frames; "press start button" blinks (hidden 16 frames in 64);
 //   the logo's shimmer runs the original's little state machine. No music.
@@ -16,7 +19,8 @@
 // - New file / load file: the original's memory-card screen, two cards of
 //   15 blocks (3 x 5), the selected block pulsing, a save's icon animating
 //   (three frames, 10 frames each), the summary window for the selected
-//   save. New file takes an empty block, then the name entry: the original's
+//   save: with "Clear" once its game has been finished, or "Replay" for a file
+//   made after one that was. New file takes an empty block, then the name entry: the original's
 //   8 x 4 letter grid and 8-letter field (blank: "alucard"); a random icon
 //   of the 16 is given to the save. Load file takes a block with a save.
 // - Options: music and sound volume (0-10) and the aspect ratio (fit to
@@ -31,6 +35,7 @@
 
 #include "requiem/framebuffer.h"
 #include "requiem/menu_graphics.h"
+#include "requiem/movie.h"
 #include "requiem/save.h"
 
 namespace rq {
@@ -39,10 +44,11 @@ struct SpriteBank;
 
 class FrontEnd {
  public:
-  enum class Screen : uint8_t { Title, Menu, Grid, Name, Options };
+  enum class Screen : uint8_t { Title, Menu, Grid, Name, Options, Logo };
   enum class Action : uint8_t { None, NewGame, LoadGame, SettingsChanged };
   static constexpr int kTitleWidth = 512, kMenuWidth = 384;
-  static constexpr int MU_PRAYER = 0x332;
+  static constexpr int kLogoWidth = 320;
+  static constexpr int MU_PRAYER = 0x332, kLogoSound = 0x602;  // (ending.json, "films")
 
   FrontEnd(SaveStore* saves, FrontSettings* settings, uint32_t seed = 1);
 
@@ -61,8 +67,10 @@ class FrontEnd {
   void set_cover_title(bool on) { cover_ = on; }
   // After a game over: the menu opens on load file, and that on this block.
   void offer(int slot) { offered_ = saves_ && saves_->has(slot) ? slot : -1; }
-  int music() const;                 // 0 or MU_PRAYER
-  int canvas_width() const { return screen_ == Screen::Title ? kTitleWidth : kMenuWidth; }
+  // Plays the logo before the title (nothing if it holds no pictures).
+  void show_logo(Movie film);
+  int music() const;                 // 0, MU_PRAYER or the logo's own sound
+  int canvas_width() const { return screen_ == Screen::Title ? kTitleWidth : screen_ == Screen::Logo ? kLogoWidth : kMenuWidth; }
   // Draws the screen into fb, its picture centred across the width.
   void draw(Framebuffer& fb, const MenuGraphics* g, const SpriteBank* bank) const;
 
@@ -118,6 +126,7 @@ class FrontEnd {
   int repeat_[16]{};
   // The logo's shimmer: its state, frames left, and the picture (0-3).
   int shine_state_ = 0, shine_count_ = 0, shine_pic_ = 0;
+  Movie logo_;
 };
 
 }  // namespace rq

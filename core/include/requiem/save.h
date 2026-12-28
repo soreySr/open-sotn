@@ -30,6 +30,11 @@ struct SaveData {
   int version = 1;
   std::string name;      // up to 8 letters, as typed
   int icon = 0;          // the memory card icon (0-15)
+  // The original's endGameFlags: kCleared once this file's game has been
+  // finished, kReplay on a file made while there was such a file. Either opens
+  // the time attack, the librarian's sound test and his whole stock.
+  enum Mark : int { kCleared = 1, kReplay = 2 };
+  int mark = 0;
   Status status;
   Relics relics;
   CastleFlags castle;    // the trapdoor flag isn't kept (the original forgets it with the stage)
@@ -67,6 +72,11 @@ class SaveStore {
   void scan();
   bool has(int slot) const { return slot >= 0 && slot < kSaveSlots && slots_[size_t(slot)].has_value(); }
   bool any() const;
+  // Whether any file has been finished (or came after one that was).
+  bool any_marked() const;
+  // Marks a file as finished, as it was last saved: what has been done since
+  // is not kept, as in the original. False if there is no such file.
+  bool mark_cleared(int slot, std::string& error);
   const SaveData* get(int slot) const { return has(slot) ? &*slots_[size_t(slot)] : nullptr; }
   bool write(int slot, const SaveData& s, std::string& error);
   FrontSettings load_settings() const;

@@ -135,6 +135,7 @@ struct LibrarianScene {
   Status* lists_status = nullptr;
   int music = -1;
   bool tune = false;              // the librarian's own tune plays
+  bool finished = false;          // the file is marked as finished (save.h): the menu has the sound test
 
   void place_chair(int room_x, int room_y, bool alucard);
   void spawn(int id, bool met);  // an actor the script brings in

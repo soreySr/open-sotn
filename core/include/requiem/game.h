@@ -456,6 +456,9 @@ class Game {
   // runner start straight in the game. `saves_dir` holds the save files and
   // settings (save.h); `seed` picks the new files' icons.
   void open_front_end(const std::string& saves_dir, uint32_t seed = 1);
+  // Plays the maker's logo before the title, if your disc gave it. The app asks
+  // for it as it starts; an ending does when its credits are over.
+  void show_logo();
   bool front_end_active() const { return front_ != nullptr; }
   const FrontEnd* front_end() const { return front_.get(); }
   // The game over screen, while it is on (game_over.h).
@@ -468,7 +471,10 @@ class Game {
   // Whether the picture is one of the original's wider modes, squeezed on a
   // television to the shape of the game's own (the front end, the credits).
   bool squeezed() const { return front_ || (ending_ && ending_->canvas_width() != ORIGINAL_SCREEN_W); }
-  bool on_title_screen() const { return front_ && front_->screen() == FrontEnd::Screen::Title; }
+  // (Or the logo before it, which a tap ends as it starts the title.)
+  bool on_title_screen() const {
+    return front_ && (front_->screen() == FrontEnd::Screen::Title || front_->screen() == FrontEnd::Screen::Logo);
+  }
   // Touch only, no controller: the title asks for a tap (front_end.h).
   void set_tap_to_start(bool on) { tap_to_start_ = on; if (front_) front_->set_tap_to_start(on); }
   // The front end's pictures from your disc (import_menus.cpp); without
@@ -482,6 +488,7 @@ class Game {
   // the game as a save, and writing it to its file (save rooms will call
   // this). Loading one puts the game back as it was saved.
   int save_slot() const { return save_slot_; }
+  int save_mark() const { return save_mark_; }  // SaveData::Mark bits
   SaveData make_save() const;
   void apply_save(const SaveData& s);
   bool save_game(std::string& error);
@@ -518,12 +525,12 @@ class Game {
   std::unique_ptr<FrontEnd> front_;
   std::unique_ptr<Ending> ending_;  // while one plays
   CreditsText credits_;
-  std::string films_[2];  // the endings' films in the pack (movie.h): after his death, and freed; "" none
+  std::string films_[3];  // the films in the pack (movie.h): after Richter's death, once he is freed, the logo; "" none
   void enter_throne_room(bool from_black);
   MenuGraphics menu_gfx_;
   SaveStore saves_;
   FrontSettings front_settings_;
-  int save_slot_ = -1, save_icon_ = 0;
+  int save_slot_ = -1, save_icon_ = 0, save_mark_ = 0;
   std::string save_name_;
   int start_room_ = 0;  // where a new game starts (the packs' start room)
   void update_camera(bool snap = false);

@@ -306,6 +306,9 @@ struct Dialogue;
 struct CutsceneData;
 // The endings after Richter's death (ending.h); `his`: Alucard's pictures.
 struct Ending;
+class Movie;
+// A film's picture (movie.h) in the middle, black around it; -1: none yet.
+void draw_film(Framebuffer& fb, const Movie& film, int picture);
 void draw_ending(Framebuffer& fb, const Ending& e, const SpriteBank* bank, const PlayerAnimData* his);
 void draw_dialogue(Framebuffer& fb, const Dialogue& d, const CutsceneData& data, const SpriteBank* bank,
                    const std::string& stage, int ox);

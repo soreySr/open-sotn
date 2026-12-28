@@ -53,6 +53,7 @@ struct Options {
   Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
   bool tap = false;       // --tap-to-start: the title as with no controller
   std::string front_end;  // --front-end DIR: start at the title screen, saves in DIR
+  bool logo = false;      // --logo: with --front-end, the logo's film first
   std::string ending;     // --ending worst|bad|freed: start with that ending
   std::string menu;       // --menu FILE: the front end's pictures (menu.rqmn)
 };
@@ -90,6 +91,7 @@ void usage() {
       "  --check-map DIR       stand Alucard in every map square of every room, save, load everywhere (DIR: for the save)\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
+      "  --logo                (with --front-end) the maker's logo before the title, as the app does\n"
       "  --tap-to-start        (with --front-end) the title as on a touch screen\n"
       "  --ending KIND         play an ending: worst (Alucard alone), bad (with Maria) or\n"
       "                        freed (the film, then the throne room)\n"
@@ -143,6 +145,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--check-map") o.check_map = next();
     else if (a == "--front-end") o.front_end = next();
     else if (a == "--tap-to-start") o.tap = true;
+    else if (a == "--logo") o.logo = true;
     else if (a == "--menu") o.menu = next();
     else if (a == "-h" || a == "--help") { usage(); std::exit(0); }
     else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); usage(); return false; }
@@ -210,6 +213,7 @@ int main(int argc, char** argv) {
       }
       game.set_tap_to_start(o.tap);
       game.open_front_end(o.front_end, 12345);
+      if (o.logo) game.show_logo();
     }
     if (o.place) game.place_player(o.place_x, o.place_y);
     if (!o.ending.empty()) game.start_ending(o.ending == "bad" ? Ending::Kind::Bad : o.ending == "freed" ? Ending::Kind::Freed : Ending::Kind::Worst);

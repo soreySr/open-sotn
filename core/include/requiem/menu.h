@@ -17,7 +17,9 @@
 // - Relics: every relic found, each switched on or off with confirm.
 // - System: button settings, cloak lining and colour (when those cloaks are
 //   owned), window colour (changes every window's colour), sound (stereo or
-//   mono), time attack (after clearing the game).
+//   mono), time attack (once the game has been finished): the 27 bosses and
+//   meetings in the order he came to them, each with the play time it was at,
+//   12 shown at once; those not come to yet are last, without a name.
 // - Familiars: each one whose card is found, with its level and experience
 //   (can't be opened without a card).
 //
@@ -64,7 +66,7 @@ class PauseMenu {
   };
   enum Step {
     CLOSED, FADE_OUT_GAME, OPENED, EQUIP, EQUIP_SORT_STEP, EQUIP_PICK, RELIC, SPELL, SYSTEM, SYSTEM_BUTTONS,
-    SYSTEM_LINING, SYSTEM_CLOAK_COLOR, SYSTEM_WINDOW_COLOR, SYSTEM_SOUND, FAMILIAR, EXIT_FADE, EXIT_RETURN
+    SYSTEM_LINING, SYSTEM_CLOAK_COLOR, SYSTEM_WINDOW_COLOR, SYSTEM_SOUND, SYSTEM_TIME_ATTACK, FAMILIAR, EXIT_FADE, EXIT_RETURN
   };
 
   bool active() const { return step_ != CLOSED; }
@@ -92,10 +94,17 @@ class PauseMenu {
   const PlayerAnimData* him = nullptr;  // for the picture of him in Joseph's Cloak
   bool other_shape = false;             // he is a bat, a wolf or mist: no Axe Lord armor
   bool stone = false;                   // or stone, for the status word
+  bool finished = false;                // the file is marked as finished (save.h): the time attack opens
   int cursor_cloak = 0;
   int cursor_main = 0, cursor_equip = 0, cursor_relic = 0, cursor_spell = 0, cursor_settings = 0, cursor_buttons = 0;
   int cursor_window_color = 0, cursor_sort = 0;
+  int cursor_time = 0;                  // the time attack's first line shown
   std::array<int, 5> cursor_list{};  // per list kind (hand, head, body, cloak, other)
+
+  static constexpr int kTimeRows = 12;
+  // One line of the time attack: the event (-1: not yet) and its play time in seconds.
+  struct TimeLine { int event = -1, seconds = 0; };
+  static std::vector<TimeLine> time_lines(const Status& s);
 
  private:
   struct Win {

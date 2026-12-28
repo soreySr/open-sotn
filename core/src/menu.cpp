@@ -95,6 +95,17 @@ std::array<uint16_t, 4> MenuSettings::josephs_colours() const {
   return {colour(3, 3), colour(3, 4), colour(0, 3), colour(0, 4)};
 }
 
+// By the whole second, as the original keeps them; two in the same second stay
+// in the events' own order.
+std::vector<PauseMenu::TimeLine> PauseMenu::time_lines(const Status& s) {
+  std::vector<TimeLine> lines;
+  for (int n = 0; n < time_event::COUNT; ++n)
+    if (s.recorded(n)) lines.push_back({n, s.time_attack[size_t(n)] / 60});
+  std::stable_sort(lines.begin(), lines.end(), [](const TimeLine& a, const TimeLine& b) { return a.seconds < b.seconds; });
+  lines.resize(size_t(time_event::COUNT));
+  return lines;
+}
+
 int PauseMenu::game_fade() const {
   if (step_ == FADE_OUT_GAME) return std::min(255, fade_ * 16);
   if (step_ == EXIT_RETURN) return std::max(0, 255 - fade_ * 16);
@@ -470,7 +481,7 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       static const char* kInfo[] = {"Button set-up", "Select front/back of reversible cloak", "Custom cloak settings",
                                     "Window color settings", "Sound settings", "Time from game start"};
       const bool lining = has_cloak(s, item::REVERSE_CLOAK), colour = has_cloak(s, item::JOSEPHS_CLOAK);
-      const bool locked = (cursor_settings == 1 && !lining) || (cursor_settings == 2 && !colour) || cursor_settings == 5;
+      const bool locked = (cursor_settings == 1 && !lining) || (cursor_settings == 2 && !colour) || (cursor_settings == 5 && !finished);
       info_ = locked ? "?????" : kInfo[cursor_settings];
       if (pressed & BTN_BACKDASH) {
         show(MAIN);
@@ -486,7 +497,7 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
           case 4: show(CFG_SOUND); next = SYSTEM_SOUND; break;
           case 1: if (lining) { show(CLOAK_LINING); next = SYSTEM_LINING; } break;
           case 2: if (colour) { win_[CLOAK_COLOR].state = 0; next = SYSTEM_CLOAK_COLOR; } break;
-          default: break;  // no time attack before the game is cleared
+          case 5: if (finished) { show(TIME_ATTACK); next = SYSTEM_TIME_ATTACK; } break;
         }
         sounds.push_back(next == SYSTEM ? SFX_UI_ERROR : SFX_UI_CONFIRM);
         step_ = next;
@@ -541,6 +552,14 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       }
       break;
     }
+    case SYSTEM_TIME_ATTACK:
+      cursor_input(cursor_time, time_event::COUNT - kTimeRows + 1, 3, repeat, sounds);
+      if (pressed & (BTN_BACKDASH | BTN_JUMP)) {
+        sounds.push_back(SFX_UI_CONFIRM);
+        hide(TIME_ATTACK);
+        step_ = SYSTEM;
+      }
+      break;
     case FAMILIAR:
       if (pressed & (BTN_JUMP | BTN_BACKDASH)) {
         show(MAIN);
@@ -994,7 +1013,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(has_cloak(s, item::JOSEPHS_CLOAK) ? db.menu(18, "Cloak color") : db.menu(19, "....."), cx + 0x20, y); y += 16;
         P.str(db.menu(35, "Window color"), cx + 0x20, y); y += 16;
         P.str(db.menu(32, "Sound"), cx + 0x20, y); y += 16;
-        P.str(db.menu(19, "....."), cx + 0x20, y);
+        P.str(finished ? db.menu(36, "Time attack") : db.menu(19, "....."), cx + 0x20, y);
         break;
       }
       case CFG_BUTTONS: {
@@ -1056,6 +1075,22 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(db.menu(33, "Stereo"), cx + 8, cy + 6);
         P.str(db.menu(34, "Mono"), cx + 8, cy + 18);
         break;
+      case TIME_ATTACK: {
+        const std::vector<TimeLine> lines = time_lines(s);
+        for (int k = 0; k < kTimeRows; ++k) {
+          const int n = cursor_time + k, y = cy + 8 + k * 12;
+          const TimeLine& line = lines[size_t(n)];
+          P.num(n + 1, cx + 16, y);
+          if (line.event < 0) { P.str(db.menu(41, "-----"), cx + 29, y); continue; }
+          P.str(db.menu(53 + line.event, ("Event " + std::to_string(line.event)).c_str()), cx + 29, y);
+          P.num(line.seconds / 3600, cx + 276, y);
+          P.str(":", cx + 284, y);
+          P.digits(line.seconds / 60 % 60, cx + 300, y, 2);
+          P.str(":", cx + 308, y);
+          P.digits(line.seconds % 60, cx + 324, y, 2);
+        }
+        break;
+      }
       case EQUIP_SORT:
         for (int k = 0; k < 11; ++k)
           P.str(db.menu(settings.equip_order[size_t(k)] + 99, "?"), cx + 4, cy + 8 + k * 16);

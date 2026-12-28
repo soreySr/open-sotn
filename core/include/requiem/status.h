@@ -55,6 +55,13 @@ ItemDb builtin_item_db();
 bool item_db_from_json(const Json& j, ItemDb& out, std::string& error);
 bool load_item_db(const std::string& path, ItemDb& out, std::string& error);
 
+// The time attack's events (Status::record; the original's TimeAttackEvents)
+// that no fight of its own header names.
+namespace time_event {
+constexpr int SLOGRA_GAIBON = 6, HIPPOGRYPH = 7, KARASUMAN = 10, LESSER_DEMON = 17, MET_DEATH = 23, MET_LIBRARIAN = 25;
+constexpr int COUNT = 27;  // those the time attack lists
+}  // namespace time_event
+
 // Item ids the engine names (decomp include/items.h).
 namespace item {
 constexpr int NUM_HAND = 169, NUM_BODY = 90;
@@ -67,7 +74,7 @@ constexpr int NO_ARMOR = 0x00, SPIKE_BREAKER = 0x0E, ALUCARD_MAIL = 0x0F, EMPTY_
 constexpr int SHIELD_ROD = 4, MEDUSA_SHIELD = 13, FIRE_SHIELD = 15, ALUCART_SHIELD = 167, ALUCART_SWORD = 168;
 constexpr int HEALING_MAIL = 17, WALK_ARMOR = 19, FURY_PLATE = 22, AXE_LORD_ARMOR = 25, BALLROOM_MASK = 28,
               CAT_EYE_CIRCLET = 43, REVERSE_CLOAK = 50, BLOOD_CLOAK = 54, JOSEPHS_CLOAK = 55, MOONSTONE = 58, SUNSTONE = 59,
-              RING_OF_ARCANA = 75, MYSTIC_PENDANT = 76, ANKH_OF_LIFE = 80, TALISMAN = 83, SECRET_BOOTS = 88,
+              LAPIS_LAZULI = 70, RING_OF_ARCANA = 75, MYSTIC_PENDANT = 76, ANKH_OF_LIFE = 80, TALISMAN = 83, SECRET_BOOTS = 88,
               ALUCART_MAIL = 89;
 // Item categories (hand items).
 enum Category { SHORT_SWORD_C, SWORD, THROWING_SWORD, FIST, CLUB, TWO_HANDED, FOOD, BOMB, PROJECTILE, SHIELD,
@@ -186,6 +193,9 @@ struct Status {
   int time_hours() const { return int(frames / 216000); }
   int time_minutes() const { return int(frames / 3600 % 60); }
   int time_seconds() const { return int(frames / 60 % 60); }
+  // What a new file's name changes (the original's InitStatsAndGear):
+  // "x-x!v''q" always, "axearmor" only once the game has been finished.
+  void name_bonus(const std::string& name, bool finished, const ItemDb& db);
 };
 
 template <class Rand> bool Status::check_level_up(const ItemDb& db, Rand rand) {

@@ -65,6 +65,7 @@ stage's own sets), `<stage>_water`, `items`, `menu`, `dialogue_font`,
 sword is a solid), `familiars.palettes`, `<stage>_cutscene.bin`, `hud.txt`,
 `sel_scene` (the endings' backdrop and water), `credits.txt` (their credits),
 `end_ws.rqmv` and `tyk_ws.rqmv` (their films: `core/include/requiem/movie.h`),
+`logo.rqmv` (the logo's, before the title),
 `subweapons.txt`, `weapon_sprites.txt`.
 
 ### Per-stage assets (`stages.<stage>.<key>`)

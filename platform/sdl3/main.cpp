@@ -481,6 +481,7 @@ int main(int argc, char** argv) {
       const std::string saves = find_saves_dir(argc, argv);
       SDL_Log("saves: %s", saves.c_str());
       game->open_front_end(saves, uint32_t(SDL_GetTicksNS()) | 1u);
+      game->show_logo();
     }
   };
 

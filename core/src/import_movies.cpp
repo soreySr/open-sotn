@@ -1,4 +1,4 @@
-// Importing the endings' two films (movie.h): their pictures as they are on
+// Importing the endings' two films and the logo's (movie.h): their pictures as they are on
 // the disc, still compressed, and their sound as two more songs. Which films,
 // and where they end, comes from content/importer/ending.json ("films").
 #include <cstdio>
@@ -44,7 +44,7 @@ bool import_movies(DiscImage& disc, const std::string& content_dir, const std::s
     for (uint32_t n = 0; e && n < (e->size + DiscImage::kDataSize - 1) / DiscImage::kDataSize; ++n)
       if (!disc.read_raw(e->lba + n, raw.data()) || !cut.add(raw.data())) break;
     if (!cut.pictures()) {
-      std::printf("film %s: %s, so the ending goes on without it\n", file.c_str(), e ? "no pictures found" : "not on the disc");
+      std::printf("film %s: %s, so the game goes on without it\n", file.c_str(), e ? "no pictures found" : "not on the disc");
       continue;
     }
     if (!save(pictures / (name + ".rqmv"), cut.film())) return false;

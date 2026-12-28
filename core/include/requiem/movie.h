@@ -1,6 +1,7 @@
 #pragma once
 // The two films of the original's endings (END_WS.STR once Richter has been
-// killed, TYK_WS.STR once he is free), kept as the importer copies them from
+// killed, TYK_WS.STR once he is free) and the maker's logo before the title
+// (LOGO15XA.STR), kept as the importer copies them from
 // the player's disc: still in the console's own compressed picture format,
 // decoded one picture at a time as they are shown. Our own decoder, written
 // from the public descriptions of the format (psx-spx, "MDEC" and "STR";

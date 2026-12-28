@@ -3,6 +3,66 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: finished files, the lost times, two names and the logo
+
+Branch `cleared-save`, on top of `main-castle` (620dbb2). **Importer version
+57**: the disc is imported again, for the logo's film. Written and tested
+without a disc.
+
+- **Six times that were never kept** are, from now on: Slogra and Gaibon (6),
+  the Hippogryph (7), Karasuman (10), the Lesser Demon (17), meeting Death (23)
+  and the librarian (25), at the moments the original keeps them (`time_event`
+  in `status.h`). A file from before loads as it was; what it lacks stays blank.
+  The Hippogryph's also ends the way into its fight's room (the room table's
+  `until`): from then on that door leads to the chapel's own gallery, as it does
+  in the original.
+- **The mark of a finished game** (`SaveData::mark`, a line `mark N` in the file,
+  left out while 0): 1 finished, 2 a new file made while there is a marked one,
+  as in the original. Either opens the time attack in the pause menu, the
+  librarian's sound test and his whole stock, and the file menu says "Clear" or
+  "Replay". It is put on the file as last saved.
+- **Which endings give it: none that can be reached yet.** In the original only
+  the two after Dracula do (`HandleEnding` in `dra/game_handlers.c` skips the
+  step that marks the file unless it is ENDING_GOOD or ENDING_BEST); killing
+  Richter gives nothing. `Ending::finishes` says so in one place, for when
+  there is an inverted castle, or if the owner wants Richter's to count.
+- **The time attack's window** (`PauseMenu::time_lines`): 27 lines, 12 at once,
+  in the order he came to them.
+- **Two names for a new file** (`Status::name_bonus`): X-X!V''Q gives 99 luck,
+  hardly any of the rest and the Lapis Lazuli; AXEARMOR gives the Axe Lord armor
+  once any file is marked.
+- **The logo's film** (LOGO15XA.STR, `sprites/logo.rqmv`, sound 0x602) before the
+  title as the app starts and after an ending's credits, not after a game over.
+  Start, Cross or Circle, or a tap, ends it. `Game::show_logo`; the headless
+  runner plays it only with `--logo`, so the front end's scripts keep their
+  timing.
+
+Not done: the opening film OPN_WS.STR, by the owner's word; the name RICHTER
+(playing as him is later work). Dracula's own time (0) comes with the prologue.
+
+Found on the way, left alone: the librarian's stock counts only three of the
+castle's milestones (`unlock_level` in `Game::update_librarian`: the bat, Maria
+in the Center, the inverted castle). The original also counts Maria after the
+Hippogryph and the words after the Colosseum's fight, and both are in the engine
+now (`MetMariaHip`, `ArenaLastWord`), so his better goods come too late.
+
+Tests: `tests/finish_tests.cpp`, and the logo in `test_films`. The app's own
+file (`platform/sdl3/main.cpp`, one line) wasn't compiled here.
+
+To run on the Mac:
+1. Import the disc: `film LOGO15XA.STR: 143 pictures and their sound`. ctest,
+   `tools/regression.sh` (no line should change) and both stand-in sweeps.
+2. Start the app: the logo, in step with its sound, then the title. A button
+   cuts it short.
+3. A new file up to the Hippogryph and past it: leave its room and go back in.
+   It should be the plain gallery, with nothing missing and a way on.
+4. To see what a finished file opens, quit, copy a save as a spare, and add the
+   line `mark 1` to the other (the folder is in the log, "saves: ..."). The file
+   menu says "Clear"; Start, System, the last row opens the times: do the names
+   fit, and do the times line up under each other? The librarian has a fourth
+   row, the sound test: every song by name, silence as it opens.
+5. New files named X-X!V''Q, and AXEARMOR while the marked file is there.
+
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
 Branch `main-castle`: no test relics, his death and being flung, the dust, the
