@@ -2,6 +2,7 @@
 #include "requiem/librarian.h"
 
 #include <algorithm>
+#include <array>
 
 #include "requiem/anim_pairs.h"
 #include "requiem/enemy.h"
@@ -28,6 +29,9 @@ const GameTable<uint8_t> kBounce("librarian.bounce", 6);
 // The menu's lists: [count, entries...] for a new game, the game once
 // cleared, and the PSP's; 8 bytes apart.
 const GameTable<uint8_t> kMenus("librarian.menus", 24);
+// The spoken lines' rows of the soundtrack's table, from Alucard's to the
+// farewell: where each is, its length in frames, channel and volume, what follows.
+const GameTable<std::array<uint32_t, 4>> kSpoken("librarian.lines", librarian::VO_FAREWELL - librarian::VO_INTERESTED + 1);
 
 enum Clip { GREET, TALK_A, TALK_B, TALK_C, TALK_D, TALK_E, BOW, NOD, BOUNCE };
 const GameTable<uint8_t>* clip(int which) {
@@ -60,6 +64,20 @@ int body_drop(int body) { return 0x80 + item::NUM_HAND + body; }
 constexpr int kAxeLordArmor = 0x19, kRingOfArcana = 0x4B, kDraculaTunic = 0x17;
 
 }  // namespace
+
+void ShopVoice::say(int id) {
+  const int row = id - librarian::VO_INTERESTED;
+  const int length = kSpoken.loaded() && row >= 0 && row < int(kSpoken.size()) ? int(kSpoken[size_t(row)][1]) : 0;
+  if (length <= 0) return;
+  gap = active() ? kGap : 0;
+  line = id;
+  left = length + kTail;
+}
+
+void ShopVoice::update() {
+  if (gap > 0) --gap;
+  else if (line && --left <= 0) stop();
+}
 
 bool LibrarianScene::play(int which) {
   const GameTable<uint8_t>& t = *clip(which);
@@ -96,6 +114,7 @@ LibrarianScene::Asks LibrarianScene::update(const View& p, uint32_t& flags, uint
                                             uint16_t repeat) {
   Asks a;
   if (!here) return a;
+  voice.update();
   // The door's trigger: the talk starts once he is well inside, at desk height.
   if (trigger_step == 0 && p.x > 0xE0 && p.y >= 0x60 && p.y < 0xA0) {
     trigger_step = 1;
@@ -109,12 +128,14 @@ LibrarianScene::Asks LibrarianScene::update(const View& p, uint32_t& flags, uint
   }
   update_chair(p, flags, prizes, inverted_open, a);
   if (menu) update_menu(flags, tapped, repeat, a);
+  if (shop.step() == LibrarianShop::S_THANKS) voice.say(librarian::VO_THANKS);
   if (shop.active()) shop.update(flags, tapped, repeat, p.gold, a.deals, a.sounds);
   if (lists.active()) {
     LibrarianLists::Io io;
     io.status = lists_status;
     lists.update(flags, tapped, repeat, io);
     a.sounds.insert(a.sounds.end(), io.sounds.begin(), io.sounds.end());
+    if (io.stop_music || io.sound_test || io.play_song >= 0) voice.stop();
     if (io.stop_music) music = 0;
     if (io.play_song >= 0) music = io.play_song;
     if (io.sound_test) tune = false;
@@ -386,7 +407,10 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
         if (e == librarian::EXIT) {
           m_step = M_FAREWELL;
           m_sub = 0;
-        } else if (e == librarian::BUY || e == librarian::SELL_GEM) {
+          break;
+        }
+        if (e != librarian::SOUND_TEST) voice.say(librarian::VO_INTERESTED);
+        if (e == librarian::BUY || e == librarian::SELL_GEM) {
           flags |= librarian::F_SCREEN;
           shop.open(e == librarian::SELL_GEM, holdings);
           m_step = M_FOLD;
@@ -422,6 +446,7 @@ void LibrarianScene::update_menu(uint32_t& flags, uint16_t tapped, uint16_t repe
       break;
     case M_FAREWELL:
       if (m_sub == 0) {
+        voice.say(librarian::VO_FAREWELL);
         m_timer = kFarewellFrames;
         m_sub = 1;
       } else if (--m_timer == 0) {

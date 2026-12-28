@@ -237,6 +237,8 @@ the core tests guard the importer's output. A developer cache:
     (owner's decision, Dec 28 2026: cut for now): its recorded fights have
     no demo player. Its screen, tables and saved bits stay, so old saves
     load and it can come back; bosses met are only counted when beaten.
+    The shop's three spoken lines: their rows of the soundtrack's table
+    (`librarian.lines`, from DRA.BIN).
     TODO(verify): the page's picture and notes places.
   - Objects: breakables and candle tables (`lib.candle_table*`), and the
     backdrops (`render_library_bg.cpp`): distant shelves, bookcases,

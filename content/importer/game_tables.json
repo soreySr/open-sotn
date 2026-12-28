@@ -4892,6 +4892,12 @@
    "type": "u8",
    "count": 24
   },
+  "librarian.lines": {
+   "file": "DRA.BIN",
+   "offset": 122036,
+   "type": "u32",
+   "count": 40
+  },
   "librarian.labels": {
    "file": "ST/LIB/LIB.BIN",
    "offset": 4880,

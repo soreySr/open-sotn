@@ -2657,8 +2657,10 @@ int Game::music_id() const {
   if (ric_.active && ric_.music >= 0 && !(dialogue_.voice_left > 0 && dialogue_.voice)) return ric_.music;  // Richter's theme, quiet round the talks
   if (scylla_stage() && !room_.loading_room) return scylla_.music;
   if (dop_.active && dop_.music >= 0) return dop_.music;    // the Doppelganger's theme, then the stage's
+  if (librarian_.voice.active()) return librarian_.voice.heard();  // a line spoken in the librarian's shop
   if (librarian_.here && librarian_.music >= 0) return librarian_.music;  // the librarian's screens: silence or a song
-  if (librarian_.here && librarian_.tune) return 0;  // his own tune has taken its place (tune_id)
+  if (librarian_.here && librarian_.tune)  // his own tune has taken its place (tune_id), under what is said in the talk
+    return dialogue_.voice_left > 0 && dialogue_.voice != librarian_.voice.over ? dialogue_.voice : 0;
   // A cutscene's spoken line has the stream; once the scene has stopped the
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
@@ -3883,7 +3885,7 @@ void Game::step(const InputFrame& input) {
     }
     if (!quiet) music_fade_ = 0;
     was_scene_quiet_ = quiet;
-    last_music_ = music_id();
+    if (!librarian_.voice.active()) last_music_ = music_id();  // (a line said in the shop is no music to fade)
   }
   // Background blocks and their makers, with the camera where it was last frame.
   bg_blocks_.update(scenery_x(), view_extra());
@@ -4127,6 +4129,10 @@ void Game::update_librarian() {
   LibrarianScene::Asks a =
       librarian_.update(v, cutscene_flags_, castle_flags_.librarian_drops,
                         castle_flags_.inverted_open, dialogue_.skip, !dialogue_.box, tapped, repeat);
+  // Only one line at a time: the shop's over the talk's, a familiar's over both.
+  if (familiar_voice_.active()) librarian_.voice.stop();
+  if (dialogue_.voice_left <= 0) librarian_.voice.over = 0;
+  else if (librarian_.voice.active()) librarian_.voice.over = dialogue_.voice;
   if (a.start_script) {
     const auto cs = cutscenes_.find("lib");
     if (cs != cutscenes_.end() && !cs->second.empty() && !dialogue_.active) {

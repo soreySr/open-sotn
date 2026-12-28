@@ -188,7 +188,7 @@ void LibrarianShop::update(uint32_t& flags, uint16_t tapped, uint16_t repeat, in
     case S_CHOOSE:
       choose(tapped, repeat, gold, deals, sounds);
       break;
-    case S_THANKS:  // TODO(verify): the original waits for its "thank you"
+    case S_THANKS:  // (librarian.cpp has him say so)
       flags |= librarian::F_NOD;
       step_ = S_CHOOSE;
       break;

@@ -29,8 +29,10 @@
 // panel (gold, how many carried, what the item would do to ATT and DEF and
 // the stats) 16 frames after; both shut when the list does.
 //
-// TODO(verify): the librarian's "thank you" (no voice work yet: the nod
-// comes at once); the panel's stat comparison for accessories puts the
+// The librarian's thanks are spoken as he nods (librarian.h). The original
+// holds both back while a line before them dies away; here he nods at once.
+//
+// TODO(verify): the panel's stat comparison for accessories puts the
 // ring in whichever slot loses less (as the original); spells are only
 // remembered (no spell system yet).
 #include <cstdint>

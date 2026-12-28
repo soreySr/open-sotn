@@ -10,7 +10,7 @@
 //   casts it: three bolts that fan out and curl in, or a curse that flies
 //   straight at his height, turn and turn about.
 // - The Venus Weed (e_venus_weed.h) looks like a Thornweed until he comes
-//   near. Then leaves, a stalk and a flower with a woman in it grow, and ten
+//   near, and cut down before that bursts at once. Then leaves, a stalk and a flower with a woman in it grow, and ten
 //   tendrils that creep about beneath. She has the tendrils drive spikes up
 //   and throws five thorns at him, by turns; blood the spikes draw reddens
 //   her.
@@ -668,7 +668,7 @@ void shake(Enemy& e, EnemyContext& c) {
 }
 
 void update_root(Enemy& e, EnemyContext& c) {
-  if (e.defeated && e.step < DIE) go(e, DIE);
+  if (e.defeated && e.step > DISGUISED && e.step < DIE) go(e, DIE);
   if (e.path.empty()) e.path.assign(size_t(QUAD) * 3, 0);
   switch (e.step) {
     case SETUP:
@@ -685,6 +685,12 @@ void update_root(Enemy& e, EnemyContext& c) {
       if (gap_x(e, c) < 0x70) {
         e.hitbox_state = 0;
         go(e, GROW);
+      }
+      if (e.defeated) {  // cut down before she shows herself: gone at once
+        blast(c, e, -4, 0);
+        noise(c, e, sfx::STUTTER_EXPLODE_LOW);
+        e.gone = true;
+        return;
       }
       break;
     case GROW:

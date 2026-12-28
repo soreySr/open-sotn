@@ -191,6 +191,52 @@ To look at on the Mac (no new import needed for this branch):
 3. Fire Shield, hold it, walk and jump: glowing colours, copies behind. They are
    drawn in front of him, as the original orders them.
 4. Shield Rod with the Alucard Shield, then touch an enemy with it: white light.
+## Done 2026-12-28: the shop's voices and the enemies' cries
+
+Branch `voices`, on top of `main-castle` (620dbb2). **Importer version 58** (53
+to 57 and 59 are other branches'): the disc is imported again. Written and
+tested without a disc: nobody has heard any of it.
+
+The librarian's shop (`ShopVoice` in `librarian.h`):
+- Alucard's line as a screen is chosen (not the sound test, which wants quiet),
+  the librarian's thanks at each purchase or sale, his farewell as the shop is
+  left. Music ids 0x3A9, 0x3AD, 0x3B2, over the tune. A new line cuts the one
+  before it, after 4 frames of quiet. Their lengths come from `librarian.lines`,
+  ten rows of the soundtrack's table in DRA.BIN; without it nobody speaks.
+- **Mended:** since the librarian's tune came in, the spoken lines of the talk
+  itself were never asked for (`Game::music_id` answered "tune" first). They
+  play over the tune now.
+
+Slogra, Gaibon (`twin_enemies.cpp`) and the Venus Weed (`mine_enemies.cpp`):
+- Slogra roars as he draws the spear back to poke; the engine played the shot's
+  swish there. Knocked up in the laboratory he cries out (0x70C), where a
+  crash was played. The second wasn't on the list of gaps.
+- Gaibon cries (0x70B) as he hits the floor near death and again as he gets up;
+  beaten, once. Two other sounds stood there. At the first meeting, in the
+  second Castle Entrance, the original's fall is silent, so ours is too.
+- The Venus Weed's low burst belongs to one case only: cut down while still
+  disguised as a Thornweed. The original bursts her there and then, and ours
+  let her wilt first, so this changes play as well as sound. Grown, she wilts
+  as before.
+
+Not done: the original holds the nod, the shop's opening and the farewell back
+for the few frames a line before them takes to die away. Ours doesn't wait, so
+that nothing in play depends on a voice.
+
+Outside the state hash, but for the Venus Weed's death in disguise. Tests:
+`tests/voice_tests.cpp`. The no-disc lines of `tools/regression.sh` are unchanged.
+
+To run on the Mac:
+1. Import the disc. In the cache's `tables.json`, `librarian.lines` should have
+   a length above 0 (each row's second number) in rows 1, 5 and 10.
+2. ctest, `tools/regression.sh` (no state hash should change) and both sweeps.
+3. The librarian: his talk and his greeting on a later visit should be heard
+   over the tune. Open Buy item (Alucard speaks), buy twice quickly (the
+   second thanks cuts the first), leave (farewell, whole, while Alucard walks).
+4. The Alchemy Laboratory's bosses: Slogra's roar before each poke, his cry when
+   struck; Gaibon's two cries at half his HP.
+5. The Abandoned Mine: strike a Venus Weed from afar, before she grows: a low
+   burst and she is gone.
 
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
