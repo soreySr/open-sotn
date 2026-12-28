@@ -96,6 +96,7 @@ struct SpriteDraw {
   int rotate = 0;           // 0x1000 a full turn
   int pivot_x = 0, pivot_y = 0;
   bool mask_r = false, mask_g = false, mask_b = false;  // channel held at 128 while shaded
+  int swap_from = -1, swap_to = -1;  // parts in the first palette take the second (a glow that runs through several)
   int only_part = -1;       // draw just this part of the frame, centred on (sx, sy); -1: the whole frame
 };
 

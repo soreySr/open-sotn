@@ -1884,6 +1884,20 @@ void draw_waterfall(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 }
 const std::vector<Enemy>* g_falls = nullptr;  // the room's entities, for the falls behind its tiles
 
+// Granfaloon comes up from under its room's floor: what is deeper than the
+// tiles is drawn before them there (elsewhere enemies go over the tiles).
+bool behind_tiles(const Room& room, const Enemy& e) {
+  return e.kind >= EnemyKind::Granfaloon && e.kind <= EnemyKind::CryptDust && e.z < fg_layer_z(room);
+}
+void draw_behind_tiles(Framebuffer& fb, const Room& room, int cam_x, int cam_y) {
+  if (!g_falls) return;
+  std::vector<const Enemy*> deep;
+  for (const Enemy& e : *g_falls)
+    if (behind_tiles(room, e)) deep.push_back(&e);
+  std::stable_sort(deep.begin(), deep.end(), [](const Enemy* a, const Enemy* b) { return a->z < b->z; });
+  for (const Enemy* e : deep) draw_enemy(fb, *e, cam_x, cam_y);
+}
+
 void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool lit,
                    const std::vector<int>* alive, const std::vector<Prop>* props,
                    const std::vector<BgBlock>* blocks, const StageSprites* sprites) {
@@ -1971,6 +1985,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
   marble_sky(std::max(kParallaxZ, bg_z), fg_z);
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
   draw_catacombs(fb, cam_x, cam_y, std::max(kParallaxZ, bg_z), fg_z);
+  draw_behind_tiles(fb, room, cam_x, cam_y);
   if (fg_layer_z(room) <= kPlayerZ)
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
   draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
@@ -3081,6 +3096,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
   if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
   if (draw_mine_special(fb, e, cam_x, cam_y) || draw_catacombs_special(fb, e, cam_x, cam_y)) return;
+  if (draw_granfaloon_special(fb, e, cam_x, cam_y)) return;
   if (draw_richter_special(fb, e, cam_x, cam_y)) return;
   if (e.kind == EnemyKind::Doppelganger || e.kind == EnemyKind::DopKnife) { draw_dop_standin(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::TwinGround || e.kind == EnemyKind::TwinFlyer ||
@@ -3277,6 +3293,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   } else {
     if (frame <= 0) return;
     d.palette = e.palette;
+    granfaloon_glow(e, d);
     if (e.kind == EnemyKind::KnightPiece || e.kind == EnemyKind::MarionettePiece || e.kind == EnemyKind::ChapelPart) {  // one part of a last picture
       if (e.params >= int(set->frames[size_t(frame)].size())) return;
       d.only_part = e.params;
@@ -3387,7 +3404,9 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     // Entities by priority around the player's (0x94): behind first.
     std::vector<const Enemy*> order;
     if (enemies) {
-      for (const Enemy& e : *enemies) order.push_back(&e);
+      const bool tiles_drawn = room.has_art() && !show_collision;
+      for (const Enemy& e : *enemies)
+        if (!tiles_drawn || !behind_tiles(room, e)) order.push_back(&e);
       std::stable_sort(order.begin(), order.end(), [](const Enemy* a, const Enemy* b) { return a->z < b->z; });
     }
     size_t i = 0;

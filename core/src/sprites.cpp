@@ -152,7 +152,8 @@ void draw_sprite(Framebuffer& fb, const PaletteTable& pals, const SpriteSet& set
       centred.y = -(part_ref.h / 2);
     }
     const SpriteSet::Part& part = d.only_part >= 0 ? centred : part_ref;
-    const int pal_n = (d.palette & 0x8000) ? (d.palette & 0x7FFF) : part.palette + d.palette;
+    int pal_n = (d.palette & 0x8000) ? (d.palette & 0x7FFF) : part.palette + d.palette;
+    if (pal_n == d.swap_from) pal_n = d.swap_to;
     const auto* pal = pals.find(pal_n);
     if (!pal) continue;
     // A colour index: 4-bit, or 8-bit (index n: colour n & 15 of palette

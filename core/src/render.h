@@ -120,7 +120,12 @@ bool draw_scylla_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The Royal Chapel's (render_chapel.cpp): true if it was all of e.
 bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The Abandoned Mine's (render_mine.cpp): true if it was all of e.
+void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);  // render.cpp
 bool draw_mine_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// Granfaloon's fight (render_granfaloon.cpp): true when that is all of it.
+bool draw_granfaloon_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// Its parts' glow: their palette 0x201 shows as one of the four after it.
+void granfaloon_glow(const Enemy& e, SpriteDraw& d);
 void draw_lair_gate_top(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The fire behind Cerberus's room, among its entities (none: nothing).
 void draw_cerberus_blaze(Framebuffer& fb, const std::vector<Enemy>& all);

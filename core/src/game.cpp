@@ -3812,25 +3812,31 @@ void Game::update_hip_fight() {
 
 bool Game::place_lair(const Room::Object& o, int i) {
   const bool dog = room_.stage == "bo7";
+  const bool boss = o.name == (dog ? "cerberus" : "granfaloon"), gate = o.name == (dog ? "cerberus_gate" : "boss_door");
+  if (!boss && !gate && !(dog && o.name == "cerberus_fight")) return false;
   const int event = dog ? LairFight::CERBERUS_EVENT : LairFight::GRANFALOON_EVENT;
-  if (o.name != "cerberus" && o.name != "cerberus_fight" && o.name != "cerberus_gate") return false;
   if (status_.recorded(event) && !lair_.active) return true;  // beaten: the room stands empty
-  if (!lair_.active) lair_.start(event, 0x100, 0x80);
+  if (!lair_.active) {
+    if (dog) lair_.start(event, LairFight::FESTIVAL, 0x100, 0x80);
+    else lair_.start(event, LairFight::DEATH_BALLAD, 0x100, 0x150);
+  }
   Enemy e;
-  if (o.name == "cerberus") {
+  if (boss) {
     const auto it = enemy_defs_.find(o.name);
     e = make_enemy(it != enemy_defs_.end() ? it->second : builtin_enemy_defs().at(o.name), o.x, o.y);
-    e.x = fx_from_int(o.x);
-    e.y = fx_from_int(o.y);
     e.tag = ++tags_;
   } else {
-    e.kind = o.name == "cerberus_gate" ? EnemyKind::LairGate : EnemyKind::CerberusBlaze;
-    e.x = fx_from_int(o.x);
-    e.y = fx_from_int(o.y);
+    e.kind = !gate ? EnemyKind::CerberusBlaze : dog ? EnemyKind::LairGate : EnemyKind::CryptGate;
     e.params = o.params;
     e.hitbox_state = e.half_w = e.half_h = 0;
     e.flags = 0;
+    // Granfaloon's room lists both gates at each end, for whichever way he
+    // comes in: one of each will do.
+    if (!dog && std::any_of(enemies_.begin(), enemies_.end(), [&](const Enemy& g) { return g.kind == e.kind && g.params == e.params; }))
+      return true;
   }
+  e.x = fx_from_int(o.x);
+  e.y = fx_from_int(o.y);
   e.object = i;
   enemies_.push_back(e);
   return true;
@@ -3844,7 +3850,7 @@ void Game::update_lair() {
     status_.record(lair_.event);
     enemies_.push_back(make_drop(prize::LIFE_VESSEL, lair_.prize_x, lair_.prize_y, true, false));
   }
-  lair_.music = lair_.has(LairFight::PRIZE) ? -1 : lair_.has(LairFight::DYING) ? 0 : lair_.has(LairFight::AWAKE) ? LairFight::BOSS_MUSIC : -1;
+  lair_.music = lair_.has(LairFight::PRIZE) ? -1 : lair_.has(LairFight::DYING) ? 0 : lair_.has(LairFight::AWAKE) ? lair_.theme : -1;
 }
 
 // ---- Richter (richter.h, richter_scene.h) ----

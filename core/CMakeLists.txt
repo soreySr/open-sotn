@@ -108,6 +108,8 @@ add_library(requiem_core STATIC
   src/mine_enemies.cpp
   src/render_mine.cpp
   src/cerberus.cpp
+  src/granfaloon.cpp
+  src/render_granfaloon.cpp
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp

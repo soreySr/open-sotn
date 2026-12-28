@@ -320,6 +320,23 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::CerberusBlaze: return "cerberus_blaze";
     case EnemyKind::CerberusPuff: return "cerberus_puff";
     case EnemyKind::LairGate: return "lair_gate";
+    case EnemyKind::Granfaloon: return "granfaloon";
+    case EnemyKind::GranfaloonShell: return "granfaloon_shell";
+    case EnemyKind::GranfaloonBack: return "granfaloon_back";
+    case EnemyKind::GranfaloonPiece: return "granfaloon_piece";
+    case EnemyKind::GranfaloonDebris: return "granfaloon_debris";
+    case EnemyKind::GranfaloonTentacle: return "granfaloon_tentacle";
+    case EnemyKind::GranfaloonHead: return "granfaloon_head";
+    case EnemyKind::GranfaloonBeam: return "granfaloon_beam";
+    case EnemyKind::GranfaloonGlow: return "granfaloon_glow";
+    case EnemyKind::GranfaloonMuzzle: return "granfaloon_muzzle";
+    case EnemyKind::GranfaloonDart: return "granfaloon_dart";
+    case EnemyKind::GranfaloonLaser: return "granfaloon_laser";
+    case EnemyKind::GranfaloonZombie: return "granfaloon_zombie";
+    case EnemyKind::GranfaloonFaller: return "granfaloon_faller";
+    case EnemyKind::GranfaloonFlame: return "granfaloon_flame";
+    case EnemyKind::CryptGate: return "crypt_gate";
+    case EnemyKind::CryptDust: return "crypt_dust";
     case EnemyKind::Richter: return "richter";
     case EnemyKind::RicArm: return "richter_arm";
     case EnemyKind::RicFx: return "richter_fx";
@@ -383,7 +400,9 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
                                               EnemyKind::Lossoth, EnemyKind::LossothFireball, EnemyKind::DiscusLord, EnemyKind::Discus,
                                               EnemyKind::HellfireBeast, EnemyKind::HellfirePunch, EnemyKind::HellfireBolt,
                                               EnemyKind::HellfirePillar,
-                                              EnemyKind::Cerberus, EnemyKind::CerberusFire, EnemyKind::CerberusBeam};
+                                              EnemyKind::Cerberus, EnemyKind::CerberusFire, EnemyKind::CerberusBeam,
+                                              EnemyKind::Granfaloon, EnemyKind::GranfaloonShell, EnemyKind::GranfaloonLaser,
+                                              EnemyKind::GranfaloonZombie};
   for (EnemyKind k : kBehaviours)
     if (name == enemy_kind_name(k)) { out = k; return true; }
   return false;
@@ -503,6 +522,11 @@ EnemyDefs builtin_enemy_defs() {
   d["cerberus"].flags = eflag::COUNTS_KILL;
   add("cerberus_fire", EnemyKind::CerberusFire, 1, 20, 8, 8);
   add("cerberus_beam", EnemyKind::CerberusBeam, 0, 20, 8, 8);
+  add("granfaloon", EnemyKind::Granfaloon, 400, 30, 24, 24);
+  d["granfaloon"].flags = eflag::COUNTS_KILL;
+  add("granfaloon_shell", EnemyKind::GranfaloonShell, 40, 25, 24, 24);
+  add("granfaloon_laser", EnemyKind::GranfaloonLaser, 0, 30, 4, 4);
+  add("granfaloon_zombie", EnemyKind::GranfaloonZombie, 1, 15, 8, 18);
   add("richter", EnemyKind::Richter, 400, 25, 8, 20);
   d["richter"].flags = eflag::COUNTS_KILL;
   for (const char* n : {"richter_whip", "richter_flame_whip", "richter_blade_dash", "richter_high_jump", "richter_slide",
@@ -13573,6 +13597,12 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::Cerberus: case EnemyKind::CerberusFire: case EnemyKind::CerberusBeam: case EnemyKind::CerberusBlaze:
     case EnemyKind::CerberusPuff: case EnemyKind::LairGate:
       update_cerberus_entity(*this, c); break;
+    case EnemyKind::Granfaloon: case EnemyKind::GranfaloonShell: case EnemyKind::GranfaloonBack: case EnemyKind::GranfaloonPiece:
+    case EnemyKind::GranfaloonDebris: case EnemyKind::GranfaloonTentacle: case EnemyKind::GranfaloonHead: case EnemyKind::GranfaloonBeam:
+    case EnemyKind::GranfaloonGlow: case EnemyKind::GranfaloonMuzzle: case EnemyKind::GranfaloonDart: case EnemyKind::GranfaloonLaser:
+    case EnemyKind::GranfaloonZombie: case EnemyKind::GranfaloonFaller: case EnemyKind::GranfaloonFlame: case EnemyKind::CryptGate:
+    case EnemyKind::CryptDust:
+      update_granfaloon_entity(*this, c); break;
     case EnemyKind::FleaRider: case EnemyKind::FleaRiderPiece:
       update_keep_entity(*this, c); break;
     case EnemyKind::FrozenShade: case EnemyKind::FrozenShadeCrystal: case EnemyKind::FrozenShadeIcicle:

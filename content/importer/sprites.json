@@ -39,8 +39,10 @@
    "sets": {"1": [1, "0x0"], "2": [null, "0x48"], "3": [null, "0x53"], "4": [null, "0x50"]}
   },
   "bo1": {
-   "_about": "Granfaloon's room: overlay sets 1 the stage's own objects (the gates), 2 the wall lamps, 3 Granfaloon.",
-   "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x48"]}
+   "_about": "Granfaloon's room: overlay sets 1 the stage's own objects (the gates), 2 the wall lamps, 3 Granfaloon, 4 and 5 the flames; beam, a tentacle's beam, and laser, the core's (its body, 16 px down its lit head's strip).",
+   "rects": {"beam": [[18, 184, 66, 24, 4, "0x200"]], "laser": [[20, 56, 40, 8, 48, "0x200"]]},
+   "rect_banks": {"beam": "set 3", "laser": "set 3"},
+   "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x48"], "4": [null, "0x58"], "5": [null, "0x59"]}
   },
   "dai": {
    "_about": "Royal Chapel: overlay sets 1 the stage's own objects, 2 the confessional's ghosts and blades, 3 the chairs (shift 0x20), 4 Corner Guard, 5 Bone Pillar, 7 Bone Halberd, 8 Winged Guard, 9 Bat, 10 the crows, 11 Skelerang, 12 Hunting Girl, 13 Spectral Sword, 14 the breakables, 15 Maria in the chapel's scene; the stage-name banner from page 17 (its room's bank, 5). Page shifts from the stage's set-up table (EInit), the chair, the breakable table and the scene's actors; banks left to the first that fills every block.",

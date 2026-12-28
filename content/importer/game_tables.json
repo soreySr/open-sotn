@@ -6457,6 +6457,120 @@
    "type": "s16",
    "count": 8
   },
+  "granfaloon.feet": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3304,
+   "type": "s16",
+   "count": 4
+  },
+  "granfaloon.rest": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3328,
+   "type": "s16",
+   "count": 9
+  },
+  "granfaloon.sectors": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3348,
+   "type": "s32",
+   "count": 8
+  },
+  "granfaloon.parts": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3380,
+   "type": "s16",
+   "count": 45
+  },
+  "granfaloon.roots": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3472,
+   "type": "s16",
+   "count": 16
+  },
+  "granfaloon.shades": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3536,
+   "type": "s16",
+   "count": 8
+  },
+  "granfaloon.shamble": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3552,
+   "type": "u8",
+   "count": 18
+  },
+  "granfaloon.wave": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3572,
+   "type": "u8",
+   "count": 26
+  },
+  "granfaloon.open": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3600,
+   "type": "u8",
+   "count": 8
+  },
+  "granfaloon.close": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3608,
+   "type": "u8",
+   "count": 8
+  },
+  "granfaloon.muzzle": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3616,
+   "type": "u8",
+   "count": 10
+  },
+  "granfaloon.beam": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3628,
+   "type": "u8",
+   "count": 8
+  },
+  "granfaloon.boxes": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3636,
+   "type": "s8",
+   "count": 164
+  },
+  "granfaloon.box_of": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3800,
+   "type": "u8",
+   "count": 128
+  },
+  "granfaloon.flame_a": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3928,
+   "type": "u8",
+   "count": 28
+  },
+  "granfaloon.flame_b": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3956,
+   "type": "u8",
+   "count": 28
+  },
+  "granfaloon.flame_c": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 4012,
+   "type": "u8",
+   "count": 30
+  },
+  "granfaloon.flames": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 4044,
+   "type": "u16",
+   "count": 42
+  },
+  "granfaloon.dust": {
+   "file": "BOSS/BO1/BO1.BIN",
+   "offset": 3188,
+   "type": "s32",
+   "count": 14
+  },
   "cerberus.wait": {
    "file": "BOSS/BO7/BO7.BIN",
    "offset": 1788,

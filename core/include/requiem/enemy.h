@@ -340,6 +340,24 @@ enum class EnemyKind : uint16_t {
   CerberusBlaze,      // the fire behind the room, and the fight's course
   CerberusPuff,       // a puff of flame (params 0: the backdrop's)
   LairGate,           // a gate at an end of the room (params 1: the right)
+  // Granfaloon's (granfaloon.cpp).
+  Granfaloon,         // the core of the ball
+  GranfaloonShell,    // the bodies about it (params: which of nine)
+  GranfaloonBack,     // the bodies behind a shell
+  GranfaloonPiece,    // half a broken shell
+  GranfaloonDebris,
+  GranfaloonTentacle, // params: which of eight
+  GranfaloonHead,
+  GranfaloonBeam,     // a tentacle's beam, with its light, mouth and darts
+  GranfaloonGlow,
+  GranfaloonMuzzle,
+  GranfaloonDart,
+  GranfaloonLaser,    // the core's homing laser
+  GranfaloonZombie,   // one of the dead that gets up and walks
+  GranfaloonFaller,   // and one that only falls
+  GranfaloonFlame,    // params: which of seven kinds
+  CryptGate,          // a gate of its room (params 0 the right, 1 the left)
+  CryptDust,
 };
 // The names behaviours go by in packs ("behavior" in an enemy definition).
 const char* enemy_kind_name(EnemyKind k);
