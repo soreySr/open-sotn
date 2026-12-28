@@ -3,6 +3,74 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-28: what is heard and seen on him as he is struck
+
+Branch `hit-glows`, on top of `main-castle` (620dbb2). **No importer change**:
+version 52 stands, nothing is imported again (53, kept for this, is unused).
+Written and tested without a disc: nobody has seen or heard any of it yet.
+It is section 1 of the check of the normal castle, and its small glows.
+
+Heard now:
+
+| When | Sound |
+|---|---|
+| Fire hits him | a burst, under his cry |
+| Lightning hits him | a crackle and thunder with each bolt |
+| Ice hits him | a crackle as it freezes, glass as it breaks |
+| A blade hits him | a stab |
+| His MP is full again | a chime, once he is himself and on his feet |
+| Backdash | a scrape |
+| The bat's sonar | its call |
+| A heart from the Blood Cloak or the Alucard Shield | the heart's own sound |
+
+None of the first four with a curse, poison, the Axe Lord armor or a last blow.
+
+Seen now (`hero_lights.h` for lights and outlines, `hero_effects.h` the rest):
+
+- Lights on him: levelling up, under water that hurts him, coming out of mist,
+  the Agunea, a wing smash, the bat's fireball, Summon Spirit, and a Shield Rod
+  spell as it stops the world (not in the check; found on the way).
+- Outlines: MP full, "LEVEL UP" opening, Dark Metamorphosis, Soul Steal, Sword
+  Brothers, each stroke of the Agunea, and both ends of a sword's dash.
+- The stopwatch leaves a white shape of him where he stood.
+- The small heart that rises from him. Its Alucard Shield *light* is left to
+  the shields' branch.
+- The lights go on moving while "LEVEL UP" holds the game.
+
+**The Doppelganger** (`doppelganger.cpp`): fire is heard on him and a curse
+leaves its light. His colours when struck went by the wrong numbers for the
+elements; they now go by the blow's element. He never turned to stone at all:
+a stone blow now does it. He taps his way out in eight, blows on the statue
+count as taps, and beaten as one he falls to pieces. **This changes play in his
+fight.** Whether he is immune is in the disc's enemy table.
+
+The check was wrong in one place: the bat's fireball is light 5, not outline 5.
+
+Tests: `tests/hit_glow_tests.cpp` (its own program): each sound and light by its
+cause, how long it lasts, the hash with and without the tables.
+
+To run on the Mac:
+
+1. ctest, the core tests with `REQUIEM_TABLES`, `tools/regression.sh` and both
+   stand-in sweeps. No state hash should change, unless a run has a stone
+   blow on the Doppelganger. Pictures change wherever a light above shows.
+2. Take a hit from fire, lightning, ice and a blade. Is the second sound clear
+   under his cry, and not too loud?
+3. Spend MP and wait: one chime and one ring, not one for each point.
+4. Level up, use the stopwatch, wing smash, spit fire as the bat, leave mist,
+   stand in water without the Holy Symbol, and cast each spell above. The light
+   should fit his shape, turn with him and be gone after.
+5. The small heart (Blood Cloak): a heart, not a piece of another picture (set
+   "dra3", frame 14).
+6. The Doppelganger: hit him with fire, ice, lightning and a stone weapon.
+
+Seen, not done:
+
+- **Richter's fight takes fire for lightning** (`richter.cpp`, `take_blow`):
+  flash kind 2 is fire and 4 is lightning (1 is a cut), so fire flings him as
+  lightning should. The comment there has the numbers wrong.
+- A stone blow gives no hearts with the Blood Cloak; in the original it does.
+
 ## Joined 2026-12-28: one version of the day's sixteen branches
 
 Branch `main-castle`: no test relics, his death and being flung, the dust, the

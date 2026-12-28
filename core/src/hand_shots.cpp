@@ -2,6 +2,7 @@
 // sub-weapons and the spells. After sotn-decomp's src/dra/84B88.c, 8A0A4.c
 // and 71830.c for the rules; the code is ours.
 #include "requiem/hand_shots.h"
+#include "requiem/hero_lights.h"
 
 #include "hand_shots_internal.h"
 #include "requiem/subweapons.h"
@@ -549,6 +550,7 @@ void step_agunea(HandShot& s, HandShots& all, HandContext& c) {
         strike.y = s.y + fx_from_int(rnd(c, 16) - 8);
         box(strike, 8, 8);
         c.sound(sfx::THUNDER_B);
+        c.outlines.push_back(hero_outline::AGUNEA_STRIKES);
         c.flash = std::max(c.flash, 2);
         c.flash_colour = {0x40, 0x30, 0x60};
       }
@@ -743,6 +745,7 @@ void step_summon(HandShot& s, HandShots& all, HandContext& c) {
           g.stats = c.spell_stats(s.param ? spell::TETRA_SPIRIT : spell::SUMMON_SPIRIT);
         }
         c.sound(sfx::UI_MP_FULL);
+        c.shimmers.push_back(hero_light::SPIRIT);
         s.step = 3;
       }
       break;
@@ -988,6 +991,7 @@ bool HandShots::throw_sub(int sub, HandContext& c) {
       s.b = py(s);
       s.vx = FX(6) * dir(s);
       rq::shots::box(s, 4, 4, 4, 0);
+      c.shimmers.push_back(hero_light::AGUNEA);
       break;
     }
     default: break;

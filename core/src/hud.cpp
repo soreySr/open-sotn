@@ -196,6 +196,7 @@ void Announcement::start(int k, int room_x, int room_y, const HudLayout& layout)
 }
 
 void Announcement::update() {
+  opens = false;
   switch (step) {
     case 1:  // gather and fade in
       spread_y -= 8;
@@ -212,7 +213,7 @@ void Announcement::update() {
     case 2:  // hold, with a small wobble
       spread_y = 8;
       spread_x = 4;
-      if (--timer == 0) { solid = false; step = 3; }
+      if (--timer == 0) { solid = false; step = 3; opens = true; }
       break;
     case 3:  // stretch away and fade out
       spread_y += 0x10;

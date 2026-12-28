@@ -821,6 +821,12 @@ private:
   HeroEffects hero_effects_;  // dust, blood, flames... that fly off him (drawing only)
   StatusWords words_;         // GUARD, POISON... by him (drawing only)
   void step_words();
+  void step_lights();
+  int magic_ring_ = -1;       // his MP is not full: a ring of light and a chime are due when it is (-1: not known yet)
+  bool time_held_ = false;    // the stopwatch held time last frame
+  void watch_magic();
+  void heart_rises();         // a heart given to him, not picked up
+  void give_hearts(int n);
   TransformFx transform_fx_;  // the ripple and flash between forms (drawing only)
   uint16_t raw_prev_ = 0;               // the pad as it was last frame (menu presses)
   uint16_t pressed_now_ = 0;            // buttons pressed this frame (input, not state)
@@ -881,6 +887,7 @@ private:
   void collect_drop(Enemy& d);
   void update_entities();
   void show_struck(int element, bool dead);
+  void hear_struck(int element);
   void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);
   void update_water();
   void splash_water(std::vector<WaterMark>& marks);  // others' splashes; empties the list

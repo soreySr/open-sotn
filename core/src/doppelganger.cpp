@@ -730,12 +730,42 @@ bool blocked(const EnemyContext& c, int x, int y) {
   return classify(*c.room, x, y).effects & fx_bits::BLOCK;
 }
 
+// The one thing a blow counts as on him, of all its elements.
+int counts_as(int element) {
+  for (int e : {ELEMENT_FIRE, ELEMENT_THUNDER, ELEMENT_ICE, ELEMENT_HOLY, ELEMENT_DARK, ELEMENT_STONE, ELEMENT_CURSE})
+    if (element & e) return e;
+  return 0;
+}
+
+// What he and what clings to him are heard doing. As stone he moves, and
+// cries out as he breaks free, in a voice of his own.
+void hear(const DopFight& f, const EnemyContext& c, bool as_stone) {
+  for (int id : f.effects.sounds) c.sfx(id);
+  if (as_stone) c.sfx(f.body.sound == sfx::VO_ALU_PAIN_A ? sfx::VO_DOP_YELL : f.body.sound);
+}
+
+void turn_to_stone(DopFight& f, const EnemyContext& c) {
+  constexpr int kTaps = 8, kUpright = 2;
+  Player& b = f.body;
+  b.petrify(kTaps, kUpright, false);
+  b.vy = FX(-4);
+  b.vx = c.player_x >= fx_floor(b.x) ? FX(-0.625) : FX(0.625);
+  f.tint = f.tint_left = 0;
+  c.sfx(sfx::VO_DOP_PAIN_F);
+}
+
 void start_dying(DopFight& f, Enemy& e, EnemyContext& c) {
   Player& b = f.body;
   f.beaten = true;
   f.dying = 1;
   f.die_x = b.x;
   f.die_y = b.y;
+  if (b.state == PlayerState::Stone) {
+    f.crumbling = true;
+    c.sfx(sfx::VO_DOP_DEATH);
+    b.die(Player::DeathBy::Stone, false);
+    return;
+  }
   f.die_vy = FX(-3.25);
   f.die_vx = b.facing_left ? FX(1.25) : FX(-1.25);  // thrown back
   c.sfx(sfx::VO_DOP_DEATH);
@@ -752,7 +782,25 @@ void start_dying(DopFight& f, Enemy& e, EnemyContext& c) {
   e.spin = 0;
 }
 
+// Beaten as a statue, on his own body: 80 frames of rocking, then the pieces.
+void update_crumbling(DopFight& f, Enemy& e, const EnemyContext& c) {
+  Player& b = f.body;
+  ++f.dying;
+  b.x = f.die_x;
+  b.y = f.die_y;
+  b.update(0, 0, *c.room, f.relics);
+  f.effects.update(b, true);
+  hear(f, c, true);
+  f.dissolved = b.dead_and_gone();
+  e.x = b.x = f.die_x;
+  e.y = b.y = f.die_y;
+  e.hitbox_state = 0;
+  e.reach = Rect{};
+  e.frame = f.dissolved ? dop::P_NONE : dop::P_DYING;
+}
+
 void update_dying(DopFight& f, Enemy& e, const EnemyContext& c) {
+  if (f.crumbling) { update_crumbling(f, e, c); return; }
   AnimTimer& pose = f.body.anim;
   const bool posed = pose.data && pose.data->has(kFalling);
   if (f.dying++ > 1) {
@@ -788,22 +836,23 @@ void update_dying(DopFight& f, Enemy& e, const EnemyContext& c) {
   there.y = f.die_y;
   there.effect_cues = 0;
   f.effects.update(there, true);
+  hear(f, c, false);
   e.hitbox_state = 0;
   e.reach = Rect{};
   e.frame = f.dissolved ? dop::P_NONE : f.dissolving ? dop::P_DISSOLVING : dop::P_DYING;
   e.alpha = f.dissolve;
 }
 
-// The colours a blow leaves on him for a moment, by its flash (1 fire,
-// 2 lightning, 3 ice, 4 holy, 5 dark ...).
-void colour_hit(DopFight& f, int kind) {
+// The colours a blow leaves on him for a moment, by what it counts as.
+void colour_hit(DopFight& f, int blow) {
   struct Look { int palette, frames; };
   Look look{0x166, 6};
-  if (kind == 1) look = {0x160, 16};
-  else if (kind == 2) look = {0x202, 24};
-  else if (kind == 3) look = {0x169, 12};
-  else if (kind == 4) look = {0x164, 8};
-  else if (kind == 5) look = {0x164, 16};
+  if (blow == ELEMENT_FIRE) look = {0x160, 16};
+  else if (blow == ELEMENT_THUNDER) look = {0x202, 24};
+  else if (blow == ELEMENT_ICE) look = {0x169, 12};
+  else if (blow == ELEMENT_HOLY) look = {0x164, 8};
+  else if (blow == ELEMENT_DARK) look = {0x164, 16};
+  else if (blow == ELEMENT_CURSE) look = {0x165, 6};
   f.tint = look.palette;
   f.tint_left = look.frames;
 }
@@ -834,6 +883,7 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
   Player& b = f.body;
   if (e.step == 0) {
     e.step = 1;
+    f.effects.his_double = true;
     f.hp_seen = e.hp;
     f.plan = OPENING;
   }
@@ -844,14 +894,22 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
   }
 
   // Struck: knocked back, harder when the blow took 10 or more.
-  if (e.hit_flags >= 1 && e.hit_flags <= 3) {
+  const bool struck = e.hit_flags >= 1 && e.hit_flags <= 3;
+  const int blow = counts_as(e.struck_element);
+  if (struck && b.state == PlayerState::Stone) {
+    b.stone_struck = true;  // counts as a tap
+  } else if (struck && blow == ELEMENT_STONE) {
+    turn_to_stone(f, c);
+  } else if (struck) {
     const bool hard = f.hp_seen - e.hp >= 10;
     b.hit(c.player_x > fx_floor(b.x), hard ? 3 : 2);
     const bool other = c.random() & 1;
     c.sfx(hard ? (other ? sfx::VO_DOP_PAIN_C : sfx::VO_DOP_PAIN_D) : (other ? sfx::VO_DOP_PAIN_A : sfx::VO_DOP_PAIN_B));
-    colour_hit(f, e.flash_kind);
-    f.effects.struck(b, e.struck_element & ~(ELEMENT_CUT | ELEMENT_HOLY), false, false);
-    f.lights.struck(e.struck_element, false, true);
+    if (blow == ELEMENT_FIRE) c.sfx(sfx::FM_EXPLODE_SWISHES);
+    if (blow == ELEMENT_CURSE) f.cursed = 0x400;
+    colour_hit(f, blow);
+    f.effects.struck(b, blow & ~ELEMENT_HOLY, false, false);
+    f.lights.struck(blow, false, true);
   }
   f.hp_seen = e.hp;
 
@@ -887,7 +945,12 @@ void update_dop_entity(Enemy& e, EnemyContext& c) {
   if (was != PlayerState::Mist && was != PlayerState::UnmorphMist) f.frame_before = set_was == FrameSet::Alucard ? frame_was : -1;
   f.images.update(b, buttons, leaves_after_images(b));
   f.effects.update(b);
-  f.lights.update(b, 0, 0);
+  hear(f, c, was == PlayerState::Stone);
+  if (b.stone_thud && c.shake) *c.shake = true;
+  if (f.cursed > 0) --f.cursed;
+  HeroLights::Causes why;
+  why.curse = f.cursed;
+  f.lights.update(b, why);
   if (b.threw) throw_knife(f, c, e.z);
 
   body_to_entity(b, e);

@@ -696,7 +696,11 @@ void draw_hero_lights(Framebuffer& fb, const Player& pl, int cx, int cy) {
 // The player as drawn: through the transformation effect while it plays
 // (rippled in place of the picture, or the flash over it).
 void draw_player(Framebuffer& fb, const Player& pl, int cx, int cy) {
-  if (g_player_hidden) return;
+  if (g_player_hidden) {
+    // (Dashing with his sword he is unseen, but the light on him isn't.)
+    if (pl.state == PlayerState::SwordWarp) draw_hero_lights(fb, pl, cx, cy);
+    return;
+  }
   if (!g_transform_fx || !g_transform_fx->active()) {
     draw_player_plain(fb, pl, cx, cy);
     draw_hero_lights(fb, pl, cx, cy);
@@ -2362,6 +2366,26 @@ void draw_hero_ghost(Framebuffer& fb, const Player& who, const HeroEffects::Ghos
       fb.put(px + x, py, sheer ? blend(fb.get(px + x, py), shade, g.red ? kAddQuarter : kAdd) : shade);
     }
   }
+}
+
+// Him all in white, added in. Without the picture: its box.
+void draw_hero_imprint(Framebuffer& fb, const Player& who, const HeroEffects::Imprint& im, int cam_x, int cam_y) {
+  constexpr int kAdd = 0x20;
+  const PlayerAnimData* data = who.anim.data;
+  const auto* boxes = data ? frame_boxes(*data, FrameSet(im.set)) : nullptr;
+  const auto* pics = data ? frame_pictures(*data, FrameSet(im.set)) : nullptr;
+  const size_t f = size_t(std::max(0, im.frame));
+  PlayerAnimData::Box box;
+  box.x = -8; box.y = -24; box.w = 16; box.h = 48;
+  if (boxes && f < boxes->size() && (*boxes)[f].w > 0) box = (*boxes)[f];
+  const PlayerAnimData::Picture* pic = pics && f < pics->size() && (*pics)[f].w > 0 ? &(*pics)[f] : nullptr;
+  const int w = pic ? pic->w : box.w, h = pic ? pic->h : box.h;
+  const int left = fx_floor(im.x) - cam_x + (im.left ? 1 - box.x - box.w : box.x), top = fx_floor(im.y) - cam_y + box.y;
+  const uint8_t v = uint8_t(std::min(255, 255 * im.light / 128));
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x)
+      if (!pic || pic->pixels[size_t(y) * size_t(w) + size_t(im.left ? w - 1 - x : x)] >> 24)
+        fb.put(left + x, top + y, blend(fb.get(left + x, top + y), rgb(v, v, v), kAdd));
 }
 
 void draw_bat_shape(Framebuffer& fb, const Player& who, int palette, const HeroEffects::Shape& at, int cam_x, int cam_y) {

@@ -20,7 +20,11 @@ const GameTable<int16_t> kLights("hero.lights", 42 * LOOK_SIZE);
 const GameTable<int16_t> kOutlines("hero.outlines", 24 * 5);
 
 constexpr int WHILE_CURSED = 0x7000, WHILE_HIT = 0x7001, WHILE_POISONED = 0x7002, WHILE_DYING = 0x7005,
-              WHILE_DYING_TOO = 0x7006, WHILE_HIT_TOO = 0x7007;
+              WHILE_DYING_TOO = 0x7006, WHILE_HIT_TOO = 0x7007, WHILE_AGUNEA = 0x7003,
+              WHILE_IN_WATER = 0x7004, WHILE_UNBATTING = 0x7008;
+// (A wing smash's, 0x7009, begins to fade as soon as it is at its full: the
+// original's test for the smash runs on into another's, which never holds.)
+constexpr int RISES = 10, RISES_FAST = 0x50, FADES = 10;  // a frame, of 0x100
 
 const int16_t* look_of(int code) {
   const size_t row = size_t(code & 0x3F) * LOOK_SIZE;
@@ -71,13 +75,39 @@ void HeroLights::outline(int look) {
   outlines.push_back(o);
 }
 
-void HeroLights::update(const Player& p, int poison, int curse) {
+// What he has just begun, seen in how he stands now.
+void HeroLights::watch(const Player& p) {
+  using S = PlayerState;
+  const auto himself = [](S s) {
+    return s == S::Stand || s == S::Walk || s == S::Crouch || s == S::Fall || s == S::Jump || s == S::Stuck;
+  };
+  if (was_ == S::UnmorphMist && himself(p.state)) shimmer(hero_light::FROM_MIST);
+  const bool smashing = p.state == S::Bat && p.sub == sub::BAT_SMASH;
+  if (smashing && !smashed_) shimmer(hero_light::SMASHING);
+  smashed_ = smashing;
+  if (p.cast_fireball) shimmer(hero_light::BAT_FIRE);
+  if (p.state == S::SwordWarp) {
+    const bool back = p.sub > 0;
+    if (was_ != S::SwordWarp) outline(hero_outline::DASH_OUT);
+    if (back && !dashed_back_) outline(hero_outline::DASH_BACK);
+    dashed_back_ = back;
+  } else {
+    dashed_back_ = false;
+  }
+  was_ = p.state;
+}
+
+void HeroLights::update(const Player& p, const Causes& why) {
+  const int poison = why.poison, curse = why.curse;
+  watch(p);
   // Nothing of it shows on the mist, in the Axe Lord armor, on stone or on the dead.
   if (p.armored() || p.state == PlayerState::Mist || p.state == PlayerState::UnmorphMist) { clear(); return; }
   if (p.state == PlayerState::Stone || p.state == PlayerState::Dying) outlines.clear();
   const bool transformed = p.state == PlayerState::Bat || p.state == PlayerState::UnmorphBat ||
                            p.state == PlayerState::Wolf || p.state == PlayerState::UnmorphWolf;
   if (transformed) outlines.clear();
+  // The ripple he turns back in takes a smash's light with it.
+  if (p.state == PlayerState::UnmorphBat) std::erase_if(shimmers, [](const Shimmer& s) { return s.code == hero_light::SMASHING; });
   if (poison > 0) shimmer(hero_light::POISON);
   if (curse > 0) shimmer(hero_light::CURSE);
 
@@ -87,7 +117,7 @@ void HeroLights::update(const Player& p, int poison, int curse) {
     const int stays = uint16_t(look[STAYS]);
     switch (s.phase) {
       case Shimmer::Rising:
-        s.level += 10;
+        s.level += stays == WHILE_UNBATTING ? RISES_FAST : RISES;
         if (s.level <= 0x100) break;
         s.level = 0x100;
         s.hold = std::max(1, stays);
@@ -99,13 +129,16 @@ void HeroLights::update(const Player& p, int poison, int curse) {
         else if (stays == WHILE_POISONED) goes_on = poison > 0;
         else if (stays == WHILE_HIT || stays == WHILE_HIT_TOO) goes_on = p.state == PlayerState::Hit;
         else if (stays == WHILE_DYING || stays == WHILE_DYING_TOO) goes_on = p.anim.anim == Anim::Death;
+        else if (stays == WHILE_AGUNEA) goes_on = why.agunea;
+        else if (stays == WHILE_IN_WATER) goes_on = why.in_water;
+        else if (stays == WHILE_UNBATTING) goes_on = p.state == PlayerState::UnmorphBat;
         else if (stays < WHILE_CURSED) goes_on = --s.hold > 0;
         if (stays == WHILE_POISONED) s.level = poison * 192 / 0xFFF + 16;
         if (!goes_on) s.phase = Shimmer::Fading;
         break;
       }
       case Shimmer::Fading:
-        s.level -= 10;
+        s.level -= FADES;
         break;
     }
   }

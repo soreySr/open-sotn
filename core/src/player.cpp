@@ -339,6 +339,7 @@ void Player::start_backdash() {
   vy = 0;
   anim.set(Anim::Backdash);
   cue_effect(maker::BURST);
+  sound = sfx::SCRAPE_C;  // (his double's is silent)
 }
 
 // The second jump keeps the current state (a double jump out of a ledge drop

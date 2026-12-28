@@ -5,6 +5,9 @@
 // follows the original (decomp: boss/bo4, DopplegangerThinking and the
 // Dop_* steps); the structure here is Requiem's.
 //
+// A blow of stone turns him into a statue, as it does Alucard: he rocks free
+// in eight taps, and each blow on him counts as one.
+//
 // The room (the original's EntityUnkId1B and EntityUnkId18-1D):
 //   - Walking in, Alucard is walked a little way from the door, and stone
 //     blocks drop one by one into both doorways and seal them.
@@ -127,6 +130,7 @@ struct DopFight {
   // How he looks: the colours a hit leaves on him, his changes of form and
   // the mist's cloud (each his own, as Alucard has).
   int tint = 0, tint_left = 0;  // palette (0: his own) and frames left of it
+  int cursed = 0;               // frames a curse's light stays on him (it does nothing else)
   TransformFx change;
   HeroLights lights;            // the light a blow sends over him
   HeroEffects effects;          // dust, blood, flames... as Alucard's
@@ -142,6 +146,7 @@ struct DopFight {
   bool dissolving = false; // his falling pose is over
   int dissolve = 0;        // frames of dissolving (0-64)
   int die_turn = 0;        // how far he has tipped over (4096 a turn)
+  bool crumbling = false;  // beaten as a statue: he rocks, then falls to pieces
 
   // What the game does with this frame.
   std::vector<int> sounds;

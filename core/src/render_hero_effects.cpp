@@ -97,6 +97,15 @@ void draw_ice(Framebuffer& fb, const HeroEffects::Ice& ice, int cam_x, int cam_y
   }
 }
 
+void draw_heart(Framebuffer& fb, const HeroEffects::Heart& h, int cam_x, int cam_y) {
+  constexpr int kPicture = 14, kFlickers = 32;
+  if (h.left < kFlickers && (h.left & 1)) return;
+  const int x = fx_floor(h.x) - cam_x, y = fx_floor(h.y) - cam_y;
+  const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find("dra3") : nullptr;
+  if (set && set->has_frame(kPicture)) draw_sprite(fb, g_sprite_bank->palettes, *set, kPicture, x, y, SpriteDraw{});
+  else fb.fill_rect(x - 3, y - 3, 6, 6, rgb(220, 50, 60));
+}
+
 void draw_sparkle(Framebuffer& fb, const HeroEffects::Sparkle& s, int cam_x, int cam_y) {
   if (s.wait > 0 || s.age < 0) return;
   const int n = std::min(s.age / 2, 5), half = n < 3 ? 6 : 4;
@@ -113,6 +122,8 @@ void draw_sparkle(Framebuffer& fb, const HeroEffects::Sparkle& s, int cam_x, int
 
 void draw_hero_effects(Framebuffer& fb, const HeroEffects& fx, const Player& who, bool front, int cam_x, int cam_y) {
   if (!front) {
+    for (const HeroEffects::Imprint& i : fx.imprints) draw_hero_imprint(fb, who, i, cam_x, cam_y);
+    for (const HeroEffects::Heart& h : fx.hearts) draw_heart(fb, h, cam_x, cam_y);
     for (const HeroEffects::Ghost& g : fx.ghosts) draw_hero_ghost(fb, who, g, cam_x, cam_y);
     for (const HeroEffects::Shape& s : fx.shapes) draw_bat_shape(fb, who, SHAPE_COLOURS, s, cam_x, cam_y);
   }

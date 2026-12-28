@@ -103,6 +103,14 @@ bool draw_beaten(Framebuffer& fb, const DopFight& f, int sx, int sy) {
   return true;
 }
 
+// Beaten as a statue: rocking, then in pieces, cracks and all.
+bool draw_statue(Framebuffer& fb, const DopFight& f, int sx, int sy) {
+  const HeroEffects* const his = set_hero_effects(&f.effects);
+  const bool drawn = draw_hero_double(fb, f.body, nullptr, OWN_COLOURS, sx, sy);
+  set_hero_effects(his);
+  return drawn;
+}
+
 // Without the pictures: a dark crimson box over his body (Alucard's own box
 // for the pose), a pale notch on the side he faces; a dotted outline as mist.
 void draw_box(Framebuffer& fb, const DopFight& f, const Enemy& e, int cam_x, int cam_y) {
@@ -131,7 +139,7 @@ void draw_him(Framebuffer& fb, const DopFight& f, const Enemy& e, int cam_x, int
   const int sx = fx_floor(e.x) - cam_x, sy = fx_floor(e.y) - cam_y;
   if (e.frame != dop::P_BODY) {
     draw_hero_effects(fb, f.effects, f.body, false, cam_x, cam_y);
-    if (!draw_beaten(fb, f, sx, sy)) draw_box(fb, f, e, cam_x, cam_y);
+    if (!(f.crumbling ? draw_statue(fb, f, sx, sy) : draw_beaten(fb, f, sx, sy))) draw_box(fb, f, e, cam_x, cam_y);
     draw_hero_effects(fb, f.effects, f.body, true, cam_x, cam_y);
     return;
   }

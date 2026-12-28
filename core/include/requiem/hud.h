@@ -89,6 +89,7 @@ struct Announcement {
   bool solid = false;   // drawn opaque while held, added in otherwise
   std::array<int, 16> angles{};
   bool done = false;
+  bool opens = false;   // this frame it lets go and stretches away
   void start(int kind, int room_x, int room_y, const HudLayout& layout);
   void update();
 };

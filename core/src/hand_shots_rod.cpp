@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "hand_shots_internal.h"
+#include "requiem/hero_lights.h"
 
 namespace rq::shots {
 namespace {
@@ -162,6 +163,8 @@ bool open_up(HandShot& s, HandContext& c, int wait) {
         s.radius = 0;
         s.speed = 0x100;
         s.blocking = true;
+        c.shimmers.push_back(hero_light::ROD_EDGES);  // two lights on him as the world stops
+        c.shimmers.push_back(hero_light::ROD_STRIPS);
         c.sound(sfx::ANIME_SWORD_C);
         return false;
       }
