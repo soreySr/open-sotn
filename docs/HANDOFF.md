@@ -3,6 +3,47 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: Debug Info, music in the warp rooms, a steady pace
+
+Branch `debug-warp-speed`, on `main-castle` (7cf45a1); from the owner's list after
+playing on the iPhone. Importer unchanged. Checks: `tests/pace_tests.cpp`.
+
+- **Debug Info.** The boxes and figures were the debug overlay, which was on from the
+  start. It is off now, and a row of our own at the end of the pause menu's System page
+  switches it (`MenuSettings::debug_info`, kept in the save file like the others there).
+  F1 changes the same setting. F2 (collision in place of the pictures) stays a
+  developer's key. `requiem_headless --debug-info` draws it; `regression.sh` does, so
+  the lines in `BASELINE.md` still hold.
+- **The warp rooms play the area's song at half volume**, unlike the original, where
+  they are silent. `Game::warp_area()`: the stage a warp room belongs to
+  (`WarpRoom::area`), and for a corridor of stage wrp the warp room it ends at. In the
+  corridor the song goes on in full, so nothing starts over on the way in or out; the
+  next area's starts as he is set down there. Corridors between areas still fall silent.
+- **The pace.** Measured without a disc, on a 2.6 GHz server, 426 px wide, in the
+  Northern Channel's painted rooms:
+  - *The Debug build*, which Xcode's Run uses: a picture took 4.0 ms on average and 9.8
+    at worst, against 0.63 and 1.5 in Release; one full wall like the Laboratory's
+    purple bricks adds 3.8 ms against 1.1. The core is optimised in Debug as well now
+    (`REQUIEM_FAST_DEBUG`): 0.65 and 1.7.
+  - *The touch controls*: each way of pressing each control was drawn the first time it
+    was pressed, on the game's own thread: up to 112 ms on a large phone's screen in
+    Release, 464 in Debug, each a dropped handful of pictures. All are made on a worker
+    thread when the controls are laid out (`TouchControls::pictures`); same pixels.
+  - *The clock*: with 60 pictures and 60 ticks a second, a picture seen a moment early or
+    late got none and the next one two. Simulated with 2 ms of unevenness: 2273 jerks a
+    minute at worst, none now (`frame_pacer.h`). A screen within 1.5% of 30, 60, 120 or
+    240 Hz sets the pace; at others the clock does, as before.
+  - On a 120 Hz screen each picture was drawn twice; now once a tick.
+  - Files, saves and rooms: no spikes found. Everything but songs is read at the start,
+    songs load on their own thread, and a room change took 0.1 ms.
+- **To see what a slow moment was:** Debug Info shows two yellow lines (`frame_times.h`):
+  pictures a second and what each part takes, then how many came late and, for the last
+  one, how long, in which room, and what took it (GAME, SOUND, DRAW, TOUCH, SCREEN, or
+  the screen or system itself). "SLOW BUILD" means an unoptimised core.
+- **Not known:** how it runs on the phone, and with the disc's own rooms. A still
+  background narrower than the picture whose colours move is widened again at each
+  change (`bg_extension`); not measured with real colours.
+
 ## Done 2026-12-28: the test play: the camera, the disc's tables and a test player
 
 Branch `test-player`, on top of `main-castle` (61fc0b4). Importer version 61:
@@ -1325,7 +1366,8 @@ tested without a disc; see "To run on the Mac" below.
   defence), a low step or a slope's end (he trips over it), a ceiling (along
   it for 24 frames). With its dust, sounds and a sideways shake. Kinds 7 and
   16 to 18 used to fling him too; they throw him up as kind 3 does.
-- The silent warp rooms are right as they are (the owner, Dec 28).
+- The warp rooms are silent in the original. The owner first kept that (Dec 28),
+  then asked for music in them (Dec 29): see the section of that day.
 - Two missing standard includes added, so it builds with GCC on Linux.
 
 To run on the Mac (needs the disc cache; none of it could be run here):
@@ -1811,7 +1853,7 @@ Done: the normal castle's five warp rooms and their loading corridors (stage wrp
   `~/Documents/Requiem-assets/_probe/warp/` (`probe` with WARPS=bits, `links`, `checks.sh`).
 
 Left for later:
-- (The rooms are silent, as they should be: the owner, Dec 28.)
+- (Silent in the original; ours play the area's song at half volume: the owner, Dec 29.)
 - Whether he can start a warp in mid-air in the original isn't known; here he must be on the ground.
 - Not played by a person or listened to yet.
 - The inverted castle's warp rooms (rwrp) wait for that castle.

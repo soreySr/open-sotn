@@ -7,7 +7,7 @@
 // folder for the app ("saves" inside it), or --saves DIR.
 //
 // Keyboard: arrows/WASD move, Z/Space jump, X attack, C/Shift backdash, V bat, B mist, N wolf, Enter start,
-//           F1 debug overlay, F5 reset, F9 aspect ratio (16:9, 16:10, 21:9, 4:3, original),
+//           F1 debug info (also in the pause menu, System), F5 reset, F9 aspect ratio (16:9, 16:10, 21:9, 4:3, original),
 //           F11 fullscreen, Esc quit.
 // Gamepad:  d-pad/left stick move, South (A/Cross) jump, West (X/Square) attack,
 //           North (Y/Triangle) backdash, R1 bat, L1 mist, R2 wolf.
@@ -35,6 +35,8 @@
 #include <vector>
 #include <string>
 
+#include "requiem/frame_pacer.h"
+#include "requiem/frame_times.h"
 #include "requiem/game.h"
 #include "requiem/import_screen.h"
 #include "requiem/importer.h"
@@ -342,14 +344,17 @@ int main(int argc, char** argv) {
   // The touch controls: laid out again whenever the window, its safe area,
   // the picture's width or a foldable's fold changes.
   TouchControls touch;
-  Framebuffer touch_fb(1, 1);
+  int touch_w = 0, touch_h = 0;      // the screen they were laid out for
   SDL_Texture* touch_tex = nullptr;  // the controls, all released
   int touch_drawn = -1;              // the layout it shows (generation)
-  // Each pressed control's own picture, kept per way it is pressed, laid
-  // over the released ones (so a press costs no drawing of the screen).
+  // Their pictures are drawn on a worker thread, all of them for a layout at
+  // once: drawn as they were first pressed, each held the game up for a tenth
+  // of a second and more. Until they are there the controls work unseen.
+  std::future<TouchControls::Pictures> touch_making;
+  // Each pressed control's own picture, by the way it is pressed, laid
+  // over the released ones.
   struct TouchSprite { SDL_Texture* tex = nullptr; SDL_FRect at{}; };
   std::map<uint32_t, TouchSprite> touch_sprites;
-  Framebuffer sprite_fb(1, 1);
   auto drop_touch_sprites = [&] {
     for (auto& [k, sp] : touch_sprites) SDL_DestroyTexture(sp.tex);
     touch_sprites.clear();
@@ -376,14 +381,38 @@ int main(int argc, char** argv) {
       fold = {last_fold.band.x * density, last_fold.band.y * density, last_fold.band.w * density, last_fold.band.h * density};
 #endif
     touch.layout(ow, oh, density, safe, fold, double(view_w) / SCREEN_H);
-    if (!touch_tex || touch_fb.width() != ow || touch_fb.height() != oh) {
-      if (touch_tex) SDL_DestroyTexture(touch_tex);
-      touch_fb.resize(ow, oh);
-      touch_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, ow, oh);
-      SDL_SetTextureBlendMode(touch_tex, SDL_BLENDMODE_BLEND);
-    }
+    touch_w = ow;
+    touch_h = oh;
     touch_view_w = view_w;
     touch_dirty = false;
+  };
+
+  auto keep_picture = [&](const Framebuffer& p) {
+    SDL_Texture* t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, p.width(), p.height());
+    if (!t) return t;
+    SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    SDL_UpdateTexture(t, nullptr, p.data(), p.pitch_bytes());
+    return t;
+  };
+  // Has the pictures of the layout as it is now made, and takes them in once
+  // they are; false until then.
+  auto touch_pictures = [&] {
+    if (touch_drawn == touch.generation()) return true;
+    if (touch_making.valid() && touch_making.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+      const TouchControls::Pictures made = touch_making.get();
+      if (made.generation == touch.generation()) {
+        if (touch_tex) SDL_DestroyTexture(touch_tex);
+        touch_tex = keep_picture(made.released);
+        drop_touch_sprites();
+        for (const TouchControls::Picture& p : made.pressed)
+          touch_sprites[uint32_t(p.control) << 16 | p.state] = {keep_picture(p.pixels), SDL_FRect{p.at.x, p.at.y, p.at.w, p.at.h}};
+        touch_drawn = touch.generation();
+        return true;
+      }
+    }
+    if (!touch_making.valid() && touch.generation() > 0)
+      touch_making = std::async(std::launch::async, [copy = touch]() mutable { return copy.pictures(); });
+    return false;
   };
 
   const std::string content = find_content_dir(argc, argv);
@@ -583,9 +612,11 @@ int main(int argc, char** argv) {
 
   // Fixed timestep: exactly 60 simulation ticks per second regardless of the
   // display's refresh rate. Rendering just shows the latest state.
-  const Uint64 tick_ns = 1000000000ull / TICKS_PER_SECOND;
-  Uint64 last = SDL_GetTicksNS();
-  Uint64 accumulator = 0;
+  // (frame_pacer.h shares them out evenly; frame_times.h tells the debug
+  // info where the time goes.)
+  FramePacer pacer(TICKS_PER_SECOND);
+  FrameTimes times;
+  bool redraw = true;  // the picture must be made though no tick was run
 
   while (running) {
     SDL_Event e;
@@ -626,9 +657,9 @@ int main(int argc, char** argv) {
 #if defined(SDL_PLATFORM_IOS)
           // No Enter key on iOS: tapping the import screen anywhere but on a
           // control asks for the disc.
-          if (importer && touch_fb.width() > 1 &&
+          if (importer && touch_w > 0 &&
               (importer->state() == ImportScreen::State::Welcome || importer->state() == ImportScreen::State::Failed) &&
-              (pad || !touch.on_control(e.tfinger.x * touch_fb.width(), e.tfinger.y * touch_fb.height())))
+              (pad || !touch.on_control(e.tfinger.x * touch_w, e.tfinger.y * touch_h)))
             tapped = true;
           [[fallthrough]];
 #endif
@@ -637,8 +668,8 @@ int main(int argc, char** argv) {
           // controls are hidden there).
           if (e.type == SDL_EVENT_FINGER_DOWN && touch_mode && !pad && !importer && game && game->on_title_screen())
             title_tap = true;
-          if (touch_mode && touch_fb.width() > 1)
-            touch.touch(int64_t(e.tfinger.fingerID), e.tfinger.x * touch_fb.width(), e.tfinger.y * touch_fb.height());
+          if (touch_mode && touch_w > 0)
+            touch.touch(int64_t(e.tfinger.fingerID), e.tfinger.x * touch_w, e.tfinger.y * touch_h);
           break;
         case SDL_EVENT_FINGER_UP:
         case SDL_EVENT_FINGER_CANCELED:
@@ -667,14 +698,10 @@ int main(int argc, char** argv) {
     }
 
     const Uint64 now = SDL_GetTicksNS();
-    accumulator += now - last;
-    last = now;
-    if (accumulator > tick_ns * 5) accumulator = tick_ns * 5;  // don't spiral after a stall
-
-    bool stepped = false;
-    while (accumulator >= tick_ns) {
-      accumulator -= tick_ns;
-      stepped = true;
+    const int ticks = pacer.ticks(now);
+    times.begin(now, ticks);
+    const bool stepped = ticks > 0;
+    for (int tick = 0; tick < ticks; ++tick) {
       if (importer) {  // the import screen instead of the game
         if (text_input) { SDL_StopTextInput(window); text_input = false; }
         {
@@ -735,7 +762,10 @@ int main(int argc, char** argv) {
       uint16_t touch_held = touch_mode && !pad && !title ? touch.held() : 0;
       if (title_tap) touch_held |= BTN_START;  // a tap is Start for one frame
       title_tap = false;
+      const uint32_t rooms_before = game->room_changes();
       game->step(InputFrame{read_input(pad, typing), touch_held});
+      times.at(game->front_end_active() ? std::string("MENU") : game->room().id, game->room_changes() != rooms_before);
+      times.mark(FrameTimes::GAME, SDL_GetTicksNS());
       const std::vector<int> sounds = game->take_sound_events_with_levels();
       if (audio_stream && !sounds.empty()) {
         std::lock_guard<std::mutex> hold(audio->lock);
@@ -776,10 +806,12 @@ int main(int argc, char** argv) {
         a.mixer.sfx_gain = float(game->sound_volume()) / 128.0f;
         a.mixer.mono = game->menu().settings.mono;
       }
+      times.mark(FrameTimes::SOUND, SDL_GetTicksNS());
     }
 
     bool fill = false;  // "fit to screen": no whole-number scaling, the picture fills its space
     if (importer || !game) {
+      redraw = true;  // (the game's first picture after it)
       const int w = game ? game->view_width() : start_w;
       if (fb.width() != w) fb.resize(w, SCREEN_H);
       if (importer) importer->render(fb);
@@ -801,7 +833,14 @@ int main(int argc, char** argv) {
         SDL_GetWindowSizeInPixels(window, &ow, &oh);
         if (ow > 0 && oh > 0) game->set_screen_shape(double(ow) / oh);
       }
-      game->render(fb);  // sizes fb to the game's picture
+      // Only after a tick: a 120 Hz screen shows each picture twice.
+      if (stepped || redraw) {
+        game->set_frame_report(game->debug_overlay() ? times.lines() : std::vector<std::string>{});
+        times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
+        game->render(fb);  // sizes fb to the game's picture
+        times.mark(FrameTimes::DRAW, SDL_GetTicksNS());
+      }
+      redraw = false;
       fit_screen(fb.width(), fb.height());
     }
     SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
@@ -836,32 +875,20 @@ int main(int argc, char** argv) {
       else area = {tp.x, tp.y, tp.w, tp.h};
       present(place(area));
       const bool title = game && !importer && game->on_title_screen();  // a tap starts: no controls
-      if (!pad && touch_tex && !title) {
-        if (touch.generation() != touch_drawn) {
-          touch.draw_released(touch_fb);
-          SDL_UpdateTexture(touch_tex, nullptr, touch_fb.data(), touch_fb.pitch_bytes());
-          drop_touch_sprites();
-          touch_drawn = touch.generation();
-        }
+      times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
+      if (touch_pictures() && !pad && touch_tex && !title) {
         SDL_RenderTexture(renderer, touch_tex, nullptr, nullptr);
-        for (const TouchControls::Press& pr : touch.pressed()) {
-          TouchSprite& sp = touch_sprites[uint32_t(pr.control) << 16 | pr.state];
-          if (!sp.tex) {
-            const TouchRect r = touch.sprite(pr.control, pr.state, sprite_fb);
-            sp.tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, sprite_fb.width(),
-                                       sprite_fb.height());
-            if (!sp.tex) continue;
-            SDL_SetTextureBlendMode(sp.tex, SDL_BLENDMODE_BLEND);
-            SDL_UpdateTexture(sp.tex, nullptr, sprite_fb.data(), sprite_fb.pitch_bytes());
-            sp.at = SDL_FRect{r.x, r.y, r.w, r.h};
-          }
-          SDL_RenderTexture(renderer, sp.tex, nullptr, &sp.at);
-        }
+        for (const TouchControls::Press& pr : touch.pressed())
+          if (const auto sp = touch_sprites.find(uint32_t(pr.control) << 16 | pr.state); sp != touch_sprites.end() && sp->second.tex)
+            SDL_RenderTexture(renderer, sp->second.tex, nullptr, &sp->second.at);
       }
+      times.mark(FrameTimes::TOUCH, SDL_GetTicksNS());
     } else {
       present(place(area));
     }
+    times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
     SDL_RenderPresent(renderer);
+    times.mark(FrameTimes::WAIT, SDL_GetTicksNS());
     if (!stepped) SDL_Delay(1);  // if vsync is unavailable, don't spin a core
   }
 

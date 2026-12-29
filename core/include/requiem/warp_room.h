@@ -19,6 +19,8 @@
 // - 32 small rocks lie on the dais. As he leaves each waits up to 63 frames,
 //   shoots up and is drawn into the middle; as he arrives they hang in the
 //   air, then fall back with a rattle.
+// - The original is silent here. Ours goes on with the area's song at a save
+//   room's half volume (the owner's wish; Game::warp_area).
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -68,6 +70,8 @@ struct WarpRoom {
   // One frame. `body`: the player's hurtbox; `calls`: he is standing ready
   // and has just pressed up; `cam_y`: the picture's top.
   Events update(const Rect& body, bool calls, int cam_y);
+  // The stage each of the five belongs to, by its number.
+  static const char* area(int number);
   // The next open room after this one, going round.
   int next(uint8_t open) const;
   // Its square on the castle map, from the disc's table; false without it.

@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 
 #include "requiem/font.h"
 #include "requiem/input.h"
@@ -44,7 +43,8 @@ void over(Framebuffer& fb, int x, int y, Rgba c, float cover) {
 
 // Fills where a signed distance (pixels, negative inside) says, with a
 // pixel's width of soft edge.
-void fill(Framebuffer& fb, float x0, float y0, float x1, float y1, Rgba c, const std::function<float(float, float)>& dist) {
+template <typename Distance>
+void fill(Framebuffer& fb, float x0, float y0, float x1, float y1, Rgba c, const Distance& dist) {
   const int ix0 = std::max(0, int(std::floor(x0)) - 1), iy0 = std::max(0, int(std::floor(y0)) - 1);
   const int ix1 = std::min(fb.width() - 1, int(std::ceil(x1)) + 1), iy1 = std::min(fb.height() - 1, int(std::ceil(y1)) + 1);
   for (int y = iy0; y <= iy1; ++y)
@@ -55,15 +55,17 @@ float circle_d(float px, float py, float cx, float cy, float r) { return std::hy
 
 // A polygon's signed distance (even-odd inside).
 float poly_d(float px, float py, const std::vector<std::pair<float, float>>& p) {
-  float best = 1e9f;
+  float best = 1e18f;  // squared until the end
   bool inside = false;
   for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) {
     const float ax = p[j].first, ay = p[j].second, bx = p[i].first, by = p[i].second;
     const float ex = bx - ax, ey = by - ay, wx = px - ax, wy = py - ay;
     const float t = std::clamp((wx * ex + wy * ey) / std::max(1e-6f, ex * ex + ey * ey), 0.0f, 1.0f);
-    best = std::min(best, std::hypot(wx - ex * t, wy - ey * t));
+    const float dx = wx - ex * t, dy = wy - ey * t;
+    best = std::min(best, dx * dx + dy * dy);
     if ((ay > py) != (by > py) && px < ax + (py - ay) * ex / ey) inside = !inside;
   }
+  best = std::sqrt(best);
   return inside ? -best : best;
 }
 
@@ -166,7 +168,14 @@ void draw_cross(Framebuffer& fb, const TouchControls::Control& c, uint16_t held,
   };
   const Poly shape = plus_at(c.x, c.y), shadow = plus_at(c.x + unit * 2, c.y + unit * 3);
   const float x0 = c.x - r - unit * 4, y0 = c.y - r - unit * 4, x1 = c.x + r + unit * 4, y1 = c.y + r + unit * 4;
-  auto d = [&](float x, float y) { return poly_d(x, y, shape) - round; };
+  // The distance to the plus is asked for by the stone, every lit arm and the
+  // edge: worked out once for each pixel of the picture.
+  std::vector<float> known(size_t(fb.width()) * size_t(fb.height()), NAN);
+  auto d = [&](float x, float y) {
+    float& k = known[size_t(y) * size_t(fb.width()) + size_t(x)];
+    if (std::isnan(k)) k = poly_d(x, y, shape) - round;
+    return k;
+  };
   fill(fb, x0, y0, x1 + unit * 3, y1 + unit * 3, kShadow, [&](float x, float y) { return poly_d(x, y, shadow) - round; });
   fill(fb, x0, y0, x1, y1, kStone, d);
   struct Arm { uint16_t b; float dx, dy; };
@@ -462,6 +471,24 @@ std::vector<TouchControls::Press> TouchControls::pressed() const {
   for (size_t i = 0; i < controls_.size(); ++i)
     if (const uint16_t st = h & controls_[i].button) out.push_back({int(i), st});
   return out;
+}
+
+TouchControls::Pictures TouchControls::pictures() {
+  Pictures all;
+  all.generation = generation_;
+  draw_released(all.released);
+  for (size_t i = 0; i < controls_.size(); ++i) {
+    const auto add = [&](uint16_t state) {
+      Picture p;
+      p.control = int(i);
+      p.state = state;
+      p.at = sprite(p.control, state, p.pixels);
+      all.pressed.push_back(std::move(p));
+    };
+    if (controls_[i].kind != Control::Cross) { add(controls_[i].button); continue; }
+    for (uint16_t way = controls_[i].button; way; way = uint16_t((way - 1) & controls_[i].button)) add(way);  // (every mix of its four)
+  }
+  return all;
 }
 
 TouchRect TouchControls::sprite(int control, uint16_t state, Framebuffer& out) const {

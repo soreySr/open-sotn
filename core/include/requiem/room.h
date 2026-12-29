@@ -206,7 +206,7 @@ struct Room {
 //                     x y params, then optionally its slot and spawn mode)
 //   lightning         (optional: background lightning)
 //   save_room         (optional: the save coffin floats here)
-//   loading_room      (optional: a corridor between areas; the music stops)
+//   loading_room      (optional: a corridor between areas; the music stops, but not on the way to a warp room)
 //   hide_on_map       (optional: joined by its map place, never marked on the map)
 //   swap door_open 5 34 00 06a3   (optional, repeatable: name, tile x y, code, picture, hex)
 //   layer_z 96 32     (optional: the foreground and background layers' draw priorities)

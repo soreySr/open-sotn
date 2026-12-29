@@ -19,7 +19,8 @@ constexpr int kWindows[PauseMenu::NUM_WINDOWS][4] = {
     {158, 100, 76, 80},  {0, 24, 360, 200},  {0, 24, 360, 97},  {0, 120, 360, 74}, {0, 193, 360, 31},
     {0, 24, 360, 170},   {0, 24, 360, 170},  {0, 24, 360, 170}, {168, 120, 144, 64}, {148, 44, 200, 112},
     {172, 44, 65, 32},   {172, 112, 57, 32}, {172, 76, 124, 40}, {12, 32, 340, 153}, {276, 32, 77, 183},
-    {0, 24, 360, 200}};
+    {0, 24, 360, 200},
+    {172, 144, 57, 32}};  // ours: Debug Info, beside its row
 // The windows open and close by this curve over 16 frames (D_800A2D80).
 const GameTable<int> kOpenCurve("menu.open_curve", 16);
 // Slot -> list kind, and the "nothing" item of each body list (D_800A2DEC).
@@ -495,9 +496,10 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       break;
     }
     case SYSTEM: {
-      cursor_input(cursor_settings, 6, 0, repeat, sounds);
+      cursor_input(cursor_settings, 7, 0, repeat, sounds);
       static const char* kInfo[] = {"Button set-up", "Select front/back of reversible cloak", "Custom cloak settings",
-                                    "Window color settings", "Sound settings", "Time from game start"};
+                                    "Window color settings", "Sound settings", "Time from game start",
+                                    "Show figures and hit boxes over the game"};
       const bool lining = has_cloak(s, item::REVERSE_CLOAK), colour = has_cloak(s, item::JOSEPHS_CLOAK);
       const bool locked = (cursor_settings == 1 && !lining) || (cursor_settings == 2 && !colour) || (cursor_settings == 5 && !finished);
       info_ = locked ? "?????" : kInfo[cursor_settings];
@@ -516,6 +518,7 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
           case 1: if (lining) { show(CLOAK_LINING); next = SYSTEM_LINING; } break;
           case 2: if (colour) { win_[CLOAK_COLOR].state = 0; next = SYSTEM_CLOAK_COLOR; } break;
           case 5: if (finished) { show(TIME_ATTACK); next = SYSTEM_TIME_ATTACK; } break;
+          case 6: show(CFG_DEBUG); next = SYSTEM_DEBUG; break;
         }
         sounds.push_back(next == SYSTEM ? SFX_UI_ERROR : SFX_UI_CONFIRM);
         step_ = next;
@@ -567,6 +570,17 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       if (pressed & (BTN_BACKDASH | BTN_JUMP)) {
         sounds.push_back(SFX_UI_CONFIRM);
         hide(CFG_SOUND);
+        step_ = SYSTEM;
+      }
+      break;
+    }
+    case SYSTEM_DEBUG: {
+      int off = settings.debug_info ? 0 : 1;
+      cursor_input(off, 2, 0, repeat, sounds);
+      settings.debug_info = off == 0;
+      if (pressed & (BTN_BACKDASH | BTN_JUMP)) {
+        sounds.push_back(SFX_UI_CONFIRM);
+        hide(CFG_DEBUG);
         step_ = SYSTEM;
       }
       break;
@@ -817,7 +831,7 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
   // The menu font's frames are the first 256 of "menu".
   // Draw order: lower otIdx first (the background 0x10, lists 0x20, dialogs 0x30+).
   static constexpr int kOrder[NUM_WINDOWS] = {BG, FAMILIARS, EQUIP_OVERVIEW, EQUIP_SELECTOR, RELICS, SPELLS, SETTINGS,
-                                              CLOAK_COLOR, CFG_BUTTONS, CLOAK_LINING, CFG_SOUND, WINDOW_COLORS,
+                                              CLOAK_COLOR, CFG_BUTTONS, CLOAK_LINING, CFG_SOUND, WINDOW_COLORS, CFG_DEBUG,
                                               TIME_ATTACK, MAIN, INFO_BAR, EQUIP_SORT};
   for (int i : kOrder) {
     const Win& w = win_[size_t(i)];
@@ -1066,7 +1080,8 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.str(has_cloak(s, item::JOSEPHS_CLOAK) ? db.menu(18, "Cloak color") : db.menu(19, "....."), cx + 0x20, y); y += 16;
         P.str(db.menu(35, "Window color"), cx + 0x20, y); y += 16;
         P.str(db.menu(32, "Sound"), cx + 0x20, y); y += 16;
-        P.str(finished ? db.menu(36, "Time attack") : db.menu(19, "....."), cx + 0x20, y);
+        P.str(finished ? db.menu(36, "Time attack") : db.menu(19, "....."), cx + 0x20, y); y += 16;
+        P.str("Debug Info", cx + 0x20, y);
         break;
       }
       case CFG_BUTTONS: {
@@ -1128,6 +1143,11 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         P.rect(cx + 4, cy + 4 + (settings.mono ? 12 : 0), w.w - 8, 11, rgb(0xC0, 0, 0));
         P.str(db.menu(33, "Stereo"), cx + 8, cy + 6);
         P.str(db.menu(34, "Mono"), cx + 8, cy + 18);
+        break;
+      case CFG_DEBUG:
+        P.rect(cx + 4, cy + 4 + (settings.debug_info ? 0 : 12), w.w - 8, 11, rgb(0xC0, 0, 0));
+        P.str("On", cx + 8, cy + 6);
+        P.str("Off", cx + 8, cy + 18);
         break;
       case TIME_ATTACK: {
         const std::vector<TimeLine> lines = time_lines(s);

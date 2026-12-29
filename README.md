@@ -91,7 +91,7 @@ and checks the final state hash against the native build's.
 | (free)   | G                     | L2 (left trigger)    |
 | Attack / bat fireball | X        | West (X / Square)    |
 | Attack  | X                      | West (X / Square)    |
-| Debug overlay / restart the room (progress kept) / fullscreen / quit | F1 / F5 / F11 / Esc | |
+| Debug info (also in the pause menu: System, "Debug Info") / restart the room (progress kept) / fullscreen / quit | F1 / F5 / F11 / Esc | |
 | Aspect ratio (16:9, 16:10, 21:9, 4:3, original 256 x 240) | F9 | |
 | Previous / next room (when your rooms are loaded; progress kept) | PageUp / PageDown, or [ / ] | |
 | Show collision instead of artwork | F2 | |
