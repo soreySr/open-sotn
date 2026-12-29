@@ -691,7 +691,7 @@ void draw_hero_lights(Framebuffer& fb, const Player& pl, int cx, int cy) {
       for (int x = x0 - grow_w; x <= x1 + grow_w; ++x) {
         const int sx = back(x, cx), sy = back(y, cy);
         if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height() || sx < x0 || sx > x1 || sy < y0 || sy > y1) continue;
-        if (shape.get(sx, sy) >> 24) fb.put(x, y, blend(fb.get(x, y), colour, 0x60));
+        if (shape.get(sx, sy) >> 24) fb.put(x, y, blend(fb.get(x, y), colour, 0x20));
       }
   }
 }
@@ -2684,6 +2684,7 @@ const SpriteSet* enemy_set(const Enemy& e) {
   // A pack's own enemy: the set named after its definition, if a pack has one.
   if (e.anim_set == 0 && !e.def_name.empty())
     if (const SpriteSet* own = g_sprite_bank->find(e.def_name)) return own;
+  if (e.anim_set == ENTRANCE_BURSTS) return g_sprite_bank->find("no3_ovl9");
   const int n = e.anim_set & 0x7FFF;
   if (e.anim_set & 0x8000) return stage_overlay_set(n);
   return g_sprite_bank->find("dra" + std::to_string(n));

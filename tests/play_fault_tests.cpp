@@ -1,7 +1,8 @@
 // Faults the owner met while playing (Dec 29 2026), with made-up rooms and
 // pictures: the Spittle Bone's drops that hung in the air, the blue sealed
-// doors one could see through, the missing lights before a boss's Life Max Up,
-// and the cannon's lever that slid off its base.
+// doors one could see through, the missing lights before a boss's Life Max Up
+// (and how long they take), the cannon's lever that slid off its base, flames
+// in another stage's colours, and the green light of poison.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -15,11 +16,13 @@
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
 #include "requiem/import_gfx.h"
+#include "requiem/hero_lights.h"
 #include "requiem/lair_fight.h"
 #include "requiem/red_door.h"
 #include "requiem/room.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/sprites.h"
+#include "requiem/status.h"
 
 using namespace rq;
 namespace fs = std::filesystem;
@@ -207,7 +210,7 @@ static void test_boss_prize() {
     g.step(InputFrame{0});
     ++frames;
     for (int id : g.take_sound_events()) heard += (id & 0xFFFF) == sfx::BOSS_DEFEATED;
-    if (frames % 40) continue;
+    if (frames % 20) continue;
     const uint64_t before = g.state_hash();
     g.render(fb);
     CHECK(g.state_hash() == before, "drawing leaves the game alone");
@@ -216,14 +219,165 @@ static void test_boss_prize() {
     seen += differ > 50;
   }
   CHECK(heard == 1, "its sound, once (%d)", heard);
-  CHECK(frames == LENGTH + 1, "%d frames later", frames);
-  CHECK(seen >= 8, "the lights are seen (%d of 9 pictures)", seen);
+  // The original's 367 frames were too slow for the owner: a third of them.
+  CHECK(frames == LASTS + 1 && LASTS <= LENGTH / 3 + 3, "%d frames later", frames);
+  CHECK(seen >= 5, "the lights are seen (%d of %d pictures)", seen, frames / 20);
+  // Hurried only in the middle: every frame of the closing in and of the glow is shown.
+  int was = 1;
+  bool even = true, whole = true;
+  for (int frame = 0; frame < LENGTH; frame += pace(frame)) {
+    even = even && std::abs(pace(frame) - was) <= (frame < 340 ? 1 : 4);
+    whole = whole && (pace(frame) == 1 || (frame >= ring_starts(RINGS - 1) + 22 && frame < 1 + RING_LASTS));
+    was = pace(frame);
+  }
+  CHECK(even && whole, "it gathers speed bit by bit, and the glow keeps its pace (%d %d)", even, whole);
   const Enemy* p = find(EnemyKind::PrizeDrop);
   CHECK(p && !find(EnemyKind::BossPrize) && (p->item & 0x7FFF) == prize::LIFE_VESSEL && fx_floor(p->x) == 64 && fx_floor(p->y) == 96,
         "the Life Max Up in its place");
   const int most = g.status().hp_max;
   for (int k = 0; k < 400 && g.status().hp_max == most; ++k) g.step(InputFrame{BTN_LEFT});
   CHECK(g.status().hp_max == most + 5, "and it can be taken (%d, %d)", most, g.status().hp_max);
+}
+
+// ---- flames ----
+
+static GameTableBase* game_table(const char* id) {
+  for (GameTableBase* t : game_tables()) if (std::string(t->id()) == id) return t;
+  std::printf("no table %s\n", id);
+  std::exit(1);
+}
+
+// The flames that take their colours and their way from the stage they burn in.
+static void test_flames_of_each_stage() {
+  constexpr int GREEN = 0x83E0, RED = 0x801F;
+  // Their pictures one after another, 3 frames each, then the end.
+  for (const char* id : {"enemy.puff_one", "enemy.puff_two"}) {
+    std::vector<long long> pairs(game_table(id)->ints(), 0);
+    for (size_t i = 0; i + 2 < pairs.size(); i += 2) pairs[i] = 3, pairs[i + 1] = (long long)(i / 2 + 1);
+    CHECK(game_table(id)->set(pairs), "%s", id);
+  }
+  struct Case { const char* stage; int kind, colours; bool bursts, added; int rises; };  // rises: 1 up, -1 down, 0 any way
+  for (const Case& k : {Case{"no3", 0, 0xD0, false, true, -1}, {"np3", 0, 0xD0, false, true, -1}, {"nz0", 0, 0x2E0, false, true, 1},
+                        {"nz1", 0, 0x2E0, false, true, 1}, {"no3", 2, 0xD3, true, false, 0}, {"np3", 2, 0xD3, true, false, 0},
+                        {"nz0", 2, 0x2E3, true, true, 0}, {"no3", 3, 0xD4, false, true, 1}, {"np3", 3, 0xD0, false, true, 1},
+                        {"nz1", 3, 0x2E4, false, true, 1}}) {
+    Game g;
+    g.set_view_width(256);
+    g.set_room(hall(k.stage));
+    for (int i = 0; i < 5; ++i) g.step(InputFrame{0});
+    SpriteBank& bank = pictures(g);
+    // Its own colours red, any other of a flame's green; its own set filled.
+    for (int id = 0; id < 5; ++id) bank.palettes.palettes[0xD0 + id].fill(GREEN), bank.palettes.palettes[0x2E0 + id].fill(GREEN);
+    bank.palettes.palettes[k.colours].fill(RED);
+    bank.shared = bank.palettes;
+    for (const char* name : {"dra14", "no3_ovl9", "np3_ovl9", "nz0_ovl9"}) {
+      SpriteSet s;
+      s.frames.assign(20, {plain(16, 16, 0)});
+      if (std::string(name) != (k.bursts ? "no3_ovl9" : "dra14")) for (auto& f : s.frames) f.clear();
+      bank.sets[name] = s;
+    }
+    Framebuffer bare, fb;
+    g.render(bare);
+    Enemy flame;
+    flame.kind = EnemyKind::PuffOpaque;
+    flame.params = k.kind;
+    flame.cycle = 3;
+    flame.x = fx_from_int(100);
+    flame.y = fx_from_int(100);
+    flame.half_w = flame.half_h = flame.hitbox_state = 0;
+    g.add_entity(flame);
+    int red_seen = 0, green_seen = 0;
+    fx y = 0;
+    for (int i = 0; i < 12; ++i) {
+      g.step(InputFrame{0});
+      g.render(fb);
+      for (const Enemy& e : g.enemies()) if (e.kind == EnemyKind::PuffOpaque) {
+        y = e.y;
+        CHECK((e.blend == blend_mode::ADD) == k.added, "%s %d: added in (%d)", k.stage, k.kind, e.blend);
+      }
+      for (int py = 0; py < fb.height(); ++py)
+        for (int px = 0; px < fb.width(); ++px) {
+          const uint32_t c = fb.get(px, py);
+          if (c == bare.get(px, py)) continue;
+          red_seen += red(c) > red(bare.get(px, py));
+          green_seen += green(c) > green(bare.get(px, py));
+        }
+    }
+    CHECK(red_seen > 200 && green_seen == 0, "%s, kind %d, burns in its own colours (%d, %d)", k.stage, k.kind, red_seen, green_seen);
+    const fx up = fx_from_int(100) - y;
+    CHECK(k.rises == 0 || (k.rises > 0 ? up > FX(5) : up < -FX(5)), "%s, kind %d, goes the right way (%.1f)", k.stage, k.kind, up / 65536.0);
+  }
+  for (const char* id : {"enemy.puff_one", "enemy.puff_two"}) game_table(id)->set({});
+}
+
+// An axe knight beaten: six flames burst out from him in the Laboratory, none in Marble Gallery.
+static void test_axe_knight_bursts() {
+  for (const auto& [stage, flames] : {std::pair{"nz0", 6}, std::pair{"no0", 0}}) {
+    const Room r = hall(stage);
+    std::vector<Enemy> made;
+    EnemyContext c;
+    c.room = &r;
+    c.spawned = &made;
+    c.random = [] { return 4; };
+    Enemy e;
+    e.kind = EnemyKind::AxeKnight;
+    e.x = e.y = fx_from_int(100);
+    e.step = 1;
+    e.defeated = true;
+    e.update(c);
+    CHECK(std::count_if(made.begin(), made.end(), [](const Enemy& m) { return m.kind == EnemyKind::PuffOpaque && m.params == 2; }) == flames,
+          "%s: %d flames (%d things)", stage, flames, int(made.size()));
+    CHECK(std::none_of(made.begin(), made.end(), [](const Enemy& m) { return m.kind == EnemyKind::PuffOpaque && m.params != 2; }), "and no other");
+  }
+}
+
+// ---- the light on him ----
+
+// Poison's green light is taken away from his picture, so he turns purple; a
+// curse's and a dark blow's too, while every other light is added.
+static void test_poison_is_purple() {
+  constexpr int GREEN_LIGHT = 0x168, OTHER_LIGHT = 0x165;
+  GameTableBase* lights = game_table("hero.lights");
+  std::vector<long long> rows(lights->ints());
+  const auto row = [&](int code, std::vector<long long> v) { std::copy(v.begin(), v.end(), rows.begin() + (code & 0x3F) * 10); };
+  // Flat light (it doesn't run), as strong all over; mixed in as the disc's rows say.
+  const auto light = [&](int palette, int mix, int stays) { return std::vector<long long>{0, 0, 0, palette, 1, 1, 1, stays, mix, 0}; };
+  for (size_t k = 0; k < rows.size() / 10; ++k) row(int(k), light(0x15F, 0x31, 16));
+  row(hero_light::POISON, light(GREEN_LIGHT, 0x51, 0x7002));
+  row(hero_light::CURSE, light(OTHER_LIGHT, 0x51, 0x7000));
+  row(hero_light::DARKENED, light(OTHER_LIGHT, 0x51, 0x7001));
+  CHECK(lights->set(rows), "hero.lights");
+  HeroLights::Shimmer s;
+  HeroLightLook look;
+  for (const auto& [code, mix] : {std::pair{hero_light::POISON, 0x40}, {hero_light::CURSE, 0x40}, {hero_light::DARKENED, 0x40},
+                                  {hero_light::BURNING, 0x20}, {hero_light::HEAL_A, 0x20}, {hero_light::LEVEL_UP, 0x20}}) {
+    s.code = code;
+    CHECK(hero_light_look(s, look) && look.blend == mix, "light %x is mixed in as %x (%x)", code, mix, look.blend);
+  }
+
+  Game g;
+  g.set_view_width(256);
+  g.set_room(hall("no3"));
+  for (int i = 0; i < 20; ++i) g.step(InputFrame{0});
+  SpriteBank& bank = pictures(g);
+  bank.palettes.palettes[GREEN_LIGHT].fill(0x83E0);
+  bank.shared = bank.palettes;
+  Framebuffer before, after;
+  g.render(before);
+  g.mutable_status().poison = 0xFFF;
+  for (int i = 0; i < 40; ++i) g.step(InputFrame{0});
+  g.render(after);
+  const int x = fx_floor(g.player().x), y = fx_floor(g.player().y) - g.camera_y();
+  int less_green = 0, more = 0, others = 0;
+  for (int py = y - 20; py < y + 20; ++py)
+    for (int px = x - 5; px <= x + 5; ++px) {
+      const uint32_t a = before.get(px, py), b = after.get(px, py);
+      less_green += green(b) + 20 < green(a);
+      more += green(b) > green(a);
+      others += red(a) != red(b) || blue(a) != blue(b);
+    }
+  CHECK(less_green > 200 && more == 0 && others == 0, "green is taken from him, red and blue stay (%d %d %d)", less_green, more, others);
+  lights->set({});
 }
 
 // ---- the cannon's lever ----
@@ -282,6 +436,9 @@ int main() {
   test_drop_falls_at_once();
   test_sealed_door_is_solid();
   test_boss_prize();
+  test_flames_of_each_stage();
+  test_axe_knight_bursts();
+  test_poison_is_purple();
   test_lever_pivots();
   if (g_failures) std::printf("%d failure(s)\n", g_failures);
   else std::printf("play fault tests passed\n");

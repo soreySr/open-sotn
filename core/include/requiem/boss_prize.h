@@ -17,8 +17,16 @@
 //   drops from 4 px above the place, 367 frames after the start.
 // - The sound (BOSS_DEFEATED) is heard as it begins.
 //
+// All that is counted in the original's frames, 367 of them: 6.1 seconds.
+// The owner finds it too slow (Dec 29 2026), so ours hurries through the long
+// middle, where the rings only drift: it gathers speed once the last has
+// closed in, to five frames in one, and goes at the original's pace again as
+// they go out and the glow swells. It lasts 2 seconds (pace(), LASTS).
+//
 // Pictures: the lights and the glow are pieces of texture page 0x1A, which
 // the importer keeps whole (sprites/fxpages); plain shapes without it.
+#include <algorithm>
+
 #include "requiem/enemy.h"
 #include "requiem/fx_draw.h"
 
@@ -27,11 +35,24 @@ namespace rq {
 namespace boss_prize {
 constexpr int RINGS = 8, HOOPS = 3, LIGHTS = 8;  // lights: to a hoop
 constexpr int RING_LASTS = 344;                  // frames a ring is seen
-constexpr int LENGTH = 367;                      // the frame the prize is there
-constexpr int RISE = 4;                          // px above the place it drops from
-constexpr int DEPTH = 0xC0;                      // draw priority: in front of him
+constexpr int LENGTH = 367;                      // the original's frame on which the prize is there
 // The frame a ring is first seen on (the first is 1).
 constexpr int ring_starts(int ring) { return ring < 2 ? 1 : 2 * ring - 1; }
+// The frame of the original's to show after `frame`: how many further on.
+constexpr int pace(int frame) {
+  constexpr int kClosedIn = ring_starts(RINGS - 1) + 22, kGoingOut = 1 + RING_LASTS;
+  constexpr int kFastest = 5, kGathers = 4;  // one more for every so many frames
+  if (frame < kClosedIn || frame >= kGoingOut) return 1;
+  const int fast = 1 + (frame - kClosedIn) / kGathers;
+  return std::min({fast, kFastest, kGoingOut - frame});
+}
+constexpr int LASTS = [] {  // frames of ours
+  int n = 0;
+  for (int frame = 0; frame < LENGTH; frame += pace(frame)) ++n;
+  return n;
+}();
+constexpr int RISE = 4;                          // px above the place it drops from
+constexpr int DEPTH = 0xC0;                      // draw priority: in front of him
 fx ring_radius(int age);  // age: frames since it was first seen
 int glow_size(int frame);  // half its width, px (0: none)
 // The rings as they look on a frame, about (x, y), room px (the glow is drawn

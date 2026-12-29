@@ -14,6 +14,8 @@
 //   Its light waves along him, each of red, green and blue at its own place
 //   in the wave: down eight strips, or (code 0x40 and up) round his edges
 //   and dark at the middle. The shimmer of poison weakens as it wears off.
+//   Most light is added to his picture; that of poison, a curse and a dark
+//   blow is taken away from it: poison's is green, so he turns purple.
 // - An outline is him in one colour: eight frames as he is, then growing by
 //   8/256 a frame as it dims; or it starts larger and closes on him.
 #include <array>

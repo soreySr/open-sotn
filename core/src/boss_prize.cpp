@@ -77,12 +77,12 @@ Enemy make_boss_prize(int x, int y, int item) {
   return e;
 }
 
-// timer: the frame it shows.
+// timer: the original's frame it shows.
 void update_boss_prize(Enemy& e, EnemyContext& c) {
   if (e.step == 0) {
     c.sfx(sfx::BOSS_DEFEATED);
     e.step = 1;
-  } else if (++e.timer == boss_prize::LENGTH) {
+  } else if ((e.timer += boss_prize::pace(e.timer)) == boss_prize::LENGTH) {
     e = make_drop(e.item, fx_floor(e.x), fx_floor(e.y) - boss_prize::RISE, true, false);
   }
 }
