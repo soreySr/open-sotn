@@ -94,6 +94,13 @@ static void check_settled(const Game& g, const char* when) {
         "%s: the platform is solid", when);
 }
 
+// The grinding of stone this frame, 0: none.
+static int grinds(const Game& g) {
+  int n = 0;
+  for (const int id : g.mechanisms().sounds) n += (id & 0xFFFF) == sfx::STONE_MOVE_A;
+  return n;
+}
+
 static void test_weights(const char* stage, int small_x, int small_y) {
   Game g;
   g.set_view_width(256);
@@ -112,10 +119,19 @@ static void test_weights(const char* stage, int small_x, int small_y) {
   CHECK(g.castle_flags().weights, "%s: the switch goes down under him (x %d)", stage, fx_floor(g.player().x));
   int tall = height(g, Kind::TallWeight), small = height(g, Kind::SmallWeight), most = 0, moving = 0;
   bool one_way = true, slam = false;
+  int ground = 0, first = -1, last = -1, rose = -1, gap = 0;  // the frames it is heard at, and the last it rises at
   for (int k = 0; k < 400; ++k) {
     g.step(InputFrame{0});
     for (const int id : g.mechanisms().sounds) slam |= (id & 0xFFFF) == sfx::START_SLAM_B;
+    if (const int n = grinds(g)) {
+      CHECK(n == 1, "%s: one sound for the two (%d)", stage, n);
+      if (first < 0) first = k;
+      else gap = std::max(gap, k - last);
+      last = k;
+      ++ground;
+    }
     const int t = height(g, Kind::TallWeight), s = height(g, Kind::SmallWeight);
+    if (t != tall) rose = k;
     one_way &= t <= tall && s >= small;
     most = std::max({most, tall - t, s - small});
     moving += t != tall;
@@ -123,6 +139,9 @@ static void test_weights(const char* stage, int small_x, int small_y) {
   }
   CHECK(one_way && most == 1 && moving == 128, "%s: slowly, the tall one up and the small one down (at most %d px, %d moves)", stage, most, moving);
   CHECK(slam == (std::string(stage) == "np3"), "%s: heard landing in the later Entrance only", stage);
+  CHECK(first >= 0 && first <= 2 && ground == 16 && gap == 16 && last < rose && rose - last <= 16,
+        "%s: the stone grinds from the first move to the last (%d times, from %d to %d, at most %d apart; still at %d)", stage, ground,
+        first, last, gap, rose);
   check_settled(g, "after the switch");
   // He walks over the platform and down through the opening.
   int lowest_on_it = 0;
@@ -136,8 +155,76 @@ static void test_weights(const char* stage, int small_x, int small_y) {
   for (int k = 0; k < 20; ++k) g.step(InputFrame{0});
   g.jump_to_room(0);  // (by way of what a save holds)
   check_settled(g, "back in the room, at once");
-  for (int k = 0; k < 60; ++k) g.step(InputFrame{0});
+  for (int k = 0; k < 60; ++k) {
+    g.step(InputFrame{0});
+    CHECK(!grinds(g), "%s: nothing moves, nothing is heard", stage);
+  }
   check_settled(g, "and a second later");
+}
+
+// The rock is heard only while it moves and he is there to hear it: not in the
+// pause menu, not from the next room, not coming back to it.
+static void test_weight_heard_only_moving() {
+  Game g;
+  g.set_view_width(256);
+  g.set_world({weights_room("no3", 416, 64, 112), parsed("################\n......P.........\n################\n", "no0", "no0_90")}, 0);
+  for (int k = 0; k < 200 && !g.castle_flags().weights; ++k) g.step(InputFrame{0});
+  for (int k = 0; k < 40; ++k) g.step(InputFrame{0});
+  g.take_sound_events();
+  const auto heard = [&g] {
+    int n = 0;
+    for (const int id : g.take_sound_events()) n += (id & 0xFFFF) == sfx::STONE_MOVE_A;
+    return n;
+  };
+  const int before = height(g, Kind::TallWeight);
+  g.step(InputFrame{BTN_START});
+  for (int k = 0; k < 100; ++k) g.step(InputFrame{0});
+  CHECK(g.menu().active() && !heard() && height(g, Kind::TallWeight) >= before - 1, "held in the pause menu (at %d, %d before)",
+        height(g, Kind::TallWeight), before);
+  g.step(InputFrame{BTN_START});
+  for (int k = 0; k < 60; ++k) g.step(InputFrame{0});
+  CHECK(!g.menu().active() && heard() >= 2 && height(g, Kind::TallWeight) > -16, "and on again (at %d)", height(g, Kind::TallWeight));
+  g.jump_to_room(1);  // before it is all the way up
+  g.take_sound_events();
+  for (int k = 0; k < 100; ++k) g.step(InputFrame{0});
+  CHECK(!heard(), "not from the next room");
+  g.jump_to_room(0);
+  for (int k = 0; k < 100; ++k) g.step(InputFrame{0});
+  CHECK(!heard() && height(g, Kind::TallWeight) == -16, "nor when he comes back: it is up (%d)", height(g, Kind::TallWeight));
+}
+
+// The gold door and the caverns' door sink without a sound in the first Entrance, and with
+// stone grinding every 16 frames in the later Entrance (e_heartroom.h,
+// e_cavern_door.h).
+static void test_sinking_doors() {
+  for (const bool later : {false, true})
+    for (const bool gold : {true, false}) {
+      Room r = weights_room(later ? "np3" : "no3", 0, 0, 0);
+      r.objects.clear();
+      r.objects.push_back({gold ? "heart_room_door" : "cavern_door", 440, gold ? 112 : 136, 0});
+      Game g;
+      g.set_view_width(256);
+      g.set_room(r);
+      g.step(InputFrame{0});
+      CastleFlags f = g.castle_flags();
+      (gold ? f.heart : f.cavern) = true;
+      g.set_castle_flags(f);
+      const int id = gold ? sfx::STONE_MOVE_A : sfx::STONE_MOVE_C;
+      int stones = 0, clicks = 0, moving = 0, was = height(g, gold ? Kind::HeartDoor : Kind::CavernDoor);
+      for (int k = 0; k < 600; ++k) {
+        g.step(InputFrame{0});
+        for (const int s : g.mechanisms().sounds) {
+          stones += (s & 0xFFFF) == id;
+          clicks += (s & 0xFFFF) == sfx::SWITCH_CLICK;
+        }
+        const int now = height(g, gold ? Kind::HeartDoor : Kind::CavernDoor);
+        if (now != was) moving = k;
+        was = now;
+      }
+      const int grinding = later ? moving / 16 : 0, starts = gold ? 1 : 0;
+      CHECK(moving > 100 && std::abs(stones - grinding - starts) <= (later ? 1 : 0) && clicks == (!gold && !later),
+            "%s, the %s door: %d stones, %d clicks in %d frames", later ? "np3" : "no3", gold ? "gold" : "caverns'", stones, clicks, moving);
+    }
 }
 
 // Out of the door along the ledge the switch stands on: he steps up onto it as
@@ -459,6 +546,8 @@ int main() {
   test_weights("no3", 416, 64);
   test_weights("np3", 416, 200);
   test_weights("np3", 470, 130);
+  test_weight_heard_only_moving();
+  test_sinking_doors();
   test_ledge_with_the_switch();
   test_in_the_whole_room();
   test_floor_under_any_box();

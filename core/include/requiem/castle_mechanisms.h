@@ -20,13 +20,16 @@
 //   pushes the lever down (4 a frame from -45 degrees; a clank every 16
 //   frames) and carries Alucard with it; at the bottom the shortcut flag is
 //   set and the door sinks 0.375 px a frame, jiggling, its three tiles
-//   opening as it goes (a row per 16 px), throwing blue specks and dust.
+//   opening as it goes (a row per 16 px), throwing blue specks and dust. In
+//   the later Entrance (np3) stone grinds every 16 frames meanwhile.
 // - Heart room (room 16): a switch that sinks 0.25 px a frame under Alucard
-//   to y 193; the gold door then sinks the same way, opening eight tiles.
+//   to y 193; the gold door then sinks the same way, opening eight tiles
+//   (and is heard in the same way).
 // - Weights (room 15): a switch sinking 0.75 px a frame to y 160; the small
 //   weight then lowers 0.5 px a frame to y 175 and becomes a two-tile step,
 //   the tall one rises 0.5 px a frame to y -16, clearing its column of
-//   tiles as it goes; both hang from chains of 32 px links. They hang at
+//   tiles as it goes, with stone grinding every 16 frames until it stops
+//   (ours: the original's is silent); both hang from chains of 32 px links. They hang at
 //   (416, 64) and (384, 112) whatever the room's list says: the later
 //   Entrance's has the small one elsewhere.
 // - Trapdoor (room 0's floor): from above it's floor; from below it's a

@@ -40,6 +40,7 @@
 #include "requiem/game.h"
 #include "requiem/import_screen.h"
 #include "requiem/importer.h"
+#include "requiem/song_feed.h"
 #include "requiem/sound.h"
 #include "requiem/touch_controls.h"
 #if defined(SDL_PLATFORM_IOS)
@@ -200,13 +201,8 @@ uint16_t read_input(SDL_Gamepad* pad, bool typing = false) {
 struct Audio {
   rq::SoundLibrary library;
   rq::MusicLibrary music;
-  int music_id = -1;  // what the game last asked for
+  rq::SongFeed songs{rq::song_reader(music)};
   rq::Mixer mixer;
-  // Songs load on a worker thread so the game never waits on the disk: the
-  // old song keeps playing until the new one is ready (a few frames).
-  struct LoadedSong { int id = 0; bool ok = false, loops = false; rq::MusicTrack first, loop; };
-  std::future<LoadedSong> loading;
-  int loading_id = -1;
   std::mutex lock;
   std::vector<int16_t> buffer;
 };
@@ -775,32 +771,13 @@ int main(int argc, char** argv) {
           audio->mixer.play(audio->library, s & 0xFFFF, game->sound_stage(), volume ? volume : 127, pan);
         }
       }
-      // Music: when the game asks for another song, load it in the background
-      // and hand it to the mixer once it's read.
+      // The music (song_feed.h) and how loud it is, set as one: the volume of
+      // what comes next is never heard on what was playing.
       if (audio_stream) {
         Audio& a = *audio;
-        if (game->music_id() != a.music_id) a.music_id = game->music_id();
-        if (a.loading.valid() && a.loading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-          Audio::LoadedSong song = a.loading.get();
-          if (song.id == a.music_id) {
-            std::lock_guard<std::mutex> hold(a.lock);
-            a.mixer.set_music(song.ok ? std::move(song.first) : rq::MusicTrack{}, std::move(song.loop), song.loops);
-          }
-        }
-        if (!a.loading.valid() && a.loading_id != a.music_id) {
-          a.loading_id = a.music_id;
-          const rq::MusicLibrary* lib = &a.music;
-          a.loading = std::async(std::launch::async, [lib, id = a.music_id]() {
-            Audio::LoadedSong song;
-            song.id = id;
-            song.ok = id && load_music(*lib, id, song.first, song.loop);
-            song.loops = song.ok && song.loop.pcm.empty() && lib->entries.count(id - 0x300) &&
-                         lib->entries.at(id - 0x300).then == 0;
-            return song;
-          });
-        }
-        // The pause menu holds the music; its Mono setting mixes both sides.
         std::lock_guard<std::mutex> hold(a.lock);
+        a.songs.update(a.mixer, game->music_id());
+        // The pause menu holds the music; its Mono setting mixes both sides.
         a.mixer.play_sequence(a.library, game->tune_id());
         a.mixer.music_paused = game->music_held();
         a.mixer.music_gain = float(game->music_volume()) / 128.0f;
