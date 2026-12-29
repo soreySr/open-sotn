@@ -17,7 +17,6 @@ const GameTable<int32_t> kCloaks("hero.cloaks", 20);  // cloak, palette program;
 
 void Game::untouchable(int frames) {
   player_.invincible_timer = std::max(player_.invincible_timer, frames);
-  player_.unblinking = std::max(player_.unblinking, frames);
 }
 
 void Game::heal_shown(int amount) {

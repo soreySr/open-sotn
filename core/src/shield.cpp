@@ -48,20 +48,21 @@ bool breaks_on_shield(EnemyKind k) {
 }
 
 int shield_hold_index(const Player& p) {
-  // The original picks by Alucard's animation number: his walk's poses (7-13),
-  // settling after a walk or run (14, 15), turning in the air (24, 25) and
-  // the moving jump (26) have their own; anything else holds it plainly.
   switch (int(p.anim.anim)) {
-    case 9: case 10: case 11: return 9;
-    case 7: return 8;
-    case 8: return 7;
-    case 12: return 6;
-    case 13: return 5;
     case 24: case 25: return 4;
-    case 14: case 15: return 3;
     case 26: return 2;
     default: return p.state == PlayerState::Crouch ? 1 : 0;
   }
+}
+
+// It never plays by itself: a step for each of his poses, in the air.
+void ShieldState::hold(const Player& p, const WeaponData::Weapon& w) {
+  anim = shield_hold_index(p);
+  timer = 1;
+  done = false;
+  const int steps = anim < int(w.anims.size()) ? int(w.anims[size_t(anim)].steps.size()) : 0;
+  step = std::clamp(p.anim.pose, 0, std::max(0, steps - 1));
+  if (anim < 2) step = 0;
 }
 
 void ShieldState::play(int index, const WeaponData::Weapon& w) {
@@ -134,11 +135,9 @@ void ShieldState::update(const Player& p, const WeaponData& data) {
       play(10 + (crouch ? 1 : 0), *w);
     } else if (phase == Phase::Raise) {
       tick(*w);
-      if (done) { phase = Phase::Hold; play(shield_hold_index(p), *w); }
+      if (done) { phase = Phase::Hold; hold(p, *w); }
     } else {
-      const int want = shield_hold_index(p);
-      if (want != anim) play(want, *w);
-      else tick(*w);
+      hold(p, *w);
     }
   } else if (phase == Phase::Raise || phase == Phase::Hold) {
     phase = Phase::Lower;

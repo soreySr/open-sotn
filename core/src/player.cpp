@@ -13,6 +13,7 @@
 #include "requiem/player.h"
 #include "requiem/game_tables.h"
 #include "requiem/sfx_ids.h"
+#include "requiem/status.h"
 #include "requiem/subweapons.h"
 
 #include <cstdlib>
@@ -1905,7 +1906,6 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   if (ledge_jump_timer > 0) --ledge_jump_timer;
   if (drop_through_timer > 0) --drop_through_timer;
   if (invincible_timer > 0) --invincible_timer;
-  if (unblinking > 0) --unblinking;
   // Held while the reaction lasts, and through the landing crouch a knockback
   // ends in; the countdown starts once he is up. Without this the stand-in's
   // few frames run out mid-landing, and a foe still touching him lands a
@@ -2393,10 +2393,11 @@ namespace {
 // The bare fist: the empty hand's own record names the punch's first player
 // animation (0x24 for Alucard; variants follow it like a weapon's) but no
 // weapon file, so there is no weapon picture and no hitbox list from the
-// disc. A record standing in for that file.
-// TODO(verify): the punch's real reach and the poses it hits on (a small box
-// in front at chest height while the arm is out, poses 2-4, here), and its
-// sound (the ordinary weapons' swish, 0x60b, here).
+// disc. A record standing in for that file: the arm swings out, is at full
+// stretch for three poses, and strikes at the height each punch is drawn at.
+// The boxes are ours, a pixel more all round than what the original strikes
+// (EntityUnarmedAttack); attack_box() takes them on to the drawn fist.
+// TODO(verify): its sound (the ordinary weapons' swish, 0x60b, here).
 const WeaponData::Weapon& fist_weapon(int first_anim) {
   static WeaponData::Weapon w;
   if (!w.present || w.first_anim != first_anim) {
@@ -2405,8 +2406,22 @@ const WeaponData::Weapon& fist_weapon(int first_anim) {
     w.first_anim = first_anim;
     w.sound = 0x60b;
     w.sound_pose = 2;
-    w.boxes = {WeaponData::Box{}, WeaponData::Box{16, -10, 9, 5}};
-    for (auto& list : w.poses) list = {0, 0, 1, 1, 1, 0, 0, 0, 0};
+    enum { None, StandOut, Stand, CrouchOut, Crouch, AirOut, Air, FallOut, Fall, Plunge };
+    w.boxes.resize(Plunge + 1);
+    w.boxes[StandOut] = {18, -12, 6, 8};
+    w.boxes[Stand] = {18, -11, 18, 8};
+    w.boxes[CrouchOut] = {11, 5, 6, 8};
+    w.boxes[Crouch] = {13, 7, 17, 8};
+    w.boxes[AirOut] = {15, -13, 6, 8};
+    w.boxes[Air] = {18, -10, 20, 8};
+    w.boxes[FallOut] = {7, -10, 13, 8};
+    w.boxes[Fall] = {19, 6, 9, 9};
+    w.boxes[Plunge] = {21, 12, 12, 10};
+    w.poses[0] = w.poses[1] = {None, StandOut, Stand, Stand, Stand, None, None, None, None};
+    w.poses[2] = w.poses[3] = {None, CrouchOut, Crouch, Crouch, Crouch, CrouchOut, None, None};
+    w.poses[4] = {AirOut, Air, Air, Air, AirOut};
+    w.poses[5] = {FallOut, Fall, Fall, Fall, FallOut};
+    w.poses[6] = {None, Plunge, None, None, None, None, None, None, None};
   }
   return w;
 }
@@ -2425,7 +2440,7 @@ const WeaponData::Weapon& empty_swing(int first_anim) {
 bool Player::data_swing_for(int item, const WeaponData::Equip*& equip, const WeaponData::Weapon*& wpn) const {
   equip = weapons ? weapons->equip(item) : nullptr;
   wpn = equip ? weapons->weapon(equip->weapon) : nullptr;
-  if (equip && !wpn && equip->weapon < 0 && equip->category == 3 /* item::FIST */ && equip->player_anim > 0)
+  if (equip && !wpn && equip->weapon < 0 && equip->category == item::FIST && equip->player_anim > 0)
     wpn = &fist_weapon(equip->player_anim);
   // Throwing both Heaven Swords is a swing to him, though the file has no
   // blade of its own for it: what flies is all of it (hand_shots_thrown.cpp).
@@ -2878,7 +2893,19 @@ Rect Player::attack_box() const {
     // The Star Flail's move reaches 14 px further at full stretch.
     constexpr int kStarFlailMove = 5 * WeaponData::PER_FILE + 1;
     const int further = e->weapon == kStarFlailMove && (anim.pose == 6 || anim.pose == 7) ? 14 : 0;
-    return place(Rect{b.x - b.w, b.y - b.h, 2 * b.w + further, 2 * b.h}, fx_floor(x), fx_floor(y), facing_left);
+    Rect box{b.x - b.w, b.y - b.h, 2 * b.w + further, 2 * b.h};
+    // A punch strikes as far as the fist is drawn (the owner's word, Dec 29
+    // 2026): to the front edge of the pose's frame, a number like the box
+    // itself, so it is the same with and without the pictures.
+    constexpr int kLongestArm = 44;
+    if (e->category == item::FIST && anim.data) {
+      const int f = anim.frame();
+      if (f >= 0 && f < int(anim.data->frames.size()) && anim.data->frames[size_t(f)].w > 0) {
+        const PlayerAnimData::Box& drawn = anim.data->frames[size_t(f)];
+        box.w = std::max(box.right(), std::min(drawn.x + drawn.w, kLongestArm)) - box.x;
+      }
+    }
+    return place(box, fx_floor(x), fx_floor(y), facing_left);
   }
   if (swing.data || !swing_hits()) return Rect{};
   const AttackSpec& a = attacks::BASIC_SWORD;

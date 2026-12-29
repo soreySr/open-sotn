@@ -442,7 +442,6 @@ struct Player {
   uint16_t prev_held = 0;
   bool turned = false;  // turned around this frame
   int invincible_timer = 0;
-  int unblinking = 0;  // frames of it that don't show on him (a drink's)
   // Landing from a knockback: the landing crouch that follows is part of the
   // hit's recovery, and stays protected like the reaction itself.
   bool hit_landing = false;

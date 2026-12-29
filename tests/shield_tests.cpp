@@ -139,11 +139,8 @@ static void test_iron() {
       seen.push_back(fx.prims[0].frame);
     }
     CHECK((seen == std::vector<int>{0x3F, 0x3F, 0x40, 0x40, 0x40, 0x41, 0x41}), "its poses in turn (%zu)", seen.size());
-    // He can't be hurt until the time is over, and doesn't flicker meanwhile.
-    for (t.hold(1); t.g.player().invincible_timer > 0 && safe < 300; t.hold(1)) {
-      CHECK(t.g.player().unblinking >= t.g.player().invincible_timer, "he stays in view");
-      ++safe;
-    }
+    // He can't be hurt until the time is over.
+    for (t.hold(1); t.g.player().invincible_timer > 0 && safe < 300; t.hold(1)) ++safe;
     CHECK(safe == 110, "safe for %d frames", safe);
     CHECK(t.g.status().hearts == hearts && t.g.status().hp == hp, "no hearts, no hurt");
   }
@@ -304,7 +301,7 @@ static void test_alucard() {
     t.meet(2);
     CHECK(t.lit() == power, "the light only with its power on");
     CHECK((t.g.status().hp == 28) == power && (t.g.status().hearts == 6) == power, "as it was: health and a heart");
-    CHECK((t.g.player().invincible_timer > 90) == power && t.g.player().unblinking >= t.g.player().invincible_timer, "safe, in view");
+    CHECK((t.g.player().invincible_timer > 90) == power, "safe");
   }
 }
 

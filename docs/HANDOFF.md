@@ -3,6 +3,36 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: his fists' reach, a still shield, no flash after a hit
+
+Branch `alucard-body`, on top of `main-castle` (24b4500). Importer unchanged (61):
+no new import. From the owner's own play; written and tested without a disc.
+
+- **Fists** (`fist_weapon` and `attack_box` in `player.cpp`). The empty hand's
+  boxes were a guess: 25 px in front at chest height, whatever the stance. The
+  original's go to 35 standing, 28 crouching, 37 in the air, and strike low from a
+  crouch and in a falling punch. Ours are now a pixel roomier than those, on the
+  same poses, and go on to the front edge of the pose's frame (`frame` in
+  `alucard.anim`, at most 44 px): as far as the fist is drawn, as the owner asked.
+  The gloves' own boxes, from the disc, go on to it as well. Enemies, candles and
+  walls all meet this one box; theirs were not the cause. The original's exact
+  boxes sit in DRA.BIN after his own hitboxes (0x800B0188), not imported.
+- **Shield** (`ShieldState::hold`). A held shield played its walking steps by its
+  own clock, out of step with him, and each step draws it elsewhere: the shaking.
+  In the original it never plays by itself, its step is his pose. In the air ours
+  does that now. On the ground it is held still, walking too, with the standing
+  picture and guard: the owner's wish, where the original swings it with his arm.
+- **Flash.** The original doesn't blink him while he can't be hurt; that was ours
+  (`Game::blink_hidden`), and it is gone, with `Player::unblinking`. How long he
+  is safe hasn't changed. The red or element colours of the blow itself and the
+  lights of poison, curse and the like are the original's and stay.
+
+Tests: `tests/alucard_body_tests.cpp`, which the old code fails in every part.
+
+To see with the disc: punch a candle from the fist's end, standing, crouching and
+in the air; walk about with each shield out, and stop and turn (is the standing
+picture right on the walking body?); take a hit.
+
 ## Done 2026-12-29: no box on a floor opens a hole in it
 
 Branch `gate-platform-2`, on top of `gate-platform` (b035f8b). Importer unchanged.
