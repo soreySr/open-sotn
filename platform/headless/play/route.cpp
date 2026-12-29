@@ -466,7 +466,8 @@ struct Route {
     // (Before anything else: his talk takes hold of him at the door.)
     for (const Room::Object& o : g.world_room(port.room).objects)
       if (o.name == "librarian_chair" && !poked.count(o.name)) {
-        put_in(g, port.room, port.x, port.y);
+        // (In by the door again: by the desk, where he was let go, no one speaks to him.)
+        put_in(g, port.room, g.world_room(port.room).pixel_width() - 12, 135);
         if (library()) poked.insert(o.name);
         break;
       }

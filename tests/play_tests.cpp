@@ -16,6 +16,9 @@
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
 #include "requiem/lair_fight.h"
+#include "requiem/librarian.h"
+#include "requiem/librarian_shop.h"
+#include "requiem/import_gfx.h"
 #include "requiem/richter_scene.h"
 #include "route.h"
 
@@ -345,6 +348,53 @@ static void test_bosses_who_take_their_time() {
   }
 }
 
+// The librarian's talk takes hold of him at the door: the route buys his relic
+// all the same, and gets out again to use it.
+static void test_library_route() {
+  const auto dir = std::filesystem::temp_directory_path() / "requiem_play_library";
+  std::filesystem::create_directories(dir);
+  {
+    // A script of our own: the guide and the menu come in, he steps in to the
+    // desk, the menu opens, and it waits for the shop to close.
+    std::vector<uint8_t> code{12, 0x80, 0, 2, 0, 17, 6, 17, 9, 16, 8, 0};
+    code.resize(0x40, 0);
+    const std::vector<uint8_t> events{0, 1, 0, 0, librarian::GUIDE_ID, 0, 0, 0, 0, 0, 1, 0, 0, librarian::MENU_ID, 0, 0, 0, 0, 0xFF, 0xFF};
+    std::copy(events.begin(), events.end(), code.begin() + 0x20);
+    std::ofstream f(dir / "lib_cutscene.bin", std::ios::binary);
+    const auto u = [&](uint32_t v, int bytes) { for (int k = 0; k < bytes; ++k) f.put(char(v >> (8 * k))); };
+    f << "RQCS";
+    u(1, 4); u(1, 4);
+    u(0x80180000, 4); u(uint32_t(code.size()), 4);
+    f.write(reinterpret_cast<const char*>(code.data()), long(code.size()));
+    u(1, 2); u(0x80180000, 4);
+    for (int k = 0; k < 4; ++k) u(0, 2);
+  }
+  std::string error;
+  CHECK(write_index_set((dir / "speck.isprites").string(), {{}, {{0, 0, 1, 1, 0, {1}}}}), "a pack has pictures");
+  table("librarian.menus", {0, 0, 0, 0, 0, 0, 0, 0, 2, librarian::BUY, librarian::EXIT});
+  table("librarian.shop_items", {shop::RELIC, 0, 1, 0, 100, 0, 0, 0});
+  table("librarian.shop_relics", {0, 13});
+  Room a = box("lib_91", 1, 1, 0, 0), b = box("lib_92", 1, 1, 1, 0), c = box("lib_93", 1, 1, 2, 0);
+  for (Room* r : {&a, &b, &c}) fill(*r, 0, 10, 16, 16, col::BLOCK);
+  fill(a, 15, 6, 16, 10, 0);
+  fill(b, 0, 6, 1, 10, 0);
+  fill(b, 15, 1, 16, 5, 0);  // on by the second jump only
+  fill(b, 13, 5, 15, 10, col::BLOCK);
+  fill(c, 0, 1, 1, 5, 0);
+  b.spawn_ty = 8;
+  a.objects.push_back(thing("librarian_chair", 40, 140));
+  Game g;
+  CHECK(g.load_sprite_sets(dir.string(), error), "%s", error.c_str());
+  g.set_world({a, b, c}, 1);
+  g.mutable_relics() = Relics{};
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, getenv("NOTES") ? getenv("NOTES") : "", keep);
+  CHECK(g.relics().leap_stone && r.rooms == 3 && r.helps == 1 && count(Finding::Story, "HELP: bought") == 1, "bought, and out again (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
+  for (const char* id : {"librarian.menus", "librarian.shop_items", "librarian.shop_relics"})
+    for (GameTableBase* t : game_tables()) if (std::string(t->id()) == id) t->set({});
+  std::filesystem::remove_all(dir);
+}
+
 // Up through a hole in the next room's floor he comes still rising, and must
 // land beside it.
 static void test_up_through_the_floor() {
@@ -573,6 +623,7 @@ int main() {
   test_things_check();
   test_route();
   test_trapdoor_route();
+  test_library_route();
   test_low_gap_for_the_bat();
   test_bosses_who_take_their_time();
   test_up_through_the_floor();
