@@ -1556,6 +1556,9 @@ void draw_outer_wall_lift(Framebuffer& fb, const Mechanism& m, int sx, int sy, i
       else draw_standin(fb, sx - 20, sy - 36, 40, 56, Standin::Platform, "lift");
       break;
     }
+    case K::OwLiftDoor:
+      draw_lift_grate(fb, sx, sy, m.raised, m.sunk);
+      break;
     case K::OwLiftLever:
     case K::OwLiftGear:
       if (set4 && set4->has_frame(m.frame)) {

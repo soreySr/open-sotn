@@ -449,7 +449,8 @@ the core tests guard the importer's output. A developer cache:
     the lever by the stage's start is struck four times (castle flag
     `no1_lift`). Its door tile swaps are `lift_door_<floor>_{open,shut}` in
     `rooms.json`, and its timing tables are the `no1.lift_*` and
-    `no1.gear_*` entries in `game_tables.json`.
+    `no1.gear_*` entries in `game_tables.json`. The doors' grates are the
+    `lift_grate` rect of `sprites.json` (version 62).
   - The mist door shows its message box when struck; its words are
     `no1.mist_text` (the box's size, then the text).
   - The cracked wall in room 6 (`outer_wall_secret.cpp`, castle flag

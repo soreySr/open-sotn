@@ -404,6 +404,7 @@ struct Mechanism {
   // (0 the lowest), whether a door called it (it goes without him), and
   // where its box is from (x, y) (the lever's moves as it turns).
   int floor = 0, goal = 0;
+  int raised = 0, sunk = 0;     // that lift's grate: how far its upper part is up and its lower part down, px (a picture)
   int wave_wait = 0;            // the ferry: frames until its next bow wave
   bool called = false;
   int box_dx = 0, box_dy = 0;

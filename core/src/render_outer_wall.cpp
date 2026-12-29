@@ -1,7 +1,7 @@
 // Drawing the Outer Wall's own polygons (behaviour: st/no1/unk_3A290.c the
 // spyglass, unk_36490.c the fog, unk_3B5E0.c the lift's rope, unk_40E98.c
 // its notice, e_secrets.c the cracked wall's stones). Their pictures are the
-// sprites.json rects no1 scope, fog, rope, notice and stone; plain shapes
+// sprites.json rects no1 scope, fog, rope, lift_grate, notice and stone; plain shapes
 // stand in without them.
 #include <algorithm>
 #include <cmath>
@@ -155,10 +155,36 @@ void draw_lift_rope(Framebuffer& fb, int x, int top, int bottom) {
     }
 }
 
+// The grate across a floor's way into the shaft, 13 x 48 px, in two parts
+// that meet along a slope (it is seen aslant). Each part slides, picture and
+// all, into the stone over or under the opening, which hides what has gone
+// in: open, a corner of each still shows.
+void draw_lift_grate(Framebuffer& fb, int x, int y, int raised, int sunk) {
+  constexpr int WIDE = 13, HIGH = 48, LEFT = 12, MEET = 34, SLOPE = 14;  // where they meet at the left; how much higher at the right
+  const Framebuffer* pic = stage_picture_piece("lift_grate", 0x209, 1);
+  const auto texel = [&](int u, int v) -> uint32_t {
+    if (pic) return u < pic->width() && v < pic->height() ? pic->get(u, v) : 0;
+    return u % 4 == 0 || v % 12 == 0 ? rgb(120, 110, 100) : 0;  // plain bars
+  };
+  for (int u = 0; u < WIDE; ++u) {
+    const int px = x - LEFT + u, meet = MEET - (2 * u + 1) * SLOPE / (2 * WIDE);
+    if (px < 0 || px >= fb.width()) continue;
+    for (int row = 0; row < HIGH; ++row) {
+      const int py = y - HIGH / 2 + row;
+      if (py < 0 || py >= fb.height()) continue;
+      const int v = row < meet - raised ? row + raised : row >= meet + sunk ? row - sunk : -1;
+      const uint32_t c = v < 0 ? 0 : texel(u, v);
+      if (c >> 24) fb.put(px, py, c);
+    }
+  }
+}
+
 // "Elevator activated.", as the lift's lever goes over: its shadow opens
 // from the left at 2 px a frame, the letters follow at 1 px a frame, lit
 // more and more, with a band of coloured light at their edge; after 225
-// frames it all fades again.
+// frames it all fades again. The band lights the letters alone, as in the
+// original, which marks the pixels their shadow falls on, lays the band out
+// of sight and lets it through at those.
 void draw_lift_notice(Framebuffer& fb, int frames_left, int ox) {
   constexpr int ALL = 0x1E0, STAYS = 0xE1, WIDE = 0x80, HIGH = 0x18, AT_X = 0x40, AT_Y = 0xA0;
   const int t = ALL - frames_left;
@@ -177,11 +203,18 @@ void draw_lift_notice(Framebuffer& fb, int frames_left, int ox) {
   const int from = std::min(t, WIDE), to = std::min(std::min(t * 2, from + 0x10), WIDE);
   if (from < to) {
     const auto rise = [&](int turn, int most) { return std::clamp(t * 2 - turn * (most + 2), 0, most + 2); };
-    const Corner q[4] = {{double(x + from), AT_Y, 0, 0, rise(2, 96), rise(0, 96), rise(1, 96)},
-                         {double(x + to), AT_Y, 0, 0, rise(1, 32), rise(0, 32), rise(2, 32)},
-                         {double(x + from), AT_Y + HIGH, 0, 0, rise(1, 96), rise(2, 96), rise(0, 96)},
-                         {double(x + to), AT_Y + HIGH, 0, 0, rise(0, 32), rise(1, 32), rise(2, 32)}};
-    shade_quad(fb, nullptr, q, QUAD_ADD);
+    const Corner q[4] = {{double(x + from), AT_Y, from, 0, rise(2, 96), rise(0, 96), rise(1, 96)},
+                         {double(x + to), AT_Y, to, 0, rise(1, 32), rise(0, 32), rise(2, 32)},
+                         {double(x + from), AT_Y + HIGH, from, HIGH, rise(1, 96), rise(2, 96), rise(0, 96)},
+                         {double(x + to), AT_Y + HIGH, to, HIGH, rise(0, 32), rise(1, 32), rise(2, 32)}};
+    Framebuffer shapes(WIDE, HIGH);  // the letters' shapes, each texel the light as it is
+    shapes.clear(0);
+    for (int v = 0; v < std::min(HIGH, shadow->height()); ++v)
+      for (int u = from; u < std::min(to, shadow->width()); ++u) {
+        const uint32_t c = shadow->get(u, v);
+        if ((c >> 24) && (c & 0xFFFFFF)) shapes.put(u, v, rgb(0x80, 0x80, 0x80));
+      }
+    shade_quad(fb, &shapes, q, QUAD_ADD);
   }
   strip(letters, std::min(t, WIDE), level(0x80), level(0x80), QUAD_ADD);
 }

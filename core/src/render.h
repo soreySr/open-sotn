@@ -100,6 +100,8 @@ void set_stage_colours(const StageColours* colours, const Tileset* tiles);
 // of its own, draw its frame the ordinary way.
 struct Mechanism;
 bool draw_keep_part(Framebuffer& fb, const Mechanism& m, int sx, int sy, int cam_y);
+// A grate of the Outer Wall lift, centred on (x, y): its upper part `raised` px up, its lower one `sunk` px down.
+void draw_lift_grate(Framebuffer& fb, int x, int y, int raised, int sunk);
 void draw_lift_notice(Framebuffer& fb, int frames_left, int ox);
 void draw_wall_stone(Framebuffer& fb, int x, int y, int size, int turn);
 // Marble Gallery room 8's view outside (marble_sky.h), drawn by priority.

@@ -152,14 +152,14 @@
    "sets": {"1": [7, "0x0"], "2": [null, "0x54"], "3": [null, "0x4D"], "4": [null, "0x4E"], "5": [null, "0x4A"], "6": [null, "0x49"], "7": [null, "0x50"], "8": [null, "0x50"], "9": [null, "0x4B"], "10": [null, "0x4C"], "11": [8, "0x48"], "12": [null, "0x5B"], "13": [null, "0x49"], "14": [null, "0x53"]}
   },
   "no1": {
-   "_about": "Outer Wall: overlay sets 3 Axe Knight (blue), 5 Skeleton, 6 Wereskeleton, 7 Bone Archer, 9 Bone Musket, 10 Sword Lord, 11 Armor Lord, 12 Spear Guard, 14 Skeleton Ape, 15 Medusa Head, 24 the breakables; 1, 4, 8 and 13 the stage's own objects. scope: the spyglass's view (hills, far sea, sea, the ferryman's two pictures, the eyepiece's disc and light), fog, the lift's rope and notice, a stone of the cracked wall; lord_flame and lord_light, the Armor Lord's fire. Page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1: most enemies stand in the tower (room 13, bank 2); the Armor Lord's room is room 4 (bank 3).",
+   "_about": "Outer Wall: overlay sets 3 Axe Knight (blue), 5 Skeleton, 6 Wereskeleton, 7 Bone Archer, 9 Bone Musket, 10 Sword Lord, 11 Armor Lord, 12 Spear Guard, 14 Skeleton Ape, 15 Medusa Head, 24 the breakables; 1, 4, 8 and 13 the stage's own objects. scope: the spyglass's view (hills, far sea, sea, the ferryman's two pictures, the eyepiece's disc and light), fog, the lift's rope, grate and notice, a stone of the cracked wall; lord_flame and lord_light, the Armor Lord's fire. Page shifts from the stage's set-up table (EInit). A set's bank is its rooms' objGfxId - 1: most enemies stand in the tower (room 13, bank 2); the Armor Lord's room is room 4 (bank 3).",
    "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x231"], [22, 152, 148, 15, 15, "0x231"], [22, 152, 164, 15, 15, "0x231"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
              "sky_glow": [[14, 249, 217, 4, 38, "0x46"]], "sky_night": [[14, 241, 202, 5, 51, "0x45"]],
              "sky_sea": [[15, 0, 0, 128, 48, "0xF8"]], "sky_moon": [[15, 167, 0, 89, 96, "0x3A"]],
              "sky_clouds": [[15, 128, 152, 128, 104, "0xFE"]],
              "lord_flame": [[20, 224, 208, 16, 48, "0x220"]], "lord_light": [[21, 216, 0, 40, 56, "0x160"]],
              "scope": [[14, 1, 128, 126, 111, "0x206"], [14, 1, 65, 126, 16, "0x205"], [14, 1, 90, 126, 31, "0x205"], [14, 208, 0, 40, 21, "0x44"], [14, 208, 24, 40, 21, "0x44"], [26, 0, 192, 64, 64, "0x15F"], [26, 0, 192, 64, 64, "0x19F"]],
-             "fog": [[15, 2, 57, 124, 63, "0x40"]], "rope": [[14, 248, 192, 8, 16, "0x2F"]], "stone": [[14, 112, 246, 8, 7, "0x2"]],
+             "fog": [[15, 2, 57, 124, 63, "0x40"]], "rope": [[14, 248, 192, 8, 16, "0x2F"]], "lift_grate": [[18, 112, 204, 13, 48, "0x209"]], "stone": [[14, 112, 246, 8, 7, "0x2"]],
              "notice": [[17, 0, 0, 128, 24, "0x19C"], [17, 0, 0, 128, 24, "0x19F"]]},
    "rect_banks": {"candelabrum_pieces": "set 24", "stage_name": 5, "lord_flame": "set 11", "lord_light": "set 11"},
    "sets": {"1": [2, "0x0"], "3": [2, "0x48"], "4": [2, "0x4A"], "5": [2, "0x4D"], "6": [2, "0x4E"], "7": [2, "0x4B"], "8": [2, "0x48"], "9": [2, "0x4C"], "10": [2, "0x50"], "11": [3, "0x52"], "12": [2, "0x53"], "13": [2, "0x50"], "14": [2, "0x4F"], "15": [2, "0x56"], "24": [null, "0x5B"]}

@@ -25,6 +25,35 @@ Tests: `test_doppelganger` in `tests/core_tests.cpp`, which the old code fails.
 To see with the disc: come in from the left and from the right; both stacks should
 stand on the floor and meet the ceiling, with no line of the doorway left showing.
 
+## Done 2026-12-29: the grates of the Outer Wall's lift, and its notice's light
+
+Branch `outer-lift`, on top of `main-castle` (2a11a01). **Importer 62: a new disc
+import is needed** (the app does it by itself where the manifest's .cue is still
+there; else choose the disc again). Written and tested without a disc.
+
+- **Grates.** The three doors onto the lift's shaft (room 13, tile column 21, rows
+  49, 97 and 129) stopped him and made their sound, but nothing drew them. In the
+  original (`func_us_801BB984`) each is a 13 x 48 px grate, its corner 12 px left of
+  and 24 px above the object, in two parts that meet along a slope, at priority 0x69.
+  Open, the upper part has gone up 20 px and the lower down 14, a pixel a frame, and
+  a corner of each still shows. Ours do the same: `Mechanism::raised` and `sunk`,
+  `draw_lift_grate` in `render_outer_wall.cpp`. Only pictures: the tiles still stop
+  him from the first frame, and neither number is in the state hash. The picture is
+  the new rect `lift_grate` (page 0x12, palette 0x209, bank 2, the tower's own);
+  without it, plain bars. The secret lift behind the cracked wall has no grate in
+  the original.
+- **Notice** ("Elevator activated."). Its band of coloured light was a plain box.
+  The original lets it through only where the letters' shadow has been drawn, so on
+  the letters alone; ours is now cut to the same shapes (`draw_lift_notice`).
+
+Tests: `tests/lift_tests.cpp` (shut, sliding, open, the cage called to another
+floor, no picture, every frame of the notice).
+
+To see with the disc: a grate across the way in at all three floors before the
+lever is struck, in the right colours and standing in its opening with no gap; it
+opens where the cage stands and shuts as it leaves; the notice's colours stay on
+the letters, with no box or halo about them.
+
 ## Done 2026-12-29: the warp rooms and their corridors silent
 
 Branch `quiet-warps`, on top of `main-castle` (d957227). Importer unchanged (61).

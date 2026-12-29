@@ -44,6 +44,7 @@ const GameTable<uint8_t> kGearTurns("no1.gear_turns", 80);
 
 constexpr int kFloors = 3;
 constexpr int kCallWait = 0x20;     // frames by a door before it calls the cage
+constexpr int kGrateRises = 20, kGrateSinks = 14;  // px its upper and lower parts go
 constexpr int kLeverStop = 0x20;    // the lever's turn when it has gone over (4096 a turn)
 constexpr int kLeverStart = -0x80;
 constexpr int kNoticeFrames = 0x1E0;
@@ -92,6 +93,7 @@ void Mechanisms::spawn_outer_wall(Mechanism& m, const Room::Object& o, Room& roo
       m.open = false;
       room.apply_swap(door_swap(m.floor, false));
       m.timer = 0;
+      m.z = 0x69;
       list.push_back(m);
       break;
     case Kind::OwLiftLever: {
@@ -211,6 +213,10 @@ void Mechanisms::update_outer_wall(Mechanism& m, bool hit, Room& room, Player& p
         room.apply_swap(door_swap(m.floor, m.open));
         m.shown_open = m.open;
       }
+      // Its grate is only a picture (render_outer_wall.cpp): the tiles stop
+      // him at once, its two parts draw apart and together a pixel a frame.
+      m.raised = std::clamp(m.raised + (m.open ? 1 : -1), 0, kGrateRises);
+      m.sunk = std::clamp(m.sunk + (m.open ? 1 : -1), 0, kGrateSinks);
       break;
     }
 
