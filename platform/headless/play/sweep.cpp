@@ -545,8 +545,13 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
               x0 = std::min(x0, qx); x1 = std::max(x1, qx); y0 = std::min(y0, qy); y1 = std::max(y1, qy);
             }
             std::string by;
+            // And how he came there: the last of his way in.
+            {
+              const std::vector<std::pair<int, int>> way = s.path(k);
+              for (size_t n = way.size() > 160 ? way.size() - 160 : 0; n < way.size(); n += 8) by += (by.empty() ? ", in by " : " ") + std::to_string(way[n].first) + "," + std::to_string(way[n].second);
+            }
             for (const Room::Object& n : r.objects)
-              if (n.mode != 0x8000 && n.x > x0 - 48 && n.x < x1 + 48 && n.y > y0 - 48 && n.y < y1 + 48 && by.size() < 200) by += (by.empty() ? ", by " : ", ") + n.name;
+              if (n.mode != 0x8000 && n.x > x0 - 48 && n.x < x1 + 48 && n.y > y0 - 48 && n.y < y1 + 48 && by.size() < 500) by += ", by " + n.name;
             tell({with ? Finding::Fault : Finding::Look, "traps", r.id, x, at, 1,
                   with ? "he can get here and can't get away again, even with every relic (he is " + std::string(player_state_name(p.state)) + ", " + std::to_string(again.places()) + " places from here, " + std::to_string(x0) + "-" + std::to_string(x1) + " across and " + std::to_string(y0) + "-" + std::to_string(y1) + " down" + by + ")" : "he can get here and can't get away again without a relic"});
             continue;

@@ -934,7 +934,17 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   return 1;
 }
 
+// Beaten, struck or broken things put others in the room (a drop, a burst)
+// while the list they stand in is being gone through, and whoever does it goes
+// on writing to the one he struck: so that the list doesn't move in memory
+// under it, there is room in it for all that one frame can bring.
+void Game::keep_room_for_more() {
+  constexpr size_t MORE = 512;
+  if (enemies_.capacity() - enemies_.size() < MORE) enemies_.reserve(enemies_.size() + 2 * MORE);
+}
+
 void Game::beat_everything() {
+  keep_room_for_more();
   for (size_t k = 0; k < enemies_.size(); ++k) {
     Enemy& e = enemies_[k];
     if (e.gone || e.defeated || e.max_hp <= 0 || e.hp == 0x7FFF || e.is_drop()) continue;
@@ -3402,6 +3412,7 @@ void Game::watch_magic() {
 }
 
 void Game::step(const InputFrame& pads) {
+  keep_room_for_more();
   const InputFrame input{uint16_t(pads.held | pads.direct)};
   // What the buttons make him do, after the button settings (button_setup.h).
   // Menus, the map, talks and doors go by the buttons themselves.

@@ -887,6 +887,38 @@ static void test_wide_view_enemy_stays() {
 // Red doors: solid while shut, opened by walking into them facing that way,
 // walking the player through; arriving through one, it walks him clear and
 // shuts. A made-up room with the doorway in its left edge.
+// Turning back from the bat right at a doorway he stays in the room he is
+// in: the floor goes on past its edge.
+static void test_turning_back_in_a_doorway() {
+  std::string grid = "################\n";
+  for (int i = 0; i < 6; ++i) grid += "#..............#\n";
+  for (int i = 0; i < 6; ++i) grid += "................\n";
+  for (int i = 0; i < 3; ++i) grid += "################\n";
+  grid[8 * 17 + 8] = 'P';
+  Room here = make_room(grid.c_str()), there = here;
+  here.id = "here"; there.id = "there";
+  here.has_map = there.has_map = true;
+  for (const bool left : {true, false}) {
+    here.map_x = left ? 1 : 0;
+    there.map_x = left ? 0 : 1;
+    for (int d = 8; d < 24; ++d) {
+      Game g;
+      Relics q;
+      q.soul_of_bat = true;
+      g.set_world({here, there}, 0);
+      g.set_relics(q);
+      run(g, 30, 0);
+      run(g, 1, BTN_BAT);
+      run(g, 80, 0);
+      const uint16_t way = left ? BTN_LEFT : BTN_RIGHT;
+      for (int k = 0; k < 100 && std::abs(px(g.player().x) - (left ? 0 : 255)) > d; ++k) run(g, 1, way);
+      run(g, 1, uint16_t(way | BTN_BAT));
+      run(g, 200, 0);
+      CHECK(g.player().state != PlayerState::Bat && g.room().id == "here", "turning back %d from the edge he is in %s at %d", d, g.room().id.c_str(), px(g.player().x));
+    }
+  }
+}
+
 // The laboratory's sealed door: shut, with one "Magically sealed" notice,
 // until the Jewel of Open is on; then it swings like a red door.
 static void test_sealed_door() {
@@ -8086,6 +8118,7 @@ int main() {
   test_chapel_meeting();
   test_center_chamber();
   test_sealed_door();
+  test_turning_back_in_a_doorway();
   if (have_tables) test_death_encounter();
   test_cutscene_script();
   if (have_tables) test_castle_mechanisms();

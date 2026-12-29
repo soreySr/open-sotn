@@ -425,7 +425,11 @@ static void test_bosses_who_take_their_time() {
     // (Granfaloon stirs only with its numbers loaded: any will do.)
     const auto numbers = [&](int v) {
       for (GameTableBase* t : game_tables())
-        if (std::string(t->id()).rfind("granfaloon.", 0) == 0) CHECK(t->set(v ? std::vector<long long>(t->ints(), v) : std::vector<long long>{}), "%s", t->id());
+        if (std::string(t->id()).rfind("granfaloon.", 0) == 0) {
+          std::vector<long long> made(v ? t->ints() : 0, v);
+          for (size_t n = made.size() > 7 ? made.size() - 2 : made.size(); n < made.size(); ++n) made[n] = 0;  // (an animation has an end)
+          CHECK(t->set(made), "%s", t->id());
+        }
     };
     if (c.event == LairFight::GRANFALOON_EVENT) numbers(1);
     Room a = box(c.id, 2, 2, 0, 0), b = box(std::string(c.id).substr(0, 4) + "1", 1, 2, 2, 0);
@@ -504,6 +508,25 @@ static void test_up_through_the_floor() {
   found.clear();
   const RouteResult r = play_route(g, Speed{true}, "", keep);
   CHECK(r.rooms == 3 && r.helps == 0, "up through the floor and on (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
+}
+
+// The same with only the bat to get there, and a low room above: he flies up,
+// and turns back beside the hole, not in it.
+static void test_up_by_wing() {
+  Room a = box("t_00", 1, 2, 0, 1), b = box("t_01", 1, 1, 0, 0), c = box("t_02", 1, 1, 1, 0);
+  fill(a, 7, 0, 9, 1, 0);
+  fill(b, 7, 14, 9, 16, 0);
+  fill(b, 0, 0, 16, 9, col::BLOCK);
+  door_right(b);
+  door_left(c);
+  Game g;
+  g.set_world({a, b, c}, 0);
+  Relics q;
+  q.soul_of_bat = true;
+  g.set_relics(q);
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "", keep);
+  CHECK(r.rooms == 3 && r.helps == 0, "up by wing and on (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
 }
 
 // A trapdoor that is floor until the Soul of Bat is his: the route comes back
@@ -738,6 +761,7 @@ int main() {
   test_sealed_door_route();
   test_bosses_who_take_their_time();
   test_up_through_the_floor();
+  test_up_by_wing();
   test_giant_loses_pieces();
   test_whole_way();
   test_report();

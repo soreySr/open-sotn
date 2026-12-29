@@ -1055,8 +1055,10 @@ bool Player::push_out_sideways(const Room& room) {
            t == (CEIL_SLOPE | BLOCK) || t == (FLOOR_SLOPE | RISES_LEFT | BLOCK) ||
            t == (RISES_LEFT | CEIL_SLOPE | BLOCK) || t == BLOCK;
   };
+  // (Past the room's edge its floor and walls go on: else, turning back in a
+  // doorway, he is pushed out of the floor into the room he came from.)
   auto open = [&](int px) {
-    Collider c = classify(room, px, py);
+    Collider c = classify(room, std::clamp(px, 0, std::max(0, room.pixel_width() - 1)), py);
     if (c.effects & MIST_ONLY) c.effects = 0;  // this check ignores grates, as in the original
     return !(c.effects & SOLID);
   };

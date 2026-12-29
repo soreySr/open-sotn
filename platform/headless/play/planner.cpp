@@ -236,7 +236,7 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       if (!good) continue;
       const int x = fx_floor(next.x), y = fx_floor(next.y);
       const int w = room_.pixel_width(), h = room_.pixel_height();
-      const bool out_x = x < 0 || x >= w, out_y = y < 4 || y >= h - (next.contact.ground ? 28 : 4);
+      const bool out_x = x < 0 || x >= w, floats = next.state == PlayerState::Bat || next.state == PlayerState::Mist, out_y = y < 4 || y >= h - (next.contact.ground || floats ? 28 : 4);
       if (!out_x && !out_y) {
         const auto [was, fresh] = seen.insert({key(next), int(nodes_.size())});
         if (!fresh) { joins_.push_back({at, was->second}); continue; }

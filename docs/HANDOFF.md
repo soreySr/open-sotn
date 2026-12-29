@@ -76,6 +76,24 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the seventh run** (Dec 28: no crash, 27 of 27 with the disc, 2 faults,
+  330 rooms, 14 relics, 45 helps; the reversed castle reached again, this time
+  up to the throne by itself). Two real faults in the game. **Memory:** a blow
+  that beat an enemy which dropped something could make the list of enemies move
+  in memory, and `hit_enemy` then wrote the rest of the blow to where the enemy
+  had been: seen as no1_12's axe knight not flashing the same twice, and it could
+  have crashed the game anywhere (likely the third run's crash in np3_05, not
+  proven). `Game::keep_room_for_more` now keeps room for a frame's newcomers.
+  **The bat in a doorway:** turning back within about 14 px of an edge that leads
+  on, he was pushed out of the floor sideways, into the next room: what lies past
+  a room's edge counted as open air. The rest is the test player's own: up through
+  a hole it tries another place or another shape when it comes straight back (and
+  no longer crosses while turning back); past a door in the same room was taken
+  for out of the room (nz0_02, no0_12); a door met before its jewel wasn't come
+  back to; a relic in a room too great to look through whole (the Keep's Leap
+  Stone) is looked for on its own. New in the report: what a helped door or relic
+  would take too, and whether everything that opens standing open would let him
+  through; a trap tells his way in. **To do: an eighth run.**
 - **After the sixth run** (Dec 28: no crash, 27 of 27 with the disc, 3 faults,
   329 rooms, 14 relics, 43 helps; the arena's two and Olrox met and beaten, the
   Form of Mist and the librarian's Jewel had by itself; it never went back to
@@ -98,7 +116,6 @@ the game's art and stay on that computer.
   of the enemy that differs. Open: nz1_11 at 138,439, no1_12 from frame 182, ways
   he takes as the bat and comes straight back from (np3_11, top_07, nz1_00 and
   others). cat_25's prize was a false alarm (he had walked out of the room).
-  **To do: a seventh run.**
 - **After the fifth run** (Dec 28: no crash, 27 of 27 with the disc, 16 faults,
   327 rooms, 15 relics; the route reached the way into the reversed castle for
   the first time, with 44 places it was helped past, and the Form of Mist and

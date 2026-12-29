@@ -191,6 +191,8 @@ struct Route {
     return free >= 4;
   }
 
+  bool deep = false;     // a search for one thing over the whole of a great room
+  std::set<std::string> dug{};
   bool closely = false;  // a second, slower look at rooms with something left over
   // (Where something moves, or he left his plan with nothing in the way, the
   // room's own workings are played ahead with him.)
@@ -211,7 +213,7 @@ struct Route {
       o.moving = true;
       o.tight = tight;
       o.most = closely ? 24000 : 12000;
-    }
+    } else if (deep) o.most = std::max(o.most, 200000);
     return o;
   }
 
@@ -245,6 +247,8 @@ struct Route {
   // To a place, with real buttons. He starts from wherever he stands; put off
   // his way (an enemy, a lift, a door) he thinks again.
   enum class Got { There, Away, No };
+  std::pair<int, int> left_at{};  // where he last left a room on the way to somewhere, and as what
+  PlayerState left_as = PlayerState::Stand;
   Got go(const Search::Goal& goal, int tries = 40, bool clear = false) {
     const int room = g.room_index();
     const uint32_t changes = g.room_changes();
@@ -291,8 +295,14 @@ struct Route {
       bool off = false;
       for (size_t k = 0; k < pads.size() && !off; ++k) {
         if (alone) g.mutable_player().invincible_timer = std::max<int>(g.player().invincible_timer, 4);
+        const std::pair<int, int> was{px(g), py(g)};
         step(pads[k]);
-        if (g.room_changes() != changes || g.in_room_transition()) { arrive(pads[k]); return Got::Away; }
+        if (g.room_changes() != changes || g.in_room_transition()) {
+          left_at = was;
+          left_as = g.player().state;
+          arrive(pads[k]);
+          return Got::Away;
+        }
         if (held(g)) off = true;
         off |= std::abs(path[k].first - px(g)) > 5 || std::abs(path[k].second - py(g)) > 5;
         // (Off it with nothing in his way to put him there: his plan and the game don't agree.)
@@ -316,7 +326,8 @@ struct Route {
   // the hole, or he drops back down it.
   void arrive(uint16_t with) {
     for (int k = 0; k < 200 && g.in_room_transition(); ++k) step(with);
-    if (!g.player().contact.ground && g.player().vy < 0 && !held(g)) {
+    const bool floats = g.player().state == PlayerState::Bat || g.player().state == PlayerState::Mist;
+    if (!g.player().contact.ground && (g.player().vy < 0 || floats) && !held(g)) {
       const uint32_t changes = g.room_changes();
       const auto lands = [](const Player& p) { return p.contact.ground && (p.state == PlayerState::Stand || p.state == PlayerState::Walk || p.state == PlayerState::Crouch); };
       Search s = plan(options(), lands);
@@ -536,7 +547,17 @@ struct Route {
       const bool relic = o.name == "relic_orb", item = o.name == "persistent_item_drop";
       const bool holds = (o.name == "breakable" || o.name == "candle_table") && g.prize_of(r.stage, o) >= 0;
       if (!(relic || item || holds) || given.count(key) || (relic && g.relics().has(o.params))) continue;
-      if (all.near(o.x, o.y, holds ? 30 : 16, holds ? 40 : 60) < 0) { ports[which].left_over = true; continue; }
+      if (all.near(o.x, o.y, holds ? 30 : 16, holds ? 40 : 60) < 0) {
+        ports[which].left_over = true;
+        // A relic in a room too great to be looked through whole: straight for it, once with what he has.
+        if (!relic || !all.cut_short() || !dug.insert(key + "/" + std::to_string(g.relics().found) + "/" + std::to_string(which)).second) continue;
+        deep = true;
+        if (!to_port(port)) { deep = false; return; }
+        const bool there = go(at(o.x, o.y - 8, 8, 20), 6, true) == Got::There;
+        deep = false;
+        if (!there) { if (!to_port(port)) return; continue; }
+        note("a long way to the relic in " + r.id);
+      }
       if (g.room_index() != port.room && !to_port(port)) return;
       if (holds) {
         if (go(at(o.x, o.y, 26, 24)) == Got::There || go(at(o.x, o.y, 30, 40)) == Got::There)
@@ -593,9 +614,10 @@ struct Route {
       if ((o.name != "red_door" && o.name != "sealed_door") || o.mode == 0x8000) continue;
       const bool left = o.x < r.pixel_width() / 2;
       const std::string way = r.id + (left ? "L" : "R") + std::to_string(o.y / 256);
-      if (went.count(way)) continue;
+      if (went.count(way) || went.count(way + "/door")) continue;
       if (all.near(o.x, o.y, 40, 50) < 0) { ports[which].left_over = true; continue; }
-      if (!poked.insert(way + "/" + ways(port.room)).second || !to_port(port)) continue;
+      if (!poked.insert(way + "/" + ways(port.room)).second) { ports[which].left_over = true; continue; }
+      if (!to_port(port)) continue;
       Got got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12);
       if (got == Got::No && to_port(port)) got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12, true);
       bool past = got == Got::There && through(o, left);
@@ -604,7 +626,8 @@ struct Route {
         past = through(o, !left);
       settle();
       if (!past && g.room_index() == port.room) { note("the " + o.name + " of " + r.id + " stays shut"); ports[which].left_over = true; continue; }
-      went.insert(way);
+      // (Past it in the same room is not yet out of it.)
+      went.insert(g.room_index() == port.room ? way + "/door" : way);
       add_port(" through the door of " + r.id);
     }
     if (signature(g) != start) {
@@ -635,27 +658,47 @@ struct Route {
         if (want.dir_y < 0) return y < 4 && x / 256 == along / 256;
         return y >= h - 28 && x / 256 == along / 256;
       };
-      // Up through a hole with speed left, to come out of it in the next room.
-      // As much as he can: it takes about 3 px a frame to get over the edge there.
+      // Over it as himself, the bat or the mist, not while he is still changing:
+      // turning back in the hole he only falls down it again. And come back to
+      // where he was, he tries it another way: elsewhere along it, or in another shape.
+      struct Tried { int along; PlayerState as; };
+      std::vector<Tried> tried;
       Got got = Got::No;
       trail.clear();
-      if (want.dir_y < 0)
-        for (const fx fast : {FX(4), FX(3), FX(2)}) {
-          got = go([=](const Player& p) { return over_it(p) && p.vy < -fast; }, 12);
-          if (got != Got::No) break;
+      for (int attempt = 0; attempt < 4 && !over(); ++attempt) {
+        if (attempt && !to_port(port)) return;
+        Tried how{};
+        const auto steady = [&, tried](const Player& p) {
+          if (!over_it(p) || p.state == PlayerState::UnmorphBat || p.state == PlayerState::UnmorphMist) return false;
+          const int at_it = want.dir_x ? fx_floor(p.y) : fx_floor(p.x);
+          return std::none_of(tried.begin(), tried.end(), [&](const Tried& t) { return t.as == p.state && std::abs(t.along - at_it) < 12; });
+        };
+        got = Got::No;
+        // Up through a hole with speed left, to come out of it in the next room.
+        // As much as he can: it takes about 3 px a frame to get over the edge there.
+        if (want.dir_y < 0)
+          for (const fx fast : {FX(4), FX(3), FX(2)}) {
+            got = go([=](const Player& p) { return steady(p) && p.vy < -fast; }, 12);
+            if (got != Got::No) break;
+            if (!to_port(port)) return;
+          }
+        if (got == Got::No) got = go(steady, attempt ? 12 : 40);
+        if (got == Got::No && attempt) break;
+        // Fallen where there is no way on from: again from the door.
+        for (int again = 0; again < 2 && got == Got::No && !over(); ++again) {
           if (!to_port(port)) return;
+          got = go(again ? Search::Goal(over_it) : Search::Goal(steady), 12, true);
         }
-      if (got == Got::No) got = go(over_it);
-      // Fallen where there is no way on from: again from the door.
-      for (int again = 0; again < 2 && got == Got::No && !over(); ++again) {
-        if (!to_port(port)) return;
-        got = go(over_it, 12, true);
+        const uint32_t changes = g.room_changes();
+        how = {want.dir_x ? py(g) : px(g), g.player().state};
+        if (got == Got::There)  // over the edge: the next frame sees it
+          for (int k = 0; k < 30 && !g.in_room_transition() && g.room_changes() == changes; ++k)
+            step(want.dir_x < 0 ? BTN_LEFT : want.dir_x > 0 ? BTN_RIGHT : want.dir_y < 0 ? BTN_JUMP : 0);
+        if (got == Got::There) arrive(want.dir_y < 0 ? BTN_JUMP : 0);
+        else if (got == Got::Away) how = {want.dir_x ? left_at.second : left_at.first, left_as};
+        if (got == Got::No || g.room_index() != port.room) break;
+        tried.push_back(how);
       }
-      const uint32_t changes = g.room_changes();
-      if (got == Got::There)  // over the edge: the next frame sees it
-        for (int k = 0; k < 30 && !g.in_room_transition() && g.room_changes() == changes; ++k)
-          step(want.dir_x < 0 ? BTN_LEFT : want.dir_x > 0 ? BTN_RIGHT : want.dir_y < 0 ? BTN_JUMP : 0);
-      if (got == Got::There) arrive(want.dir_y < 0 ? BTN_JUMP : 0);
       if (got == Got::No || g.room_index() == port.room) note("could not get out of " + way + " (" + (got == Got::No ? "no way" : got == Got::There ? "at the edge" : "away") + ") from " + std::to_string(port.x) + "," + std::to_string(port.y) + ", is at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + (got == Got::Away ? "; went" + trail : ""));
       if (got == Got::No || g.room_index() == port.room) {
         ports[which].left_over = true;
@@ -686,22 +729,25 @@ struct Route {
   // that edge from where he has come in, or else from another way in.
   std::string what_it_takes(int room, const Opening& o) {
     const Room& r = g.world_room(room);
-    const Relics now = g.relics();
-    struct Kit { const char* name; std::vector<int> relics; };
-    static const Kit kits[] = {{"what he has", {}}, {"the Leap Stone", {13}}, {"the Leap Stone and the Gravity Boots", {12, 13}}, {"the Soul of Bat", {0}},
-                               {"the Form of Mist", {7, 8}}, {"the bat, the mist, the Leap Stone and the Gravity Boots", {0, 7, 8, 12, 13}}};
-    const auto over_it = [&](const Player& p) {
+    return what_it_takes(room, [&r, o](const Player& p) {
       const int x = fx_floor(p.x), y = fx_floor(p.y);
       if (o.dir_x < 0) return x < 0 && y >= o.from - 24 && y <= o.to + 24;
       if (o.dir_x > 0) return x >= r.pixel_width() && y >= o.from - 24 && y <= o.to + 24;
       if (o.dir_y < 0) return y < 4 && x >= o.from - 16 && x <= o.to + 16;
       return y >= r.pixel_height() - 28 && x >= o.from - 16 && x <= o.to + 16;
-    };
+    }, &o);
+  }
+  std::string what_it_takes(int room, const Search::Goal& over_it, const Opening* o) {
+    const Room& r = g.world_room(room);
+    const Relics now = g.relics();
+    struct Kit { const char* name; std::vector<int> relics; };
+    static const Kit kits[] = {{"what he has", {}}, {"the Leap Stone", {13}}, {"the Leap Stone and the Gravity Boots", {12, 13}}, {"the Soul of Bat", {0}},
+                               {"the Form of Mist", {7, 8}}, {"the bat, the mist, the Leap Stone and the Gravity Boots", {0, 7, 8, 12, 13}}};
     std::vector<Port> in;
     for (const Port& p : ports) if (p.room == room) in.push_back(p);
     const size_t his = in.size();
     for (const Opening& w : openings(r)) {
-      if (w.dir_x == o.dir_x && w.dir_y == o.dir_y && w.from == o.from) continue;
+      if (o && w.dir_x == o->dir_x && w.dir_y == o->dir_y && w.from == o->from) continue;
       const int mid = (w.from + w.to) / 2;
       if (w.dir_y >= 0) in.push_back({room, w.dir_x < 0 ? 12 : w.dir_x > 0 ? r.pixel_width() - 12 : mid, w.dir_x ? std::max(w.from + 20, w.to - 24) : r.pixel_height() - 40});
       else in.push_back({room, mid, 24});
@@ -725,6 +771,26 @@ struct Route {
         }
         if (!t.empty()) break;
       }
+    // Still nothing: with everything in the castle that opens standing open.
+    // Then it's something he comes to elsewhere, and not the room's own walls.
+    if (t.empty()) {
+      const SaveData mine = g.make_save();
+      open_everything(g);
+      for (size_t k = 0; k < in.size() && t.empty(); ++k) {
+        put_in(g, room, in[k].x, in[k].y);
+        if (!settle() || g.room_index() != room) continue;
+        SearchOptions so;
+        so.in = &g;
+        so.moving = !g.room().solids.empty();
+        so.most = so.moving ? 16000 : 40000;
+        const Search s(g.room(), g.relics(), g.player(), so, over_it);
+        cut |= s.cut_short();
+        if (s.goal() >= 0) t = "every relic, and something that opens elsewhere, from " + std::to_string(in[k].x) + "," + std::to_string(in[k].y) + (k >= his ? " (another way in)" : "");
+      }
+      g.apply_save(mine);
+      g.set_relics(now);
+      if (t.empty() && !cut) return "what it takes: nothing found, even with every relic and all that opens standing open";
+    }
     if (t.empty()) t = cut ? "nothing found, but not everything was looked at" : "not even with all of them, as the room stands now";
     return "what it takes: " + t;
   }
@@ -785,7 +851,8 @@ struct Route {
       const Room::Object& o = r.objects[i];
       if (o.name == "relic_orb" ? !g.relics().has(o.params) : o.name == "persistent_item_drop" && !given.count(r.id + ":" + std::to_string(i))) return true;
       if ((o.name == "red_door" || o.name == "sealed_door") && o.mode != 0x8000 &&
-          !went.count(r.id + (o.x < r.pixel_width() / 2 ? "L" : "R") + std::to_string(o.y / 256))) return true;
+          !went.count(r.id + (o.x < r.pixel_width() / 2 ? "L" : "R") + std::to_string(o.y / 256)) &&
+          !went.count(r.id + (o.x < r.pixel_width() / 2 ? "L" : "R") + std::to_string(o.y / 256) + "/door")) return true;
     }
     return false;
   }
@@ -832,13 +899,14 @@ struct Route {
         if ((o.name != "red_door" && o.name != "sealed_door") || o.mode == 0x8000) continue;
         const bool left = o.x < r.pixel_width() / 2;
         const std::string way = r.id + (left ? "L" : "R") + std::to_string(o.y / 256);
-        if (went.count(way) || !helped.insert(way + "door").second || !to_port(p)) continue;
-        const std::string near = how_near(p.room, o.x, o.y, "the door at " + std::to_string(o.x) + "," + std::to_string(o.y));
+        if (went.count(way) || went.count(way + "/door") || !helped.insert(way + "door").second || !to_port(p)) continue;
+        std::string near = how_near(p.room, o.x, o.y, "the door at " + std::to_string(o.x) + "," + std::to_string(o.y));
+        near += "; " + what_it_takes(p.room, [&o](const Player& q) { return std::abs(fx_floor(q.x) - o.x) < 40 && std::abs(fx_floor(q.y) - o.y) < 50; }, nullptr);
         if (!to_port(p)) continue;
         g.place_player(o.x + (left ? 28 : -28), o.y);
         const bool past = through(o, left);
         settle();
-        if (past && g.room_index() == p.room) { went.insert(way); add_port(" (helped past a door)"); ++done.helps; story("HELP: found no way by himself to the door in " + r.id + "; set down before it, and past it"); note(near); return true; }
+        if (past && g.room_index() == p.room) { went.insert(way + "/door"); add_port(" (helped past a door)"); ++done.helps; story("HELP: found no way by himself to the door in " + r.id + "; set down before it, and past it"); note(near); return true; }
         if (g.room_index() == p.room) { note("the " + o.name + " of " + r.id + " stays shut even from close by"); continue; }
         went.insert(way);
         if (rooms.count(g.room_index())) continue;
@@ -856,6 +924,7 @@ struct Route {
         const Room::Object& o = r.objects[i];
         const std::string key = r.id + ":" + std::to_string(i);
         if (!(o.name == "relic_orb" ? !g.relics().has(o.params) : o.name == "persistent_item_drop" && !given.count(key)) || !helped.insert(key).second) continue;
+        const std::string takes = o.name == "relic_orb" ? what_it_takes(p.room, at(o.x, o.y - 8, 8, 20), nullptr) : "";
         if (!to_port(p)) continue;
         const uint32_t before = g.relics().found;
         g.place_player(o.x, o.y - 8);
@@ -869,7 +938,8 @@ struct Route {
         if (g.relics().found == before) continue;
         ++done.helps;
         story("HELP: could not reach the " + relic_name(o.params) + " in " + r.id + "; it was put into his hands");
-        tell({Finding::Look, "route", r.id, o.x, o.y, 1, "the test player could not reach the " + relic_name(o.params) + " with the relics it had"});
+        note(takes);
+        tell({Finding::Look, "route", r.id, o.x, o.y, 1, "the test player could not reach the " + relic_name(o.params) + " with the relics it had: " + takes});
         return true;
       }
     }
