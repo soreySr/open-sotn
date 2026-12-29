@@ -76,6 +76,15 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the twelfth run** (Dec 29, 9:34: no crash, 27 of 27 with the disc,
+  **0 faults** in both passes again, 344 rooms, 16 relics, 17 helps). The full pass
+  reached the reversed castle; the short one ran out of its eight minutes before
+  the Chapel (it has eleven now, and says so when time is up). The seven low-way
+  helps are gone. Still open: cat_11's left wall was not broken by the test player
+  in the real room, though it breaks in a made-up copy of it, from below and with a
+  Discus Lord by it; not known why (the report now says whether it got there and
+  struck). To try by hand: strike it standing and crouching, both halves must go.
+  nch_09's left end and cen_02 as before. No further run is needed for the route.
 - **After the eleventh run** (Dec 29, 8:09: no crash, 27 of 27 with the disc,
   **0 faults** in both passes, 342 rooms, 16 relics; both passes reached the
   reversed castle; nz1_11, no3_12 and np3_12 no longer trap him; Granfaloon and the
@@ -96,8 +105,7 @@ the game's art and stay on that computer.
   The other helps: with what he has or the Leap Stone he gets through by the
   planner's word; the doors of no3_16 and no0_09 open from elsewhere; the
   librarian's relic costs gold; nch_09's left end is the owner's own room (nothing
-  found that opens it). cen_02 wasn't entered. A twelfth run would only show whether
-  those helps go.
+  found that opens it). cen_02 wasn't entered.
 - **After the tenth run** (Dec 29, 1:20: no crash, 27 of 27 with the disc, 5
   faults, 324 rooms, 16 relics, 17 helps; both passes reached the reversed castle;
   the arena, both of Maria's talks and the Soul of Bat went by themselves). All

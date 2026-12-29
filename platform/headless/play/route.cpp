@@ -108,6 +108,7 @@ struct Route {
   }
   bool time_up() const { return std::chrono::steady_clock::now() > end; }
   bool over() const { return done.finished || time_up(); }
+  bool out_of_time = false;  // before the last of it, which gets some more
 
   std::string relic_name(int n) const {
     return n >= 0 && size_t(n) < g.items().relics.size() && !g.items().relics[size_t(n)].name.empty() ? g.items().relics[size_t(n)].name : "relic " + std::to_string(n);
@@ -484,7 +485,10 @@ struct Route {
     // (A wall's own spot may lie behind it, or above its middle.)
     const bool wall = o.name.find("wall") != std::string::npos || o.name.find("floor") != std::string::npos;
     if (go(at(o.x, o.y, 14, 30, true), 4) != Got::There && go(at(o.x, o.y, 28, 48), 4) != Got::There &&
-        (!wall || changed() || go(at(o.x, o.y + 16, 48, 56, true), 4) != Got::There)) return changed();
+        (!wall || changed() || go(at(o.x, o.y + 16, 48, 56, true), 4) != Got::There)) {
+      if (wall && !changed()) note("did not get up to the " + o.name + ", is at " + std::to_string(px(g)) + "," + std::to_string(py(g)));
+      return changed();
+    }
     int x0 = px(g), y0 = py(g);
     const auto carried = [&] { return std::abs(px(g) - x0) + std::abs(py(g) - y0) > 24; };
     const auto ride = [&](uint16_t b) {
@@ -520,6 +524,7 @@ struct Route {
       for (int n = 0; low && n < 12 && !changed(); ++n) step(low);
       for (int n = 0; n < 24 && !changed(); ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | low));
     }
+    if (wall && !changed()) note("struck the " + o.name + " in vain, is at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + " " + player_state_name(g.player().state));
     for (int k = 0; k < 120 && !changed(); ++k) step(o.x < px(g) ? BTN_LEFT : BTN_RIGHT);
     for (int k = 0; k < 60 && !changed(); ++k) step();
     settle(4000);
@@ -1075,7 +1080,7 @@ struct Route {
         if (g.world_room(ports[k].room).stage == "bo6") { look_over(k); break; }
       return;
     }
-    if (!rooms.count(throne)) { story("The throne room's stairs were never reached"); return; }
+    if (!rooms.count(throne)) { story(std::string("The throne room's stairs were never reached") + (out_of_time ? ": the time for looking about was up" : "")); return; }
     if (std::find(g.status().equipment.begin(), g.status().equipment.end(), item::HOLY_GLASSES) == g.status().equipment.end()) story("He goes to the throne without the Holy Glasses");
     const auto before_it = [](const Player& p) { const int x = fx_floor(p.x), y = fx_floor(p.y); return x >= 964 && x < 1030 && y >= 768 && y < 1024; };
     const auto in_the_fight = [&] { return g.world_room(g.room_index()).stage == "bo6"; };
@@ -1137,6 +1142,7 @@ struct Route {
       }
       look_over(size_t(next));
     }
+    out_of_time = time_up();
     end = std::max(end, std::chrono::steady_clock::now()) + std::chrono::minutes(speed.quick ? 2 : 8);
     finale();
     done.rooms = int(rooms.size());
@@ -1156,7 +1162,7 @@ RouteResult play_route(Game& g, const Speed& s, const std::string& notes, const 
   Route r{g, s, tell, {}, {}, {}, {}, {}, {}, {}, {}};
   r.most_places = s.quick ? 15000 : 40000;
   if (!notes.empty()) r.notes.open(notes + ".txt");
-  r.end = std::chrono::steady_clock::now() + std::chrono::minutes(s.quick ? 8 : 60);
+  r.end = std::chrono::steady_clock::now() + std::chrono::minutes(s.quick ? 11 : 60);
   r.run(from_room >= 0 ? from_room : g.room_index());
   const RouteResult& d = r.done;
   if (!r.strays.empty()) {
