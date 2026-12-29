@@ -3,6 +3,21 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: no box on a floor opens a hole in it
+
+Branch `gate-platform-2`, on top of `gate-platform` (b035f8b). Importer unchanged.
+The same hole was there for every other solid object on a floor: `gate-platform`
+closed it for the one-way ones (switches, lifts, ledges), this for the full boxes
+(movable boxes, the Fishhead, stone doors, ice). With him inside one, the floor
+under it holds him, and its sides push him out as before. The ceiling check has no
+such hole.
+
+Tests in `tests/gate_tests.cpp`: `test_floor_under_any_box` (every kind, 1 to 48 px
+high, from 0 to 15 px up) and `test_in_the_whole_room`, the gallery door's room in
+its real shape, in both Entrances and at three widths: on foot and as the wolf from
+the door, bat and mist on the switch, and what is kept through leaving, saving and
+loading, by the door and up from the far side below.
+
 ## Done 2026-12-29: falling through the ledge by the gallery door
 
 Branch `gate-platform`, on top of `main-castle` (7cc891c). Importer unchanged

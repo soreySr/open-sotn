@@ -12,6 +12,7 @@
 #include "requiem/game.h"
 #include "requiem/import_gfx.h"
 #include "requiem/room.h"
+#include "requiem/save.h"
 #include "requiem/save_coffin.h"
 #include "requiem/sfx_ids.h"
 #include "requiem/sprites.h"
@@ -176,6 +177,156 @@ static void test_ledge_with_the_switch() {
     }
 }
 
+// The room as the disc has it (its shape only): three screens high, open to the
+// floor far below, the ledge at 160 from 432 to the door on the right.
+static Room whole_room(const char* stage, bool by_the_door) {
+  std::string rows;
+  for (int y = 0; y < 48; ++y) {
+    std::string row(32, y < 3 || y >= 42 ? '#' : '.');
+    if (y == 10) std::fill(row.begin() + 27, row.end(), '#');
+    if (y == (by_the_door ? 9 : 41)) row[by_the_door ? 30 : 2] = 'P';
+    rows += row + "\n";
+  }
+  const Room parts = weights_room(stage, 416, 256, 112);
+  Room r = parsed(rows, stage, std::string(stage) + "_15");
+  r.swaps = parts.swaps;
+  r.objects = parts.objects;
+  return r;
+}
+static int feet(const Game& g) { return fx_floor(g.player().y) + 25; }
+static int place(const Game& g) { return fx_floor(g.player().x); }
+static void strong(Game& g) {
+  g.set_relics(Relics::for_testing());
+  g.status_mut().mp_max = g.status_mut().mp = 900;
+}
+static void walk_to(Game& g, int x, int most = 300) {
+  for (int k = 0; k < most && std::abs(place(g) - x) > 3; ++k) g.step(InputFrame{uint16_t(place(g) > x ? BTN_LEFT : BTN_RIGHT)});
+}
+// As a bat from wherever he is to (x, y), then himself again.
+static void fly_to(Game& g, int x, int y) {
+  if (g.player().state != PlayerState::Bat) {
+    g.step(InputFrame{BTN_BAT});
+    for (int k = 0; k < 60; ++k) g.step(InputFrame{0});
+  }
+  for (int k = 0; k < 900 && (std::abs(place(g) - x) > 4 || std::abs(fx_floor(g.player().y) - y) > 4); ++k) {
+    const int py = fx_floor(g.player().y);
+    // Up first, then across.
+    const int go = std::abs(py - y) > 4 ? (py > y ? BTN_UP : BTN_DOWN) : place(g) > x ? BTN_LEFT : BTN_RIGHT;
+    g.step(InputFrame{uint16_t(go)});
+  }
+  CHECK(g.player().state == PlayerState::Bat && std::abs(place(g) - x) <= 8, "flown to %d,%d (at %d,%d)", x, y, place(g), fx_floor(g.player().y));
+}
+static void himself(Game& g, uint16_t button) {
+  g.step(InputFrame{0});
+  g.step(InputFrame{button});
+  for (int k = 0; k < 120; ++k) g.step(InputFrame{0});
+}
+
+static void test_in_the_whole_room() {
+  for (const char* stage : {"no3", "np3"})
+    for (const int width : {256, 400, 480}) {
+      // Out of the gallery's door and onto the switch, on foot and as the wolf.
+      for (const bool wolf : {false, true}) {
+        Game g;
+        g.set_view_width(width);
+        g.set_world({whole_room(stage, true), parsed("################\n......P.........\n################\n", "no0", "no0_90")}, 0);
+        strong(g);
+        for (int k = 0; k < 10; ++k) g.step(InputFrame{0});
+        if (wolf) {
+          g.step(InputFrame{BTN_WOLF});
+          for (int k = 0; k < 90; ++k) g.step(InputFrame{0});
+          CHECK(g.player().state == PlayerState::Wolf, "the wolf");
+        }
+        walk_to(g, 456);
+        for (int k = 0; k < 30; ++k) g.step(InputFrame{0});
+        CHECK(feet(g) <= 160 && g.castle_flags().weights, "%s %d, wolf %d: on the switch (feet %d, x %d)", stage, width, wolf, feet(g), place(g));
+        if (wolf) himself(g, BTN_WOLF);
+        for (int k = 0; k < 300; ++k) g.step(InputFrame{0});
+        check_settled(g, "the whole room");
+        walk_to(g, 410);
+        CHECK(place(g) <= 414 && feet(g) == 160, "%s %d, wolf %d: out over the rock (%d, %d)", stage, width, wolf, place(g), feet(g));
+        // Out and in again, and through what a save file holds, then in by the
+        // door and in from the far side, far below.
+        g.jump_to_room(1);
+        for (int k = 0; k < 20; ++k) g.step(InputFrame{0});
+        g.jump_to_room(0);
+        check_settled(g, "in again by the door");
+        SaveData kept;
+        std::string err;
+        CHECK(save_from_text(save_to_text(g.make_save()), kept, err) && kept.castle.weights, "saved %s", err.c_str());
+        Game later;
+        later.set_view_width(width);
+        later.set_world({whole_room(stage, false)}, 0);
+        kept.room = std::string(stage) + "_15";
+        for (const bool below : {false, true}) {
+          kept.x = below ? 40 : 490;
+          kept.y = below ? 647 : 135;
+          later.apply_save(kept);
+          for (int k = 0; k < 30; ++k) later.step(InputFrame{0});
+          CHECK(feet(later) == (below ? 672 : 160), "loaded, standing (%d)", feet(later));
+          if (below) {
+            strong(later);
+            fly_to(later, 340, 100);
+            check_settled(later, "loaded, come up from below");
+            fly_to(later, 480, 100);
+            himself(later, BTN_BAT);
+            CHECK(feet(later) == 160, "through the opening to the ledge (%d,%d)", place(later), feet(later));
+          }
+          check_settled(later, "loaded");
+        }
+      }
+      // From the far side with the switch not pressed: the wall keeps him out.
+      Game g;
+      g.set_view_width(width);
+      g.set_world({whole_room(stage, false)}, 0);
+      strong(g);
+      for (int k = 0; k < 10; ++k) g.step(InputFrame{0});
+      fly_to(g, 340, 100);
+      for (int k = 0; k < 120; ++k) g.step(InputFrame{BTN_RIGHT});
+      CHECK(place(g) < 368 && !g.castle_flags().weights, "%s %d: shut from the far side (%d)", stage, width, place(g));
+      // As a bat or the mist right on the switch, and himself again there.
+      for (const uint16_t form : {BTN_BAT, BTN_MIST}) {
+        Game b;
+        b.set_view_width(width);
+        b.set_world({whole_room(stage, true)}, 0);
+        strong(b);
+        for (int k = 0; k < 10; ++k) b.step(InputFrame{0});
+        b.step(InputFrame{form});
+        for (int k = 0; k < 40; ++k) b.step(InputFrame{0});
+        int low = 0;
+        for (int k = 0; k < 260; ++k) {
+          const int x = place(b);
+          b.step(InputFrame{uint16_t(x > 459 ? BTN_LEFT : x < 453 ? BTN_RIGHT : BTN_DOWN)});
+          low = std::max(low, fx_floor(b.player().y));
+        }
+        CHECK(low < 160, "%s %d, form %x: it stays above the ledge (%d)", stage, width, form, low);
+        const bool still = b.player().state == PlayerState::Bat || b.player().state == PlayerState::Mist;
+        if (still) himself(b, form);
+        walk_to(b, 456);
+        for (int k = 0; k < 40; ++k) b.step(InputFrame{0});
+        CHECK(feet(b) <= 160 && b.castle_flags().weights, "%s %d, form %x: himself again, on the switch (%d,%d)", stage, width, form, place(b), feet(b));
+      }
+    }
+}
+
+// Anything else that rests on a floor, whatever its height and kind, with him
+// put inside it: the floor holds him still.
+static void test_floor_under_any_box() {
+  using namespace fx_bits;
+  for (const uint32_t kind : {FROM_ABOVE | SOLID, SOLID, BLOCK})
+    for (int high = 1; high <= 48; ++high)
+      for (int fall = 0; fall < 16; ++fall) {
+        Room r = parsed("................\n................\n................\n................\n................\n.......P........\n################\n################\n", "t", "t");
+        r.solids.push_back({64, 96 - high, 192, 96, kind});
+        Player p;
+        p.spawn(r);
+        p.y = fx_from_int(96 - 25 - fall);
+        for (int k = 0; k < 40; ++k) p.update(0, 0, r, Relics{});
+        const int at = fx_floor(p.y) + 25;
+        CHECK(at <= 96, "a box %d high (%x), from %d up: the floor holds him (%d)", high, kind, fall, at);
+      }
+}
+
 // From the other side too, with the switch pressed in an earlier session.
 static void test_weights_kept() {
   for (const bool pressed : {false, true}) {
@@ -309,6 +460,8 @@ int main() {
   test_weights("np3", 416, 200);
   test_weights("np3", 470, 130);
   test_ledge_with_the_switch();
+  test_in_the_whole_room();
+  test_floor_under_any_box();
   test_weights_kept();
   test_lever_behind_base();
   test_coffin_on_the_floor();
