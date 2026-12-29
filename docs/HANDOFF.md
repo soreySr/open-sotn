@@ -3,6 +3,50 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: black bars only where a room ends
+
+Branch `bars-where-needed`, on top of `main-castle` (4da6f8d). No importer change
+(61). From the owner's play: "The black bars on the top and bottom are good but
+they should not show if the room itself can be drawn fully". Their word replaces
+the bars in every room ("black above and below a room", below). Written and tested without the disc.
+
+- **The rule** (`room_edges.h`). The original's camera stops 4 px short of a
+  room's top and 12 short of its bottom and its picture is rows 20 to 226, so of a
+  room's own rows it never shows the first 24 and the last 25; every other row it
+  does show at some height of the camera. A bar covers those unseen rows and
+  nothing else. It belongs to the room: in a high room there is none in between,
+  and it slides in with the room, pixel for pixel, as the view nears the end.
+- **Rooms whose tiles fill the unseen rows** have no bar at that end, a room one
+  screen high included. From wall to wall, every pixel: rock in front, or a
+  background that moves with the room (scroll mode 1) behind it, unless trees or a
+  sky stand between. One see-through dot keeps the bar. Looked up as he comes in
+  (`Game::room_ends_`), so that no bar comes or goes while he is there. Top and
+  bottom each for itself.
+- **Scenery that stays with the screen** was made for rows 20 to 226 and now shows
+  outside them in high rooms. Carried on, mirrored: the Outer Wall's sea (ended at
+  227) and its night glow (began at 20), the chapel towers' far land (228), the
+  Clock Tower's clouds (16), and a background's own first and last row of tiles
+  where it has none (`mirrored_tile`, `draw_background_ends`, `flat_background`).
+  Nothing inside the original's rows changes. Read and found to reach both edges:
+  the fog, the rain, the Keep's sky, Death's sky, the library, the caverns.
+- Play knows nothing of it: state hashes are unchanged.
+
+Slogra and Gaibon's room in the Laboratory is two screens high by our numbers
+(doorways down to 408, the floor under 416): with him on the floor the camera is at
+260 and there is no bar at the top. One comes in only as he climbs above y 160.
+
+Tests: `tests/bar_tests.cpp` (its own program; `test_bars` of `camera_tests` is gone).
+
+**To see with the disc:**
+
+    build/platform/headless/requiem_headless --packs CACHE/packs --list-bars
+
+lists every room: bars at both ends, one, or none. Whether tiles that fill the
+unseen rows also look right there only the eye can tell: look at the ceiling of the
+rooms it lists without a bar at the top. If one shows junk, `rows_filled` is the
+place. Then a shaft from end to end, the Outer Wall by day and by night, the chapel
+towers, the Clock Tower's open rooms and the trees of the opening (bars as before).
+
 ## Done 2026-12-29: the red rim, Death's flicker and the copies behind him
 
 Branch `hero-death-drawing`, on top of `main-castle` (7cf45a1). No importer
@@ -88,12 +132,12 @@ as it was (61). From the owner's play on an iPhone.
 - **Black above and below.** The original's drawing area while playing is rows 20
   to 226 of its 240 (dra/42398.c, func_800E34DC): what lies above and below was
   never seen, and its rooms and scenery have gaps there (above the trees of the
-  opening). We drew all 240. `Game::render` now blacks out the other 33 rows
+  opening). We drew all 240. (**Since changed**: see "black bars only where a room
+  ends" above.) `Game::render` blacked out the other 33 rows
   (`PLAY_TOP`, `PLAY_BOTTOM` in `framebuffer.h`), in every room, at every width,
   after everything the original clips too (HUD, talks, message boxes) and before
   the debug text, the map and the menus' fade. Not in the pause menu, the title,
   the game over or the endings, which have areas of their own.
-  `test_bars` in `camera_tests`.
 - **Objects late by the length of the fade.** Objects came alive behind the black
   but took their first step, in which most get their picture, only once play went
   on: 11 frames without them. The original steps them twice before it fades in

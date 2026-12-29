@@ -1779,6 +1779,7 @@ void Game::start_room_scenery() {
   medusa_spawners_.clear();
   camera_locks_.clear();
   cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
+  room_ends_ = filled_ends(room_);  // as he finds it: no bar comes or goes while he is there
   water_index_ = -1;
   water_count_ = 0;
   water_fx_.clear();
@@ -5527,9 +5528,10 @@ void Game::render(Framebuffer& fb) const {
       draw_sonar(fb, e, fx_floor(player_.x) - vx, fx_floor(player_.y) - cam_y_);
     }
   }
-  // Above and below what the original shows: black (framebuffer.h).
-  fb.fill_rect(0, 0, fb.width(), PLAY_TOP, rgb(0, 0, 0));
-  fb.fill_rect(0, PLAY_BOTTOM, fb.width(), fb.height() - PLAY_BOTTOM, rgb(0, 0, 0));
+  // The room's rows that the original never shows: black (room_edges.h).
+  const Bars bars = bars_at(room_, room_ends_, cam_y_);
+  fb.fill_rect(0, 0, fb.width(), bars.top, rgb(0, 0, 0));
+  fb.fill_rect(0, fb.height() - bars.bottom, fb.width(), bars.bottom, rgb(0, 0, 0));
   if (debug_overlay()) {
     // The original's hurtbox for the current pose, when its data is loaded.
     const int hb = player_.anim.hitbox();

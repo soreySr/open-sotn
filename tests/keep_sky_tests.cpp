@@ -189,8 +189,7 @@ static void test_clouds() {
   const uint32_t moon = bare.at(125, 61);
   CHECK(bare.at(20, 100) == kSky && moon != kSky, "a violet sky and a moon (%08x %08x)", bare.at(20, 100), moon);
   const Spot disc = spot(bare.fb, moon);
-  // (Its middle is at 61, but the rows above PLAY_TOP are never shown.)
-  CHECK(std::abs(disc.x - 125) < 1.5 && std::abs(disc.y - 66) < 1.5, "the middle of what shows of the moon (%g, %g)", disc.x, disc.y);
+  CHECK(std::abs(disc.x - 125) < 1.5 && std::abs(disc.y - 61) < 1.5, "the moon's middle (%g, %g)", disc.x, disc.y);
 
   // One sheet at a time: overhead it hangs down to the horizon's upper edge,
   // below it rises to the lower one; between them the bare sky.

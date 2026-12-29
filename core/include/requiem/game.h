@@ -77,6 +77,7 @@
 #include "requiem/status_words.h"
 #include "requiem/player.h"
 #include "requiem/room.h"
+#include "requiem/room_edges.h"
 #include "requiem/scenery.h"
 
 namespace rq {
@@ -1132,6 +1133,7 @@ private:
   };
   std::vector<CameraLock> camera_locks_;
   std::array<int, 4> cam_bounds_{0, 0, 0, 0};
+  RoomEnds room_ends_;        // where its tiles leave no need of a black bar (room_edges.h)
   void settle_camera();       // on entering a room: the locks in reach have their say behind the black
   bool camera_keeps_up() const;
   void apply_camera_locks();  // Enemy::tag for the next pair of partners

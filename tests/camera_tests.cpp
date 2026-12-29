@@ -225,38 +225,7 @@ static void test_shake() {
   CHECK(heavy.size() == 23 && heavy[0] == 6, "a heavy one: twenty-three, from 6 px");
 }
 
-// Above and below what the original shows of a room there is black, in every
-// room and picture shape; next to it the room itself.
-static void test_bars() {
-  for (const int w : {ORIGINAL_SCREEN_W, 320, 426, 520, 560})
-    for (const int screens : {1, 3}) {
-      Room r = hollow("test", 4, screens);
-      std::fill(r.codes.begin(), r.codes.end(), uint8_t(3));  // rock all over
-      for (int y = 6; y < 10; ++y)
-        for (int x = 28; x < 36; ++x) r.codes[size_t(y * r.width + x)] = 0;  // but where he stands
-      Game g;
-      g.set_view_width(w);
-      g.set_debug_overlay(false);
-      g.set_room(r);
-      g.place_player(512, 120);
-      Framebuffer fb;
-      for (int k = 0; k < 3; ++k) g.step(InputFrame{0});
-      g.render(fb);
-      int lit = 0, dark = 0;
-      const uint32_t black = rgb(0, 0, 0);
-      for (int x = 0; x < fb.width(); ++x) {
-        for (int y = 0; y < PLAY_TOP; ++y) lit += fb.get(x, y) != black;
-        for (int y = PLAY_BOTTOM; y < fb.height(); ++y) lit += fb.get(x, y) != black;
-        dark += fb.get(x, PLAY_TOP) == black && fb.get(x, PLAY_TOP + 1) == black;
-        dark += fb.get(x, PLAY_BOTTOM - 1) == black && fb.get(x, PLAY_BOTTOM - 2) == black;
-      }
-      CHECK(fb.width() == w && lit == 0, "%d wide, %d high: black above and below (%d px aren't)", w, screens, lit);
-      CHECK(dark < w / 4, "%d wide, %d high: and the room right up to it (%d px black)", w, screens, dark);
-    }
-}
-
 int main() {
-  test_bars();
   test_keeps_up();
   test_lift();
   test_lock_pans();

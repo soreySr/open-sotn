@@ -151,3 +151,12 @@ hall: hash ef278c158e382c8b frames:e641c2b66f92f7f9 n=22
 packs_repo: hash c912051ca8c7ce5a frames:4a79796344da3798 n=22
 no_disc: hash ef278c158e382c8b frames:e641c2b66f92f7f9 n=22
 ```
+
+Bars only where a room ends (Dec 29 2026, importer 61): pictures change, no state
+does. With it:
+
+```
+hall: hash ef278c158e382c8b frames:718bc542120f1172 n=22
+packs_repo: hash c912051ca8c7ce5a frames:6b0b9190f39e963b n=22
+no_disc: hash ef278c158e382c8b frames:718bc542120f1172 n=22
+```
