@@ -5198,12 +5198,6 @@ void draw_sonar(Framebuffer& fb, const Effect& e, int cx, int cy) {
 
 }  // namespace
 
-// While invincible after a hit the player blinks, hidden 2 frames in 4 (ours).
-bool Game::blink_hidden() const {
-  return !dying_ && player_.invincible_timer > 0 && !player_.unblinking && player_.state != PlayerState::Hit &&
-         player_.state != PlayerState::Stone && (frame_ & 2);  // a statue doesn't blink
-}
-
 // The transformation effect between forms is TransformFx (transform_fx.h),
 // drawn through draw_player in render.cpp. The same original entity
 // (EntityPlayerBlinkWhite) also makes the level-up blink (mode 0x4A & 0x3F)
@@ -5388,7 +5382,7 @@ void Game::render(Framebuffer& fb) const {
   if (lights) { unlit = lit->second[kGlowing]; lit->second[kGlowing] = glow; }
   render_world(fb, room_, player_, vx, cam_y_, show_collision_, &enemies_, lightning_.lit, &props_,
                candle_sprites_.get(), &object_slot_, &bg_blocks_.blocks(), stage_sprites(), &bridge_,
-               run_.hide_player || mechanisms_.hide_player || blink_hidden(), &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
+               run_.hide_player || mechanisms_.hide_player, &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
   if (lights) lit->second[kGlowing] = unlit;
   draw_room_foregrounds(fb, vx, cam_y_, true);  // the pieces in front of the player
   set_room_foregrounds(nullptr, nullptr);

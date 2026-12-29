@@ -1033,7 +1033,6 @@ private:
   std::vector<Sparkle> sparkles_;  // the sword's sparks (display only)
   void update_sparkles();
   std::map<int, std::array<int, 2>> weapon_draw_;  // weapon file -> blend, palette offset
-  bool blink_hidden() const;
   // The red door holding the player's buttons, if one is (walking him through).
   const RedDoor* red_door_control() const {
     for (const RedDoor& d : red_doors_) if (d.controls_player()) return &d;

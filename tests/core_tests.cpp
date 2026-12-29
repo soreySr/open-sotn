@@ -7395,7 +7395,7 @@ static void test_talisman_ghosts() {
     bool ghosts = false, moved = false;
     for (int f = 0; f < 40; ++f) {
       g.step(InputFrame{0});
-      if (p.unblinking > 0) g.clear_enemies();
+      if (p.invincible_timer > 0) g.clear_enemies();
       ghosts |= g.hero_effects().ghosts.size() == 2;
       moved |= p.state != was;
     }

@@ -5,7 +5,10 @@
 // - Holding the shield hand's button guards. The shield is its own object
 //   playing animations from its weapon file (weapons.h, `wanim`): raising
 //   it (10 standing, 11 crouching), holding it (0 standing, 1 crouching, or
-//   one following the player's walk, turn or jump), lowering it (12, 13).
+//   one of the air's), lowering it (12, 13). Held, it never plays by itself:
+//   its step is his pose. On the ground it is held dead still, walking too
+//   (the owner's word, Dec 29 2026; the original has steps for the walk, 5 to
+//   9 and 3, that swing it with his arm).
 // - While up, its hitbox meets only what is marked as stopped by a shield: a
 //   projectile that touches it is hit and destroyed, and that is the whole of
 //   the original's block. An enemy's body it passes over: no hurt, no flash,
@@ -94,10 +97,11 @@ struct ShieldState {
  private:
   void play(int index, const WeaponData::Weapon& w);
   void tick(const WeaponData::Weapon& w);
+  void hold(const Player& p, const WeaponData::Weapon& w);
 };
 
-// Which holding animation follows the player's pose (the original's table,
-// by his animation): walking 8/7/9..., turning in the air 4, settling 3.
+// Which holding animation goes with his: turning in the air 4, the moving
+// jump 2, crouching 1, anything else 0.
 int shield_hold_index(const Player& p);
 
 }  // namespace rq
