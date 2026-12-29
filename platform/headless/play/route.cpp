@@ -376,7 +376,15 @@ struct Route {
       }
     } else story("Beat the boss with the sword");
     // Its end may take a while, and the gates stay shut until then.
-    for (int k = 0; k < 2400 && signature(g) == before; ++k) step(skip_talk(g, k));
+    // (Olrox gets up again in his other shape.)
+    int up = 0;
+    for (int k = 0; k < 3600 && signature(g) == before && g.room_index() == port.room; ++k) {
+      if (alive() && !richter) {
+        if (++up == 60) note("the boss of " + g.room().id + " is up again");
+        if (up > 600 && up % 50 == 0) { g.beat_everything(); ++done.blows; }
+      }
+      step(skip_talk(g, k));
+    }
     for (int k = 0; k < 900 && !richter; ++k) step(skip_talk(g, k));
     // What comes after: a talk, a gate that opens, the throne room.
     for (int k = 0; k < 300; ++k) step();
