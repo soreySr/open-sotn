@@ -34,11 +34,14 @@
 		<string></string>
 	</dict>
 	<!-- UIScene life cycle (required by the iOS 27 SDK), run by SDL's own
-	     scene delegate (SDL 3.4+). -->
+	     scene delegate (SDL 3.4+). A joined television or monitor has a scene
+	     of its own (ios/external_display.mm; from iOS 27 on it is asked for
+	     there), which is why several are supported: the app itself still has
+	     one window only, and closes a second one an iPad may open. -->
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
+		<true/>
 		<key>UISceneConfigurations</key>
 		<dict>
 			<key>UIWindowSceneSessionRoleApplication</key>
@@ -48,6 +51,15 @@
 					<string>SDLSceneConfiguration</string>
 					<key>UISceneDelegateClassName</key>
 					<string>SDLUIKitSceneDelegate</string>
+				</dict>
+			</array>
+			<key>UIWindowSceneSessionRoleExternalDisplayNonInteractive</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>RequiemExternalDisplay</string>
+					<key>UISceneDelegateClassName</key>
+					<string>RQExternalDisplayScene</string>
 				</dict>
 			</array>
 		</dict>

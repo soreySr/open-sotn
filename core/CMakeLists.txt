@@ -196,6 +196,7 @@ add_library(requiem_core STATIC
   src/librarian_lists.cpp
   src/enemy_book.cpp
   src/touch_controls.cpp
+  src/display_out.cpp
   src/render_lesser_demon.cpp
   src/render_librarian.cpp
   src/warp_room.cpp

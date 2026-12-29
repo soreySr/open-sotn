@@ -54,6 +54,67 @@ lever is struck, in the right colours and standing in its opening with no gap; i
 opens where the cage stands and shuts as it leaves; the notice's colours stay on
 the letters, with no box or halo about them.
 
+## Done 2026-12-29: a television or monitor, by cable or AirPlay (iOS)
+
+Branch `ios-external-display`, on top of `main-castle` (2a11a01). Importer
+unchanged (61). Asked for by the owner. **Nothing of it was compiled for iOS or
+seen on a display yet**: see "To check on the Mac" below.
+
+- **What it does.** The game fills the display in its own shape; the phone or iPad
+  keeps the touch controls and a line of text ("PLAYING ON THE SECOND SCREEN", or
+  "TAP TO START" at the title). During an import both show the picture.
+- **How iOS gives it** (`platform/sdl3/ios/external_display.mm`). The display is a
+  window scene of its own, "external display, non-interactive"; a window on it
+  replaces the mirroring. Up to iOS 26 it comes by itself, to the delegate that
+  Info.plist names. Built with the iOS 27 SDK an app only gets it on iOS 27 after
+  `registerSceneAccessory:` on a view controller (Apple: "Presenting content on a
+  connected display"); we use SDL's. Overscan compensation is off, or iOS leaves a
+  black edge on some televisions; what those cut off moves the health display in.
+- **Info.plist:** the display's role, and `UIApplicationSupportsMultipleScenes` is now
+  true. Sources differ on whether the display's scene comes without it. It lets an
+  iPad open a second window of the app, which SDL can't fill: it is closed again.
+- **The window** is SDL's own (`BigScreen` in `main.cpp`), with a second renderer. SDL
+  allows one window a display, so it waits until SDL lists the display.
+  `Canvas` is the old drawing code, now once per window; the Mac's pictures are the
+  same pixel for pixel.
+- **What is decided** is in the core, without any OS code: `display_out.h`. A window is
+  opened only while the app is in front (Control Center, where AirPlay is started,
+  puts it behind), closed before anything more is drawn, and tried five times.
+- **The pace.** The loop waits for the display alone. The phone's own picture is drawn
+  only when it changes (`PhoneRedraw`), so its rate is not in the way, and
+  `FramePacer` starts afresh when the screen changes. At 50 Hz, as at any rate
+  that doesn't go with 60, the clock decides.
+- "Fit to screen" takes the display's shape. On a display the picture is never cut
+  down to a whole number of times its size. The file menu keeps black at its sides
+  on a wide screen, as on the phone.
+- Not the dual screen feature for other systems: that one waits for the owner.
+
+Tests: `tests/display_out_tests.cpp`. The loop itself was run here on Linux with a
+pretend display (SDL's dummy driver) coming and going, also behind the app.
+
+**To check on the Mac.** Two source files and Info.plist changed, so the project must be
+made again; Xcode does that by itself on the next build, or by hand:
+
+1. `grep -E "REQUIEM_IOS_(TEAM|BUNDLE_ID)" build-ios/CMakeCache.txt` and
+   `grep -m2 -E "DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER" build-ios/Requiem.xcodeproj/project.pbxproj`.
+   If the team or the app's ID stands only in the project, give it to CMake in the next
+   step (`-DREQUIEM_IOS_TEAM=... -DREQUIEM_IOS_BUNDLE_ID=...`), or it is lost. Both must
+   be the same afterwards: another ID would be another app, without the saves.
+2. `cmake -S . -B build-ios`, then compare step 1's lines again.
+3. `xcodebuild -project build-ios/Requiem.xcodeproj -scheme requiem -configuration Debug
+   -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`
+4. `plutil -p` on the built app's Info.plist: it names `RQExternalDisplayScene`.
+5. Build and test the Mac app as always.
+6. In the Simulator, if its I/O menu has External Displays (one report says that the iOS 27
+   ones never pass it to an app): choose 1920x1080, start the game, choose Disabled
+   and again, and look at the log for "external display: 1920 x 1080" and "gone".
+
+**Only a real display shows** (install over the app, don't delete it): whether the scene
+comes, by cable and by AirPlay; no black edge; an even pace (Debug Info's lines are on
+the display); sound there; a gamepad and the touch controls; pulling the cable in
+play; stopping AirPlay; locking the phone and coming back; joined before the start; an
+iPad. If the display only repeats the phone, Debug Info's third line says how far it got.
+
 ## Done 2026-12-29: the warp rooms and their corridors silent
 
 Branch `quiet-warps`, on top of `main-castle` (d957227). Importer unchanged (61).

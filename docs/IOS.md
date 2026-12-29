@@ -66,6 +66,24 @@ open or closed it uses the normal layout for the screen's shape: the picture
 in the middle with the controls on each side when wide, or the picture on top
 and the controls under it when tall.
 
+## On a television or monitor
+
+Join a display by cable, or by AirPlay from Control Center (Screen Mirroring).
+The game fills it, in its own shape and size, and the phone or iPad shows only
+the touch controls. A gamepad works as usual. Unplug it or stop mirroring and
+the picture is back on the phone; nothing is lost.
+
+With "fit to screen" (the options' own setting) the room is as wide as the
+display. The other two shapes are kept, as large as they go. While a disc is
+being imported, both screens show it: the file picker is on the phone.
+
+An iPad that uses the display as a second desktop (Stage Manager) isn't
+mirroring: there the app's own window can be moved to the display instead.
+
+If the display only repeats the phone, switch on Debug Info: a third yellow line
+says "SECOND SCREEN" with its size, or why it isn't used. No such line means iOS
+hasn't given the app the display.
+
 ## Trying it on a computer
 
 `requiem --touch` shows the touch controls on the Mac, with the mouse acting as

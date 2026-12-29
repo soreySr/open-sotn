@@ -17,6 +17,9 @@
 //           finger), on-screen controls (touch_controls.h); they hide while
 //           a gamepad is connected. On a foldable held part way open, the
 //           picture goes above the fold and the controls below it.
+// A second screen: with a television or monitor joined to an iPhone or iPad
+//           (cable or AirPlay), the game fills that and the phone keeps the
+//           controls (display_out.h, ios/external_display.h).
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
@@ -35,6 +38,8 @@
 #include <vector>
 #include <string>
 
+#include "requiem/display_out.h"
+#include "requiem/font.h"
 #include "requiem/frame_pacer.h"
 #include "requiem/frame_times.h"
 #include "requiem/game.h"
@@ -44,6 +49,7 @@
 #include "requiem/sound.h"
 #include "requiem/touch_controls.h"
 #if defined(SDL_PLATFORM_IOS)
+#include "ios/external_display.h"
 #include "ios/ios_device.h"
 #endif
 
@@ -263,6 +269,121 @@ void SDLCALL feed_audio(void* user, SDL_AudioStream* stream, int additional_amou
   SDL_PutAudioStreamData(stream, a.buffer.data(), frames * 4);
 }
 
+// The game's picture on a window: a texture of the picture's size.
+struct Canvas {
+  SDL_Renderer* renderer = nullptr;
+  SDL_Texture* screen = nullptr;
+  int screen_w = 0, screen_h = 0;
+  // Scaling by a fraction without jagged pixels ("sharp bilinear"): the
+  // picture is first blown up a whole number of times, crisp, then shrunk
+  // smoothly the last bit to its place.
+  SDL_Texture* sharp = nullptr;
+  int sharp_w = 0, sharp_h = 0;
+
+  void fit(int w, int h) {
+    if (!screen || w != screen_w || h != screen_h) {
+      if (screen) SDL_DestroyTexture(screen);
+      screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+      SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
+      screen_w = w;
+      screen_h = h;
+    }
+  }
+  void take(const Framebuffer& fb) {
+    fit(fb.width(), fb.height());
+    SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
+  }
+  void present(const SDL_FRect& dst) {
+    const int kx = std::max(1, int(std::ceil(dst.w / screen_w - 0.01f)));
+    const int ky = std::max(1, int(std::ceil(dst.h / screen_h - 0.01f)));
+    if (std::abs(dst.w - float(screen_w * kx)) < 0.5f && std::abs(dst.h - float(screen_h * ky)) < 0.5f) {
+      SDL_RenderTexture(renderer, screen, nullptr, &dst);  // whole numbers: as it is
+      return;
+    }
+    const int tw = screen_w * kx, th = screen_h * ky;
+    if (!sharp || tw != sharp_w || th != sharp_h) {
+      if (sharp) SDL_DestroyTexture(sharp);
+      sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, tw, th);
+      if (sharp) SDL_SetTextureScaleMode(sharp, SDL_SCALEMODE_LINEAR);
+      sharp_w = tw;
+      sharp_h = th;
+    }
+    if (!sharp) {
+      SDL_RenderTexture(renderer, screen, nullptr, &dst);
+      return;
+    }
+    SDL_SetRenderTarget(renderer, sharp);
+    SDL_RenderTexture(renderer, screen, nullptr, nullptr);
+    SDL_SetRenderTarget(renderer, nullptr);
+    SDL_RenderTexture(renderer, sharp, nullptr, &dst);
+  }
+  void drop() {
+    if (screen) SDL_DestroyTexture(screen);
+    if (sharp) SDL_DestroyTexture(sharp);
+    screen = sharp = nullptr;
+    screen_w = screen_h = sharp_w = sharp_h = 0;
+  }
+};
+
+#if defined(SDL_PLATFORM_IOS)
+// The window on a joined television or monitor (ios/external_display.h).
+struct BigScreen {
+  SDL_Window* window = nullptr;
+  Canvas canvas;
+
+  bool open(const ios::ExternalDisplay& d) {
+    // On that display and in its scene. SDL makes it the display's size.
+    SDL_Rect at{};
+    SDL_GetDisplayBounds(d.display, &at);
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Requiem");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, at.x);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, at.y);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, at.w);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, at.h);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+    SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_WINDOWSCENE_POINTER, d.scene);
+    window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (window) canvas.renderer = SDL_CreateRenderer(window, nullptr);
+    if (!canvas.renderer) {
+      SDL_Log("external display: %s", SDL_GetError());
+      close();
+      return false;
+    }
+    SDL_SetRenderVSync(canvas.renderer, 1);
+    return true;
+  }
+  void close() {
+    canvas.drop();
+    if (canvas.renderer) SDL_DestroyRenderer(canvas.renderer);
+    canvas.renderer = nullptr;
+    if (window) SDL_DestroyWindow(window);
+    window = nullptr;
+  }
+  // The window's size in pixels (false: none yet).
+  bool size(int& w, int& h) const {
+    w = h = 0;
+    return window && SDL_GetWindowSizeInPixels(window, &w, &h) && w > 0 && h > 0;
+  }
+  // The part of it that is surely seen.
+  TouchRect seen(const ios::ExternalDisplay& d) const {
+    int w = 0, h = 0;
+    size(w, h);
+    float density = SDL_GetWindowPixelDensity(window);
+    if (density <= 0) density = 1;
+    EdgeInsets in{d.hidden.left * density, d.hidden.top * density, d.hidden.right * density, d.hidden.bottom * density};
+    SDL_Rect s{};
+    if (SDL_GetWindowSafeArea(window, &s) && s.w > 0) {
+      in.left = std::max(in.left, s.x * density);
+      in.top = std::max(in.top, s.y * density);
+    }
+    return inside(float(w), float(h), in);
+  }
+};
+#endif
+
 int main(int argc, char** argv) {
 #if defined(SDL_PLATFORM_IOS)
   const bool touch_mode = true;
@@ -292,50 +413,22 @@ int main(int argc, char** argv) {
     return 1;
   }
   SDL_SetRenderVSync(renderer, 1);
-  SDL_Texture* screen = nullptr;
-  int screen_w = 0, screen_h = 0;
-  // The texture is the picture's size. It is placed by hand (below): no
-  // logical presentation, the renderer draws in the window's own pixels.
+  // The picture is placed by hand (below): no logical presentation, the
+  // renderer draws in the window's own pixels.
   SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
-  auto fit_screen = [&](int w, int h) {
-    if (!screen || w != screen_w || h != screen_h) {
-      if (screen) SDL_DestroyTexture(screen);
-      screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-      SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
-      screen_w = w;
-      screen_h = h;
-    }
-  };
-  fit_screen(start_w, SCREEN_H);
-  // Scaling by a fraction without jagged pixels ("sharp bilinear"): the
-  // picture is first blown up a whole number of times, crisp, then shrunk
-  // smoothly the last bit to its place.
-  SDL_Texture* sharp = nullptr;
-  int sharp_w = 0, sharp_h = 0;
-  auto present = [&](const SDL_FRect& dst) {
-    const int kx = std::max(1, int(std::ceil(dst.w / screen_w - 0.01f)));
-    const int ky = std::max(1, int(std::ceil(dst.h / screen_h - 0.01f)));
-    if (std::abs(dst.w - float(screen_w * kx)) < 0.5f && std::abs(dst.h - float(screen_h * ky)) < 0.5f) {
-      SDL_RenderTexture(renderer, screen, nullptr, &dst);  // whole numbers: as it is
-      return;
-    }
-    const int tw = screen_w * kx, th = screen_h * ky;
-    if (!sharp || tw != sharp_w || th != sharp_h) {
-      if (sharp) SDL_DestroyTexture(sharp);
-      sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, tw, th);
-      if (sharp) SDL_SetTextureScaleMode(sharp, SDL_SCALEMODE_LINEAR);
-      sharp_w = tw;
-      sharp_h = th;
-    }
-    if (!sharp) {
-      SDL_RenderTexture(renderer, screen, nullptr, &dst);
-      return;
-    }
-    SDL_SetRenderTarget(renderer, sharp);
-    SDL_RenderTexture(renderer, screen, nullptr, nullptr);
-    SDL_SetRenderTarget(renderer, nullptr);
-    SDL_RenderTexture(renderer, sharp, nullptr, &dst);
-  };
+  Canvas canvas{renderer};
+  canvas.fit(start_w, SCREEN_H);
+
+#if defined(SDL_PLATFORM_IOS)
+  // A joined television or monitor: the game goes there, the controls stay.
+  ios::offer_external_display(window);
+  ios::ExternalDisplay outside;
+  DisplayOut display_out;
+  BigScreen big;
+  PhoneRedraw phone_redraw;
+  bool app_active = true;
+  SDL_Texture* note_tex[2] = {nullptr, nullptr};  // what the phone says meanwhile
+#endif
 
   // The touch controls: laid out again whenever the window, its safe area,
   // the picture's width or a foldable's fold changes.
@@ -675,13 +768,20 @@ int main(int argc, char** argv) {
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
-          touch_dirty = true;
+          if (e.window.windowID == SDL_GetWindowID(window)) touch_dirty = true;
           break;
         case SDL_EVENT_WILL_ENTER_BACKGROUND:  // the app goes away: let go, and hush
           touch.lift_all();
           if (audio_stream) SDL_PauseAudioStreamDevice(audio_stream);
+#if defined(SDL_PLATFORM_IOS)
+          app_active = false;
+#endif
           break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
+#if defined(SDL_PLATFORM_IOS)
+          app_active = true;
+          phone_redraw.force();
+#endif
           if (audio_stream) SDL_ResumeAudioStreamDevice(audio_stream);
           break;
         case SDL_EVENT_GAMEPAD_ADDED:
@@ -693,6 +793,38 @@ int main(int argc, char** argv) {
         default: break;
       }
     }
+
+#if defined(SDL_PLATFORM_IOS)
+    // The big screen comes and goes. A window is closed here, before anything
+    // more is drawn, and opened only while the app is in front.
+    outside = ios::external_display();
+    switch (display_out.next({outside.screen, outside.display != 0, app_active}, SDL_GetTicksNS())) {
+      case DisplayOut::Step::Open: {
+        const bool ok = big.open(outside);
+        display_out.opened(ok, SDL_GetTicksNS());
+        ios::keep_keys(window);
+        if (!ok) break;
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");  // (whichever window has the keys)
+        int w = 0, h = 0;
+        big.size(w, h);
+        SDL_Log("external display: %d x %d", w, h);
+        phone_redraw.force();
+        touch_dirty = redraw = true;
+        pacer = FramePacer(TICKS_PER_SECOND);  // another screen's rate, and the wait to open it is let go
+        break;
+      }
+      case DisplayOut::Step::Close:
+        SDL_Log("external display: gone");
+        big.close();
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+        ios::keep_keys(window);
+        touch_dirty = redraw = true;
+        pacer = FramePacer(TICKS_PER_SECOND);
+        break;
+      default: break;
+    }
+    const bool on_big = display_out.on();
+#endif
 
     const Uint64 now = SDL_GetTicksNS();
     const int ticks = pacer.ticks(now);
@@ -794,7 +926,6 @@ int main(int argc, char** argv) {
       if (fb.width() != w) fb.resize(w, SCREEN_H);
       if (importer) importer->render(fb);
       else fb.clear(0);
-      fit_screen(fb.width(), fb.height());
     } else {
       if (game->room_changes() != shown_changes) {
         shown_changes = game->room_changes();
@@ -804,6 +935,12 @@ int main(int argc, char** argv) {
       // "Fit to screen" (the options): the picture takes the window's shape
       // (with touch controls, the space they leave it).
       fill = game->front_settings().shape == FrontSettings::Fit;
+#if defined(SDL_PLATFORM_IOS)
+      int big_w = 0, big_h = 0;
+      if (on_big) {
+        if (big.size(big_w, big_h)) game->set_screen_shape(double(big_w) / big_h);
+      } else
+#endif
       if (touch_mode) {
         if (!touch_dirty) game->set_screen_shape(touch.area_shape());
       } else {
@@ -813,17 +950,30 @@ int main(int argc, char** argv) {
       }
       // Only after a tick: a 120 Hz screen shows each picture twice.
       if (stepped || redraw) {
-        game->set_frame_report(game->debug_overlay() ? times.lines() : std::vector<std::string>{});
+        std::vector<std::string> report;
+        if (game->debug_overlay()) {
+          report = times.lines();
+#if defined(SDL_PLATFORM_IOS)
+          if (outside.screen) {
+            const SDL_DisplayMode* mode = outside.display ? SDL_GetDesktopDisplayMode(outside.display) : nullptr;
+            char line[96];
+            if (on_big) SDL_snprintf(line, sizeof line, "SECOND SCREEN %dX%d %.0f HZ", big_w, big_h, mode ? mode->refresh_rate : 0.0f);
+            else SDL_snprintf(line, sizeof line, "SECOND SCREEN NOT USED: %s", display_out.failed() ? "NO WINDOW" : outside.display ? "WAITING" : "NOT LISTED");
+            report.push_back(line);
+          }
+#endif
+        }
+        game->set_frame_report(std::move(report));
         times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
         game->render(fb);  // sizes fb to the game's picture
         times.mark(FrameTimes::DRAW, SDL_GetTicksNS());
       }
       redraw = false;
-      fit_screen(fb.width(), fb.height());
     }
-    SDL_UpdateTexture(screen, nullptr, fb.data(), fb.pitch_bytes());
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-    SDL_RenderClear(renderer);
+#if defined(SDL_PLATFORM_IOS)
+    // The import asks for the phone's own file picker, so it shows on both.
+    const bool phone_picture = !on_big || importer || !game;
+#endif
     // The picture's place in `area`, as large as fits in its shape (the
     // front end's wider screens shown at the view's shape, as the
     // original's 512- and 384-wide modes are on a television); a whole
@@ -833,15 +983,11 @@ int main(int argc, char** argv) {
     TouchRect area{0, 0, float(out_w), float(out_h)};
     const double shape = (game && !importer && game->squeezed()) ? double(game->view_width()) / SCREEN_H
                                                                          : double(fb.width()) / fb.height();
-    // What a phone's corners and camera hide of the game's picture, for the
-    // display in its corner. (Not while the menus' other sizes show.)
-    auto tell_margins = [&](const SDL_FRect& at) {
+    // What a phone's corners and camera (or a television's edges) hide of the
+    // game's picture, for the display in its corner. (Not while the menus'
+    // other sizes show.)
+    auto tell_margins = [&](const SDL_FRect& at, const TouchRect& safe) {
       if (!game || importer || game->squeezed() || fb.width() != game->view_width() || fb.height() != SCREEN_H) return;
-      float density = SDL_GetWindowPixelDensity(window);
-      if (density <= 0) density = 1;
-      SDL_Rect s{};
-      TouchRect safe{0, 0, float(out_w), float(out_h)};
-      if (SDL_GetWindowSafeArea(window, &s) && s.w > 0) safe = {s.x * density, s.y * density, s.w * density, s.h * density};
       game->set_safe_margins(safe_margins({at.x, at.y, at.w, at.h}, safe));
     };
     auto place = [&](const TouchRect& r) {
@@ -850,43 +996,118 @@ int main(int argc, char** argv) {
       const float k = h / fb.height();
       if (!fill && std::floor(k) >= 1 && std::floor(k) >= k * 0.85f) { h = fb.height() * std::floor(k); w = float(h * shape); }
       const SDL_FRect at{std::round(r.x + (r.w - w) / 2), std::round(r.y + (r.h - h) / 2), std::round(w), std::round(h)};
-      tell_margins(at);
+      float density = SDL_GetWindowPixelDensity(window);
+      if (density <= 0) density = 1;
+      SDL_Rect s{};
+      TouchRect safe{0, 0, float(out_w), float(out_h)};
+      if (SDL_GetWindowSafeArea(window, &s) && s.w > 0) safe = {s.x * density, s.y * density, s.w * density, s.h * density};
+      tell_margins(at, safe);
       return at;
     };
+    const bool title = game && !importer && game->on_title_screen();  // a tap starts: no controls
     if (touch_mode) {
       const int view_w = (game && !importer) ? game->view_width() : fb.width();
 #if defined(SDL_PLATFORM_IOS)
       if (!(ios::fold(window) == last_fold)) touch_dirty = true;
 #endif
       if (touch_dirty || view_w != touch_view_w) layout_touch(view_w);
-      // Fitting the screen, the picture may fill all of it (the controls
-      // lie over it); else the space the controls leave it.
+    }
+    auto draw_controls = [&] {
+      if (!touch_pictures() || pad || !touch_tex || title) return;
+      SDL_RenderTexture(renderer, touch_tex, nullptr, nullptr);
+      for (const TouchControls::Press& pr : touch.pressed())
+        if (const auto sp = touch_sprites.find(uint32_t(pr.control) << 16 | pr.state); sp != touch_sprites.end() && sp->second.tex)
+          SDL_RenderTexture(renderer, sp->second.tex, nullptr, &sp->second.at);
+    };
+#if defined(SDL_PLATFORM_IOS)
+    if (!phone_picture) {
+      // The game is on the big screen: here only the controls and a line of
+      // text, drawn when they change (display_out.h: PhoneRedraw).
+      const int note = title && !pad ? 1 : 0;
+      if (!note_tex[note]) {
+        const char* text = note ? "TAP TO START" : "PLAYING ON THE SECOND SCREEN";
+        Framebuffer p(text_width(text), 7);
+        p.clear(0);
+        draw_text(p, 0, 1, text, 0xFFA89878u);
+        note_tex[note] = keep_picture(p);
+        if (note_tex[note]) SDL_SetTextureScaleMode(note_tex[note], SDL_SCALEMODE_NEAREST);
+      }
+      float tw = 0, th = 0;
+      if (note_tex[note]) SDL_GetTextureSize(note_tex[note], &tw, &th);
       const TouchRect tp = touch.picture();
-      if (fill && touch.mode() == TouchControls::Mode::Wide) area = {0, 0, float(out_w), float(out_h)};
-      else area = {tp.x, tp.y, tp.w, tp.h};
-      present(place(area));
-      const bool title = game && !importer && game->on_title_screen();  // a tap starts: no controls
-      times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
-      if (touch_pictures() && !pad && touch_tex && !title) {
-        SDL_RenderTexture(renderer, touch_tex, nullptr, nullptr);
-        for (const TouchControls::Press& pr : touch.pressed())
-          if (const auto sp = touch_sprites.find(uint32_t(pr.control) << 16 | pr.state); sp != touch_sprites.end() && sp->second.tex)
-            SDL_RenderTexture(renderer, sp->second.tex, nullptr, &sp->second.at);
+      const float k = std::max(1.0f, std::floor(std::min(tp.w * 0.45f / std::max(tw, 1.0f), tp.h * 0.05f / std::max(th, 1.0f))));
+      PhoneFace face;
+      face.w = out_w;
+      face.h = out_h;
+      face.controls = touch_pictures() && !pad && !title ? touch.generation() : -1;
+      face.note = note;
+      face.at = {std::round(tp.x + (tp.w - tw * k) / 2), std::round(tp.y + tp.h * 0.4f), tw * k, th * k};
+      if (face.controls >= 0)
+        for (const TouchControls::Press& pr : touch.pressed()) face.pressed.push_back(uint32_t(pr.control) << 16 | pr.state);
+      const bool visible = app_active && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
+      if (phone_redraw.wants(face, visible, SDL_GetTicksNS())) {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        draw_controls();
+        const SDL_FRect at{face.at.x, face.at.y, face.at.w, face.at.h};
+        if (note_tex[note]) SDL_RenderTexture(renderer, note_tex[note], nullptr, &at);
+        SDL_RenderPresent(renderer);
       }
       times.mark(FrameTimes::TOUCH, SDL_GetTicksNS());
-    } else {
-      present(place(area));
+    } else
+#endif
+    {
+#if defined(SDL_PLATFORM_IOS)
+      phone_redraw.force();  // (whatever it showed is painted over)
+#endif
+      canvas.take(fb);
+      SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+      SDL_RenderClear(renderer);
+      if (touch_mode) {
+        // Fitting the screen, the picture may fill all of it (the controls
+        // lie over it); else the space the controls leave it.
+        const TouchRect tp = touch.picture();
+        if (fill && touch.mode() == TouchControls::Mode::Wide) area = {0, 0, float(out_w), float(out_h)};
+        else area = {tp.x, tp.y, tp.w, tp.h};
+        canvas.present(place(area));
+        times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
+        draw_controls();
+        times.mark(FrameTimes::TOUCH, SDL_GetTicksNS());
+      } else {
+        canvas.present(place(area));
+      }
+      times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
+      SDL_RenderPresent(renderer);
+      times.mark(FrameTimes::WAIT, SDL_GetTicksNS());
     }
-    times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
-    SDL_RenderPresent(renderer);
-    times.mark(FrameTimes::WAIT, SDL_GetTicksNS());
+#if defined(SDL_PLATFORM_IOS)
+    // The big screen: the picture as large as it goes, whatever the scale. It
+    // is this window's pictures that the loop waits for.
+    if (int w = 0, h = 0; on_big && big.size(w, h)) {
+      big.canvas.take(fb);
+      SDL_SetRenderDrawColor(big.canvas.renderer, 0, 0, 0, 255);
+      SDL_RenderClear(big.canvas.renderer);
+      const TouchRect r = place_on_display(float(w), float(h), shape, fb.height());
+      const SDL_FRect at{r.x, r.y, r.w, r.h};
+      tell_margins(at, big.seen(outside));
+      big.canvas.present(at);
+      times.mark(FrameTimes::SCREEN, SDL_GetTicksNS());
+      SDL_RenderPresent(big.canvas.renderer);
+      times.mark(FrameTimes::WAIT, SDL_GetTicksNS());
+    }
+#endif
     if (!stepped) SDL_Delay(1);  // if vsync is unavailable, don't spin a core
   }
 
+#if defined(SDL_PLATFORM_IOS)
+  big.close();
+  for (SDL_Texture* t : note_tex)
+    if (t) SDL_DestroyTexture(t);
+#endif
   job.reset();  // an import still running finishes first
   stop_game();
   if (pad) SDL_CloseGamepad(pad);
-  SDL_DestroyTexture(screen);
+  canvas.drop();
   if (touch_tex) SDL_DestroyTexture(touch_tex);
   drop_touch_sprites();
   SDL_DestroyRenderer(renderer);

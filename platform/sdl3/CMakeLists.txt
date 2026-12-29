@@ -22,7 +22,7 @@ if(NOT SDL3_FOUND)
 endif()
 
 if(IOS)
-  add_executable(requiem MACOSX_BUNDLE main.cpp ios/ios_device.mm)
+  add_executable(requiem MACOSX_BUNDLE main.cpp ios/ios_device.mm ios/external_display.mm)
   target_link_libraries(requiem PRIVATE requiem_core SDL3::SDL3 "-framework UIKit" "-framework Foundation"
                         "-framework UniformTypeIdentifiers")
 else()
