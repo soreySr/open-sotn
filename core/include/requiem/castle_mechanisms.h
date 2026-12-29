@@ -379,6 +379,7 @@ struct Mechanism {
   int pic = 0;                  // a frame of <stage>_lab (the laboratory's pictures), drawn with its own palette
   int pic_dx = 0, pic_dy = 0;   // where its picture's corner is (0, 0: centred)
   bool pic_set = false;         // pic_dx/pic_dy given
+  int pic_pivot_dy = 0;         // it turns (`rotate`) about the point this far below (x, y)
   int home_x = 0;               // where it settles (room px; the Outer Wall's bird)
   int solid_dy = 0;             // the standing box's centre below (x, y) (the elevators: 68)
   int ropes = 0;                // rope pieces drawn above it (the elevators)

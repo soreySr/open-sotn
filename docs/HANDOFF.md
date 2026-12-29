@@ -3,6 +3,40 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: poison drops, sealed doors, boss endings, the cannon's lever
+
+Branch `poison-doors-boss-lever`, on top of `main-castle` (7cf45a1). Four of the
+faults the owner met while playing. Importer version unchanged (61): no new
+import. Written and tested without a disc (`tests/play_fault_tests.cpp`).
+
+- **The Spittle Bone's drop** falls from the moment it is there, swelling to its
+  full size over its first 8 frames. It used to hang for 17 while it swelled, and
+  only when the body was quite upside down ("sometimes"), besides staying behind
+  as the bone crawled on. The hanging is the original's own (its drop follows the
+  mouth meanwhile); **the owner's wish goes before it here**.
+- **The blue sealed doors** (Laboratory, Marble Gallery, Chapel): shut, only the
+  glow was drawn, at a quarter, so one saw through them. The original shows the
+  door's solid edge with the glow added whole over it; so does this now, and the
+  blend bit of each glow colour is heeded. Olrox's has no glow and was solid
+  already. Shut, a door that opens to the right is lit evenly (the original's
+  is half dark on one side; the red doors' picture isn't).
+- **Before a boss's Life Max Up** (`boss_prize.h`, the original's
+  EntityLifeUpSpawn): eight rings of lights close in, a glow grows and shrinks,
+  and the prize drops after 367 frames, with the sound BOSS_DEFEATED. All eight
+  places that give one go through `make_boss_prize`: Slogra and Gaibon, the
+  Doppelganger, the Lesser Demon, Karasuman, the Hippogryph, Scylla, and the
+  fights of `lair_fight.h` (Cerberus, Granfaloon, Olrox, the arena's two). The
+  Succubus's prize lies in the save room without it, as in the original; Richter
+  and Death leave none. Its pictures come from the effect page already imported.
+- **The cannon's lever** tips 17 degrees to the left about its foot
+  (`Mechanism::pic_pivot_dy`). The original's slides 4 px left whole; the owner's
+  wish again. When the cannon fires is unchanged. The other levers (the cavern
+  door's, the Outer Wall lift's) already turn about their ends.
+
+To look at with a disc: the colours of the sealed doors' glow and of the lights;
+the glow over the whole view as the lights go out; that the lever's foot sits in
+its base; a drop leaving the mouth.
+
 ## Done 2026-12-28: the test play: the camera, the disc's tables and a test player
 
 Branch `test-player`, on top of `main-castle` (61fc0b4). Importer version 61:

@@ -19,6 +19,8 @@ add_library(requiem_core STATIC
   src/wolf_body.cpp
   src/enemy.cpp
   src/giant_brothers.cpp
+  src/boss_prize.cpp
+  src/render_boss_prize.cpp
   src/scenery.cpp
   src/bg_blocks.cpp
   src/pine_trees.cpp

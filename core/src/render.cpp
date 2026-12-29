@@ -1841,6 +1841,11 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
         const SpriteSet::Part& part = lab->frames[size_t(m.pic)].front();
         SpriteDraw d;
         const int dx = m.pic_set ? m.pic_dx : -part.w / 2, dy = m.pic_set ? m.pic_dy : -part.h / 2;
+        if (m.rotating) {
+          d.rotate = m.rotate;
+          d.pivot_x = -dx;
+          d.pivot_y = m.pic_pivot_dy - dy;
+        }
         draw_sprite(fb, g_sprite_bank->palettes, *lab, m.pic, sx + dx, sy + dy, d);
         // The elevators' rope: 64 px pieces upward from 56 px above it.
         if (m.ropes && lab->has_frame(8))
@@ -3440,6 +3445,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
   if (e.kind == EnemyKind::WaterSheet) { draw_water_sheet(fb, e, cam_x, cam_y); return; }
   if (e.kind == EnemyKind::ChannelBits) { draw_channel_bits(fb, e, cam_x, cam_y); return; }
+  if (e.kind == EnemyKind::BossPrize) { draw_boss_prize(fb, e, g_sprite_bank, cam_x, cam_y); return; }
   // The Northern Channel's enemies: their pack's pictures when it has them
   // (a set named after the definition), else stand-in shapes.
   const bool channel = e.kind == EnemyKind::SluiceWraith || e.kind == EnemyKind::WraithHook ||
@@ -3793,35 +3799,21 @@ void draw_leaf_quad(Framebuffer& fb, const SpriteSet::Part& tex, int xa, int xb,
 
 // The sealed door (e_sealed_door.h): the red door's swing with its own
 // texture (page 0x15, its palette the stage's own: edge u 3-13, or 4-12 nearly face-on;
-// face u 0x13-0x3D, v 3-0x45). Shut, only its glow shows: a 16 x 72 strip
-// (u 0x40-0x50) added in at a quarter, its palette stepping through
-// the four after the leaf's and back as a counter climbs by 0x20 to 0x380 and flips sign.
+// face u 0x13-0x3D, v 3-0x45). Shut, its edge stands solid in the doorway as
+// a red door's does, and over it lies its glow: a 16 x 72 strip (u 0x40-0x50),
+// added in whole where its colours are see-through and solid where they aren't,
+// its palette stepping through the four after the leaf's and back as a counter
+// climbs by 0x20 to 0x380 and flips sign.
 void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
   const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_sealed_door") : nullptr;
   if (!set || !set->has_frame(1)) return;
   const int top = d.y - 31, bottom = d.y + 31;
   // Olrox's Quarters' has a leaf of its own colours and no glow: shut, its edge shows.
   const bool plain = !set->has_frame(2);
-  if (d.step == RedDoor::Closed && !plain) {
-    const SpriteSet::Part& part = set->frames[2][0];
-    const int counter = (d.glow * 0x20 + 0x3A0) % 0x740 - 0x3A0;
-    const auto* pal = g_sprite_bank->palettes.find(part.palette + std::abs(counter) / 256);
-    if (!pal) return;
-    for (int yy = 0; yy < part.h; ++yy) {
-      const int sy = d.y - 0x24 + yy - cam_y;
-      if (sy < 0 || sy >= fb.height()) continue;
-      for (int xx = 0; xx < part.w; ++xx) {
-        const int sx = d.x - 8 + xx - cam_x;
-        if (sx < 0 || sx >= fb.width()) continue;
-        const uint16_t c = (*pal)[part.index[size_t(yy) * size_t(part.w) + size_t(xx)] & 15];
-        if (c) fb.put(sx, sy, blend(fb.get(sx, sy), psx_rgb(c), 0x60));
-      }
-    }
-    return;
-  }
+  const bool shut = d.step == RedDoor::Closed;
   const SpriteSet::Part& tex = set->frames[1][0];
   const LeafTexture lt{tex.palette, 3, 0x45, 0, 0};
-  const int a = d.angle;
+  const int a = shut ? RedDoor::kClosedAngle : d.angle;
   const int c = (icos(a) * 32) >> 12, sn = (isin(a) * 6) >> 12;
   const int turn = (a & 0x3FF) >> 4;
   if (!d.opens_right) {
@@ -3838,9 +3830,16 @@ void draw_sealed_door(Framebuffer& fb, const RedDoor& d, int cam_x, int cam_y) {
     const int eb = base + c, ea = a < 0x880 ? eb - 1 : eb + sn;
     const bool narrow = a < 0xA00;
     draw_leaf_quad(fb, tex, eb - 1, base, 0x3D, 0x13, 127, full ? 63 : 63 - turn, top, bottom, cam_x, cam_y, lt);
-    draw_leaf_quad(fb, tex, ea, eb, narrow ? 4 : 3, narrow ? 12 : 13, full ? 127 : 63 + turn, 127,
+    draw_leaf_quad(fb, tex, ea, eb, narrow ? 4 : 3, narrow ? 12 : 13, full || shut ? 127 : 63 + turn, 127,
                    top, bottom, cam_x, cam_y, lt);
   }
+  if (plain || !shut) return;
+  const SpriteSet::Part& strip = set->frames[2][0];
+  const int counter = (d.glow * 0x20 + 0x3A0) % 0x740 - 0x3A0;
+  SpriteDraw glow;
+  glow.palette = 0x8000 | (strip.palette + std::abs(counter) / 256);
+  glow.blend = blend_mode::ADD;
+  draw_sprite(fb, g_sprite_bank->palettes, *set, 2, d.x - 8 - strip.x - cam_x, d.y - 0x24 - strip.y - cam_y, glow);
 }
 
 // The leaf (the original's three shaded quads, priority just under the
