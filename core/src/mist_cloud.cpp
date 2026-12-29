@@ -122,6 +122,15 @@ void MistCloud::start(const Player& p, const HudLayout& t, bool gas, int was) {
   palette_wait = 0;
 }
 
+void MistCloud::shift(fx dx, fx dy) {
+  mid_x += dx;
+  mid_y += dy;
+  for (Point& pt : ring) {
+    pt.x += dx;
+    pt.y += dy;
+  }
+}
+
 void MistCloud::disperse(const Player& p, const HudLayout& t) {
   const Star s = frame_star(p);
   const int px = fx_floor(p.x), py = fx_floor(p.y);

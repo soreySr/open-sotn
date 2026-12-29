@@ -44,6 +44,9 @@ struct AfterImages {
   // None for at least `frames` more, those out gone at once.
   void stop(int frames);
   void clear() { *this = AfterImages{}; }
+  // He was moved this far at once (px), into the next room: they go along,
+  // each as far behind him as it was.
+  void shift(int dx, int dy);
   // One frame, after his own. `buttons`: one was pressed or let go;
   // `allowed`: leaves_after_images; `forced`: they never wear off.
   void update(const Player& p, bool buttons, bool allowed, bool forced = false);

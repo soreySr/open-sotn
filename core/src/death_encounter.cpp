@@ -101,9 +101,11 @@ void DeathEncounter::spawn_shadow(fx x, fx y, int frame, int params) {
     s.x = x;
     s.y = y;
     s.frame = frame;
-    s.opacity = 0x40;
     if (params == 0) { s.rotating = true; s.rotate = rotate; s.timer = 0x20; s.fade = 2; }
     else { s.timer = 0x40; s.fade = 1; }
+    // Its first picture is at 0x40, before it has begun to fade (update() still steps it this frame).
+    ++s.timer;
+    s.opacity = 0x40 + s.fade;
     return;
   }
 }
@@ -137,8 +139,9 @@ void drift(DeathEncounter& d) {
 
 // While the dialogue runs, his steps are beats of one form: play an
 // animation; when it ends go to `done` (if any); on the cue flag go to
-// `on_cue`. The scythe is drawn raised (2) or lowered (1) as `scythe` says.
-enum class ScytheRule { Keep, Lowered, RaisedInGesture, LoweredUnlessFrame30, RaisedUnlessFrame1 };
+// `on_cue`. The scythe is drawn raised (2) or lowered (1) as `scythe` says, or
+// not at all: floating and taking the gear, he has it in his own pictures.
+enum class ScytheRule { None, Lowered, RaisedInGesture, LoweredUnlessFrame30, RaisedUnlessFrame1 };
 struct Beat {
   const uint8_t* anim;
   int done;                 // step after the animation ends (-1: keep playing)
@@ -150,40 +153,43 @@ struct Beat {
 const Beat* beat_for(int step) {
   using F = DeathEncounter;
   static const Beat kBeats[] = {
-      /* 6 */ {kFloat, -1, F::F_LINE_1, 7, ScytheRule::Keep},
+      /* 6 */ {kFloat, -1, F::F_LINE_1, 7, ScytheRule::None},
       /* 7 */ {kGesture1, 8, F::F_LINE_2, 9, ScytheRule::RaisedInGesture},
-      /* 8 */ {kFloat, -1, F::F_LINE_2, 9, ScytheRule::Keep},
+      /* 8 */ {kFloat, -1, F::F_LINE_2, 9, ScytheRule::None},
       /* 9 */ {kGesture2, 10, F::F_LINE_3, 11, ScytheRule::Lowered},
-      /* 10 */ {kFloat, -1, F::F_LINE_3, 11, ScytheRule::Keep},
+      /* 10 */ {kFloat, -1, F::F_LINE_3, 11, ScytheRule::None},
       /* 11 */ {kGesture3, 12, F::F_TAKE, 13, ScytheRule::Lowered},
-      /* 12 */ {kFloat, -1, F::F_TAKE, 13, ScytheRule::Keep},
+      /* 12 */ {kFloat, -1, F::F_TAKE, 13, ScytheRule::None},
       /* 13 */ {kTake1, 14, 0, 0, ScytheRule::Lowered},
-      /* 14 */ {kTake2, 15, 0, 0, ScytheRule::Keep},
-      /* 15 */ {kTake3, 16, 0, 0, ScytheRule::Keep},
+      /* 14 */ {kTake2, 15, 0, 0, ScytheRule::None},
+      /* 15 */ {kTake3, 16, 0, 0, ScytheRule::None},
       /* 16 */ {kAfterTake, 18, 0, 0, ScytheRule::LoweredUnlessFrame30},
-      /* 17 */ {nullptr, -1, 0, 0, ScytheRule::Keep},
+      /* 17 */ {nullptr, -1, 0, 0, ScytheRule::None},
       /* 18 */ {kBeforeLeaving, 19, 0, 0, ScytheRule::RaisedUnlessFrame1},
   };
   return step >= 6 && step <= 18 && kBeats[step - 6].anim ? &kBeats[step - 6] : nullptr;
 }
 
-int scythe_for(ScytheRule rule, int frame, int current) {
+int scythe_for(ScytheRule rule, int frame) {
   switch (rule) {
-    case ScytheRule::Keep: return current;
+    case ScytheRule::None: return 0;
     case ScytheRule::Lowered: return 1;
     case ScytheRule::RaisedInGesture: return frame >= 7 && frame < 11 ? 2 : 1;
-    case ScytheRule::LoweredUnlessFrame30: return frame != 30 ? 1 : current;
+    case ScytheRule::LoweredUnlessFrame30: return frame != 30 ? 1 : 0;
     case ScytheRule::RaisedUnlessFrame1: return frame != 1 ? 2 : 1;
   }
-  return current;
+  return 0;
 }
 
 }  // namespace
 
 void DeathEncounter::update_death(int cam_y, uint32_t& f) {
+  // A new step starts its animation over, but the picture he is in stays until
+  // that has given another (SetStep): there is no frame without him, and he
+  // stands in the last one all the while his glow brightens (step 4).
   auto go = [&](int s) {
     death_step = s;
-    anim = Anim{};
+    anim.index = anim.timer = 0;
   };
   // What starts with a step reached by an animation ending.
   auto arrive = [&](int s) {
@@ -201,7 +207,7 @@ void DeathEncounter::update_death(int cam_y, uint32_t& f) {
   if (const Beat* b = beat_for(death_step)) {
     const bool ended = animate(anim, b->anim) == 0;
     if (ended && b->done >= 0) arrive(b->done);
-    scythe_mode = scythe_for(b->scythe, anim.frame, scythe_mode);
+    scythe_mode = scythe_for(b->scythe, anim.frame);
     if (b->cue && (f & b->cue)) go(b->on_cue);
     return;
   }
@@ -261,6 +267,7 @@ void DeathEncounter::update_death(int cam_y, uint32_t& f) {
       return;
     case 19:  // away, shedding a shadow every 4 frames, until well off screen
       animate(anim, kLeaving);
+      scythe_mode = scythe_for(ScytheRule::RaisedUnlessFrame1, anim.frame);
       if ((move_timer & 3) == 0) spawn_shadow(dx, dy, anim.frame, 1);
       ++move_timer;
       if (fx_floor(dy) - cam_y >= -32) return;
@@ -356,6 +363,7 @@ void DeathEncounter::update(const Player& p, int cam_x, int cam_y, Status& statu
       case 3: animate(scythe, kScythe2); spawn_shadow(dx, dy, scythe.frame, 1); break;
       default: scythe.frame = 0; break;
     }
+    scythe_mode = 0;  // unless he tells it again next frame
   }
   for (Shadow& s : shadows) {
     if (!s.alive) continue;

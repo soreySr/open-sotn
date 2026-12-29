@@ -144,6 +144,12 @@ void draw_death_encounter(Framebuffer& fb, const DeathEncounter& d, const Sprite
       if (s.rotating) sd.rotate = s.rotate;
       draw_sprite(fb, pals, *set, s.frame, fx_floor(s.x) - cam_x, fx_floor(s.y) - cam_y, sd);
     }
+    // The scythe lies behind him: at one depth the earlier entity is on top.
+    if (d.scythe_here && d.scythe.frame > 0) {
+      SpriteDraw sd;
+      sd.palette = DeathEncounter::kPalette;
+      draw_sprite(fb, pals, *set, d.scythe.frame, dx, dy, sd);
+    }
     if (d.death_here) {
       SpriteDraw sd;
       sd.palette = DeathEncounter::kPalette;
@@ -166,11 +172,6 @@ void draw_death_encounter(Framebuffer& fb, const DeathEncounter& d, const Sprite
           const uint32_t p = psx_rgb(c);
           blend_put(fb, x0 + x, y0 + y, red(p) * k / 128, green(p) * k / 128, blue(p) * k / 128, Blend::Add);
         }
-    }
-    if (d.scythe_here && d.scythe.frame > 0) {
-      SpriteDraw sd;
-      sd.palette = DeathEncounter::kPalette;
-      draw_sprite(fb, pals, *set, d.scythe.frame, dx, dy, sd);
     }
   } else if (d.death_here) {  // no pictures converted: a plain marker
     for (int y = -24; y <= 24; ++y)

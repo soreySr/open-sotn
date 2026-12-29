@@ -296,6 +296,7 @@ class Game {
   Player& mutable_player() { return player_; }  // tests and probes
   const TransformFx& transform_fx() const { return transform_fx_; }
   const HeroLights& hero_lights() const { return hero_lights_; }
+  const AfterImages& after_images() const { return after_images_; }
   const HeroEffects& hero_effects() const { return hero_effects_; }
   const StatusWords& status_words() const { return words_; }
   const BreakPieces& break_pieces() const { return pieces_; }
@@ -782,6 +783,10 @@ private:
   int healing_mail_ = 0;         // frames walked in it
   void step_equipment();
   void update_cloak_colours();
+  // The rim round his picture: unseen, but dark to red and back while Dark
+  // Metamorphosis is on.
+  void update_red_rim();
+  int rim_shown_ = -1;            // whether it is red now (-1: not set yet)
   std::vector<int> cloak_shown_;  // the cloak, lining and colours his palette was last given
   static constexpr int kRedColours = 0x166;  // the palette of a blow that didn't move him
   int struck_colours_ = kRedColours;         // the palette he is in while red_tint_ lasts
@@ -1022,6 +1027,10 @@ private:
   const StageTeleport* teleport_at(int wx, int wy, bool boss = false) const;
   std::string entrance_now(const std::string& room) const;
   void enter_teleport(int next, int x, int y);
+  // The pictures that follow him about, when he is moved from one room to
+  // another: kept beside him, or (into another stage) gone.
+  void bring_followers(fx dx, fx dy);
+  void leave_followers();
   void step_room_transition();
   void enter_linked_room(int next, int dx, int dy, int dir_y);
   int view_w_ = view_width_for(DEFAULT_ASPECT);

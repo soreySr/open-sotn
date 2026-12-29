@@ -58,8 +58,6 @@ void Game::enter_room(int index) {
   room_index_ = index;
   room_ = world_[size_t(index)];
   ++room_changes_;
-  after_images_.clear();
-  hero_effects_.clear();
   reset();
 }
 
@@ -312,6 +310,24 @@ const StageTeleport* Game::teleport_at(int wx, int wy, bool boss) const {
   return nullptr;
 }
 
+// The original moves what is marked for it as far as it moved him (Engine_3:
+// FLAG_UNK_20000, DRAW_UNK_100), or its copies of him would show where he
+// left the last room: on the other side of the picture.
+void Game::bring_followers(fx dx, fx dy) {
+  const int px = fx_floor(player_.x) - fx_floor(player_.x - dx), py = fx_floor(player_.y) - fx_floor(player_.y - dy);
+  after_images_.shift(px, py);
+  hero_effects_.shift(dx, dy);
+  mist_.shift(dx, dy);
+  player_.wolf_body.shift_trails(px, py);
+  player_.shadow = Player::Shadow{};  // (the weapon that sends it stays behind)
+}
+void Game::leave_followers() {
+  after_images_.clear();
+  hero_effects_.clear();
+  for (WolfBody::Trail& t : player_.wolf_body.trails) t = WolfBody::Trail{};
+  player_.shadow = Player::Shadow{};
+}
+
 // Into another stage (the original's stage change through a room
 // teleport): Alucard keeps his state, speed and facing and is placed where
 // the teleport says; the camera starts over around him.
@@ -321,6 +337,8 @@ void Game::enter_teleport(int next, int x, int y) {
   room_index_ = next;
   ++room_changes_;
   effects_.clear();
+  mist_.shift(fx_from_int(x) - player_.x, fx_from_int(y) - player_.y);  // (he is still in it)
+  leave_followers();
   player_.x = fx_from_int(x);
   player_.y = fx_from_int(y);
   spawn_room_enemies();
@@ -346,6 +364,7 @@ void Game::enter_linked_room(int next, int dx, int dy, int dir_y) {
   }
   player_.x -= fx_from_int(dx);
   player_.y -= fx_from_int(dy - extra_y);
+  bring_followers(fx_from_int(-dx), fx_from_int(extra_y - dy));
   cam_x_ -= dx;
   cam_y_ -= dy - extra_y;
   room_ = world_[size_t(next)];
@@ -2700,6 +2719,7 @@ void Game::link_to_room(int index) {
   effects_.clear();
   start_room_scenery();
   spawn_room_enemies();
+  leave_followers();
   player_.spawn(room_);
   snap_camera_ = true;
 }
@@ -3108,6 +3128,7 @@ void Game::reset() {
   words_.clear();
   stop_rain();
   stop_hum();
+  leave_followers();
   scylla_ = ScyllaFight{};
   // A restart: the room as converted (undoing tile swaps), the opening not
   // yet played and full health, so a reset always reproduces the same run.
@@ -3433,6 +3454,7 @@ void Game::step(const InputFrame& pads) {
   // The palette effects run every frame, paused or not (only the colours).
   if (sprites_) {
     update_cloak_colours();
+    update_red_rim();
     palette_fx_.step(sprites_->palettes);
     stage_colours_.step(stage_palettes());
     palette_fx_.apply(sprites_->palettes);
@@ -5849,11 +5871,13 @@ bool Game::load_palette_effects(const std::string& path, std::string& error) {
   palette_programs_ = std::move(programs);
   palette_fx_ = PaletteEffects{};
   cloak_shown_.clear();
+  rim_shown_ = -1;
   hud_.colours = 0;
   palette_fx_.set_programs(&palette_programs_);
   // The ones the original starts when play begins (func_800EAD0C): the
   // shared colour cycles and glows, and Alucard's own glow.
   for (int code : {4, 5, 6, 7, 8, 0x17}) palette_fx_.start(code);
+  update_red_rim();  // (no red before the first frame either)
   return true;
 }
 

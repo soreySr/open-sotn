@@ -34,7 +34,9 @@
 // his lines; takes the gear (flag 0x20), laughs and leaves up and to the
 // left (1.0 px right and 5.0 down at first, slowing 0xC00 and 0x2800 a
 // frame), an after-image every 4 frames, until 32 px above the screen.
-// His scythe follows him with its own animations.
+// His scythe follows him with its own animations, behind him; it shows only
+// on the frames he tells it to (while he gestures and leaves): his floating
+// pictures and those of the taking have it in them.
 //
 // The stolen items (Alucard Sword and Shield, Alucard Mail, Dragon Helm,
 // Twilight Cloak, Necklace of J), each its menu icon on a 14 px quad: fly
@@ -111,7 +113,7 @@ struct DeathEncounter {
   int glow_level = 0;          // their brightness (PCOL)
   // The scythe.
   bool scythe_here = false;
-  int scythe_mode = 0;         // what Death tells it (0 hidden, 1 and 2 its two loops, 3 with after-images)
+  int scythe_mode = 0;         // what Death tells it, for one frame (0 hidden, 1 and 2 its two loops, 3 with after-images)
   Anim scythe;
   std::array<Shadow, 48> shadows{};
   std::array<Item, 6> items{};

@@ -67,6 +67,8 @@ struct MistCloud {
   void start(const Player& p, const HudLayout& tables, bool gas = false, int was = -1);
   void disperse(const Player& p, const HudLayout& tables);
   void update(const Player& p, uint32_t game_timer, const HudLayout& tables);
+  // He was moved this far at once, into another room: the cloud goes along.
+  void shift(fx dx, fx dy);
 };
 
 void draw_mist_cloud(Framebuffer& fb, const SpriteBank& bank, const MistCloud& m, const Player& p, int cam_x,

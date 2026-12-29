@@ -56,6 +56,8 @@ class PaletteEffects {
   void step(const PaletteTable& base);
   // Writes every colour the programs have set into `table`.
   void apply(PaletteTable& table) const;
+  // Sets one colour (palette * 16 + colour) by hand.
+  void set(int at, uint16_t colour) { colours_[at] = colour; ++writes_; }
   // Forgets the colours set so far (a new colour table was loaded).
   void forget_colours() { colours_.clear(); }
   bool running() const;

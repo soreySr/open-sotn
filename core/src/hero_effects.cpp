@@ -452,6 +452,23 @@ bool HeroEffects::step_puff(const Player& p, Puff& f) {
   return --f.left_of_pose > 0 || show_pose(f, f.pose + 1);
 }
 
+void HeroEffects::shift(fx dx, fx dy) {
+  puffs.clear();
+  hearts.clear();
+  std::erase_if(statues, [](const Statue& st) { return st.broken; });
+  const auto move = [&](auto& things) { for (auto& t : things) { t.x += dx; t.y += dy; } };
+  move(makers);
+  for (Dots& d : dots) move(d.dots);
+  for (Ribbon& r : ribbons)
+    for (Ribbon::Edge& e : r.edges) { e.x0 += dx; e.x1 += dx; e.y0 += dy; e.y1 += dy; }
+  move(ices);
+  for (Sparkle& s : sparkles) { s.x += fx_floor(dx); s.y += fx_floor(dy); }
+  move(shapes);
+  move(ghosts);
+  move(statues);
+  move(imprints);
+}
+
 bool HeroEffects::step_dots(const Player& p, Dots& d) {
   const int moves = kDots[size_t(d.kind) * DOT_ROW + DOT_MOVES];
   // (All but the gushes and those that go dark last half as long as it says.)

@@ -39,6 +39,15 @@ void AfterImages::stop(int frames) {
   off = std::max(4, frames);
 }
 
+void AfterImages::shift(int dx, int dy) {
+  for (Image& im : images) {
+    im.x += dx;
+    im.y += dy;
+  }
+  last_x += dx;
+  last_y += dy;
+}
+
 void AfterImages::update(const Player& p, bool buttons, bool allowed, bool forced) {
   ++clock;
   const int from_x = last_x, from_y = last_y;

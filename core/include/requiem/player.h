@@ -343,6 +343,8 @@ struct WolfBody {
   bool started = false;
 
   void reset() { *this = WolfBody{}; }
+  // He was moved this far at once (px), into the next room: the copies go along.
+  void shift_trails(int dx, int dy) { for (Trail& t : trails) { t.x += dx; t.y += dy; } }
 };
 
 struct AnimTimer {

@@ -3,6 +3,54 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: the red rim, Death's flicker and the copies behind him
+
+Branch `hero-death-drawing`, on top of `main-castle` (7cf45a1). No importer
+change, nothing new from the disc. From the user's own play; written and tested
+without a disc.
+
+- **The red rim round him.** Colour 10 of palette 0x100 is a rim round his
+  picture, and program 0x17 glows it all the time, between two colours that the
+  original rewrites as play begins (`func_801092E8`): both clear, or black and red
+  while Dark Metamorphosis lasts. The engine kept the two that lie in the file,
+  dark red and red. `Game::update_red_rim` sets them now, by
+  `status_.metamorphosis` (so for two Muramasas too).
+- **Death flickering** (`death_encounter.cpp`). Each new step emptied his picture
+  until the next animation gave one: a frame without him at every change of pose,
+  and all 32 of his glow. The original's `SetStep` leaves the picture. And the
+  scythe with pictures of its own went on after a gesture, though his floating
+  pictures and those of the taking have one: two, out of step. He now asks for it
+  frame by frame, as `ext.deathScythe.extStep` works. It also lies behind him, not
+  over him, and his shadows begin at full light.
+- **The copies on the wrong side.** They lie in the room, and kept the last
+  room's places when he entered the next. `Game::bring_followers` moves them as
+  far as he is moved (the original: `DRAW_UNK_100`, `FLAG_UNK_20000` in
+  `Engine_3`), and with them the wolf's copies, the mist's cloud and the lights
+  thrown off him; dust, hearts and a broken statue stay behind. Into another
+  stage (`enter_teleport`, `link_to_room`: the warps' and Library Card's way too)
+  or on a restart nothing comes along (`leave_followers`). The Doppelganger never
+  leaves his room, and his copies go with his fight.
+
+Play is unchanged but for this: the gas of a mist with the Gas Cloud goes with him
+through a door, and the state hash of Death's scene changes (it holds his picture).
+
+Tests: `tests/hero_drawing_tests.cpp` (its own program); each part fails without
+its fix.
+
+To run on the Mac:
+1. ctest, `tools/regression.sh` and both stand-in sweeps. Pictures change wherever
+   he is on them (the rim).
+2. Stand, walk, jump: no red round him. Cast Dark Metamorphosis: it glows black to
+   red, and is gone with the spell or a blow.
+3. A new game up to Death: whole from his landing to his leaving, one scythe.
+4. Run and jump through doors both ways, up and down shafts, as wolf and as mist:
+   copies only behind him.
+
+Seen, not done:
+- Death's first bob turns after 63 frames and the later ones after 127; the
+  original's take 64 and 128. A pixel or two of height by the end.
+- A damage number on show as he changes rooms keeps the last room's place.
+
 ## Done 2026-12-28: the test play: the camera, the disc's tables and a test player
 
 Branch `test-player`, on top of `main-castle` (61fc0b4). Importer version 61:
@@ -1494,7 +1542,8 @@ Importer version 40. Where it is:
 - The menu's cloak pages; `cloak_lining` and `cloak_colours` in saves, only
   when changed.
 - Alucard's pictures keep each pixel's colour number, and his palette (0x100)
-  is live: his outline glows red as in the original.
+  is live: his outline glows red as in the original (while Dark Metamorphosis
+  is on; see the red rim, Dec 29).
 
 Done: every potion, resist drink and cure; Peanuts, Toadstool, Meal Ticket;
 the Library Card; poison; the Faerie Scroll and Gas Cloud; what each special

@@ -132,6 +132,10 @@ struct HeroEffects {
            !ghosts.empty() || !statues.empty() || !hearts.empty() || !imprints.empty();
   }
   void clear() { const uint32_t keep = seed; const bool his = his_double; *this = HeroEffects{}; seed = keep; his_double = his; }
+  // He was moved this far at once, into the next room. What clings to him or
+  // was thrown off him goes along; smoke and dust, a rising heart and the
+  // stone he broke out of stay behind and are gone.
+  void shift(fx dx, fx dy);
   // `dying`: he has just been struck down (what then clings to him stays).
   void cue(const Player& p, int maker, int kind = 0, int dx = 0, int dy = 0);
   // A blow of this element landed on him (its lights are hero_lights.h's).

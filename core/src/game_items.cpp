@@ -143,6 +143,25 @@ void Game::update_cloak_colours() {
   if (cloak == item::TWILIGHT_CLOAK) palette_fx_.start(kGlow);
 }
 
+// One colour of palette 0x100 is the rim round his picture. Its glow program
+// runs all the time, between two colours the original sets as the spell (or
+// two Muramasas) begins and ends (func_801092E8): black and red while it is
+// on, else both clear. (Those the program has on your disc are never shown.)
+void Game::update_red_rim() {
+  constexpr int kRimGlow = 0x17;
+  constexpr uint16_t kClear = 0, kBlack = 0x8000, kRed = 0x801F;
+  const int red = status_.metamorphosis > 0;
+  const auto glow = palette_programs_.find(kRimGlow);
+  if (red == rim_shown_ || glow == palette_programs_.end()) return;
+  rim_shown_ = red;
+  bool brighter = false;
+  for (PaletteProgram::Frame& f : glow->second.frames) {
+    f.colours.assign(1, !red ? kClear : brighter ? kRed : kBlack);
+    brighter = true;
+  }
+  palette_fx_.set(glow->second.frames.front().offset, red ? kBlack : kClear);
+}
+
 void Game::step_armor() {
   const bool worn = status_.worn(item::AXE_LORD_ARMOR);
   if (worn && !player_.armored() && !dying_) {
