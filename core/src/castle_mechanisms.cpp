@@ -910,14 +910,16 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::CavernDoor:
       case Kind::HeartDoor: {
         const bool cavern = m.kind == Kind::CavernDoor;
+        const bool later = room.stage == "np3";  // only there are they heard as they move
         if (m.step == 1) {
           if (cavern ? f.cavern : f.heart) {
-            sounds.push_back(cavern ? sfx::SWITCH_CLICK : sfx::STONE_MOVE_A);
+            if (!cavern || !later) sounds.push_back(cavern ? sfx::SWITCH_CLICK : sfx::STONE_MOVE_A);
             m.step = 2;
           }
         } else if (m.step == 2) {
           m.y += FX(0.375);
           ++m.count;  // the jiggle
+          if (later && !(m.count & 15)) sounds.push_back(cavern ? sfx::STONE_MOVE_C : sfx::STONE_MOVE_A);
           m.x += fx_from_int((m.count & 1) ? 1 : -1);
           // How far it has sunk, measured on the screen as the original does.
           const int sunk = cavern ? (fx_floor(m.y) - cam_y - 136) / 16 : (fx_floor(m.y) - cam_y - 112) / 16;
@@ -1418,7 +1420,7 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
           const int bottom = heart ? 193 : 160;
           if (fx_floor(m.y) > bottom) {
             m.y = fx_from_int(bottom);
-            if (heart) { f.heart = true; sounds.push_back(sfx::STONE_MOVE_B); }
+            if (heart) { f.heart = true; sounds.push_back(room.stage == "np3" ? sfx::SWITCH_CLICK : sfx::STONE_MOVE_B); }
             else { f.weights = true; sounds.push_back(sfx::SWITCH_CLICK); }
             m.step = 2;
           }
@@ -1446,6 +1448,12 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
         if (m.step == 1) {
           if (f.weights) m.step = 2;
         } else if (m.step == 2) {
+          // Stone grinding as long as it moves: silent in the original, wanted
+          // by the owner (Dec 29). Every 8 px, so every 16 frames, as the later
+          // Entrance's gold door has it.
+          int volume = 0, pan = 0;
+          if (!(m.y & (fx_from_int(8) - 1)) && positional_level(sx - cam_x, fx_floor(m.y) - cam_y, volume, pan))
+            sounds.push_back(sfx::STONE_MOVE_A | volume << 16 | (pan + 9) << 24);
           m.y -= FX(0.5);
           if (fx_floor(m.y) <= kTallWeight.rest) { m.y = fx_from_int(kTallWeight.rest); m.step = 3; }
           clear_tall_column(m, room);

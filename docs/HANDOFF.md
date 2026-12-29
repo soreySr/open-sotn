@@ -3,6 +3,48 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: no music in the corridors between areas, and the rock heard
+
+Branch `quiet-doors`, on top of `main-castle` (24b4500). Importer unchanged
+(61). From the owner's own play; written and tested without a disc.
+
+- **The music in the corridors** (loading rooms, behind the red doors). There were
+  two faults, one after the other:
+  - The song was meant to fade out over 16 frames once he was inside. But the game
+    asks for silence as the corridor is loaded, so the song was dropped, and when
+    play went on the fade asked for it again: it started over and was heard for a
+    quarter of a second. How much was heard hung on how fast it was read.
+  - The app read "no song" on its worker thread like any other, a frame or more,
+    with the volume already back up: the end of a fade could be followed by a
+    moment of the old song in full. A scene that stops the music had this too.
+- **Now** the song fades with the picture as he leaves for the corridor and is out
+  before the room changes (`Game::music_leaving`), and in there no song and no tune
+  is asked for and the volume is 0. The app's side is `song_feed.h`: silence is set
+  at once, together with the volume. Save rooms, warp rooms and the corridors to
+  them are as they were; a familiar still finishes what it is saying, but the
+  faerie's song stops at the door. The original does fade the song inside (its
+  SET_UNK_80); the owner wants none there.
+- **The rock by the gallery door** (`weight_tall`) moves without a sound in the
+  original, in both Entrances. The owner wants it heard: STONE_MOVE_A, the sound of
+  the Entrance's gold door, every 16 frames while it moves, from where it stands on
+  the screen. It is one sound for the two weights.
+- **Also, as in the original's later Entrance:** the gold door and the caverns' door
+  grind as they sink (STONE_MOVE_A and _C every 16 frames), the caverns' door starts
+  without a click and the gold door's switch clicks. We had the first Entrance's
+  sounds in both. In the first Entrance the two doors sink silently, as there.
+- **Seen, not changed:** the clock room's hands grind at volume 0x40 in the original
+  (`func_us_801CCAAC`), at full in ours.
+- The state hash (`BASELINE.md`) of a run that goes through a corridor may change:
+  the fade's counter is part of it and no longer runs there.
+
+Tests: `tests/quiet_door_tests.cpp` plays through the doors with the real mixer and
+listens to what comes out, with songs that are read fast and slowly, turning back,
+and straight through; `test_weights`, `test_weight_heard_only_moving` and
+`test_sinking_doors` in `tests/gate_tests.cpp`. All fail on the old code.
+
+To hear with the disc: any red door, both ways, slowly and at a run; the rock from
+the switch to the top; then leave and come back.
+
 ## Done 2026-12-29: no box on a floor opens a hole in it
 
 Branch `gate-platform-2`, on top of `gate-platform` (b035f8b). Importer unchanged.

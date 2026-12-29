@@ -52,7 +52,7 @@ struct Game::FirstLookParts {
                  g.beaten_guards_, g.subs_, g.hands_, g.hand_items_, g.shield_, g.shield_fx_, g.threw_timer_,
                  g.pending_damage_, g.pending_element_, g.dying_, g.flung_damage_, g.damage_numbers_, g.effects_),
         std::tie(g.sound_events_, g.castle_music_, g.quiet_wind_, g.hall_fade_, g.was_scene_quiet_, g.last_music_,
-                 g.fading_music_, g.music_fade_, g.fade_frames_, g.roar_, g.hum_, g.rain_heard_, g.lift_seen_running_,
+                 g.fading_music_, g.music_fade_, g.roar_, g.hum_, g.rain_heard_, g.lift_seen_running_,
                  g.room_colours_on_, g.palette_fx_, g.stage_colours_, g.confession_bells_, g.loaded_quiet_, g.coffin_),
         std::tie(g.notice_, g.message_box_, g.relic_msg_, g.stage_name_, g.shake_, g.announcements_, g.pieces_,
                  g.hero_effects_, g.hero_lights_, g.after_images_, g.words_, g.mist_, g.red_tint_, g.struck_colours_,

@@ -1802,7 +1802,10 @@ void Game::start_room_scenery() {
   chapel_sky_ = ChapelSky{};
   if (room_.stage != "dai") confession_bells_ = false;
   warp_area_ = warp_area();
-  if (room_.loading_room && warp_area_.empty()) play_sfx(Mixer::FADE_OUT);
+  if (quiet_corridor(room_)) {
+    play_sfx(Mixer::FADE_OUT);
+    familiar_song_.stop();  // hers too
+  }
   if (room_.stage == "dai" || room_.stage == "bo5")
     for (const Room::Object& o : room_.objects)
       if (o.name == "clouds") {
@@ -2832,7 +2835,7 @@ int Game::music_id() const {
     const auto sd = stage_data_.find(warp_area_);
     return sd != stage_data_.end() ? sd->second.music : 0;
   }
-  if (room_.loading_room) return music_fade_ > 0 ? fading_music_ : 0;  // the song fading out, then quiet
+  if (room_.loading_room) return 0;  // (faded out on the way in: music_leaving)
   if (dream_.active && dream_.music >= 0 && !scene_quiet()) return dream_.music;  // the Succubus's theme
   if (loaded_quiet_) return 0;  // a game loaded in a save room: quiet until he leaves it
   if (mechanisms_.hush) return 0;  // the clock room stops the music
@@ -2854,7 +2857,7 @@ int Game::music_id() const {
 // The tunes kept as notes (sequence.h): the confessional's bells and the
 // librarian's.
 int Game::tune_id() const {
-  if (front_ || over_) return 0;
+  if (front_ || over_ || quiet_corridor(room_)) return 0;
   if (librarian_.here && librarian_.tune) return MU_LIBRARIAN;
   return confession_bells_ ? MU_CONFESSIONAL_BELLS : 0;
 }
@@ -3148,18 +3151,33 @@ bool Game::scene_quiet() const {
 
 std::string Game::warp_area() const {
   if (warp_.active) return WarpRoom::area(warp_.number);
-  if (!room_.loading_room || room_.stage != "wrp") return {};
-  // The corridor: the warp room it ends at, on the same level of the map.
+  return room_.loading_room ? corridor_area(room_) : std::string{};
+}
+
+// The warp room a corridor ends at, on the same level of the map.
+std::string Game::corridor_area(const Room& corridor) const {
+  if (corridor.stage != "wrp") return {};
   const auto wide = [](const Room& r) { return std::max(1, r.width / 16); };
   const auto tall = [](const Room& r) { return std::max(1, r.height / 16); };
   for (const Room& r : world_) {
-    if (r.stage != room_.stage || r.loading_room) continue;
-    if (r.map_x + wide(r) != room_.map_x && room_.map_x + wide(room_) != r.map_x) continue;
-    if (r.map_y + tall(r) <= room_.map_y || room_.map_y + tall(room_) <= r.map_y) continue;
+    if (r.stage != corridor.stage || r.loading_room) continue;
+    if (r.map_x + wide(r) != corridor.map_x && corridor.map_x + wide(corridor) != r.map_x) continue;
+    if (r.map_y + tall(r) <= corridor.map_y || corridor.map_y + tall(corridor) <= r.map_y) continue;
     for (const Room::Object& o : r.objects)
       if (o.name == "warp") return WarpRoom::area(o.params);
   }
   return {};
+}
+
+// It falls with the picture, and is out a frame before the room changes: the
+// change may hold the game up, and what is heard then is what was last set.
+int Game::music_leaving() const {
+  if (quiet_corridor(room_)) return 0;
+  if (transition_.phase != Transition::FADE_OUT || transition_.target < 0 ||
+      !quiet_corridor(world_[size_t(transition_.target)]))
+    return 128;
+  constexpr int kLast = 0xFF - transition::FADE_STEP;
+  return 128 * std::max(0, kLast - transition_.fade) / kLast;
 }
 
 int Game::music_volume() const {
@@ -3168,15 +3186,14 @@ int Game::music_volume() const {
   if (over_) return over_->volume(128 * level / 10);
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
   if (subs_.time_stop > 0) return 0;  // it plays on unheard while the stopwatch holds time
+  if (familiar_voice_.speaking()) return 128 * level / 10;
+  const int full = music_leaving() * level / 10;
   // A save room, a warp room and the map screen: the music at half its volume.
   const int half = (room_.save_room || warp_.active || map_screen_.active()) ? 2 : 1;
-  if (familiar_voice_.active())
-    return familiar_voice_.speaking() ? 128 * level / 10
-                                      : 128 * familiar_voice_.fade / FamiliarVoice::kFade * level / 10 / half;
-  if (const FamiliarSong& s = familiar_song_; s.in || s.out)
-    return 128 * (s.in ? s.in : s.out) / FamiliarSong::kFade * level / 10 / half;
-  if (music_hushed() && music_fade_ > 0) return 128 * music_fade_ / fade_frames_ * level / 10 / half;
-  return 128 * level / 10 / half;
+  if (familiar_voice_.active()) return full * familiar_voice_.fade / FamiliarVoice::kFade / half;
+  if (const FamiliarSong& s = familiar_song_; s.in || s.out) return full * (s.in ? s.in : s.out) / FamiliarSong::kFade / half;
+  if (scene_quiet() && music_fade_ > 0) return full * music_fade_ / kSceneFadeFrames / half;
+  return full / half;
 }
 
 void Game::reset() {
@@ -4146,11 +4163,10 @@ void Game::step_room(uint16_t pressed) {
   }
   // The scene stopping the music: what was playing fades out.
   {
-    const bool quiet = music_hushed();
+    const bool quiet = scene_quiet();
     if (quiet && !was_scene_quiet_ && last_music_ && !(dialogue_.voice_left > 0 && dialogue_.voice)) {
       fading_music_ = last_music_;
-      fade_frames_ = scene_quiet() ? kSceneFadeFrames : kLoadingFadeFrames;
-      music_fade_ = fade_frames_;
+      music_fade_ = kSceneFadeFrames;
     } else if (music_fade_ > 0) {
       --music_fade_;
     }
