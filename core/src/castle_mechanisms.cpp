@@ -19,6 +19,9 @@ namespace {
 
 using Kind = Mechanism::Kind;
 
+// The cannon's lever: how far below its middle the point it turns about lies
+// (4 px up from its lower end, in the middle of its foot), and how far it tips.
+constexpr int kLeverFoot = 16, kLeverTips = 0xC0;  // 17 degrees
 constexpr int kItemDrop = 0x80;          // make_drop: equipment from 0x80
 constexpr int ITEM_POT_ROAST = 0x43, ITEM_TURKEY = 0x45;
 constexpr int kSpecks = 64;              // each door's prims
@@ -331,6 +334,8 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       m.pic_set = true;
       m.pic_dx = -4;
       m.pic_dy = -20;
+      m.rotating = true;
+      m.pic_pivot_dy = kLeverFoot;
       m.z = 0x70;
       m.half_w = 4;
       m.half_h = 20;
@@ -1000,14 +1005,13 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       }
       case Kind::CannonLever:
         if (f.lab_cannon) m.hit_state = 0;
-        if (m.step == 1 && hit) { m.vx = -FX(4); m.step = 2; }
-        else if (m.step == 2) {  // knocked over by 4 px, once: it stays on its mount
-          m.x += m.vx;
-          m.vx = 0;
-          m.step = 3;
-        } else if (m.step == 3) {
-          cannon_fired = true;
-        }
+        if (m.step == 1 && hit) m.step = 2;
+        else if (m.step == 2) m.step = 3;
+        else if (m.step == 3) cannon_fired = true;
+        // Struck, it tips to the left about its foot, slowing as it goes.
+        // (The original's slides 4 px left whole, off its base; the owner's
+        // wish, Dec 29.)
+        if (m.step > 1) m.rotate -= (m.rotate + kLeverTips + 1) / 2;
         break;
       case Kind::Cannon:
         if (m.step == 1 && cannon_fired) {

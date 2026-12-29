@@ -3,6 +3,7 @@
 
 #include "requiem/game_tables.h"
 #include "requiem/widen.h"
+#include "requiem/boss_prize.h"
 #include "requiem/sound.h"
 #include "requiem/standin.h"
 #include "requiem/game.h"
@@ -964,6 +965,13 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
 void Game::keep_room_for_more() {
   constexpr size_t MORE = 512;
   if (enemies_.capacity() - enemies_.size() < MORE) enemies_.reserve(enemies_.size() + 2 * MORE);
+}
+
+// A boss's Life Max Up lies there, or its lights are still gathering.
+bool Game::boss_prize_waiting() const {
+  return std::any_of(enemies_.begin(), enemies_.end(), [](const Enemy& d) {
+    return !d.gone && (d.kind == EnemyKind::BossPrize || d.kind == EnemyKind::PrizeDrop) && (d.item & 0x7FFF) == prize::LIFE_VESSEL;
+  });
 }
 
 void Game::beat_everything() {
@@ -2631,7 +2639,7 @@ void Game::update_dop_fight() {
     enemies_.push_back(e);
   }
   if (dop_.record_due) status_.record(dop::DEFEAT_EVENT);
-  if (dop_.prize_due) enemies_.push_back(make_drop(prize::LIFE_VESSEL, dop_.x, dop_.y, true, false));
+  if (dop_.prize_due) enemies_.push_back(make_boss_prize(dop_.x, dop_.y));
 }
 
 void Game::despawn_object(int i) {
@@ -3970,7 +3978,7 @@ void Game::step_room(uint16_t pressed) {
     twin_.write_solids(room_);
     if (twin_.link.shake) { shake_.start(CameraShake::Small); twin_.link.shake = false; }
     if (twin_.prize_due)
-      enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + twin_.link.arena.prize_x, twin_.link.arena.prize_y, true, false));
+      enemies_.push_back(make_boss_prize(cam_x_ + twin_.link.arena.prize_x, twin_.link.arena.prize_y));
     if (twin_.won) {
       castle_flags_.lab_twins = true;
       status_.record(time_event::SLOGRA_GAIBON);
@@ -4064,9 +4072,7 @@ void Game::step_room(uint16_t pressed) {
     if (clock_meeting_.statue_due) mechanisms_.statue_aside[1] = !mechanisms_.statue_aside[1];
   }
   if (const auto cs = cutscenes_.find("bo5"); hip_meeting_.active() && cs != cutscenes_.end()) {
-    const bool lying = std::any_of(enemies_.begin(), enemies_.end(), [](const Enemy& d) {
-      return !d.gone && d.kind == EnemyKind::PrizeDrop && (d.item & 0x7FFF) == prize::LIFE_VESSEL;
-    });
+    const bool lying = boss_prize_waiting();
     hip_meeting_.update(fx_floor(player_.x), lying, cam_x_, cutscene_flags_, dialogue_.skip, cs->second);
     if (hip_meeting_.stop_x >= 0) {
       player_.x = fx_from_int(hip_meeting_.stop_x);
@@ -4376,7 +4382,7 @@ void Game::update_lib_demon_fight() {
   if (!lib_demon_.active) return;
   lib_demon_.update(fx_floor(player_.x), fx_floor(player_.y));
   if (lib_demon_.prize_due)
-    enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
+    enemies_.push_back(make_boss_prize(cam_x_ + 0x80, cam_y_ + 0x80));
   if (lib_demon_.won) {
     castle_flags_.lib_demon = true;
     status_.record(time_event::LESSER_DEMON);
@@ -4507,7 +4513,7 @@ void Game::update_kara_fight() {
     if (d.params == 1 && px + 8 > dx - 8) player_.x = fx_from_int(dx - 16) | (player_.x & 0xFFFF);
   }
   if (kara_.prize_due)
-    enemies_.push_back(make_drop(prize::LIFE_VESSEL, cam_x_ + 0x80, cam_y_ + 0x80, true, false));
+    enemies_.push_back(make_boss_prize(cam_x_ + 0x80, cam_y_ + 0x80));
   if (kara_.won) {
     castle_flags_.nz1_karasuman = true;
     status_.record(time_event::KARASUMAN);
@@ -4527,7 +4533,7 @@ void Game::update_hip_fight() {
     hip_prize_out_ = true;
     hip_.music = 0;
     castle_flags_.set(UpperFlag::Hippogryph);
-    enemies_.push_back(make_drop(prize::LIFE_VESSEL, PRIZE_X, PRIZE_Y, true, false));
+    enemies_.push_back(make_boss_prize(PRIZE_X, PRIZE_Y));
     // Maria's talk starts as it appears (hip_meeting.h), the first time only.
     const auto cs = cutscenes_.find("bo5");
     if (!castle_flags_.has(UpperFlag::MetMariaHip) && !dialogue_.active && cs != cutscenes_.end() && !cs->second.empty()) {
@@ -4538,9 +4544,7 @@ void Game::update_hip_fight() {
     }
   }
   if (hip_prize_out_) {
-    const bool lying = std::any_of(enemies_.begin(), enemies_.end(), [](const Enemy& d) {
-      return !d.gone && d.kind == EnemyKind::PrizeDrop && (d.item & 0x7FFF) == prize::LIFE_VESSEL;
-    });
+    const bool lying = boss_prize_waiting();
     if (!lying) {
       hip_prize_out_ = false;
       hip_.won = true;
@@ -4682,7 +4686,7 @@ void Game::update_lair() {
   if (lair_.has(LairFight::DOWN) && !lair_.has(LairFight::PRIZE)) {
     lair_.flags |= LairFight::PRIZE;
     status_.record(lair_.event);
-    enemies_.push_back(make_drop(prize::LIFE_VESSEL, lair_.prize_x, lair_.prize_y, true, false));
+    enemies_.push_back(make_boss_prize(lair_.prize_x, lair_.prize_y));
   }
   lair_.music = lair_.has(LairFight::PRIZE) ? -1 : lair_.has(LairFight::DYING) ? 0 : lair_.has(LairFight::AWAKE) ? lair_.theme : -1;
 }
@@ -5104,7 +5108,7 @@ void Game::update_scylla() {
   if (scylla_.wyrm_beaten) castle_flags_.scylla_wyrm = true;
   if (scylla_.prize_due) {
     scylla_.prize_due = false;
-    enemies_.push_back(make_drop(prize::LIFE_VESSEL, scylla::PRIZE_X, scylla::PRIZE_Y, true, false));
+    enemies_.push_back(make_boss_prize(scylla::PRIZE_X, scylla::PRIZE_Y));
   }
 }
 

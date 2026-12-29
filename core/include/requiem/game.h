@@ -989,6 +989,7 @@ private:
                  int hit_effect, bool from_right);
   void defeat_enemy(Enemy& e);
   void keep_room_for_more();  // in enemies_, for a frame
+  bool boss_prize_waiting() const;
   void spread_hit(const Enemy& body, const Enemy& struck, int attacker);
   void collect_drop(Enemy& d);
   void update_entities();

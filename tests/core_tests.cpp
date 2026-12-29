@@ -3011,7 +3011,7 @@ static void test_box_puzzle() {
 }
 
 // The laboratory's cannon (room 4): entered from the right, the lever takes
-// a hit, slides back and stops; the cannon fires (a shake, its kick), the
+// a hit and tips over a little; the cannon fires (a shake, its kick), the
 // shot flies left and, past x 112, blows the wall open for good. Entered
 // from the left, the lever can't be hit.
 static void test_lab_cannon() {
@@ -3054,7 +3054,7 @@ static void test_lab_cannon() {
   for (const Mechanism& k : m.list) if (k.kind == Mechanism::Kind::CannonWall) gone = false;
   CHECK(gone, "the wall's tiles are swapped open");
   for (const Mechanism& k : m.list)
-    if (k.kind == Mechanism::Kind::CannonLever) CHECK(fx_floor(k.x) == 198, "the lever gives 4 px and stays on its mount (%d)", fx_floor(k.x));
+    if (k.kind == Mechanism::Kind::CannonLever) CHECK(fx_floor(k.x) == 202 && k.rotate == -0xC0, "the lever tips to the left on its mount (%d, %d)", fx_floor(k.x), k.rotate);
 }
 
 // The laboratory's elevator buttons (room 22): a touch as he crosses one,
@@ -6414,7 +6414,7 @@ static void test_arena(bool have_tables) {
     g.beat_everything();
     g.step(InputFrame{0});
   }
-  for (const Enemy& e : g.enemies()) prize |= e.is_drop();
+  for (const Enemy& e : g.enemies()) prize |= e.kind == EnemyKind::BossPrize;
   run(g, 400, 0);  // the last of them burns down
   CHECK(g.status().recorded(LairFight::ARENA_EVENT) && prize && !find(EnemyKind::Minotaur) && !find(EnemyKind::Werewolf), "beaten: their prize (%d)", prize);
 }

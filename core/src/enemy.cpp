@@ -1,4 +1,5 @@
 #include "requiem/enemy.h"
+#include "requiem/boss_prize.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/hippogryph.h"
 #include "requiem/lair_fight.h"
@@ -153,6 +154,7 @@ const char* enemy_kind_name(EnemyKind k) {
     case EnemyKind::Waterfall: return "waterfall";
     case EnemyKind::WaterSheet: return "water_sheet";
     case EnemyKind::ChannelBits: return "channel_bits";
+    case EnemyKind::BossPrize: return "boss_prize";
     case EnemyKind::MedusaHead: return "medusa_head";
     case EnemyKind::SpearGuard: return "spear_guard";
     case EnemyKind::SpearGuardBlock: return "spear_guard_block";
@@ -7963,8 +7965,11 @@ int crawl(fx& x, fx& y, fx& vx, fx& vy, const EnemyContext& c, int state) {
 // 1 px a frame round floors, walls and ceilings; a guide point 16 px ahead
 // crawls the same way and, whenever its surface changes, the body turns
 // toward that surface's angle over 32 frames. Clinging to a flat ceiling it
-// spits now and then (1 in 32 a frame): the drop swells at its mouth, falls
-// and splashes into nine droplets. Beaten, it breaks into six pieces.
+// spits now and then (1 in 32 a frame): the drop leaves its mouth, swelling as
+// it falls, and splashes into nine droplets. Beaten, it breaks into six pieces.
+// (The original's drop hangs at the mouth for 17 frames while it swells, if
+// the body is quite upside down, and only then falls; the owner's wish, Dec
+// 29: it falls from the moment it is there.)
 
 const GameTable<int16_t> kSpittleGround("enemy.spittle_ground", 8);
 constexpr int kSurfaceAngle[] = {0x000, 0x800, 0xC00, 0x400};
@@ -8028,14 +8033,16 @@ void update_spittlebone(Enemy& e, EnemyContext& c) {
       }
       if ((e.crawl & 0x3F) == 1 && (c.rnd() & 0x1F) == 0) {  // on a flat ceiling: spit
         Enemy s = child(e, EnemyKind::Spit);
-        set_py(s, py(e) + 24);
+        const bool hanging = (e.rotate & 0xFFF) == 0x800;  // quite upside down: from the mouth itself
+        set_px(s, px(e) + (!hanging ? 0 : e.flip ? -3 : 3));
+        set_py(s, py(e) + (hanging ? 27 : 24));
+        s.vx = s.vy = 0;
         s.contact_damage = e.bite_damage;
         s.element = e.cycle;
         s.half_w = e.sub ? e.sub >> 8 : 4;
         s.half_h = e.sub ? e.sub & 0xFF : 4;
         s.hitbox_state = 1;
         s.flags = eflag::DESTROY_OFF;
-        s.anchor = e.rotate & 0xFFF;  // the body upside down: it swells at the mouth first
         spawn(c, s);
       }
       // The hitbox turns with the body: 16 px out from its feet.
@@ -8139,25 +8146,20 @@ void update_spittle_piece(Enemy& e, EnemyContext& c) {
 }
 
 void update_spit(Enemy& e, EnemyContext& c) {
+  constexpr int kWide = 0x100, kTall = 0x140, kSwells = 8;  // full size after 8 frames
   switch (e.step) {
     case 0:
       spittle_look(e, c, 0x52, 64);
       e.scale_x = e.scale_y = 0;
       e.timer = 0;
-      e.step = 1;
+      e.step = 2;
       [[fallthrough]];
-    case 1:
-      if (e.anchor == 0x800) {  // swelling at the mouth for 16 frames
-        e.scale_x += 16;
-        e.scale_y += 20;
-        if (++e.timer > 16) { e.timer = 0; e.step = 2; }
-      } else {
-        e.scale_x = 0x100;
-        e.scale_y = 0x140;
-        e.step = 2;
-      }
-      break;
     case 2:
+      if (e.timer < kSwells) {
+        ++e.timer;
+        e.scale_x = kWide * e.timer / kSwells;
+        e.scale_y = kTall * e.timer / kSwells;
+      }
       animate(e, kSpitFall);
       move(e);
       e.vy += FX(0.0625);
@@ -13881,6 +13883,7 @@ void Enemy::update(EnemyContext& c) {
     case EnemyKind::SiltLeech: update_silt_leech(*this, c); break;
     case EnemyKind::Waterfall: case EnemyKind::WaterSheet: update_waterfall(*this); break;
     case EnemyKind::ChannelBits: update_channel_bits(*this, c); break;
+    case EnemyKind::BossPrize: update_boss_prize(*this, c); break;
     case EnemyKind::MedusaHead: update_medusa_head(*this, c); break;
     case EnemyKind::SpearGuard: update_spear_guard(*this, c); break;
     case EnemyKind::SpearGuardBlock: update_spear_block(*this, c); break;

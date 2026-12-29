@@ -247,6 +247,8 @@ const Framebuffer* effect_picture_piece(int piece);
 void draw_enemy_wake(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 void draw_fireball_trail(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 bool draw_enemy_shape(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+// The lights before a boss's Life Max Up (render_boss_prize.cpp).
+void draw_boss_prize(Framebuffer& fb, const Enemy& e, const SpriteBank* bank, int cam_x, int cam_y);
 void draw_armor_lord_fire(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 // The warp rooms (warp_room.h, render_warp.cpp): the glow and the light over
 // it behind the room's tiles, the rocks before them, the white over it all;

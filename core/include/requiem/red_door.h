@@ -56,6 +56,7 @@ struct RedDoor {
   // same swing, cut from texture page 0x15 with palettes 0x232/0x233, and
   // shut until the Jewel of Open is active. Without it, walking into the door
   // once shows "Magically sealed" (once per visit: the entity's flag).
+  // Shut, its edge stands solid in the doorway with a blue glow added over it.
   bool sealed = false;
   // A sealed door may stand in the middle of its room: he opens it from either
   // side, is walked past it, and it shuts behind him. (Not Olrox's, which is

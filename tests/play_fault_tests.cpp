@@ -1,0 +1,289 @@
+// Faults the owner met while playing (Dec 29 2026), with made-up rooms and
+// pictures: the Spittle Bone's drops that hung in the air, the blue sealed
+// doors one could see through, the missing lights before a boss's Life Max Up,
+// and the cannon's lever that slid off its base.
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "requiem/boss_prize.h"
+#include "requiem/enemy.h"
+#include "requiem/framebuffer.h"
+#include "requiem/game.h"
+#include "requiem/game_tables.h"
+#include "requiem/import_gfx.h"
+#include "requiem/lair_fight.h"
+#include "requiem/red_door.h"
+#include "requiem/room.h"
+#include "requiem/sfx_ids.h"
+#include "requiem/sprites.h"
+
+using namespace rq;
+namespace fs = std::filesystem;
+
+static int g_failures = 0;
+#define CHECK(cond, ...)                                          \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      ++g_failures;                                               \
+      std::printf("FAIL %s:%d: %s  ", __FILE__, __LINE__, #cond); \
+      std::printf(__VA_ARGS__);                                   \
+      std::printf("\n");                                          \
+    }                                                             \
+  } while (0)
+
+// A room of 16 x 16 tiles: rock above row `top` and from row 12 on; he starts
+// at tile `at`.
+static Room hall(const char* stage, int top = 1, int at = 12) {
+  std::string text = "name t\n---\n";
+  for (int y = 0; y < 16; ++y) {
+    std::string row(16, y < top || y >= 12 ? '#' : '.');
+    if (y == 11) row[size_t(at)] = 'P';
+    text += row + "\n";
+  }
+  Room r;
+  std::string err;
+  CHECK(parse_room_text(text, r, err), "%s", err.c_str());
+  r.stage = stage;
+  r.id = std::string(stage) + "_90";
+  return r;
+}
+
+// A bank of made-up pictures for a game, with a set for each effect page.
+static SpriteBank& pictures(Game& g) {
+  const fs::path dir = fs::temp_directory_path() / "requiem_play_fault_test";
+  fs::create_directories(dir);
+  write_index_set((dir / "speck.isprites").string(), {{}, {{0, 0, 1, 1, 0, {1}}}});
+  std::string err;
+  CHECK(g.load_sprite_sets(dir.string(), err) && g.sprite_bank(), "%s", err.c_str());
+  return *const_cast<SpriteBank*>(g.sprite_bank());
+}
+static SpriteSet::Part plain(int w, int h, int palette) { return {0, 0, w, h, palette, std::vector<uint8_t>(size_t(w * h), 1)}; }
+
+// ---- the Spittle Bone's drop ----
+
+static void test_drop_falls_at_once() {
+  const Room r = hall("nz0");
+  std::vector<Enemy> made;
+  EnemyContext c;
+  c.room = &r;
+  c.spawned = &made;
+  c.random = [] { return 0; };  // it spits whenever it may
+  for (const bool flip : {false, true}) {
+    // Crawling along the ceiling, quite upside down.
+    Enemy bone = make_enemy(EnemyKind::Spittlebone, 128, 16);
+    bone.step = 2;
+    bone.crawl = 1;
+    bone.rotate = 0x800;
+    bone.flip = flip;
+    made.clear();
+    int from_x = 0, from_y = 0;
+    for (int k = 0; k < 200 && made.empty(); ++k) {
+      from_x = fx_floor(bone.x);
+      from_y = fx_floor(bone.y);
+      bone.crawl = 1;
+      bone.rotate = 0x800;
+      bone.x = fx_from_int(128);
+      bone.y = fx_from_int(16);
+      bone.vx = bone.vy = 0;
+      bone.update(c);
+    }
+    const auto spit = std::find_if(made.begin(), made.end(), [](const Enemy& e) { return e.kind == EnemyKind::Spit; });
+    CHECK(spit != made.end(), "it spits");
+    if (spit == made.end()) continue;
+    Enemy drop = *spit;
+    CHECK(std::abs(fx_floor(drop.x) - fx_floor(bone.x)) == 3 && fx_floor(drop.y) - fx_floor(bone.y) == 27,
+          "from its mouth (%d, %d of %d, %d)", fx_floor(drop.x), fx_floor(drop.y), from_x, from_y);
+    // Every frame a sixteenth of a pixel a frame faster, from the first on.
+    const fx top = drop.y;
+    bool falls = true;
+    for (int n = 1; n <= 30; ++n) {
+      drop.update(c);
+      falls &= drop.y - top == FX(1.0 / 16) * (n * (n - 1) / 2);
+      if (n == 2) CHECK(drop.y > top, "falling by its second frame");
+      if (n == 8) CHECK(drop.scale_x == 0x100 && drop.scale_y == 0x140, "whole after 8 frames (%x, %x)", drop.scale_x, drop.scale_y);
+    }
+    CHECK(falls, "never waiting on the way (%d px in 30 frames)", fx_floor(drop.y) - fx_floor(top));
+    int frames = 0;
+    for (; frames < 200 && drop.step != 3; ++frames) drop.update(c);
+    CHECK(drop.step == 3 && fx_floor(drop.y) >= 12 * 16, "and splashes on the floor");
+  }
+}
+
+// ---- the blue sealed doors ----
+
+static void test_sealed_door_is_solid() {
+  constexpr uint16_t kLeaf = 0x0010, kGlow = 0x8000 | 8 << 10, kRim = 0x03E0;
+  for (const char* stage : {"nz0", "no0", "dai", "no2"})
+    for (const int params : {0, 0x100}) {
+      Room r = hall(stage, 6);
+      r.objects.push_back({"sealed_door", 136, 97, params});
+      Game g;
+      g.set_view_width(256);
+      g.set_room(r);
+      SpriteBank& b = pictures(g);
+      auto& set = b.sets[std::string(stage) + "_sealed_door"];
+      const bool glows = std::string(stage) != "no2";
+      set.frames = {{}, {plain(80, 72, 0x232)}};
+      if (glows) {
+        // Its glow: see-through but for a line down its middle, solid at the rim.
+        SpriteSet::Part strip = plain(16, 72, 0x233);
+        for (int y = 0; y < 72; ++y) for (int x = 0; x < 16; ++x) strip.index[size_t(y * 16 + x)] = x == 0 ? 2 : x == 8 || x == 1 ? 1 : 0;
+        set.frames.push_back({strip});
+      }
+      b.palettes.palettes[0x232] = {0, kLeaf};
+      for (int k = 0; k < 4; ++k) b.palettes.palettes[0x233 + k] = {0, kGlow, kRim};
+      for (int k = 0; k < 5; ++k) g.step(InputFrame{0});
+      CHECK(g.red_doors().size() == 1 && g.red_doors()[0].step == RedDoor::Closed, "%s: shut", stage);
+      const RedDoor& d = g.red_doors()[0];
+      Framebuffer with, without;
+      g.render(with);
+      const auto kept = set.frames;
+      set.frames = {{}};
+      g.render(without);
+      set.frames = kept;
+      // Its edge fills the six columns about it, top to bottom, unmixed.
+      const uint32_t leaf = psx_rgb(kLeaf);
+      const int dx = d.x - g.camera_x(), dy = d.y - g.camera_y();
+      int solid = 0, lit = 0;
+      for (int y = dy - 31; y < dy + 31; ++y)
+        for (int x = dx - 3; x < dx + 3; ++x) {
+          const uint32_t c = with.get(x, y);
+          solid += std::abs(red(c) - red(leaf)) <= 2 && green(c) == 0 && blue(c) == 0;
+          lit += std::abs(red(c) - red(leaf)) <= 2 && blue(c) == blue(psx_rgb(kGlow));
+        }
+      CHECK(solid + lit == 6 * 62, "%s %x: a solid door (%d of %d px)", stage, params, solid + lit, 6 * 62);
+      CHECK(lit == (glows ? 62 : 0), "%s %x: its glow added over it (%d)", stage, params, lit);
+      if (glows) {
+        const uint32_t back = without.get(dx - 7, dy), over = with.get(dx - 7, dy);
+        CHECK(blue(over) == std::min(255, blue(back) + blue(psx_rgb(kGlow))) && red(over) == red(back), "%s: and beside it, whole", stage);
+        CHECK(with.get(dx - 8, dy) == psx_rgb(kRim), "%s: what isn't see-through in it is solid", stage);
+      }
+      // Opening, only the leaf is left.
+      const_cast<RedDoor&>(d).actor_open();
+      for (int k = 0; k < 34; ++k) g.step(InputFrame{0});
+      g.render(with);
+      CHECK(d.step == RedDoor::PassThrough && with.get(dx - 8, dy) != psx_rgb(kRim), "%s: open, no glow", stage);
+    }
+}
+
+// ---- before the Life Max Up ----
+
+static void test_boss_prize() {
+  using namespace boss_prize;
+  CHECK(fx_floor(ring_radius(0)) == 123 && ring_radius(21) == FX(68.53125) && ring_radius(22) - ring_radius(23) == FX(0.1875),
+        "a ring comes in fast, then slowly");
+  CHECK(fx_floor(ring_radius(RING_LASTS - 1)) == 8 && fx_floor(ring_radius(RING_LASTS)) == 7, "and goes out under 8 px (%d, %d)",
+        fx_floor(ring_radius(RING_LASTS - 1)), fx_floor(ring_radius(RING_LASTS)));
+  CHECK(glow_size(344) == 0 && glow_size(345) == 8 && glow_size(357) == 248 && glow_size(358) == 216 && glow_size(366) > 0 && glow_size(367) == 0,
+        "the glow grows as they go, then closes (%d %d %d)", glow_size(345), glow_size(357), glow_size(358));
+  const auto lights = [](int frame) {
+    FxList l;
+    show(l, 128, 128, frame, true);
+    return int(l.prims.size());
+  };
+  CHECK(lights(0) == 0 && lights(1) == 48 && lights(3) == 72 && lights(13) == 192 && lights(200) == 192, "eight rings of 24 (%d %d %d)", lights(1), lights(3), lights(13));
+  CHECK(lights(356) == 24 && lights(357) == 0, "then the glow alone (%d)", lights(356));
+
+  // In a game: its sound once, then the prize, 4 px higher; taken, it counts.
+  Game g;
+  g.set_view_width(256);
+  Room r = hall("bo2");
+  g.set_room(r);
+  for (int k = 0; k < 5; ++k) g.step(InputFrame{0});
+  g.take_sound_events();
+  g.add_entity(make_boss_prize(64, 100));
+  const auto find = [&](EnemyKind kind) -> const Enemy* {
+    for (const Enemy& e : g.enemies()) if (e.kind == kind && !e.gone) return &e;
+    return nullptr;
+  };
+  int heard = 0, frames = 0, seen = 0;
+  Framebuffer fb, bare;
+  g.render(bare);
+  while (frames < 1000 && !find(EnemyKind::PrizeDrop)) {
+    g.step(InputFrame{0});
+    ++frames;
+    for (int id : g.take_sound_events()) heard += (id & 0xFFFF) == sfx::BOSS_DEFEATED;
+    if (frames % 40) continue;
+    const uint64_t before = g.state_hash();
+    g.render(fb);
+    CHECK(g.state_hash() == before, "drawing leaves the game alone");
+    int differ = 0;
+    for (int y = 20; y < 200; ++y) for (int x = 0; x < 160; ++x) differ += fb.get(x, y) != bare.get(x, y);
+    seen += differ > 50;
+  }
+  CHECK(heard == 1, "its sound, once (%d)", heard);
+  CHECK(frames == LENGTH + 1, "%d frames later", frames);
+  CHECK(seen >= 8, "the lights are seen (%d of 9 pictures)", seen);
+  const Enemy* p = find(EnemyKind::PrizeDrop);
+  CHECK(p && !find(EnemyKind::BossPrize) && (p->item & 0x7FFF) == prize::LIFE_VESSEL && fx_floor(p->x) == 64 && fx_floor(p->y) == 96,
+        "the Life Max Up in its place");
+  const int most = g.status().hp_max;
+  for (int k = 0; k < 400 && g.status().hp_max == most; ++k) g.step(InputFrame{BTN_LEFT});
+  CHECK(g.status().hp_max == most + 5, "and it can be taken (%d, %d)", most, g.status().hp_max);
+}
+
+// ---- the cannon's lever ----
+
+static void test_lever_pivots() {
+  static const Tileset kNoTiles;
+  Room r = hall("nz0", 0, 14);
+  r.fg.assign(256, 0);  // (its works are drawn among a room's pictures)
+  r.tiles = &kNoTiles;
+  r.objects.push_back({"cannon_wall", 128, 128, 0});
+  r.objects.push_back({"cannon", 152, 120, 0});
+  r.objects.push_back({"cannon_lever", 202, 136, 0});
+  for (int k = 0; k < 3; ++k) r.objects[size_t(k)].slot = k;
+  Game g;
+  g.set_view_width(256);
+  g.set_room(r);
+  SpriteBank& b = pictures(g);
+  auto& lab = b.sets["nz0_lab"].frames;
+  lab.resize(9);
+  lab[6] = {plain(8, 40, 0x232)};
+  b.palettes.palettes[0x232] = {0, 0x03FF};
+  const uint32_t ink = psx_rgb(0x03FF);
+  for (int k = 0; k < 5; ++k) g.step(InputFrame{0});
+  // The middle of what is drawn on a row (0 to 39 down the upright lever).
+  Framebuffer fb;
+  const auto middle = [&](int row) {
+    int sum = 0, n = 0;
+    for (int x = 0; x < fb.width(); ++x)
+      if (fb.get(x, 116 + row - g.camera_y()) == ink) { sum += x + g.camera_x(); ++n; }
+    return n ? sum / n : -1;
+  };
+  g.render(fb);
+  CHECK(std::abs(middle(1) - 202) <= 1 && std::abs(middle(36) - 202) <= 1, "it stands upright (%d, %d)", middle(1), middle(36));
+  Mechanisms& ms = const_cast<Mechanisms&>(g.mechanisms());
+  ms.attack(Rect{196, 120, 12, 30}, 10, 16);
+  int last = 1000;
+  bool one_way = true, foot = true;
+  for (int k = 0; k < 40; ++k) {
+    g.step(InputFrame{0});
+    g.render(fb);
+    foot &= std::abs(middle(36) - 202) <= 2;  // (the shot shakes the picture)
+    one_way &= middle(4) <= last + 2;
+    last = middle(4);
+  }
+  CHECK(foot, "struck, its foot stays where it was (%d)", middle(36));
+  CHECK(one_way && last <= 196 && last >= 186, "and its top goes over a little to the left (%d)", last);
+  bool wall = true;
+  for (int k = 0; k < 60 && wall; ++k) {
+    g.step(InputFrame{0});
+    wall = !g.castle_flags().lab_cannon;
+  }
+  CHECK(!wall, "the cannon still opens the wall");
+}
+
+int main() {
+  test_drop_falls_at_once();
+  test_sealed_door_is_solid();
+  test_boss_prize();
+  test_lever_pivots();
+  if (g_failures) std::printf("%d failure(s)\n", g_failures);
+  else std::printf("play fault tests passed\n");
+  return g_failures ? 1 : 0;
+}
