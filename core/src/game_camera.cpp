@@ -107,6 +107,7 @@ void Game::settle_camera() {
   for (CameraLock& c : camera_locks_)
     if (c.pan) cam_bounds_ = c.to, c.pan = 0;
   update_camera(true);
+  spawn_objects(false);  // what the settled view shows and the first didn't, now and not a frame into play
 }
 
 // Whether the view stays level with him as he rises: as the wolf, in the
