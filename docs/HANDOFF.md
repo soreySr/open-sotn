@@ -76,6 +76,28 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the eleventh run** (Dec 29, 8:09: no crash, 27 of 27 with the disc,
+  **0 faults** in both passes, 342 rooms, 16 relics; both passes reached the
+  reversed castle; nz1_11, no3_12 and np3_12 no longer trap him; Granfaloon and the
+  18 rooms seen again). Helps went up, 17 to 26; what was found is the test
+  player's own, and nothing in the game was changed for it:
+  - Seven helps (nch_03, no2_11, cat_00, 06, 07, 15, 16): come in low as the bat, he
+    was set down again as himself 17 px inside the floor and hung there. A player
+    can't get there: turned back or struck out of bat, mist or wolf, low and on both
+    sides of a doorway, he always gets up (`test_up_from_the_floor_again`).
+    `to_port` now tries the next spot (`in_the_floor`).
+  - cat_11's left wall: down and attack pressed in the same frame strike standing,
+    so its low half was never hit. It crouches first now
+    (`test_wall_in_two_halves`).
+  - The Long Library's demon met twice in the tenth run: the test player gave the
+    killing blow from the door, before the fight is on, and its end only counts with
+    Alucard in the arena (as in the original's code). He goes in first now
+    (`test_boss_in_its_arena`).
+  The other helps: with what he has or the Leap Stone he gets through by the
+  planner's word; the doors of no3_16 and no0_09 open from elsewhere; the
+  librarian's relic costs gold; nch_09's left end is the owner's own room (nothing
+  found that opens it). cen_02 wasn't entered. A twelfth run would only show whether
+  those helps go.
 - **After the tenth run** (Dec 29, 1:20: no crash, 27 of 27 with the disc, 5
   faults, 324 rooms, 16 relics, 17 helps; both passes reached the reversed castle;
   the arena, both of Maria's talks and the Soul of Bat went by themselves). All

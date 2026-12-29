@@ -364,16 +364,31 @@ struct Route {
     };
   }
 
+  // Set down too low, where only the bat or the mist had room, himself he hangs
+  // in the floor and can't stir. (No one gets there by turning back.)
+  bool in_the_floor() const {
+    if (g.player().state == PlayerState::Stuck) return true;
+    const int x = std::clamp(px(g), 0, g.room().pixel_width() - 1);
+    const uint32_t e = classify(g.room(), x, py(g) + 14).effects;
+    return himself_again() && (e & fx_bits::SOLID) && !(e & (fx_bits::FROM_ABOVE | fx_bits::FROM_BELOW));
+  }
+  bool himself_again() const {
+    const PlayerState s = g.player().state;
+    return s == PlayerState::Stand || s == PlayerState::Walk || s == PlayerState::Fall || s == PlayerState::Jump;
+  }
+
   bool to_port(const Port& p) {
     // (He may have come in low, as bat or mist, right at the edge: himself he
     // needs more room there, or he is out again.)
     const int in = p.x < g.world_room(p.room).pixel_width() / 2 ? 1 : -1;
     for (const auto& [dx, dy] : {std::pair<int, int>{0, 0}, {0, -17}, {10, 0}, {10, -17}, {24, -17}}) {
       put_in(g, p.room, p.x + in * dx, p.y + dy);
-      if (settle() && g.room_index() == p.room) return true;
+      if (settle() && g.room_index() == p.room && !in_the_floor()) return true;
       if (over()) return false;
     }
-    return false;
+    // (No better place for him there: as he came.)
+    put_in(g, p.room, p.x, p.y);
+    return settle() && g.room_index() == p.room;
   }
 
   int add_port(const std::string& how) {
@@ -407,6 +422,17 @@ struct Route {
       step(std::abs(off) < 8 ? 0 : off < 0 ? BTN_LEFT : BTN_RIGHT);
     }
     if (!alive()) { note("no boss comes in " + g.room().id); return; }
+    // (Seen from the door, its fight may not be on yet: the Lesser Demon can't
+    // be struck, and its end doesn't count, until he is well inside.)
+    if (g.lib_demon().active && !(g.lib_demon().flags & lib_fight::ON)) {
+      const auto on = [&] { return (g.lib_demon().flags & lib_fight::ON) != 0; };
+      if (go(at(lib_fight::LOCK_X, lib_fight::LOCK_Y, 0x60, 0x40), 6) != Got::There && !on()) {
+        if (!inside()) return;
+        note("sets him down inside for the fight in " + g.room().id);
+        put_in(g, port.room, lib_fight::DEMON_X + 0x60, lib_fight::DEMON_Y);
+      }
+      for (int k = 0; k < 600 && !on() && g.room_index() == port.room; ++k) step();
+    }
     const bool richter = g.room().stage == "bo6";
     story("Meets the boss of " + where());
     if (!richter)
@@ -489,7 +515,10 @@ struct Route {
       const uint16_t face = o.x < px(g) ? BTN_LEFT : BTN_RIGHT;
       step(face);
       for (int n = 0; wall && n < 12 && std::abs(o.x - px(g)) > 24; ++n) step(face);
-      for (int n = 0; n < 24 && !changed(); ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | (k % 8 > 3 ? BTN_DOWN : 0)));
+      // (Down first: with both at once he strikes standing, and a wall's low half stays.)
+      const uint16_t low = k % 8 > 3 ? BTN_DOWN : 0;
+      for (int n = 0; low && n < 12 && !changed(); ++n) step(low);
+      for (int n = 0; n < 24 && !changed(); ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | low));
     }
     for (int k = 0; k < 120 && !changed(); ++k) step(o.x < px(g) ? BTN_LEFT : BTN_RIGHT);
     for (int k = 0; k < 60 && !changed(); ++k) step();
@@ -584,6 +613,7 @@ struct Route {
         if (go(at(o.x, o.y, 26, 24)) == Got::There || go(at(o.x, o.y, 30, 40)) == Got::There)
           for (int k = 0; k < 5; ++k) {
             step(o.x < px(g) ? BTN_LEFT : BTN_RIGHT);
+            for (int n = 0; k % 2 && n < 12; ++n) step(BTN_DOWN);
             for (int n = 0; n < 26; ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | (k % 2 ? BTN_DOWN : 0)));
           }
       }
@@ -659,7 +689,7 @@ struct Route {
     }
 
     // The ways out.
-    note("from " + r.id + " " + std::to_string(port.x) + "," + std::to_string(port.y) + ": " + std::to_string(all.places()) + " places, " + std::to_string(all.exits().size()) + " ways out" + (all.cut_short() ? " (search cut short)" : ""));
+    note("from " + r.id + " " + std::to_string(port.x) + "," + std::to_string(port.y) + ": " + std::to_string(all.places()) + " places, " + std::to_string(all.exits().size()) + " ways out" + (all.cut_short() ? " (search cut short)" : "") + (all.places() < 2 ? std::string(" (he is ") + player_state_name(g.player().state) + " at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + (held(g) ? ", held)" : ")") : ""));
     for (const Exit& e : all.exits()) {
       if (over()) return;
       Opening o{e.dir_x, e.dir_y, 0, 0};

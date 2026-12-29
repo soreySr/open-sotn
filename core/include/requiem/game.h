@@ -331,6 +331,7 @@ class Game {
   void beat_everything();
   Status& status_mut() { return status_; }
   const CastleFlags& castle_flags() const { return castle_flags_; }
+  const LibDemonFight& lib_demon() const { return lib_demon_; }
   // Puts the player at a room position, falling, at rest (tests and debugging).
   void place_player(int x, int y) { player_.x = fx_from_int(x); player_.y = fx_from_int(y); player_.vx = player_.vy = 0; player_.state = PlayerState::Fall; }
   void set_castle_flags(const CastleFlags& f) { castle_flags_ = f; }

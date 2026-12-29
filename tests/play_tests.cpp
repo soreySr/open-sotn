@@ -446,6 +446,111 @@ static void test_bosses_who_take_their_time() {
   }
 }
 
+// The Lesser Demon is seen from outside its arena, where its end wouldn't
+// count: he goes in to it first.
+static void test_boss_in_its_arena() {
+  Room a = box("lib_00", 5, 3, 0, 0), b = box("lib_01", 1, 3, 5, 0);
+  fill(a, 0, 43, 80, 48, col::BLOCK);
+  fill(b, 0, 43, 16, 48, col::BLOCK);
+  fill(a, 79, 39, 80, 43, 0);
+  fill(b, 0, 39, 1, 43, 0);
+  fill(a, 44, 40, 46, 43, col::BLOCK);  // over a step, on the way there
+  a.spawn_tx = 50;
+  a.spawn_ty = 42;
+  a.objects.push_back(thing("lib_id_41", 512, 640));
+  Game g;
+  g.set_world({a, b}, 0);
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "", keep);
+  CHECK(count(Finding::Story, "Meets the boss") == 1 && g.castle_flags().lib_demon && r.rooms == 2, "the Lesser Demon: met once and beaten (%d rooms):%s", r.rooms, all_of_it().c_str());
+}
+
+// The Catacombs' wall goes in two halves, the low one only by low blows.
+static void test_wall_in_two_halves() {
+  Room a = box("cat_11", 2, 2, 1, 0), b = box("cat_09", 1, 1, 0, 0);
+  fill(a, 0, 10, 32, 30, col::BLOCK);
+  fill(b, 0, 10, 16, 16, col::BLOCK);
+  fill(a, 0, 1, 4, 10, col::BLOCK);
+  fill(a, 0, 7, 2, 10, 0);
+  fill(b, 15, 7, 16, 10, 0);
+  a.spawn_tx = 10;
+  a.spawn_ty = 8;
+  a.objects.push_back(thing("secret_wall_left", 32, 96));
+  Game g;
+  g.set_world({a, b}, 0);
+  found.clear();
+  play_route(g, Speed{true}, "", keep);
+  CHECK(g.castle_flags().has(UpperFlag::CryptWall0), "both halves of the wall broken:%s", all_of_it().c_str());
+}
+
+// Come in low as the bat, he is set down again where he can stand.
+static void test_back_to_a_low_way_in() {
+  Room a = box("no0_01", 1, 1, 0, 0), b = box("no0_02", 2, 1, 1, 0), c = box("no0_03", 1, 1, 3, 0);
+  fill(a, 13, 1, 16, 12, col::BLOCK);
+  fill(a, 13, 12, 16, 14, 0);
+  fill(b, 0, 1, 3, 12, col::BLOCK);
+  fill(b, 0, 12, 1, 14, 0);
+  door_right(b);
+  door_left(c);
+  a.spawn_tx = 6;
+  Game g;
+  Relics q;
+  for (const int k : {0, 1, 7, 8}) q.obtain(k);  // the bat and the mist
+  g.set_world({a, b, c}, 0);
+  g.set_relics(q);
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "", keep);
+  CHECK(r.rooms == 3 && r.helps == 0, "in by a low gap and on (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
+}
+
+// Turned back or struck out of his other shapes, low over the floor and on
+// either side of a doorway, he always gets up again and can walk on.
+static void test_up_from_the_floor_again() {
+  int tries = 0, down = 0;
+  for (const uint16_t form : {BTN_BAT, BTN_MIST, BTN_WOLF})
+    for (int how = 0; how < 3; ++how)  // by himself, struck from the one side, from the other
+      for (int side = 0; side < 2; ++side)
+        for (int in = 2; in < 60; in += 6)
+          for (const uint16_t dir : {uint16_t(0), uint16_t(BTN_LEFT), uint16_t(BTN_RIGHT)}) {
+            Room a = box("no0_01", 1, 1, 0, 0), b = box("no0_02", 2, 1, 1, 0);
+            door_right(a);
+            door_left(b);
+            Game g;
+            Relics all;
+            for (int k = 0; k < 32; ++k) all.obtain(k);
+            g.set_world({a, b}, side);
+            g.set_relics(all);
+            g.place_player(side ? in : 256 - in, 199);
+            const auto run = [&](uint16_t held, int frames) {
+              for (int k = 0; k < frames; ++k) {
+                g.mutable_player().invincible_timer = 0;
+                g.mutable_status().mp = g.mutable_status().mp_max = 999;
+                g.step(InputFrame{held});
+              }
+            };
+            const auto other = [&] {
+              const PlayerState s = g.player().state;
+              return s == PlayerState::Bat || s == PlayerState::Mist || s == PlayerState::Wolf;
+            };
+            run(0, 20);
+            run(form, 1);
+            run(0, 50);
+            if (!other()) continue;
+            run(uint16_t(dir | (form == BTN_WOLF ? 0 : BTN_DOWN)), 40 + in % 7 * 3);
+            if (how) g.hit_player(how == 1);
+            else run(form, 1);
+            run(0, 150);
+            if (other()) continue;  // (going through the door just then)
+            ++tries;
+            const int x = px(g), y = py(g);
+            run(BTN_LEFT, 20);
+            const int left = std::abs(px(g) - x);
+            run(BTN_RIGHT, 40);
+            if (y > 200 || left + std::abs(px(g) - x) < 4) ++down;
+          }
+  CHECK(tries > 300 && down == 0, "%d of %d times he stays down", down, tries);
+}
+
 // The librarian's talk takes hold of him at the door: the route buys his relic
 // all the same, and gets out again to use it.
 static void test_library_route() {
@@ -860,6 +965,10 @@ int main() {
   test_lift_route();
   test_sealed_door_route();
   test_bosses_who_take_their_time();
+  test_boss_in_its_arena();
+  test_wall_in_two_halves();
+  test_back_to_a_low_way_in();
+  test_up_from_the_floor_again();
   test_up_through_the_floor();
   test_up_by_wing();
   test_talk_that_holds_him();
