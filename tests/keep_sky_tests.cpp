@@ -189,13 +189,14 @@ static void test_clouds() {
   const uint32_t moon = bare.at(125, 61);
   CHECK(bare.at(20, 100) == kSky && moon != kSky, "a violet sky and a moon (%08x %08x)", bare.at(20, 100), moon);
   const Spot disc = spot(bare.fb, moon);
-  CHECK(std::abs(disc.x - 125) < 1.5 && std::abs(disc.y - 61) < 1.5, "the moon's middle (%g, %g)", disc.x, disc.y);
+  // (Its middle is at 61, but the rows above PLAY_TOP are never shown.)
+  CHECK(std::abs(disc.x - 125) < 1.5 && std::abs(disc.y - 66) < 1.5, "the middle of what shows of the moon (%g, %g)", disc.x, disc.y);
 
   // One sheet at a time: overhead it hangs down to the horizon's upper edge,
   // below it rises to the lower one; between them the bare sky.
   auto rows = [](const View& v, int x) {
     std::pair<int, int> n{0, 0};
-    for (int y = 0; y < 240; ++y)
+    for (int y = PLAY_TOP; y < PLAY_BOTTOM; ++y)
       if (v.at(x, y) != kSky) ++(y < 160 ? n.first : n.second);
     return n;
   };
@@ -203,8 +204,8 @@ static void test_clouds() {
   const auto over = rows(View(r), 225);
   set_clouds(0, 1);
   const auto under = rows(View(r), 225);
-  CHECK(over.first > 90 && over.first < 130 && over.second == 0, "the sheet overhead (%d, %d rows)", over.first, over.second);
-  CHECK(under.first == 0 && under.second > 20 && under.second < 60, "the sheet below (%d, %d rows)", under.first, under.second);
+  CHECK(over.first > 70 && over.first < 110 && over.second == 0, "the sheet overhead (%d, %d rows)", over.first, over.second);
+  CHECK(under.first == 0 && under.second > 7 && under.second < 47, "the sheet below (%d, %d rows)", under.first, under.second);
   set_clouds(1, 1);
   View both(r);
   bool gaps = false;
@@ -261,6 +262,7 @@ static void test_clouds() {
     if (clear) continue;
     set_clouds(0, 0);
     View m(r, ORIGINAL_SCREEN_W, dir.string());
+    m.frame();  // (past the room's first look, which stays for a frame of play)
     const uint32_t one = m.at(125, 61);
     m.frame();
     const uint32_t two = m.at(125, 61);

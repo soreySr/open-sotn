@@ -10,6 +10,12 @@ namespace rq {
 // whatever the picture's shape.
 constexpr int ORIGINAL_SCREEN_W = 256;
 constexpr int SCREEN_H = 240;
+// The rows of it the original draws while playing: its drawing area leaves
+// out the first 20 and the last 13 (decomp: dra/42398.c, func_800E34DC, 207
+// rows from the 20th), so its rooms and scenery have nothing fit to be seen
+// there. Those rows are black (Game::render), as the sides are beyond a
+// room's ends. The HUD, the talks and the message boxes all lie inside.
+constexpr int PLAY_TOP = 20, PLAY_BOTTOM = 227;
 
 // The picture itself is SCREEN_H tall and as wide as its aspect ratio asks
 // (square pixels), never narrower than the original's 256. The default is

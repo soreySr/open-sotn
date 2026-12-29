@@ -593,6 +593,23 @@ class Game {
   void spawn_room_enemies();
   void start_room_scenery();
   void spawn_objects(bool entering);
+  void step_room(uint16_t pressed);  // the parts of step(): what the room does,
+  void step_rest(bool is_bat, bool sitting);  // and the frame's end
+  // What a room just entered looks like once its objects have had their
+  // first frame, drawn until they have it (game_first_look.cpp).
+  struct FirstLook;
+  struct FirstLookParts;
+  std::shared_ptr<FirstLook> first_look_;
+  struct FirstLookShown {
+    explicit FirstLookShown(const Game& game);
+    ~FirstLookShown();
+    FirstLookShown(const FirstLookShown&) = delete;
+    Game& g;
+    void trade();
+  };
+  void take_first_look(int frames_ahead);  // how many frames from now that first frame comes
+  void leave_first_look();                 // a frame of play begins
+  bool looking_ahead_ = false;             // while it is being made: no blows, no experience
   void spawn_object(int i);
   void despawn_object(int i);
   void update_lightning();

@@ -411,6 +411,7 @@ void Game::step_room_transition() {
       spawn_objects(true);
       settle_camera();
       settle_familiar();
+      take_first_look(1 + transition::BLACK_FRAMES + (t.white ? 1 : (0xFF + transition::FADE_STEP - 1) / transition::FADE_STEP));
       t.phase = Transition::BLACK;
       t.timer = transition::BLACK_FRAMES;
       return;
@@ -1862,9 +1863,21 @@ void Game::start_room_scenery() {
 void Game::spawn_object(int i) {
   const Room::Object& o = room_.objects[size_t(i)];
   if (o.mode == 0x8000) return;
-  const int slot = (o.slot >= 0 && o.slot < 256) ? o.slot : 256 + i;
-  const int owner = slot_owner_[size_t(slot)];
+  int slot = (o.slot >= 0 && o.slot < 256) ? o.slot : 256 + i;
+  int owner = slot_owner_[size_t(slot)];
   if (owner == i) return;
+  // Candles far enough apart share a slot, since the original's window never
+  // holds both. A wider picture's can: the second would be missing, so each
+  // has a slot of its own unless the original's window has them both too.
+  const auto candle = [](const Room::Object& c) { return c.name == "breakable" || c.name == "candle_table"; };
+  const auto near = [&](const Room::Object& c) {
+    return c.x >= cam_x_ - 0x40 && c.x <= cam_x_ + 0x140 && c.y >= cam_y_ - 0x40 && c.y <= cam_y_ + 0x120;
+  };
+  if (const Room::Object* other = owner >= 0 ? &room_.objects[size_t(owner)] : nullptr;
+      other && candle(o) && candle(*other) && !(near(o) && near(*other))) {
+    slot = 256 + i;
+    owner = slot_owner_[size_t(slot)];
+  }
   if (owner >= 0) {
     if (o.mode != 0xA000) return;  // wait for the slot to be free
     despawn_object(owner);
@@ -3219,6 +3232,7 @@ void Game::reset() {
   update_camera(true);
   spawn_objects(true);
   settle_camera();
+  take_first_look(0);
 }
 
 // The pause menu's buttons: presses, and repeats while held (after 16
@@ -3482,6 +3496,7 @@ void Game::step(const InputFrame& pads) {
     ++frame_;
     return;
   }
+  leave_first_look();  // the room's own objects take over (game_first_look.cpp)
   if (notice_.timer && !--notice_.timer) notice_.text.clear();
   // The HUD's own animation and the announcements on show.
   hud_.update(status_, status_.subweapon != 0);
@@ -3806,6 +3821,13 @@ void Game::step(const InputFrame& pads) {
       e.strength -= 10;
     }
   }
+  step_room(pressed);
+  step_rest(is_bat, sitting);
+}
+
+// What the room does in a frame: its enemies, objects and scenery, the
+// scenes played in it and the blows exchanged.
+void Game::step_room(uint16_t pressed) {
   // The stopwatch holds time: enemies and their spawners stand still.
   subs_.update(room_, player_, cam_x_, cam_y_, view_w_, [this] { return rand8(); }, shot_ids_);
   for (int id : subs_.sounds) play_sfx(id);
@@ -4096,9 +4118,9 @@ void Game::step(const InputFrame& pads) {
   // Background blocks and their makers, with the camera where it was last frame.
   bg_blocks_.update(scenery_x(), view_extra());
   for (int obj : bg_blocks_.take_finished()) despawn_object(obj);
-  resolve_combat();
+  if (!looking_ahead_) resolve_combat();
   // Experience may have brought a level (or two).
-  {
+  if (!looking_ahead_) {
     struct R { Game* g; int operator()() const { return g->rand8(); } };
     // One announcement a frame, in the original's order (CheckAndDoLevelUp):
     // max HP up, max hearts up, relic, then a level. Each makes the level-up
@@ -4162,6 +4184,11 @@ void Game::step(const InputFrame& pads) {
       hall_shade_ = lightning_.lit ? 1 : 0;
     }
   }
+}
+
+// The end of a frame: what has run out goes, the ways out of the room, and
+// the camera with what comes into its reach.
+void Game::step_rest(bool is_bat, bool sitting) {
   std::erase_if(effects_, [&](const Effect& e) {
     if (e.kind == Effect::Sonar) return e.strength < 0 || !is_bat;  // ends with bat form
     if (e.kind == Effect::Zzz) return e.age > 32 || !sitting;     // gone when he gets up
@@ -4211,6 +4238,7 @@ void Game::step(const InputFrame& pads) {
     marble_sky_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);
   }
   spawn_objects(room_changes_ != room_before);
+  if (room_changes_ != room_before) take_first_look(0);
 }
 
 // The original's camera. Horizontally it keeps the player 128 px from the
@@ -4241,6 +4269,7 @@ void Game::set_view_width(int w) {
   w = std::clamp(w, MIN_VIEW_W, MAX_VIEW_W) & ~1;
   const int old_scenery_x = scenery_x();
   view_w_ = w;
+  first_look_.reset();  // (taken for the old width)
   place_map();
   // The picture's new width moves the scenery camera: screen-space scenery
   // shifts with it as if the camera had scrolled, so nothing jumps.
@@ -5177,7 +5206,7 @@ void Game::draw_health(Framebuffer& fb) const {
     return;
   }
   // Without them: bottom left, HP bar and number, MP bar, hearts.
-  const int x0 = 6, y0 = fb.height() - 18;
+  const int x0 = 6, y0 = PLAY_BOTTOM - 16;
   auto bar = [&](int y, int value, int max, uint32_t colour) {
     fb.fill_rect(x0, y, 62, 5, rgb(20, 20, 28));
     if (max > 0) fb.fill_rect(x0 + 1, y + 1, 60 * value / max, 3, colour);
@@ -5191,6 +5220,7 @@ void Game::draw_health(Framebuffer& fb) const {
 }
 
 void Game::render(Framebuffer& fb) const {
+  const FirstLookShown shown(*this);
   if (front_) {
     // The front end's screens are wider than the game's (512 and 384 px for
     // the game's 256): drawn at that scale across the view's width.
@@ -5468,6 +5498,9 @@ void Game::render(Framebuffer& fb) const {
       draw_sonar(fb, e, fx_floor(player_.x) - vx, fx_floor(player_.y) - cam_y_);
     }
   }
+  // Above and below what the original shows: black (framebuffer.h).
+  fb.fill_rect(0, 0, fb.width(), PLAY_TOP, rgb(0, 0, 0));
+  fb.fill_rect(0, PLAY_BOTTOM, fb.width(), fb.height() - PLAY_BOTTOM, rgb(0, 0, 0));
   if (debug_overlay_) {
     // The original's hurtbox for the current pose, when its data is loaded.
     const int hb = player_.anim.hitbox();

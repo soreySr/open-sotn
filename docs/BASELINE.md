@@ -142,3 +142,12 @@ front: hash fb1389fd6a05d5e9 frames:627bb6b0489b9a9c n=22
 layered: hash 0a0b4ff4e4f78c25 frames:46a2b8a47a147240 n=22
 default_layers: hash fb1389fd6a05d5e9 frames:627bb6b0489b9a9c n=22
 ```
+
+Black above and below the picture (Dec 29 2026, importer 61): every picture
+changes, no state does. With it:
+
+```
+hall: hash ef278c158e382c8b frames:e641c2b66f92f7f9 n=22
+packs_repo: hash c912051ca8c7ce5a frames:4a79796344da3798 n=22
+no_disc: hash ef278c158e382c8b frames:e641c2b66f92f7f9 n=22
+```

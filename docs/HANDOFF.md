@@ -51,6 +51,41 @@ Seen, not done:
   original's take 64 and 128. A pixel or two of height by the end.
 - A damage number on show as he changes rooms keeps the last room's place.
 
+## Done 2026-12-29: black above and below a room, and its objects from the first picture
+
+Branch `edges-clouds-scenery`, on top of `main-castle` (7cf45a1). The importer is
+as it was (61). From the owner's play on an iPhone.
+
+- **Black above and below.** The original's drawing area while playing is rows 20
+  to 226 of its 240 (dra/42398.c, func_800E34DC): what lies above and below was
+  never seen, and its rooms and scenery have gaps there (above the trees of the
+  opening). We drew all 240. `Game::render` now blacks out the other 33 rows
+  (`PLAY_TOP`, `PLAY_BOTTOM` in `framebuffer.h`), in every room, at every width,
+  after everything the original clips too (HUD, talks, message boxes) and before
+  the debug text, the map and the menus' fade. Not in the pause menu, the title,
+  the game over or the endings, which have areas of their own.
+  `test_bars` in `camera_tests`.
+- **Objects late by the length of the fade.** Objects came alive behind the black
+  but took their first step, in which most get their picture, only once play went
+  on: 11 frames without them. The original steps them twice before it fades in
+  (dra/5087C.c, Engine_3). Stepping them early would have moved every enemy's
+  timing and random numbers, so the room takes those two steps for the picture
+  alone and everything is put back (`game_first_look.cpp`; `FirstLookParts` lists
+  what is drawn and what is put back: **a new member that a room's step changes
+  belongs in one of the two lists**). `first_look_tests` walks into a room with
+  each kind of object of `object_types.json`, at 256 and 520 px: 70 kinds were
+  late before, none is now, and the state hash is the same as before in all 4160
+  tries. `step()` now comes in three parts: `step`, `step_room`, `step_rest`.
+- A camera lock that moves the view on the way in: what the settled view shows is
+  brought in at once, as in the original, and not a frame into play.
+- Candles that share a slot (the original's window never holds both) are both there
+  in a wider picture; the second used to be missing.
+- `hall`, `packs_repo` and `no_disc`: state hashes unchanged, pictures changed (the
+  bars). The disc scenarios haven't been run; their pictures change too.
+
+**To see with the disc:** the opening above the trees, any room come into with
+candles, trees or machinery, and the HUD (all of it inside the bars).
+
 ## Done 2026-12-28: the test play: the camera, the disc's tables and a test player
 
 Branch `test-player`, on top of `main-castle` (61fc0b4). Importer version 61:
