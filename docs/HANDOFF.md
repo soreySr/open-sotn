@@ -80,9 +80,10 @@ the game's art and stay on that computer.
   327 rooms, 15 relics; the route reached the way into the reversed castle for
   the first time, with 44 places it was helped past, and the Form of Mist and
   the Soul of Bat put into its hands). Mended in the game: "LEVEL UP" and the
-  like were still up after a save was loaded or a room set anew, and held the
-  game still until they were over (`reset` clears `announcements_`): likely the
-  four rooms that didn't play the same twice. The test player's own: it planned
+  like were still up after F5 or a room-jump key set a room anew, and held the
+  game still until they were over (`reset` clears `announcements_`; after a
+  death they were cleared already, so normal play never met it): likely the four
+  rooms that didn't play the same twice. The test player's own: it planned
   as if water were air (`Game::soak`, the same reading and pull as
   `update_water`), so every jump in a flooded room failed; it didn't jump from
   past an edge at the last moment (`Leap...` in `planner.cpp`); it hung in the
