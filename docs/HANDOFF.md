@@ -3,6 +3,52 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: the health display at the top, and hits that count down
+
+Branch `health-display`, on top of `main-castle` (fc913b0). No importer change (61),
+nothing new from the disc. From the owner's play on the iPhone; written and tested
+without a disc.
+
+- **Its place** (`hud_shift` in `hud.cpp`). The disc's places put it right under the
+  original's 20 black rows. Now that a bar only shows where a room ends, it stands in
+  the picture's own corner instead: `HUD_EDGE` (2) px from the left and the top, all
+  its pieces moved together. The game's own simple bars (no disc) stand there too.
+- **Clear of the phone's corners** (`safe_margins`, `Game::set_safe_margins`). The app
+  tells the game how much of the picture's left and top the rounded corners and the
+  camera hide, whenever that changes: with "fit to screen" on an iPhone held
+  sideways about 36 px on the left and nothing at the top.
+- **Its size** is still the original's, 32 of the picture's 240 rows: it grows and
+  shrinks with the picture on every screen, each of its pixels as large as the
+  room's. A scale of its own would have made uneven pixels.
+- **On a bar.** The bars are painted last, over everything; the display's own pixels
+  are kept (`on_bar` in `Game::render`), so a bar slides in behind it.
+- **Debug Info's lines** begin under it now (row 36), no longer at row 4.
+- **The number waits** (`HudState::hold`). It ran after the real HP already, but the
+  original first lets it stand for 64 frames (`func_800FE8F0`, `D_8013B5E8`), and that
+  was missing. Only what is shown waits: the HP itself is gone at once, as before.
+
+What the original counts how, and ours now too:
+
+| | |
+|---|---|
+| a blow he survives, a blow while stone, thrown into a wall | 64 frames, then a tenth of the gap a frame, at least 1 |
+| cures, blood, absorbed blows, the Healing Mail, a shield's gift | the same, upwards |
+| another blow during the wait | no longer a wait, both counted together |
+| another blow while it runs | it stops where it is and waits 64 again |
+| the blow that kills him, water without the Holy Symbol, a level, a Life Max Up, the faerie's rescue | no wait, it runs at once |
+| a save room | 16 frames, then up |
+| loading, a new stage | shown at once |
+
+Poison takes no HP in the original (it doubles blows and halves his attack). The
+colour of the digits goes by the number shown. The prologue's Richter has his own
+display there, one a frame with no wait; it isn't built, as the prologue is skipped.
+In the fight against Richter it is Alucard's display.
+
+Tests: `tests/health_display_tests.cpp`. `bar_tests` now looks beside the display.
+
+To look at on the phone: whether it sits well beside the rounded corner and over
+bright rooms, with the real pictures.
+
 ## Done 2026-12-29: what the cursor is on, in the file menus
 
 Branch `file-cursor`, on top of `main-castle` (4da6f8d). The importer's version

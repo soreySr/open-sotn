@@ -29,6 +29,7 @@ void Game::heal_shown(int amount) {
 
 void Game::heal(int amount, bool loud) {
   status_.hp = std::min(status_.hp_max, status_.hp + amount);
+  hud_.hold();
   if (loud) {
     play_sfx(sfx::HEALTH_PICKUP);
     heal_shown(amount);

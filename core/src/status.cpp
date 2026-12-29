@@ -376,6 +376,7 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
   const bool drunk = kind == 7 && s.worn(item::CAT_EYE_CIRCLET);
   if ((s.absorb & effects) || drunk) {
     r.healed = std::max(s.absorb & effects ? amount : amount * 2, 1);
+    r.counted = s.hp != s.hp_max;
     s.hp = std::min(s.hp_max, s.hp + r.healed);
     r.immune = true;
     return r;
@@ -395,6 +396,7 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
       r.dead = is_stone;  // turned to stone at 0 HP, he crumbles once he lands
     } else {
       s.hp -= taken;
+      r.counted = true;
     }
     return r;
   }
@@ -423,6 +425,7 @@ PlayerDamage handle_player_damage(Status& s, int amount, int element, bool is_st
   if (s.hp <= taken) { s.hp = 0; r.dead = true; }
   else {
     s.hp -= taken;
+    r.counted = true;
     if (s.worn(item::BLOOD_CLOAK) && s.hearts < s.hearts_max) { s.add_hearts(taken); r.heart = true; }
     if (s.worn(item::FURY_PLATE)) s.buffs[Status::MORE_DEF] = std::max(s.buffs[Status::MORE_DEF], 0x200);
   }

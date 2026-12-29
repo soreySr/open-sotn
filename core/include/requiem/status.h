@@ -253,6 +253,7 @@ struct PlayerDamage {
   int taken = 0, kind = 2;
   bool immune = false, dead = false, stone = false, struck_stone = false, dodged = false, shrugged = false;
   int healed = 0;
+  bool counted = false;  // the HP on show waits a moment before it follows (HudState::hold)
   bool heart = false;  // the Blood Cloak made some of it hearts
 };
 constexpr int ELEMENT_POISON = 0x80, ELEMENT_CURSE = 0x100, ELEMENT_STONE = 0x200;

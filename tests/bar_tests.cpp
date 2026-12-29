@@ -14,6 +14,7 @@
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
+#include "requiem/hud.h"
 #include "requiem/room_edges.h"
 
 using namespace rq;
@@ -83,9 +84,10 @@ struct View {
     for (int k = 0; k < 80; ++k) g.place_player(x, y), g.step(InputFrame{0});
     g.render(fb);
   }
-  // Rows black from side to side at the picture's top and bottom.
+  // Rows black from side to side at the picture's top and bottom (but for the
+  // health display, which stands on the bar in the left corner).
   Bars black() const {
-    const auto row = [&](int y) { for (int x = 0; x < fb.width(); ++x) if (fb.get(x, y) != kBlack) return false; return true; };
+    const auto row = [&](int y) { for (int x = HUD_EDGE + HUD_W + 24; x < fb.width(); ++x) if (fb.get(x, y) != kBlack) return false; return true; };
     Bars b;
     while (b.top < fb.height() && row(b.top)) ++b.top;
     while (b.bottom < fb.height() && row(fb.height() - 1 - b.bottom)) ++b.bottom;

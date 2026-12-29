@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "requiem/status.h"
+#include "requiem/touch_controls.h"
 #include "requiem/trig.h"
 
 namespace rq {
@@ -61,6 +62,18 @@ bool load_hud_layout(const std::string& path, HudLayout& out, std::string& error
   return true;
 }
 
+SafeMargins safe_margins(const TouchRect& picture, const TouchRect& safe) {
+  if (picture.h <= 0) return {};
+  const float scale = picture.h / SCREEN_H;
+  const auto px = [&](float hidden) { return hidden > 0 ? int(std::ceil(hidden / scale - 0.01f)) : 0; };
+  return {px(safe.x - picture.x), px(safe.y - picture.y)};
+}
+
+HudShift hud_shift(const HudLayout& layout, const SafeMargins& margins) {
+  const HudLayout::Sprite& orb = layout.sprites[4];
+  return {margins.left + HUD_EDGE - orb.x, margins.top + HUD_EDGE - orb.y};
+}
+
 // --- per-frame state -------------------------------------------------------
 
 int HudState::rand8() {
@@ -77,7 +90,8 @@ void HudState::update(const Status& s, bool has_subweapon) {
   ++clock;
   // The HP shown catches up with the real HP.
   if (display_hp < 0) display_hp = s.hp;
-  const int diff = s.hp - display_hp;
+  const int diff = held ? 0 : s.hp - display_hp;
+  if (held) --held;
   if (diff > 10 || diff < -10) display_hp += diff / 10;
   else if (diff > 0) ++display_hp;
   else if (diff < 0) --display_hp;
@@ -119,7 +133,7 @@ void draw_frame(Framebuffer& fb, const SpriteBank& bank, int frame, int x, int y
 
 // The MP gauge: the strip's first `rows` rows, turned so that the strip's
 // rows run left to right and its columns bottom to top.
-void draw_mp_gauge(Framebuffer& fb, const SpriteBank& bank, const HudLayout::Sprite& sp, int rows) {
+void draw_mp_gauge(Framebuffer& fb, const SpriteBank& bank, const HudLayout::Sprite& sp, int rows, const HudShift& at) {
   const SpriteSet* set = hud_set(bank);
   if (!set || !set->has_frame(hud_frame::SPRITE + 5)) return;
   const SpriteSet::Part& part = set->frames[hud_frame::SPRITE + 5][0];
@@ -129,7 +143,7 @@ void draw_mp_gauge(Framebuffer& fb, const SpriteBank& bank, const HudLayout::Spr
     for (int u = 0; u < part.w; ++u) {
       const uint16_t c = (*pal)[part.index[size_t(v) * size_t(part.w) + size_t(u)] & 15];
       if (!c) continue;
-      const int x = sp.x + v, y = sp.y + part.w - 1 - u;
+      const int x = at.x + sp.x + v, y = at.y + sp.y + part.w - 1 - u;
       if (x >= 0 && y >= 0 && x < fb.width() && y < fb.height()) fb.put(x, y, psx_rgb(c));
     }
 }
@@ -137,25 +151,26 @@ void draw_mp_gauge(Framebuffer& fb, const SpriteBank& bank, const HudLayout::Spr
 }  // namespace
 
 void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, const HudState& state,
-              const Status& s, int subweapon) {
+              const Status& s, int subweapon, const SafeMargins& margins) {
   if (!layout.loaded || !hud_set(bank)) return;
   const auto& sp = layout.sprites;
+  const HudShift at = hud_shift(layout, margins);
   // The frames: HP orb, then the sub-weapon box.
-  draw_frame(fb, bank, hud_frame::SPRITE + 4, 0, 0);
-  draw_frame(fb, bank, hud_frame::SPRITE + 3, 0, 0);
+  draw_frame(fb, bank, hud_frame::SPRITE + 4, at.x, at.y);
+  draw_frame(fb, bank, hud_frame::SPRITE + 3, at.x, at.y);
   // MP: mp * 50 / mp_max rows of the gauge, in the glowing palette when full.
   constexpr int kFull = 50, kGlowing = 0x162;
   const int rows = s.mp_max > 0 ? s.mp * kFull / s.mp_max : 0;
   HudLayout::Sprite gauge = sp[5];
   if (rows >= kFull && bank.palettes.find(kGlowing)) gauge.palette = kGlowing;
-  draw_mp_gauge(fb, bank, gauge, rows);
+  draw_mp_gauge(fb, bank, gauge, rows, at);
 
   // The sub-weapon: its icon added in, the sparkle, the corner piece.
   if (subweapon > 0 && subweapon < 10) {
-    draw_frame(fb, bank, hud_frame::ICON + subweapon, sp[0].x, sp[0].y, 0x8000 | sp[0].palette, blend_mode::ADD);
+    draw_frame(fb, bank, hud_frame::ICON + subweapon, at.x + sp[0].x, at.y + sp[0].y, 0x8000 | sp[0].palette, blend_mode::ADD);
     if (state.sparkle > 0)
-      draw_frame(fb, bank, hud_frame::SPARKLE + state.sparkle - 1, sp[1].x, sp[1].y);
-    draw_frame(fb, bank, hud_frame::SPRITE + 2, 0, 0);
+      draw_frame(fb, bank, hud_frame::SPARKLE + state.sparkle - 1, at.x + sp[1].x, at.y + sp[1].y);
+    draw_frame(fb, bank, hud_frame::SPRITE + 2, at.x, at.y);
   }
 
   // HP: up to four digits, leading zeros hidden; spread out below 100.
@@ -167,7 +182,7 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   else { spacing = 7; x0 = 8 - 14; hidden = hp > 9 ? 2 : 3; }
   const int hp_digits[4] = {hp / 1000, hp / 100 % 10, hp / 10 % 10, hp % 10};
   for (int k = 0; k < 4; ++k)
-    if (k >= hidden || k == 3) draw_frame(fb, bank, hud_frame::HP_DIGIT + hp_digits[k], x0 + spacing * k, sp[6].y);
+    if (k >= hidden || k == 3) draw_frame(fb, bank, hud_frame::HP_DIGIT + hp_digits[k], at.x + x0 + spacing * k, at.y + sp[6].y);
 
   // Hearts: four digits 4 px apart, leading zeros hidden. They flicker while
   // there are enough of them for the sub-weapon he carries.
@@ -181,7 +196,7 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   const int heart_digits[4] = {hearts / 1000, hearts / 100 % 10, hearts / 10 % 10, hearts % 10};
   for (int k = 0; k < 4; ++k)
     if (k >= hidden || k == 3)
-      draw_frame(fb, bank, hud_frame::HEART_DIGIT + heart_digits[k], hx + 4 * k, sp[10].y, 0x8000 | heart_palette);
+      draw_frame(fb, bank, hud_frame::HEART_DIGIT + heart_digits[k], at.x + hx + 4 * k, at.y + sp[10].y, 0x8000 | heart_palette);
 }
 
 // --- announcements ---------------------------------------------------------

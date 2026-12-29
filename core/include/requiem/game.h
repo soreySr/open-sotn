@@ -186,6 +186,7 @@ class Game {
   // Alucard's status (level, experience, HP, stats, equipment, inventory),
   // as the original's g_Status; the menu shows and changes it.
   const Status& status() const { return status_; }
+  const HudState& health_display() const { return hud_; }
   const RichterFight& richter() const { return ric_; }
   const RichterScene& richter_scene() const { return richter_scene_; }
   const LibraryCard& pillar() const { return card_; }  // the light he is carried off in
@@ -269,6 +270,9 @@ class Game {
   // (a narrower room in its middle, black at its sides). Platforms tell it
   // whenever it changes.
   void set_screen_shape(double width_over_height);
+  // What of the picture's left and top a phone hides (hud.h): the health
+  // display keeps clear of it. Platforms tell it whenever it changes.
+  void set_safe_margins(SafeMargins m) { margins_ = {std::clamp(m.left, 0, view_w_ / 4), std::clamp(m.top, 0, SCREEN_H / 4)}; }
   int view_width() const { return view_w_; }
   int view_height() const { return SCREEN_H; }
   int screen_width() const { return view_w_; }  // older name for view_width()
@@ -917,6 +921,7 @@ private:
   // the sprite sets); plain shapes otherwise. Drawing only: not hashed.
   HudLayout hud_layout_;
   HudState hud_;
+  SafeMargins margins_;  // (of the screen, no part of the game's state)
   std::vector<Announcement> announcements_;
   MistCloud mist_;  // the mist form's cloud (drawing only)
   HeroLights hero_lights_;    // coloured light on him (drawing only)
@@ -1034,7 +1039,9 @@ private:
     for (const RedDoor& d : red_doors_) if (d.controls_player()) return &d;
     return nullptr;
   }
-  void draw_health(Framebuffer& fb) const;
+  // `bar` rows at the top are black by the end (room_edges.h): the display
+  // stands on them, and `over` gets which of their pixels are its own.
+  void draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) const;
   struct Lightning {
     int step = -1;      // place in the flicker; -1 waiting
     int timer = 0;      // frames left in this step (or of the wait)

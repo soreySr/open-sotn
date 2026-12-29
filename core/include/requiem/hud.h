@@ -4,11 +4,14 @@
 //
 // Re-implemented from the decomp (src/dra/5F60C.c DrawHud and
 // DrawHudSubweapon; src/dra/7E4BC.c EntityLevelUpAnimation):
-// - Fourteen pictures at fixed screen spots: the HP orb, the sub-weapon box,
-//   the MP gauge, four HP digits, four heart digits, and the sub-weapon's
-//   icon (added in), its sparkle and a small corner piece.
+// - Fourteen pictures, each at its place beside the others: the HP orb, the
+//   sub-weapon box, the MP gauge, four HP digits, four heart digits, and the
+//   sub-weapon's icon (added in), its sparkle and a small corner piece. The
+//   original has them right under its 20 black rows; here they go to the
+//   picture's own top left corner (hud_shift), by the owner's wish.
 // - The HP shown runs toward the real HP: a tenth of the gap a frame while
-//   more than 10 away, else 1 a frame. Leading zeros are hidden; under 100
+//   more than 10 away, else 1 a frame. A blow or a cure first leaves the
+//   number standing (HudState::hold). Leading zeros are hidden; under 100
 //   the digits spread out (7 px apart instead of 6).
 // - The MP gauge is an 8 x 56 strip lying on its side: its first
 //   mp * 50 / mp_max rows show, filling from the left.
@@ -31,6 +34,17 @@
 namespace rq {
 
 struct Status;
+struct TouchRect;
+
+// How much of the picture's left and top lies under a phone's rounded corners
+// or its camera, in the picture's own pixels.
+struct SafeMargins {
+  int left = 0, top = 0;
+  bool operator==(const SafeMargins&) const = default;
+};
+// `picture` is where the game's picture (SCREEN_H rows) shows and `safe` the
+// part of the screen that is all there, both in the screen's pixels.
+SafeMargins safe_margins(const TouchRect& picture, const TouchRect& safe);
 
 struct HudLayout {
   struct Sprite { int x = 0, y = 0, w = 0, h = 0, palette = 0, mode = 0; };
@@ -58,10 +72,18 @@ namespace hud_frame {
 constexpr int SPRITE = 0, HP_DIGIT = 20, HEART_DIGIT = 30, SPARKLE = 40, ICON = 60, TEXT = 80, MIST = 90;
 }
 
+// The display's distance from what it keeps clear of, and its size.
+constexpr int HUD_EDGE = 2, HUD_W = 104, HUD_H = 32;
+// How far the layout's places move to put it in the picture's corner: its orb,
+// the piece furthest up and left, HUD_EDGE px inside the margins.
+struct HudShift { int x = 0, y = 0; };
+HudShift hud_shift(const HudLayout& layout, const SafeMargins& margins);
+
 // What changes on the display from frame to frame. Drawing only: nothing
 // here affects play, so it isn't part of the game's state hash.
 struct HudState {
   int display_hp = -1;  // -1: not started (shows the real HP at once)
+  int held = 0;         // frames the HP shown still stands
   int sparkle = 0;      // 0: none; 1-14: the picture shown
   int sparkle_wait = 0, sparkle_runs = 0;
   uint32_t rng = 0x31415926u;
@@ -71,12 +93,19 @@ struct HudState {
   // The colour program (palette_anims.h) for the HP digits: 1 as usual,
   // 2 full, 3 at a quarter or less.
   int hp_colours(const Status& s) const;
+  // He has just been struck and lives, or was given HP: the number stands for
+  // 64 frames, this one included, before it runs after the real HP. Struck
+  // again meanwhile, it waits no longer (func_800FE8F0, dra/5D5BC.c).
+  static constexpr int WAIT = 64, WAIT_SAVING = 16;
+  void hold() { if (!held) held = WAIT - 1; }
+  void hold_saving() { held = WAIT_SAVING - 1; }  // a save room fills him up
+  void show_now() { display_hp = -1; held = 0; }  // the real HP, with no counting
   int rand8();
   void update(const Status& s, bool has_subweapon);
 };
 
 void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, const HudState& state,
-              const Status& s, int subweapon);
+              const Status& s, int subweapon, const SafeMargins& margins = {});
 
 // One announcement (the original's level-up text object).
 struct Announcement {

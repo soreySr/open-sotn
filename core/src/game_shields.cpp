@@ -30,6 +30,7 @@ void Game::shield_struck() {
   if (status_.hp < status_.hp_max) {
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 8, 0, false, true});
     status_.hp = std::min(status_.hp_max, status_.hp + 8);
+    hud_.hold();
   }
   give_hearts(1);
 }
