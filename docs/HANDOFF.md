@@ -3,6 +3,46 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: the Outer Wall's sky at every camera, and the relic box's one blue
+
+Branch `outer-sky-relic`, on top of `main-castle` (24b4500). Importer unchanged
+(61): no new import. From the owner's play and video. Written and tested without
+the disc.
+
+- **The dark strip beside the tower** (`draw_outer_wall_weather`, `sky_columns`).
+  Where the sky begins was worked out on the original's 256 px screen by the
+  game's camera, then moved into the picture by scenery's offset. Near a room's
+  end the two part: the picture stops there while the game's camera goes on, by
+  up to half the extra width (42 px on the owner's phone, twice that at 16:9), so
+  the sky began that much too far right; and when its beginning lay past the
+  original's right edge there was none at all. Its openings are now places in the
+  room (`Mechanisms::open_sky`), found again each frame from the picture itself.
+- **The rain** fell over the original's screen alone. In a wider picture it is
+  repeated every 256 px, as thick everywhere. The fog now drifts with the
+  picture, not with the game's camera.
+- **The Clock Tower's clouds** left the sides bare from 384 px of width on, as
+  they drifted: columns are added each side. The chapel towers, the Keep, the
+  Marble Gallery, Olrox's Quarters and the Entrance go by scenery's camera and
+  reach both sides (read, nothing changed).
+- **The "Obtained" box** (`Game::draw_relic_message`) was a blue half over a
+  green-blue half, both see-through, so over many rooms it read as two blues. It
+  is one dark blue now (0, 0, 64), at every moment of its opening, and solid once
+  open: the floor's edge often lies right behind it. The original lays two
+  see-through gradients there, blue from below and green from above; the one blue
+  is the owner's word. Its rows are the original's, 155 to 179 (they were 150 to
+  170). The corner's box for items and the message boxes have code of their own
+  and one colour each: unchanged.
+
+Tests: `tests/open_sky_tests.cpp` (its own program): a tower like the video's,
+walked in and out 3 px a frame at ten widths from 256 to 1024, in rain and on a
+clear night; the rain's spread; openings in two parts; the clouds; the box over
+plain, brick and mixed rooms. 52 of its checks fail on 24b4500.
+
+**To see with the disc:** the Outer Wall's rooms with a red door at the left, from
+the door to the edge, in each weather, and the rooms further down whose sky begins
+elsewhere (objects `ow_sky` 1, 2 and 4: where both of their openings are on the
+original's screen the space between is sky too, as the original draws it).
+
 ## Done 2026-12-29: no box on a floor opens a hole in it
 
 Branch `gate-platform-2`, on top of `gate-platform` (b035f8b). Importer unchanged.

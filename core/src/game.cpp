@@ -2886,31 +2886,30 @@ void Game::update_relic_orbs() {
   }
 }
 
-// The "Obtained" box, on the original's screen: two bars open out from the
-// middle, 3 px a side a frame for 8 frames, then sweep out to x 32-224 over
-// 8 more while their colour fades; then the text, centred at y 160.
-// TODO(verify): the bars' exact colours, heights and blend (a blue and a
-// green bar, mixed half here) and the text's look (the menu font here; the
-// original renders it with its own BlitChar into a 64 x 16 picture).
+// The "Obtained" box, on the original's screen: it opens from a point for 8
+// frames, 3 px a side and 4 px up and down in each, then for 8 more sweeps out
+// to x 32-224 as it closes to rows 155-179; then the text on it, for 96.
+// The original lays a blue and a green gradient over each other there, both
+// see-through; the owner wants the one dark blue (their word, Dec 29 2026). So
+// the box is that blue (the original's at its deepest) from edge to edge, and
+// solid once open, or the floor behind it would show as a second shade.
+// TODO(verify): the text's look (the menu font here; the original renders it
+// with its own BlitChar into a picture 16 px high).
 void Game::draw_relic_message(Framebuffer& fb) const {
   if (!relic_msg_.step) return;
-  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2, cy = 160;
-  int half = 0, fade = 0;
-  if (relic_msg_.step == 7) half = 3 * (relic_msg_.timer + 1);
-  else if (relic_msg_.step == 8) { half = 24 + (96 - 24) * (relic_msg_.timer + 1) / 8; fade = 16 * (relic_msg_.timer + 1); }
-  else { half = 96; fade = 128; }
-  const int bar_h = relic_msg_.step == 7 ? 2 + relic_msg_.timer : 10;
-  auto bar = [&](int y0, int h, int r, int g, int b) {
-    for (int y = y0; y < y0 + h; ++y)
-      for (int x = ox + 128 - half; x < ox + 128 + half; ++x) {
-        if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
-        const uint32_t c = fb.get(x, y);
-        fb.put(x, y, rgb(uint8_t((red(c) + r) / 2), uint8_t((green(c) + g) / 2), uint8_t((blue(c) + b) / 2)));
-      }
-  };
-  const int k = std::max(0, 128 - fade / 2);
-  bar(cy - bar_h, bar_h, 0, 0, 96 + k);
-  bar(cy, bar_h, 0, 64 + k / 2, 32);
+  constexpr int kMiddle = 167, kFrames = 8;
+  constexpr int kBlue = 0x40;
+  const int ox = (fb.width() - ORIGINAL_SCREEN_W) / 2;
+  const int n = std::min(relic_msg_.timer + 1, kFrames);
+  int half = 96, high = 12, solid = 2 * kFrames;
+  if (relic_msg_.step == 7) half = 3 * n, high = 4 * n, solid = n;
+  else if (relic_msg_.step == 8) half = 24 + 72 * n / kFrames, high = 32 - 20 * n / kFrames, solid = kFrames + n;
+  const auto mix = [&](int behind, int own) { return uint8_t((behind * (2 * kFrames - solid) + own * solid) / (2 * kFrames)); };
+  for (int y = std::max(0, kMiddle - high); y < std::min(fb.height(), kMiddle + high); ++y)
+    for (int x = std::max(0, ox + 128 - half); x < std::min(fb.width(), ox + 128 + half); ++x) {
+      const uint32_t c = fb.get(x, y);
+      fb.put(x, y, rgb(mix(red(c), 0), mix(green(c), 0), mix(blue(c), kBlue)));
+    }
   if (relic_msg_.step != 9) return;
   const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
   int width = 0;
@@ -2918,8 +2917,8 @@ void Game::draw_relic_message(Framebuffer& fb) const {
   int x = ox + 128 - width / 2;
   for (char ch : relic_msg_.text) {
     if (ch != ' ') {
-      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, cy - 4, SpriteDraw{});
-      else draw_text_shadowed(fb, x, cy - 4, std::string(1, ch), rgb(240, 240, 240));
+      if (font) draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, kMiddle - 4, SpriteDraw{});
+      else draw_text_shadowed(fb, x, kMiddle - 4, std::string(1, ch), rgb(240, 240, 240));
     }
     x += ch == ' ' ? 4 : 8;
   }
