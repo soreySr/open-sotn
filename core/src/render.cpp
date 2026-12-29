@@ -8,6 +8,7 @@
 
 #include <utility>
 
+#include "requiem/widen.h"
 #include "requiem/fx_draw.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/game_tables.h"
@@ -801,6 +802,9 @@ void draw_layer(Framebuffer& fb, const Tileset& ts, const std::vector<uint16_t>&
 // by construction) and fades over kBgFade px into the layer repeated, so the
 // reflection isn't left to show for long. The original 256 px are drawn
 // untouched. Built once per room and tile set, drawing only.
+//
+// THE OLD WAY, drawn only for the preview the owner compares (widen.h): the
+// fade's checks showed as a strip of dithering unlike the picture's own.
 namespace {
 constexpr int kBgExtend = 256, kBgFade = 48;
 struct BgExtension {
@@ -889,7 +893,132 @@ void draw_bg_extension(Framebuffer& fb, const BgExtension& e, int sx, int sy, in
   if (sx > 0) strip(e.left, sx - kBgExtend);
   if (sx + e.w < fb.width()) strip(e.right, sx + e.w);
 }
+
+// The new way: the whole of it widened from its own picture (widen.h), as
+// planned from its ordinary tiles, so that a flash of lightning or a moving
+// colour lights the same clouds.
+bool g_old_widening = false;
+struct WideBackground {
+  const Tileset* tiles = nullptr;
+  uint64_t mark = 0;     // (another's tiles can come to stand at the same address)
+  std::vector<uint16_t> ids;
+  int w = 0, h = 0, extend = 0;
+  uint32_t behind = 0;
+  bool moves = false;    // some of its colours move by themselves:
+  uint32_t version = 0;  // made with them as they were then
+  const ShadeTiles* shade = nullptr;  // in these darker looks (draw_layer), and in which of them
+  int state = -1;
+  std::array<int, ShadeTiles::GROUPS> groups{};
+  std::vector<uint32_t> px;  // (extend + w + extend) x h
+};
+std::vector<WideBackground> g_wide_bgs;
+
+template <class TileOf>
+std::vector<uint32_t> flat_background(const Room& room, const TileOf& tile_of) {
+  const int w = room.bg_width * 16;
+  std::vector<uint32_t> px(size_t(w) * size_t(room.bg_height * 16), 0);
+  for (int ty = 0; ty < room.bg_height; ++ty)
+    for (int tx = 0; tx < room.bg_width; ++tx)
+      if (const uint32_t* t = tile_of(room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)]))
+        for (int y = 0; y < 16; ++y) std::copy(t + y * 16, t + y * 16 + 16, px.begin() + std::ptrdiff_t((ty * 16 + y) * w + tx * 16));
+  return px;
+}
+
+// A number that goes with a background's pictures: a few dots of each.
+uint64_t background_mark(const Room& room, const Tileset& ts) {
+  uint64_t h = 1469598103934665603ull;
+  for (const uint16_t id : room.bg)
+    if (const uint32_t* t = ts.tile(id))
+      for (const int k : {0, 37, 74, 111, 148, 185, 222, 255}) h = (h ^ t[k]) * 1099511628211ull;
+  return h;
+}
+
+StillPicture still_picture(const Room& room, int view_w) {
+  StillPicture p;
+  p.px = flat_background(room, [&](int id) { return room.tiles->tile(id); });
+  p.w = room.bg_width * 16;
+  p.h = room.bg_height * 16;
+  p.extend = view_w <= 640 ? 192 : (MAX_VIEW_W - ORIGINAL_SCREEN_W) / 2;
+  p.behind = room.lightning ? rgb(0x10, 0x08, 0x38) : rgb(0, 0, 0);
+  return p;
+}
+
+const WideBackground& wide_background(const Room& room, const Tileset& ts, int view_w, const ShadeTiles* shade = nullptr, int state = -1) {
+  if (state < 0 && (!shade || shade->group.empty())) shade = nullptr;
+  std::array<int, ShadeTiles::GROUPS> groups{};
+  if (shade) std::copy(std::begin(g_group_shades), std::end(g_group_shades), groups.begin());
+  else state = -1;
+  const uint32_t version = colours_move(ts) ? g_stage_colours->version() : 0;
+  const int extend = view_w <= 640 ? 192 : (MAX_VIEW_W - ORIGINAL_SCREEN_W) / 2;
+  const uint64_t mark = background_mark(room, ts);
+  for (size_t k = 0; k < g_wide_bgs.size(); ++k) {
+    const WideBackground& b = g_wide_bgs[k];
+    if (b.tiles != &ts || b.mark != mark || b.extend != extend || b.w != room.bg_width * 16 || b.shade != shade || b.state != state ||
+        b.groups != groups || b.ids != room.bg) continue;
+    if (!b.moves || b.version == version) return b;
+    g_wide_bgs.erase(g_wide_bgs.begin() + std::ptrdiff_t(k));
+    break;
+  }
+  if (g_wide_bgs.size() > 20) g_wide_bgs.erase(g_wide_bgs.begin());
+  const std::shared_ptr<const WidePlan> plan = wide_plan(still_picture(room, view_w));
+  WideBackground b;
+  b.tiles = &ts;
+  b.mark = mark;
+  b.ids = room.bg;
+  b.w = plan->w;
+  b.h = plan->h;
+  b.extend = extend;
+  b.version = version;
+  b.shade = shade;
+  b.state = state;
+  b.groups = groups;
+  if (colours_move(ts)) b.moves = std::any_of(room.bg.begin(), room.bg.end(), [](int id) { return g_stage_colours->moves(id); });
+  const std::vector<uint32_t> px = flat_background(room, [&](int id) {
+    const uint32_t* px = shade ? shade->tile(id, state, g_group_shades) : nullptr;
+    return px ? px : layer_tile(ts, id);
+  });
+  b.px.resize(plan->from.size());
+  std::transform(plan->from.begin(), plan->from.end(), b.px.begin(), [&](uint32_t from) { return px[from]; });
+  g_wide_bgs.push_back(std::move(b));
+  return g_wide_bgs.back();
+}
+
+// Drawn with the picture's own corner at (sx, sy) on screen.
+void draw_wide_background(Framebuffer& fb, const WideBackground& b, int sx, int sy, int flags) {
+  const bool semi = flags & layer::SEMI_TRANS;
+  const int mode = flags & layer::BLEND_MASK, across = b.w + 2 * b.extend, left = sx - b.extend;
+  for (int y = std::max(0, -sy); y < b.h && sy + y < fb.height(); ++y)
+    for (int x = std::max(0, -left); x < across && left + x < fb.width(); ++x) {
+      const uint32_t c = b.px[size_t(y * across + x)];
+      if (!(c >> 24)) continue;
+      if (semi && (c >> 24) != 0xFF) fb.put(left + x, sy + y, blend(fb.get(left + x, sy + y), c, mode));
+      else fb.put(left + x, sy + y, c | 0xFF000000u);
+    }
+}
 }  // namespace
+}  // namespace
+
+bool still_background(const Room& room, int view_w) {
+  return room.tiles && !room.bg.empty() && room.bg_width > 0 && room.bg_height > 0 && room.bg_scroll_mode == 0 &&
+         !(room.bg_flags & (layer::WRAP_BG | layer::WRAP_WHOLE)) && room.bg_width * 16 < view_w;
+}
+
+void prepare_backgrounds(const std::vector<Room>& rooms, int view_w) {
+  std::vector<StillPicture> all;
+  std::vector<std::pair<const Tileset*, std::vector<uint16_t>>> seen;
+  for (const Room& r : rooms) {
+    if (!still_background(r, view_w)) continue;
+    std::pair<const Tileset*, std::vector<uint16_t>> same{r.tiles, r.bg};
+    if (std::find(seen.begin(), seen.end(), same) != seen.end()) continue;
+    seen.push_back(std::move(same));
+    all.push_back(still_picture(r, view_w));
+  }
+  plan_ahead(std::move(all));
+}
+
+void set_old_widening(bool on) { g_old_widening = on; }
+
+namespace {
 
 // Where the background layer is scrolled to, from the room's scroll position
 // and the background's scroll mode (the original's parallax rules; a few of
@@ -2088,10 +2217,11 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     background_scroll(room, cam_x + g_screen_off, cam_y, bx, by);  // the original's camera...
     bx -= g_screen_off;                                             // ...drawn into the picture
     // A still background narrower than the view: widened at its sides (above).
-    if (room.bg_scroll_mode == 0 && !(room.bg_flags & (layer::WRAP_BG | layer::WRAP_WHOLE)) && room.bg_width * 16 < fb.width() &&
-        g_hall_shade < 0)
-      draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
-    draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
+    const bool still = still_background(room, fb.width());
+    if (still && g_old_widening && g_hall_shade < 0) draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
+    if (still && !g_old_widening)
+      draw_wide_background(fb, wide_background(room, ts, fb.width(), room.hall_tiles, g_hall_shade), -bx, -by, room.bg_flags);
+    else draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
   }
   // Waterfalls behind the room's tiles; the fire behind Cerberus's.
   if (g_falls) draw_cerberus_blaze(fb, *g_falls);
@@ -2165,6 +2295,15 @@ void draw_room_fg_front(Framebuffer& fb, const Room& room, int cam_x, int cam_y,
 }
 
 }  // namespace
+
+void draw_still_background(Framebuffer& fb, const Room& room) {
+  fb.clear(room.lightning ? rgb(0x10, 0x08, 0x38) : rgb(0, 0, 0));
+  const int sx = (fb.width() - ORIGINAL_SCREEN_W) / 2, sy = -4;  // (as background_scroll places it)
+  if (!still_background(room, fb.width())) return;
+  if (!g_old_widening) { draw_wide_background(fb, wide_background(room, *room.tiles, fb.width()), sx, sy, room.bg_flags); return; }
+  draw_bg_extension(fb, bg_extension(room, *room.tiles), sx, sy, room.bg_flags);
+  draw_layer(fb, *room.tiles, room.bg, room.bg_width, room.bg_height, -sx, -sy, room.bg_flags);
+}
 
 void draw_spyglass_view(Framebuffer& fb) {
   if (g_mechs) draw_spyglass_scene(fb, *g_mechs, g_screen_off);

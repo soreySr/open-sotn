@@ -14,6 +14,8 @@
 #include "input_script.h"
 #include "play/play.h"
 #include "png_writer.h"
+#include "requiem/font.h"
+#include "requiem/widen.h"
 #include "requiem/game_tables.h"
 #include "requiem/font.h"
 #include "requiem/game.h"
@@ -56,6 +58,7 @@ struct Options {
   bool relics = false;             // --relics: the relics tests move about with (Relics::for_testing)
   Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
   bool tap = false;       // --tap-to-start: the title as with no controller
+  std::string clouds;     // --clouds FILE: the clouds as widened before and now
   std::string front_end;  // --front-end DIR: start at the title screen, saves in DIR
   bool logo = false;      // --logo: with --front-end, the logo's film first
   std::string ending;     // --ending worst|bad|freed: start with that ending
@@ -99,6 +102,8 @@ void usage() {
       "  --play-only NAME      (with --play) just this stage or room, without the route\n"
       "  --play-route          (with --play) just the route\n"
       "  --workers N           (with --play) how many processes (default: one for each processor)\n"
+      "  --clouds FILE         a picture of the Castle Entrance's still backgrounds, the clouds, as widened\n"
+      "                        before and now, at 16:9 and an iPhone's shape (it shows the disc's art)\n"
       "  --list-breakables     list the breakables of every room that are more than a candle, and what each gives\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
@@ -159,6 +164,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--play-only") { o.play.only = next(); o.play.route = false; }
     else if (a == "--play-route") o.play.rooms = false;
     else if (a == "--workers") o.play.workers = std::atoi(next());
+    else if (a == "--clouds") o.clouds = next();
     else if (a == "--list-breakables") o.list_breakables = true;
     else if (a == "--front-end") o.front_end = next();
     else if (a == "--tap-to-start") o.tap = true;
@@ -172,6 +178,51 @@ bool parse_args(int argc, char** argv, Options& o) {
 
 InputFrame input_at(const std::vector<InputFrame>& script, int f) {
   return f < int(script.size()) ? script[size_t(f)] : InputFrame{};
+}
+
+// Each different still background of the Castle Entrance (the way in through
+// the trees is its first room): the old widening on the left, the new on the
+// right; the room as played, then its background alone.
+bool clouds_preview(Game& game, const std::string& file) {
+  constexpr int kShapes[] = {426, 522};  // 16:9, and an iPhone's whole screen
+  constexpr int kGap = 8, kLabel = 12;
+  std::vector<int> rooms;
+  for (int i = 0; i < game.room_count(); ++i) {
+    const Room& r = game.world_room(i);
+    if (r.stage != "no3" || r.bg.empty()) continue;
+    const bool still = still_background(r, kShapes[1]);
+    std::printf("%s: background %d x %d, scroll mode %d%s\n", r.id.c_str(), r.bg_width * 16, r.bg_height * 16, r.bg_scroll_mode, still ? ", still" : "");
+    if (still && std::none_of(rooms.begin(), rooms.end(), [&](int k) { return game.world_room(k).bg == r.bg; })) rooms.push_back(i);
+  }
+  if (rooms.empty()) { std::fprintf(stderr, "error: no still background in the Castle Entrance: is the disc imported?\n"); return false; }
+  const int row = SCREEN_H + kLabel + kGap;
+  Framebuffer sheet(2 * kShapes[1] + 3 * kGap, int(rooms.size() * std::size(kShapes)) * 2 * row + kGap);
+  sheet.clear(rgb(60, 60, 60));
+  game.set_debug_overlay(false);
+  int y = kGap;
+  for (const int room : rooms)
+    for (const int w : kShapes) {
+      game.set_view_width(w);
+      game.enter_room(room);
+      for (int f = 0; f < 30; ++f) game.step(InputFrame{0});
+      const Room& r = game.world_room(room);
+      for (const bool alone : {false, true}) {
+        for (const bool old : {true, false}) {
+          set_old_widening(old);
+          Framebuffer fb(w, SCREEN_H);
+          if (alone) draw_still_background(fb, r); else game.render(fb);
+          const int x = old ? kGap : 2 * kGap + kShapes[1];
+          draw_text(sheet, x, y + 2, r.id + (alone ? " BACKGROUND ALONE, " : ", ") + std::to_string(w) + " WIDE: " + (old ? "BEFORE" : "NOW"), rgb(255, 255, 255));
+          sheet.blit(fb, x, y + kLabel);
+        }
+        y += row;
+      }
+    }
+  set_old_widening(false);
+  if (const fs::path parent = fs::path(file).parent_path(); !parent.empty()) fs::create_directories(parent);
+  if (!write_png(file, sheet, 2)) { std::fprintf(stderr, "error: cannot write %s\n", file.c_str()); return false; }
+  std::printf("the picture is %s\n", file.c_str());
+  return true;
 }
 
 }  // namespace
@@ -244,6 +295,8 @@ int main(int argc, char** argv) {
   }
   Game game;
   if (!setup(game)) return 1;
+
+  if (!o.clouds.empty()) return clouds_preview(game, o.clouds) ? 0 : 1;
 
   if (o.list_breakables) {
     const BreakableList list = list_breakables(game);

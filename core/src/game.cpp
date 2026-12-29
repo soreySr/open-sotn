@@ -2,6 +2,7 @@
 //test purpose of this project
 
 #include "requiem/game_tables.h"
+#include "requiem/widen.h"
 #include "requiem/sound.h"
 #include "requiem/standin.h"
 #include "requiem/game.h"
@@ -50,6 +51,8 @@ void Game::set_world(std::vector<Room> rooms, int start_index) {
   if (world_.empty()) return;
   enter_room(start_index);
 }
+
+void Game::prepare_backgrounds() const { rq::prepare_backgrounds(world_, view_w_); }
 
 void Game::enter_room(int index) {
   if (world_.empty()) return;
