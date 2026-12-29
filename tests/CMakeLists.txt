@@ -64,6 +64,9 @@ target_compile_definitions(requiem_first_look_tests PRIVATE REQUIEM_CONTENT_DIR=
 foreach(part 0 1 2 3)
   add_test(NAME first_look_tests_${part} COMMAND requiem_first_look_tests ${part} 4)
 endforeach()
+add_executable(requiem_pace_tests pace_tests.cpp)
+target_link_libraries(requiem_pace_tests PRIVATE requiem_core)
+add_test(NAME pace_tests COMMAND requiem_pace_tests)
 
 if(REQUIEM_BUILD_HEADLESS)
   add_executable(requiem_play_tests play_tests.cpp)

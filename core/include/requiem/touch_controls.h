@@ -71,6 +71,12 @@ class TouchControls {
   struct Press { int control; uint16_t state; };
   std::vector<Press> pressed() const;
   TouchRect sprite(int control, uint16_t state, Framebuffer& out) const;
+  // All of them at once, for a front end to make ahead of time and away from
+  // the game's own thread (on a copy of this): on a phone's screen one press
+  // alone takes a tenth of a second to draw, several times that unoptimised.
+  struct Picture { int control = 0; uint16_t state = 0; TouchRect at; Framebuffer pixels{1, 1}; };
+  struct Pictures { int generation = 0; Framebuffer released{1, 1}; std::vector<Picture> pressed; };
+  Pictures pictures();
   // Bumped whenever the layout changes (the pictures kept go stale).
   int generation() const { return generation_; }
 

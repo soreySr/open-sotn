@@ -10,6 +10,7 @@
 
 #include "requiem/widen.h"
 #include "requiem/fx_draw.h"
+#include "requiem/frame_times.h"
 #include "requiem/frozen_shade.h"
 #include "requiem/game_tables.h"
 #include "requiem/standin.h"
@@ -25,6 +26,7 @@
 #include <cmath>
 #include <map>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -3774,6 +3776,11 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
                   const CastleDoor* castle_door, const std::vector<Critter>* critters,
                   const std::vector<SkyFlash>* sky_flashes) {
   g_falls = enemies;
+  // For the debug info: what the room and what the figures take.
+  using Clock = std::chrono::steady_clock;
+  const auto since = [](Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  const Clock::time_point began = Clock::now();
+  draw_times() = DrawTimes{};
   // Behind the tiles: a door inside the room, and him as he goes through it
   // or stands in a warp room's light.
   const bool show_hero = !hide_player;
@@ -3857,6 +3864,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     g_hero_deep = nullptr;
     g_sky_flashes = nullptr;
     if (castle_door && room.pages) draw_castle_door(fb, *room.pages, *castle_door, cam_x, cam_y);  // priority 0x6A
+    draw_times().room = since(began);
     draw_actors();
     // In front of the player, by priority: blocks and the drawbridge (191-192).
     for (int z = kPlayerZ; z < 0x100; ++z) {
@@ -3874,6 +3882,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     draw_blocks(fb, blocks, stage_sprites, 0x100, 0x10000);
     draw_mechanisms(fb, cam_x, cam_y, 0x100, 0x10000);
     draw_quarters(fb, g_mechs, cam_x, cam_y, 0x100, 0x10000);
+    draw_times().figures = since(began) - draw_times().room;
     return;
   }
   if (room.backdrop.empty()) draw_background(fb, cam_x, cam_y);
@@ -3889,7 +3898,9 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     }
   }
 
+  draw_times().room = since(began);
   draw_actors();
+  draw_times().figures = since(began) - draw_times().room;
 }
 
 }  // namespace rq

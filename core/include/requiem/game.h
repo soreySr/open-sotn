@@ -564,8 +564,12 @@ class Game {
   bool show_collision() const { return show_collision_; }
   void set_show_collision(bool on) { show_collision_ = on; }
 
-  bool debug_overlay() const { return debug_overlay_; }
-  void set_debug_overlay(bool on) { debug_overlay_ = on; }
+  // The debug info over the game: hit boxes, Alucard's figures, and what the
+  // front end reports of its frames (frame_times.h). The pause menu's
+  // "Debug Info" setting itself, so a key and the menu always agree.
+  bool debug_overlay() const { return menu_.settings.debug_info; }
+  void set_debug_overlay(bool on) { menu_.settings.debug_info = on; }
+  void set_frame_report(std::vector<std::string> lines) { frame_report_ = std::move(lines); }
 
  private:
   void step_front_end(uint16_t held);
@@ -831,7 +835,13 @@ private:
   // The music stopped: by such a scene, or in a loading room (the corridor
   // between areas: the original fades the song out over 16 frames there,
   // SET_UNK_80, and the next room change starts the area's again).
-  bool music_hushed() const { return scene_quiet() || room_.loading_room; }
+  // (Not in the corridor to a warp room: the area's song goes on there.)
+  bool music_hushed() const { return scene_quiet() || (room_.loading_room && warp_area_.empty()); }
+  // The stage whose song is heard in a warp room and its corridor: that of
+  // the area they belong to. Empty anywhere else. The original is silent
+  // there; the owner wants the song, at a save room's half volume (Dec 29).
+  std::string warp_area() const;
+  std::string warp_area_;
   static constexpr int kLoadingFadeFrames = 16;
   bool was_scene_quiet_ = false;
   int last_music_ = 0, fading_music_ = 0, music_fade_ = 0, fade_frames_ = kSceneFadeFrames;
@@ -1101,7 +1111,7 @@ private:
   int transition_fade() const { return transition_.fade; }
 
  private:
-  bool debug_overlay_ = true;
+  std::vector<std::string> frame_report_;  // (shown only, no part of the game's state)
   bool show_collision_ = false;
   std::vector<std::unique_ptr<Tileset>> tilesets_;  // rooms point into these
   std::vector<std::unique_ptr<ScenePages>> scene_pages_;  // and these

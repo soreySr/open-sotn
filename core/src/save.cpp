@@ -98,6 +98,7 @@ std::string save_to_text(const SaveData& s) {
   if (!s.buttons.usual()) o << "buttons " << join(s.buttons.button) << "\n";
   if (s.window_color != SaveData{}.window_color) o << "window_color " << join(s.window_color) << "\n";
   if (s.mono) o << "mono 1\n";
+  if (s.debug_info) o << "debug_info 1\n";
   if (s.equip_order != SaveData{}.equip_order) o << "equip_order " << join(s.equip_order) << "\n";
   if (!s.room.empty()) o << "room " << s.room << " " << s.x << " " << s.y << " " << s.facing_left << "\n";
   return o.str();
@@ -162,6 +163,7 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
       for (int& c : s.window_color) c = std::clamp(c, 0, 15);
     }
     else if (key == "mono") s.mono = val == "1";
+    else if (key == "debug_info") s.debug_info = val == "1";
     else if (key == "equip_order") {  // (each kind of item once, or as the game starts)
       const auto usual = SaveData{}.equip_order;
       if (!split(val, s.equip_order) || !std::is_permutation(usual.begin(), usual.end(), s.equip_order.begin())) s.equip_order = usual;

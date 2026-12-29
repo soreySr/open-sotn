@@ -332,8 +332,9 @@ static void time_attack() {
     m.cursor_main = 3;
     hit(BTN_JUMP);
     CHECK(m.step() == PauseMenu::SYSTEM, "at the settings");
-    hit(BTN_UP);  // round to the last row
-    CHECK(m.cursor_settings == 5, "the last row (%d)", m.cursor_settings);
+    hit(BTN_UP);  // round to the last row, our own "Debug Info"
+    hit(BTN_UP);
+    CHECK(m.cursor_settings == 5, "the original's last row (%d)", m.cursor_settings);
     sounds.clear();
     hit(BTN_JUMP);
     if (!finished) {

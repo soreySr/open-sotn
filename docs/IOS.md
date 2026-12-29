@@ -18,6 +18,12 @@ Then open `build-ios/Requiem.xcodeproj`, pick the `requiem` scheme and your
 iPhone, and press Run. The first time, the phone asks you to trust the
 developer: Settings > General > VPN & Device Management.
 
+Run uses the Debug configuration. The game's core is optimised in it all the
+same (`REQUIEM_FAST_DEBUG`, on by default): unoptimised, drawing takes about six
+times as long and a phone can't always keep up. If the game still slows down,
+switch on "Debug Info" in the pause menu's System page and send a picture of the
+yellow lines: the second one names the last late picture and what took its time.
+
 ## Give it your disc
 
 The app reads the disc image through the system's file picker, so the files

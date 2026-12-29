@@ -23,6 +23,7 @@
 //   mono), time attack (once the game has been finished): the 27 bosses and
 //   meetings in the order he came to them, each with the play time it was at,
 //   12 shown at once; those not come to yet are last, without a name.
+//   Last a row of our own, "Debug Info": on or off (MenuSettings::debug_info).
 // - Familiars: each one whose card is found, with its level and experience
 //   (can't be opened without a card).
 //
@@ -54,6 +55,7 @@ struct MenuSettings {
   ButtonSetup buttons;
   std::array<int, 3> window_color{{0, 0, 8}};  // 0-15 each (the original's default dark blue)
   bool mono = false;
+  bool debug_info = false;     // our own: the figures and hit boxes over the game (Game::debug_overlay)
   bool cloak_lining_reversed = false;
   std::array<int, 6> cloak_colours{};  // Joseph's Cloak: red, green, blue of its outside, then of its lining (0-31)
   // Its four colours in the palette: the lining dark and light, the outside
@@ -66,11 +68,12 @@ class PauseMenu {
  public:
   enum Window {
     MAIN, BG, EQUIP_OVERVIEW, EQUIP_SELECTOR, INFO_BAR, RELICS, SPELLS, SETTINGS, CLOAK_COLOR, CFG_BUTTONS,
-    CLOAK_LINING, CFG_SOUND, WINDOW_COLORS, TIME_ATTACK, EQUIP_SORT, FAMILIARS, NUM_WINDOWS
+    CLOAK_LINING, CFG_SOUND, WINDOW_COLORS, TIME_ATTACK, EQUIP_SORT, FAMILIARS, CFG_DEBUG, NUM_WINDOWS
   };
   enum Step {
     CLOSED, FADE_OUT_GAME, OPENED, EQUIP, EQUIP_SORT_STEP, EQUIP_PICK, RELIC, SPELL, SYSTEM, SYSTEM_BUTTONS,
-    SYSTEM_LINING, SYSTEM_CLOAK_COLOR, SYSTEM_WINDOW_COLOR, SYSTEM_SOUND, SYSTEM_TIME_ATTACK, FAMILIAR, EXIT_FADE, EXIT_RETURN
+    SYSTEM_LINING, SYSTEM_CLOAK_COLOR, SYSTEM_WINDOW_COLOR, SYSTEM_SOUND, SYSTEM_TIME_ATTACK, FAMILIAR, EXIT_FADE, EXIT_RETURN,
+    SYSTEM_DEBUG
   };
 
   bool active() const { return step_ != CLOSED; }

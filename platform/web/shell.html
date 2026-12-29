@@ -66,7 +66,7 @@ kbd{font:12px ui-monospace,monospace;background:#0d0914;border:1px solid var(--l
       <button id="bReset">Reset</button>
       <button id="bDemo">Play demo run</button>
       <button id="bHit">Take a hit</button>
-      <button id="bDebug" class="on">Debug text</button>
+      <button id="bDebug">Debug text</button>
       <label class="pick">Room <select id="roomSel"></select></label>
       <label class="pick"><input type="checkbox" id="relLeap" checked> Leap Stone</label>
       <label class="pick"><input type="checkbox" id="relBoots" checked> Gravity Boots</label>
@@ -120,7 +120,7 @@ const PAYLOAD = /*__REQUIEM_PAYLOAD__*/null;
 const BTN = {LEFT:1, RIGHT:2, UP:4, DOWN:8, JUMP:16, ATTACK:32, START:64, BACKDASH:128, BAT:256, MIST:512, WOLF:1024, ATTACK2:2048, L2:8192};
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), screen = $('screen'), ov = $('ov');
-let ex, mem, paused = false, debug = true, demo = null, demoIdx = 0, stepOnce = false;
+let ex, mem, paused = false, debug = false, demo = null, demoIdx = 0, stepOnce = false;
 const keys = new Set(), touch = new Set();
 const tapped = new Set();  // keys pressed since the last tick, so very quick taps still register
 

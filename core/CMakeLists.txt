@@ -185,6 +185,8 @@ add_library(requiem_core STATIC
   src/scylla.cpp
   src/render_scylla.cpp
   src/caverns_enemies.cpp
+  src/frame_pacer.cpp
+  src/frame_times.cpp
   src/frozen_shade.cpp
   src/lesser_demon.cpp
   src/librarian.cpp
@@ -203,6 +205,10 @@ add_library(requiem_core STATIC
 )
 
 target_include_directories(requiem_core PUBLIC include)
+
+if(REQUIEM_FAST_DEBUG AND NOT MSVC)
+  target_compile_options(requiem_core PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif()
 
 if(MSVC)
   target_compile_options(requiem_core PRIVATE /W4)

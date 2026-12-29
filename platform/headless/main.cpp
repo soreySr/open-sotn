@@ -55,6 +55,7 @@ struct Options {
   bool standins = false;
   std::string tables;              // optional: a tables.json to load first           // load no pictures: everything draws as its stand-in             // load the usual layers (stand-ins, disc cache, examples, mods)
   bool room_set = false;
+  bool debug_info = false;         // --debug-info: hit boxes and Alucard's figures over the pictures
   bool relics = false;             // --relics: the relics tests move about with (Relics::for_testing)
   Aspect aspect = DEFAULT_ASPECT;  // --aspect W:H, or original (256 x 240)
   bool tap = false;       // --tap-to-start: the title as with no controller
@@ -76,6 +77,7 @@ void usage() {
       "  --entities            list the room's entities at each dumped frame\n"
       "  --relics              start with the relics to move about: bat, wolf, mist, Gravity\n"
       "                        Boots, Leap Stone, Cube of Zoe (a new game has none)\n"
+      "  --debug-info          the debug info over the pictures (hit boxes, Alucard's figures)\n"
       "  --place X,Y           put Alucard at room pixel X,Y after entering the room\n"
       "  --dump-every N        save every Nth frame as PNG\n"
       "  --scale N             PNG upscale factor (default 2)\n"
@@ -134,6 +136,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--kill") o.kill = std::atoi(next());
     else if (a == "--entities") o.entities = true;
     else if (a == "--relics") o.relics = true;
+    else if (a == "--debug-info") o.debug_info = true;
     else if (a == "--place") {
       if (std::sscanf(next(), "%d,%d", &o.place_x, &o.place_y) != 2) { std::fprintf(stderr, "--place wants X,Y\n"); return false; }
       o.place = true;
@@ -253,6 +256,7 @@ int main(int argc, char** argv) {
     game.set_aspect(o.aspect);
     game.set_standins(o.standins);
     if (o.relics) game.set_relics(Relics::for_testing());
+    game.set_debug_overlay(o.debug_info);
     if (!o.packs.empty()) {
       if (game.load_packs(o.packs, err) <= 0) { std::fprintf(stderr, "error: %s\n", err.c_str()); return false; }
       if (o.room_set) {

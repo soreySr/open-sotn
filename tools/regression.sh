@@ -3,7 +3,8 @@
 # state hash and a hash of every 25th rendered frame. Compare the output with
 # docs/BASELINE.md (Alucard has the testing relics, --relics, as when those
 # lines were made): a change that only moves where assets are found must not
-# change any line.
+# change any line. The debug info is drawn over the pictures (--debug-info), as
+# it was when they were made; the game itself has it off since Dec 29 2026.
 #
 #   tools/regression.sh HEADLESS_BINARY [DISC_CACHE]
 #
@@ -17,7 +18,7 @@ S=$R/tests/scripts/tour.txt
 T=$(mktemp -d)
 run() {
   name=$1; shift; d=$T/$name; mkdir -p $d
-  h=$("$H" "$@" --relics --script $S --dump-every 25 --out $d 2>&1 | grep -o 'hash [0-9a-f]*' | tail -1)
+  h=$("$H" "$@" --relics --debug-info --script $S --dump-every 25 --out $d 2>&1 | grep -o 'hash [0-9a-f]*' | tail -1)
   f=$(cat $d/*.png 2>/dev/null | md5sum | cut -c1-16)
   echo "$name: $h frames:$f n=$(ls $d | wc -l | tr -d ' ')"
 }

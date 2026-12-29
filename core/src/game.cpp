@@ -1792,7 +1792,8 @@ void Game::start_room_scenery() {
   marble_sky_.clear();
   chapel_sky_ = ChapelSky{};
   if (room_.stage != "dai") confession_bells_ = false;
-  if (room_.loading_room) play_sfx(Mixer::FADE_OUT);
+  warp_area_ = warp_area();
+  if (room_.loading_room && warp_area_.empty()) play_sfx(Mixer::FADE_OUT);
   if (room_.stage == "dai" || room_.stage == "bo5")
     for (const Room::Object& o : room_.objects)
       if (o.name == "clouds") {
@@ -2817,6 +2818,11 @@ int Game::music_id() const {
   // music, it stays quiet until the scene is over (Death's then turns the
   // castle's music on; the laboratory's script gives the stage's back).
   if (dialogue_.voice_left > 0 && dialogue_.voice) return dialogue_.voice;
+  if (!warp_area_.empty()) {
+    if (warp_area_ == "no3") return MU_DRACULAS_CASTLE;  // (its warp room is only reached once Death has been met)
+    const auto sd = stage_data_.find(warp_area_);
+    return sd != stage_data_.end() ? sd->second.music : 0;
+  }
   if (room_.loading_room) return music_fade_ > 0 ? fading_music_ : 0;  // the song fading out, then quiet
   if (dream_.active && dream_.music >= 0 && !scene_quiet()) return dream_.music;  // the Succubus's theme
   if (loaded_quiet_) return 0;  // a game loaded in a save room: quiet until he leaves it
@@ -3131,14 +3137,30 @@ bool Game::scene_quiet() const {
   return dialogue_.stream_stopped && (dialogue_.active || death_.active || maria_.active()) && !death_.castle_music;
 }
 
+std::string Game::warp_area() const {
+  if (warp_.active) return WarpRoom::area(warp_.number);
+  if (!room_.loading_room || room_.stage != "wrp") return {};
+  // The corridor: the warp room it ends at, on the same level of the map.
+  const auto wide = [](const Room& r) { return std::max(1, r.width / 16); };
+  const auto tall = [](const Room& r) { return std::max(1, r.height / 16); };
+  for (const Room& r : world_) {
+    if (r.stage != room_.stage || r.loading_room) continue;
+    if (r.map_x + wide(r) != room_.map_x && room_.map_x + wide(room_) != r.map_x) continue;
+    if (r.map_y + tall(r) <= room_.map_y || room_.map_y + tall(room_) <= r.map_y) continue;
+    for (const Room::Object& o : r.objects)
+      if (o.name == "warp") return WarpRoom::area(o.params);
+  }
+  return {};
+}
+
 int Game::music_volume() const {
   const int level = front_settings_.music;  // the options' music volume, 0-10
   if (front_ || ending_) return 128 * level / 10;
   if (over_) return over_->volume(128 * level / 10);
   if (dialogue_.voice_left > 0 && dialogue_.voice) return 128 * level / 10;
   if (subs_.time_stop > 0) return 0;  // it plays on unheard while the stopwatch holds time
-  // A save room and the map screen: the music at half its volume.
-  const int half = (room_.save_room || map_screen_.active()) ? 2 : 1;
+  // A save room, a warp room and the map screen: the music at half its volume.
+  const int half = (room_.save_room || warp_.active || map_screen_.active()) ? 2 : 1;
   if (familiar_voice_.active())
     return familiar_voice_.speaking() ? 128 * level / 10
                                       : 128 * familiar_voice_.fade / FamiliarVoice::kFade * level / 10 / half;
@@ -5508,7 +5530,7 @@ void Game::render(Framebuffer& fb) const {
   // Above and below what the original shows: black (framebuffer.h).
   fb.fill_rect(0, 0, fb.width(), PLAY_TOP, rgb(0, 0, 0));
   fb.fill_rect(0, PLAY_BOTTOM, fb.width(), fb.height() - PLAY_BOTTOM, rgb(0, 0, 0));
-  if (debug_overlay_) {
+  if (debug_overlay()) {
     // The original's hurtbox for the current pose, when its data is loaded.
     const int hb = player_.anim.hitbox();
     if (player_anims_ && hb >= 0 && hb < int(player_anims_->hitboxes.size())) {
@@ -5545,6 +5567,8 @@ void Game::render(Framebuffer& fb) const {
       }
     draw_text_shadowed(fb, 4, 4, status_line(), rgb(230, 230, 230));
     draw_text_shadowed(fb, 4, 11, room_.name, rgb(170, 170, 200));
+    for (size_t k = 0; k < frame_report_.size(); ++k)
+      draw_text_shadowed(fb, 4, 18 + 7 * int(k), frame_report_[k], rgb(255, 230, 120));
   }
   if (map_screen_.active()) draw_map_screen(fb);
   // The fade into and out of the pause menu.
@@ -5848,6 +5872,7 @@ SaveData Game::make_save() const {
   s.buttons = menu_.settings.buttons;
   s.window_color = menu_.settings.window_color;
   s.mono = menu_.settings.mono;
+  s.debug_info = menu_.settings.debug_info;
   s.equip_order = menu_.settings.equip_order;
   return s;  // the place is filled in by a save room (none yet: a new file starts a new game)
 }
@@ -5872,6 +5897,7 @@ void Game::take_saved_state(const SaveData& s) {
   menu_.settings.buttons = s.buttons;
   menu_.settings.window_color = s.window_color;
   menu_.settings.mono = s.mono;
+  menu_.settings.debug_info = s.debug_info;
   menu_.settings.equip_order = s.equip_order;
 }
 
