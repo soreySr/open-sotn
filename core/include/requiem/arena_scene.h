@@ -25,6 +25,7 @@ struct ArenaScene {
   static constexpr int kGuideId = 0x26, kRichterId = 0x27;
   static constexpr int kSet = 5, kPalette = 0x22A, kWhite = 0x815F;
   static constexpr int kPlaceX = 0x60, kMiddleX = 0xE8, kRightWayIn = 0x100;  // Alucard, room px
+  static constexpr int kInsideRight = 0x1A0;  // clear of the right gate's column (0x1B0)
   enum : uint32_t { IN_PLACE = 1, POSE_FRONT = 4, POSE_CALL = 8, CALL = 0x10, POSE_LAST = 0x20, LOOK_DOWN = 0x40, BEGIN = 0x80, LEAVE = 0x100,
                     SAID = 0x1000 };
   enum Guide : int { None, WalkIn, Placed, ToMiddle, LookUp, LookDown, LastWord, LastWait };

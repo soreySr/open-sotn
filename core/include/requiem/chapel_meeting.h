@@ -41,6 +41,7 @@ struct ChapelMeeting {
   static constexpr int kLeadAlone = 128, kLeadTogether = 176;  // Alucard's place across the screen
   static constexpr int kPastX = 448, kGoneX = 544;             // Maria, room px
   static constexpr int kStepVolume = 80;
+  static constexpr int kGiveUp = 300;                          // frames without a step to his place
 
   enum : uint32_t { F_IN_PLACE = 1, F_LEAVING = 2, F_TALKED = 4, F_PAST = 8 };
   enum class Guide : uint8_t { None, Leading, Showing, Returning };
@@ -60,6 +61,7 @@ struct ChapelMeeting {
 
   Guide guide = Guide::None;
   uint16_t pad = 0;            // the buttons it holds for Alucard
+  int still = 0, last_x = 0;   // frames he has stood in one spot on the way there
   int place_x = -1;            // where to put him this frame (room px; -1 nowhere)
   int lead = kLeadAlone;       // his place across the screen, for the camera
   bool may_skip = false;       // a box has opened

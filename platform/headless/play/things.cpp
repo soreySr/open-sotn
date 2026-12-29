@@ -415,6 +415,7 @@ void check_talks(Game& g, int room, const Speed& speed, const Tell& tell) {
   for (const int side : sides) {
     const bool left = side < 0;
     const int x = left ? 12 : r.pixel_width() - 12, y = left ? side + 100000 : side - 100000;
+    const uint16_t inward = left ? BTN_RIGHT : BTN_LEFT;  // some talks wait for him to walk in
     std::string bad;
     // -1: Start is never pressed. A door walks him in, and is no talk.
     for (const int press : speed.quick ? std::vector<int>{-1, 40} : std::vector<int>{-1, 5, 20, 40, 90, 200, 400, 700, 1200, 2000, 3500}) {
@@ -426,14 +427,14 @@ void check_talks(Game& g, int room, const Speed& speed, const Tell& tell) {
       int free = 0;
       for (k = 0; k < 18000 && free < 30 && !g.ending() && !g.front_end_active(); ++k) {
         keep_alive(g);
-        g.step(InputFrame{uint16_t(k == press ? BTN_START : g.paused() && k % 40 == 0 ? BTN_START : 0)});
+        g.step(InputFrame{uint16_t(k == press || (g.paused() && k % 40 == 0) ? BTN_START : inward)});
         free = held(g) ? 0 : free + 1;
       }
       if (free >= 30) { ++good; continue; }
       bad += (bad.empty() ? "" : "; ") + (press < 0 ? std::string("without Start") : "with Start at frame " + std::to_string(press)) + ": " + held_by(g);
       if (press < 0 || bad.size() > 900) break;
     }
-    if (!bad.empty()) tell({Finding::Fault, "talks", r.id, x, y, 1, "the talk that begins here never lets him go (five minutes): " + bad});
+    if (!bad.empty()) tell({Finding::Fault, "talks", r.id, x, y, 1, "the talk that begins here never lets him go (five minutes): " + bad + "; one comes here " + Reach::known().how(g, room, left ? 8 : r.pixel_width() - 8, y)});
   }
   if (good) tell({Finding::Done, "talks", r.id, 0, 0, good, ""});
 }

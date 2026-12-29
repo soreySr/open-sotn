@@ -37,6 +37,7 @@ enum Act : int {
   LeapLeft, LeapRight,         // run off the edge, and jump at the last moment that he still can
   LeapTwiceLeft, LeapTwiceRight,  // ... and once more from the top of that
   Wait,                        // for what moves near him to have moved on
+  MistLeft, MistRight,         // the short mist, all of it one way: through a grate
   ACTS,
 };
 constexpr uint16_t kDirs[3] = {0, L, R};
@@ -127,6 +128,11 @@ bool Search::play(int node, int act, Player& out, int& frames, std::vector<std::
     if (hold(0, 2) && hold(D, 3) && hold(0, 1) && hold(U, 2) && hold(U | J, 3))
       for (int k = 0; k < 90 && out.state == PlayerState::HighJump; ++k)
         if (!tick(dir)) break;
+  } else if (act == MistLeft || act == MistRight) {
+    const uint16_t dir = act == MistLeft ? L : R;
+    if (hold(dir, 2) && hold(uint16_t(dir | BTN_MIST), 2))
+      for (int k = 0; k < 200 && !(on_feet(out) || in_air(out) || out.state == PlayerState::Stuck); ++k)
+        if (!tick(dir)) break;
   } else if (act == Wait) {
     // (Half a pixel a frame: which way they go is known after two.)
     if (!hold(0, 4)) return alive;
@@ -198,6 +204,12 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       if (classify(room_, fx_floor(p.x), fx_floor(p.y) + dy).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) return true;
     return false;
   };
+  const auto grate_near = [&](const Player& p) {
+    for (int dy = -20; dy <= 20; dy += 10)
+      for (int dx = -20; dx <= 20; dx += 10)
+        if (classify(room_, fx_floor(p.x) + dx, fx_floor(p.y) + dy).effects & fx_bits::MIST_ONLY) return true;
+    return false;
+  };
   std::vector<std::pair<int, int>> way;
   while (!line.empty()) {
     auto first = line.begin();
@@ -217,6 +229,7 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       if (act >= HighJump && act <= HighRight && !(feet && relics_.gravity_boots)) continue;
       if (act == ToBat && !((feet || air) && relics_.soul_of_bat)) continue;
       if (act == ToMist && !((feet || air || bat) && relics_.form_of_mist)) continue;
+      if ((act == MistLeft || act == MistRight) && !((feet || air) && relics_.form_of_mist && !relics_.power_of_mist && grate_near(here))) continue;
       if (act == FromBat && !(bat && floor_near(here))) continue;
       if (act == FromMist && !(mist && (relics_.soul_of_bat || floor_near(here)))) continue;
       // Once he can fly, whatever he could jump to he can fly to.

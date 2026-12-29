@@ -551,6 +551,72 @@ static void test_talk_that_holds_him() {
   Reach::known() = Reach{};
 }
 
+// The first mist lasts a quarter of a second: enough for a grate, either way.
+static void test_short_mist_through_a_grate() {
+  for (const bool left : {true, false})
+    for (int thick = 1; thick <= 3; ++thick) {
+      Room r = box("a", 2, 1, 0, 0);
+      fill(r, 15, 1, 15 + thick, 10, col::BLOCK);
+      fill(r, 15, 10, 15 + thick, 14, col::GRATE);
+      Game g;
+      Relics q;
+      q.obtain(7);  // the Form of Mist, and nothing else
+      g.set_world({r}, 0);
+      g.set_relics(q);
+      put_in(g, 0, left ? 400 : 80, 198);
+      for (int k = 0; k < 40; ++k) g.step(InputFrame{});
+      const Search s(r, q, g.player(), {}, [&](const Player& p) { return left ? fx_floor(p.x) < 230 : fx_floor(p.x) > (15 + thick) * 16 + 10; });
+      CHECK(s.goal() >= 0, "through a grate %d thick to the %s", thick, left ? "left" : "right");
+    }
+}
+
+// Mist gets past a corner too tight for him: turning back there mustn't throw
+// him through the floor into what lies beyond, where he'd be lost.
+static void test_no_way_through_walls() {
+  const char* const grids[] = {
+      "################\n#..............#\n#......####....#\n#####.S.########\n#####...########\n#....###########\n#....####/##...#\n#....#######...#\n"
+      "#....##......./#\n#....##........#\n#..............#\n#..............#\n#........./....#\n#.../..........#\n#....#.........#\n################\n",
+      "################\n#..............#\n#..............#\n#.........######\n#.........######\n#..#####.......#\n#..#####.......#\n#......####/...#\n"
+      "#####..##....###\n######/....//###\n######...S...###\n######.........#\n################\n#.....##########\n#.....######...#\n################\n"};
+  for (const char* t : grids)
+    for (const int slope : {int(col::SLOPE45_R), int(col::SLOPE45_L), int(col::CEIL45_L), int(col::CEIL45_R)}) {
+      Room r = box("a", 1, 1, 0, 0);
+      int sx = 0, sy = 0;
+      for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) {
+          const char c = t[y * 17 + x];
+          r.codes[size_t(y * 16 + x)] = uint8_t(c == '#' ? int(col::BLOCK) : c == '/' ? slope : 0);
+          if (c == 'S') { sx = x; sy = y; }
+        }
+      std::vector<int> open{sy * 16 + sx};
+      std::vector<bool> his(256);
+      his[size_t(open[0])] = true;
+      for (size_t k = 0; k < open.size(); ++k)
+        for (int n = 0; n < 9; ++n) {  // (corners too: mist gets past them)
+          const int c = open[k] + (n % 3 - 1) + (n / 3 - 1) * 16;
+          if (c < 0 || c > 255 || his[size_t(c)] || r.codes[size_t(c)] == col::BLOCK) continue;
+          his[size_t(c)] = true;
+          open.push_back(c);
+        }
+      Game g;
+      Relics all;
+      for (int n = 0; n < 30; ++n) all.obtain(n);
+      g.set_world({r}, 0);
+      g.set_relics(all);
+      put_in(g, 0, sx * 16 + 8, sy * 16 - 10);
+      for (int k = 0; k < 40; ++k) g.step(InputFrame{});
+      SearchOptions so;
+      so.most = 4000;
+      Search s(r, all, g.player(), so);
+      int lost = -1;
+      for (int k = 0; k < s.places() && lost < 0; ++k) {
+        const int c = std::clamp(fx_floor(s.place(k).y) / 16, 0, 15) * 16 + std::clamp(fx_floor(s.place(k).x) / 16, 0, 15);
+        if (!his[size_t(c)] && r.codes[size_t(c)] != col::BLOCK) lost = k;
+      }
+      CHECK(lost < 0, "slope %d: he gets to %d,%d, walled off from him, %s", slope, lost < 0 ? 0 : fx_floor(s.place(lost).x), lost < 0 ? 0 : fx_floor(s.place(lost).y), s.leaps(std::max(0, lost)).c_str());
+    }
+}
+
 // A trapdoor that is floor until the Soul of Bat is his: the route comes back
 // for it, and nobody puts him through it before.
 static void test_trapdoor_route() {
@@ -785,6 +851,8 @@ int main() {
   test_up_through_the_floor();
   test_up_by_wing();
   test_talk_that_holds_him();
+  test_short_mist_through_a_grate();
+  test_no_way_through_walls();
   test_giant_loses_pieces();
   test_whole_way();
   test_report();

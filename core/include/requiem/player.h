@@ -767,6 +767,7 @@ struct Player {
   bool wall_upper_contact(const Room& room) const;
   bool check_wing_smash_input(uint16_t held);
   bool push_out_sideways(const Room& room);
+  void undo_throw(const Room& room, fx from_x, fx from_y);
   void update_sensors();
 
   void collide(const Room& room);

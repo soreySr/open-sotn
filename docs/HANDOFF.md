@@ -76,6 +76,32 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the ninth run** (Dec 28, near midnight: no crash, 27 of 27 with the
+  disc, 6 faults, 344 rooms, 17 relics, 31 helps; both passes reached the reversed
+  castle; the Chapel right after the Jewel, the Leap Stone taken by itself,
+  Granfaloon and the Nightmare met). Four of the six came from the new "talks"
+  check. The game's: **the arena from the right**: its right gate shut in front of
+  him while he was being walked in, and the talk held him for good
+  (`ArenaScene::kInsideRight`). **The Laboratory's talk by Maria's own door**: he
+  stood in the doorway she comes through; the door now walks him clear and shuts,
+  and she opens it again. **The Clock Tower's trap (nz1_11)**: turning back from
+  mist or bat in a tight place, the growing body could be moved more than a tile
+  in one frame, through the floor (the original's rules do it too, as far as the
+  code shows); `Player::undo_throw` sets him at the nearest spot in sight that
+  holds him. It was seen in made-up rooms, not yet in nz1_11 itself. **The
+  Chapel's talk** began while he was up at 422,39, walled off from his place:
+  after five seconds without a step it goes on where he is
+  (`ChapelMeeting::kGiveUp`). Whether a player can be up there isn't known; the
+  report now says how one is thought to come to such a place ("one comes here").
+  The arena's other fault was the check's own: that talk waits for him to walk in.
+  The test player's own: it didn't know what the short mist (without the Power of
+  Mist) is good for, so it never took the Soul of Bat or passed a grate by itself
+  (`MistLeft`, `MistRight`; the game lets him through, given the MP); it never
+  struck the Catacombs' left secret wall (it stood too far from the wall's own
+  spot); ways in behind the walls counted as ways in; of two openings in one wall
+  it was put through the upper one. New: what is shut between him and a way out
+  that nothing opens. **To do: a tenth run.** Read first: "talks", nz1_11, Soul of
+  Bat, cat_11 and nch_09 ("then he gets as near as"), "another way in, ...".
 - **After the eighth run** (Dec 28: no crash, 27 of 27 with the disc, 1 fault,
   318 rooms, 37 helps; the reversed castle reached, up to the throne by itself;
   no1_12 gone, the bouncing at side doors gone). In every run he came into nz0_01
@@ -95,7 +121,7 @@ the game's art and stay on that computer.
   that what he has would do for are helped first, and a trap tells where he was
   moved too far in one frame. nz1_11's trap: likely him turning back into a wall
   and being pushed through it, as made-up rooms show the original's own rules can
-  do; the next report says. **To do: a ninth run.** Read first: "talks", "HELD",
+  do; the next report says. The ninth run followed. Read first: "talks", "HELD",
   "could not be put back", whether the Chapel comes right after the Jewel.
 - **After the seventh run** (Dec 28: no crash, 27 of 27 with the disc, 2 faults,
   330 rooms, 14 relics, 45 helps; the reversed castle reached again, this time

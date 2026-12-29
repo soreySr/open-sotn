@@ -99,10 +99,14 @@ class Reach {
   // Whether he can come by that opening; keeps only the part he can come by.
   bool trim(int room, Opening& o) const;
   bool here(int room, int x, int y) const;
+  // How it is known that one can come there: from what, and through which rooms.
+  std::string how(const Game& g, int room, int x, int y) const;
  private:
   static constexpr int CELL = 8;
-  struct Map { int w = 0, h = 0; std::vector<uint8_t> fits, had; };
+  struct Map { int w = 0, h = 0; std::vector<uint8_t> fits, had; std::vector<int> step; };
+  struct Step { int room, x, y, before; std::string why; };  // (cells)
   std::vector<Map> rooms_;
+  std::vector<Step> steps_;
 };
 
 }  // namespace rq::play

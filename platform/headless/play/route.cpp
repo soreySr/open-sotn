@@ -449,7 +449,10 @@ struct Route {
     const std::string before = signature(g);
     const int room = g.room_index();
     const auto changed = [&] { return signature(g) != before || g.room_index() != room; };
-    if (go(at(o.x, o.y, 14, 30, true), 4) != Got::There && go(at(o.x, o.y, 28, 48), 4) != Got::There) return changed();
+    // (A wall's own spot may lie behind it, or above its middle.)
+    const bool wall = o.name.find("wall") != std::string::npos || o.name.find("floor") != std::string::npos;
+    if (go(at(o.x, o.y, 14, 30, true), 4) != Got::There && go(at(o.x, o.y, 28, 48), 4) != Got::There &&
+        (!wall || changed() || go(at(o.x, o.y + 16, 48, 56, true), 4) != Got::There)) return changed();
     int x0 = px(g), y0 = py(g);
     const auto carried = [&] { return std::abs(px(g) - x0) + std::abs(py(g) - y0) > 24; };
     const auto ride = [&](uint16_t b) {
@@ -476,7 +479,6 @@ struct Route {
       ride(b);
     }
     // (A wall takes many blows, and may go in layers.)
-    const bool wall = o.name.find("wall") != std::string::npos || o.name.find("floor") != std::string::npos;
     for (int k = 0; k < (wall ? 60 : 6) && !changed(); ++k) {
       const uint16_t face = o.x < px(g) ? BTN_LEFT : BTN_RIGHT;
       step(face);
@@ -756,12 +758,13 @@ struct Route {
     const Relics now = g.relics();
     struct Kit { const char* name; std::vector<int> relics; };
     static const Kit kits[] = {{"what he has", {}}, {"the Leap Stone", {13}}, {"the Leap Stone and the Gravity Boots", {12, 13}}, {"the Soul of Bat", {0}},
-                               {"the Form of Mist", {7, 8}}, {"the bat, the mist, the Leap Stone and the Gravity Boots", {0, 7, 8, 12, 13}}};
+                               {"the Form of Mist", {7}}, {"the Form of Mist and the Power of Mist", {7, 8}}, {"the bat, the mist, the Leap Stone and the Gravity Boots", {0, 7, 8, 12, 13}}};
     std::vector<Port> in;
     for (const Port& p : ports) if (p.room == room) in.push_back(p);
     const size_t his = in.size();
-    for (const Opening& w : openings(r)) {
+    for (Opening w : openings(r)) {
       if (o && w.dir_x == o->dir_x && w.dir_y == o->dir_y && w.from == o->from) continue;
+      if (!Reach::known().trim(room, w)) continue;  // emptiness behind the walls
       const int mid = (w.from + w.to) / 2;
       if (w.dir_y >= 0) in.push_back({room, w.dir_x < 0 ? 12 : w.dir_x > 0 ? r.pixel_width() - 12 : mid, w.dir_x ? std::max(w.from + 20, w.to - 24) : r.pixel_height() - 40});
       else in.push_back({room, mid, 24});
@@ -781,7 +784,7 @@ struct Route {
           so.most = so.moving ? 16000 : 40000;
           Search s(g.room(), with, g.player(), so, over_it);
           cut |= s.cut_short();
-          if (s.goal() >= 0) t = std::string("with ") + kit.name + ", from " + std::to_string(in[k].x) + "," + std::to_string(in[k].y) + (part ? " (another way in)" : "");
+          if (s.goal() >= 0) t = std::string("with ") + kit.name + ", from " + std::to_string(in[k].x) + "," + std::to_string(in[k].y) + (part ? " (another way in, " + Reach::known().how(g, room, in[k].x, in[k].y) + ")" : "");
         }
         if (!t.empty() || as_he_is) break;
       }
@@ -792,6 +795,10 @@ struct Route {
       const SaveData mine = g.make_save();
       trying = true;
       open_everything(g);
+      const int ox = !o ? 0 : o->dir_x < 0 ? 0 : o->dir_x > 0 ? r.pixel_width() - 1 : (o->from + o->to) / 2;
+      const int oy = !o ? 0 : o->dir_y < 0 ? 0 : o->dir_y > 0 ? r.pixel_height() - 1 : std::max(o->from + 20, o->to - 24);
+      int best = 1 << 30;
+      std::string in_the_way;
       for (size_t k = 0; k < in.size() && t.empty(); ++k) {
         put_in(g, room, in[k].x, in[k].y);
         if (!settle() || g.room_index() != room) continue;
@@ -801,16 +808,38 @@ struct Route {
         so.most = so.moving ? 16000 : 40000;
         const Search s(g.room(), g.relics(), g.player(), so, over_it);
         cut |= s.cut_short();
+        for (int n = 0; o && n < s.places(); ++n) {
+          const int x = fx_floor(s.place(n).x), y = fx_floor(s.place(n).y), d = std::abs(x - ox) + std::abs(y - oy);
+          if (d >= best) continue;
+          best = d;
+          in_the_way = "; then he gets as near as " + std::to_string(x) + "," + std::to_string(y) + ", and between there and the way out " + between(g.room(), x, y, ox, oy);
+        }
         if (s.goal() >= 0) t = "every relic, and something that opens elsewhere, from " + std::to_string(in[k].x) + "," + std::to_string(in[k].y) + (k >= his ? " (another way in)" : "");
       }
       g.apply_save(mine);
       g.set_relics(now);
       g.step(InputFrame{});
       trying = false;
-      if (t.empty() && !cut) return "what it takes: nothing found, even with every relic and all that opens standing open";
+      if (t.empty() && !cut) return "what it takes: nothing found, even with every relic and all that opens standing open" + in_the_way;
     }
     if (t.empty()) t = cut ? "nothing found, but not everything was looked at" : "not even with all of them, as the room stands now";
     return "what it takes: " + t;
+  }
+  // What stands in a straight line, at his middle, his head and his feet.
+  static std::string between(const Room& r, int x, int y, int ox, int oy) {
+    std::string t;
+    for (const auto& [name, dy] : {std::pair<const char*, int>{"at his middle", 0}, {"at his head", -20}, {"at his feet", 22}}) {
+      const int n = std::max({1, std::abs(ox - x), std::abs(oy - y)});
+      int from = -1;
+      for (int k = 0; k <= n + 1; ++k) {
+        const bool shut = k <= n && (classify(r, x + (ox - x) * k / n, y + dy + (oy - y) * k / n).effects & fx_bits::BLOCK);
+        if (shut && from < 0) from = k;
+        if (shut || from < 0) continue;
+        t += (t.empty() ? "it is shut " : ", ") + std::string(name) + " from " + std::to_string(x + (ox - x) * from / n) + "," + std::to_string(y + dy + (oy - y) * from / n) + " for " + std::to_string(k - from);
+        from = -1;
+      }
+    }
+    return t.empty() ? "nothing is shut" : t;
   }
   std::string how_near(int room, int ox, int oy, const std::string& what) {
     const Room& r = g.world_room(room);
@@ -887,7 +916,10 @@ struct Route {
     for (const bool easy : {true, false})
     for (const Port& p : std::vector<Port>(ports)) {
       const Room r = g.world_room(p.room);
-      for (Opening o : openings(r)) {
+      std::vector<Opening> outs = openings(r);
+      // (Two in the same wall of a map square count as one way: the lower one, by the floor, first.)
+      std::stable_sort(outs.begin(), outs.end(), [](const Opening& a, const Opening& b) { return a.dir_x && a.dir_x == b.dir_x && a.from / 256 == b.from / 256 && a.to > b.to; });
+      for (Opening o : outs) {
         const std::string way = r.id + (o.dir_x < 0 ? "L" : o.dir_x > 0 ? "R" : o.dir_y < 0 ? "T" : "B") + std::to_string(o.from / 256);
         if (went.count(way) || !leads_on(g, r, o) || !Reach::known().trim(p.room, o) || helped.count(way)) continue;
         if (easy && !(o.dir_y > 0 && trapdoor_waits(r))) {

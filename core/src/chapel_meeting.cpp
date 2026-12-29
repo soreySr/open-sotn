@@ -24,6 +24,7 @@ void ChapelMeeting::spawn(int id, int room_x, int room_y) {
   if (id == kGuideId) {
     guide = Guide::Leading;
     pad = 0;
+    still = last_x = 0;
     lead = kLeadAlone;
   } else if (id == kMariaId) {
     begin(Act::Waiting);
@@ -47,12 +48,16 @@ int ChapelMeeting::play(const CutsceneData& data, int which) {
 void ChapelMeeting::steer(const View& v, uint32_t& flags) {
   pad = 0;
   if (guide == Guide::Leading) {
-    if (v.player_x > kPlaceX) {
+    // (Where something keeps him from walking there, the talk goes on where he is.)
+    still = v.player_x == last_x ? still + 1 : 0;
+    last_x = v.player_x;
+    const bool kept = still >= kGiveUp;
+    if (v.player_x > kPlaceX && !kept) {
       if (!v.form_button) pad = BTN_LEFT;
       else if (v.clock & 1) pad = v.form_button;
       return;
     }
-    place_x = kPlaceX;
+    if (!kept) place_x = kPlaceX;
     flags |= F_IN_PLACE;
     guide = Guide::Showing;
     return;
@@ -122,6 +127,7 @@ uint32_t ChapelMeeting::hash() const {
   uint32_t h = uint32_t(guide) | uint32_t(act) << 2 | uint32_t(leg) << 5 | uint32_t(may_skip) << 7 | uint32_t(passed) << 31 | uint32_t(frame) << 8 |
                uint32_t(pose) << 16 | uint32_t(pose_timer) << 24;
   h = h * 31 + uint32_t(lead) + uint32_t(pad) * 65537u;
+  if (still) h = h * 31 + uint32_t(still);
   h ^= uint32_t(x) * 2654435761u;
   return h ^ (uint32_t(y) + uint32_t(vy)) * 2246822519u;
 }

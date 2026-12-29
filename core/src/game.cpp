@@ -3562,7 +3562,7 @@ void Game::step(const InputFrame& pads) {
                         : run_.active    ? run_.pad
                         : door_.active   ? door_.pad
                         : death_.active  ? death_.pad
-                        : maria_.walker  ? maria_.pad
+                        : maria_.walker && !(red && red->step == RedDoor::PushOut) ? maria_.pad  // (come in by her door, he is walked clear of it first)
                         : clock_meeting_.guide ? clock_meeting_.pad
                         : hip_meeting_.hold ? hip_meeting_.pad
                         : chapel_meeting_.holding() ? chapel_meeting_.pad

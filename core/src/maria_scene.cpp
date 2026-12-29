@@ -98,6 +98,8 @@ void MariaScene::update(const Player& p, int cam_x, uint32_t& flags, bool skippi
       if (door_step == RedDoor::PassThrough || door_step == 0) {
         vx = kWalkSpeed;
         step = 3;
+      } else if (door_step == RedDoor::Closed) {
+        door = DoorOpen;  // it was still shutting behind him
       }
       break;
     case 3:

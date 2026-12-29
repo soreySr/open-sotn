@@ -1068,10 +1068,14 @@ static void test_laboratory_talk_lets_go() {
   std::string grid = "################\n";
   for (int i = 0; i < 9; ++i) grid += i == 7 ? "#.............P#\n" : "#..............#\n";
   grid += "################\n################\n";
-  Room r = make_room(grid.c_str());
-  r.stage = "nz0";
-  r.objects.push_back({"cutscene", 128, 128, 0});
+  for (const bool by_her_door : {false, true})
   for (const int press : {-1, 2, 5, 20, 60, 90, 120, 150, 200, 300}) {
+    std::string g2 = grid;
+    if (by_her_door) { g2[g2.find('P')] = '.'; g2[8 * 17 + 1] = 'P'; }
+    Room r = make_room(g2.c_str());
+    r.stage = "nz0";
+    r.objects.push_back({"cutscene", 128, 128, 0});
+    if (by_her_door) r.objects.push_back({"red_door", 8, 113, 0});
     Game g;
     g.set_cutscene("nz0", d);
     g.set_world({r}, 0);
@@ -1081,7 +1085,7 @@ static void test_laboratory_talk_lets_go() {
       if (in_place < 0 && g.maria_scene().step >= 5) in_place = k;
       if (first_pose < 0 && (g.cutscene_flags() & 8)) first_pose = k;
     }
-    CHECK(k < 3000 && g.castle_flags().met_maria, "Start at %d: he is let go (%d frames, Maria at step %d)", press, k, g.maria_scene().step);
+    CHECK(k < 3000 && g.castle_flags().met_maria, "Start at %d, %s: he is let go (%d frames, Maria at step %d)", press, by_her_door ? "in by her door" : "from the right", k, g.maria_scene().step);
     if (press < 0) CHECK(in_place > 0 && first_pose > in_place, "the talk waits for her (%d, %d)", in_place, first_pose);
   }
 }
@@ -1221,6 +1225,15 @@ static void test_chapel_meeting() {
       if (freed < 0 && !m.holding()) freed = fx_floor(m.x);
     }
     CHECK(landed == 2 && fx_floor(m.x) > M::kGoneX && steps > 4, "two leaps, then away (%d, %d steps, %d frames)", landed, steps, f);
+    m.spawn(M::kGuideId, 0, 0);
+    flags = 0;
+    v.player_x = 422;  // a wall in his way
+    bool put = false;
+    for (int i = 0; i < 400 && !flags; ++i) {
+      m.update(v, flags, data);
+      put |= m.place_x >= 0;
+    }
+    CHECK(flags == M::F_IN_PLACE && !put, "kept from walking there, the talk begins where he is");
     CHECK(freed > M::kPastX && freed < M::kGoneX && m.lead == M::kLeadAlone, "he is let go once she is past him (%d)", freed);
     CHECK(seen.count(28) && seen.count(35) && seen.count(42), "turning, running, leaping");
   }
@@ -6334,7 +6347,8 @@ static void test_arena(bool have_tables) {
     ArenaScene s;
     const CutsceneData none;
     uint32_t cues = 0;
-    int x = 300;  // in from the right: he walks over to the left end
+    int x = 500;  // in from the right: he walks over to the left end
+    bool gate_ahead = false;
     s.spawn(ArenaScene::kGuideId, 0, 0);
     s.spawn(ArenaScene::kRichterId, 0x100, 0x6C);
     const auto frames = [&](int n) {
@@ -6342,9 +6356,11 @@ static void test_arena(bool have_tables) {
         s.update(x, true, 0, uint32_t(i), cues, false, none);
         if (s.place_x >= 0) x = s.place_x;
         x += s.pad & BTN_LEFT ? -2 : s.pad & BTN_RIGHT ? 2 : 0;
+        gate_ahead |= s.shut && x > 0x1B0 - 7;
       }
     };
-    frames(200);
+    frames(300);
+    CHECK(!gate_ahead, "the gate isn't shut in front of him");
     CHECK(x == ArenaScene::kPlaceX && s.hold && s.shut && (cues & ArenaScene::IN_PLACE) && s.light == 0, "in his place, the gates shut (%d)", x);
     cues |= ArenaScene::BEGIN;
     frames(200);

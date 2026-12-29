@@ -1071,6 +1071,48 @@ bool Player::push_out_sideways(const Room& room) {
   return false;
 }
 
+// Turning back in a gap too low or beside a slope, the growing body can be
+// moved a tile or more in a single frame, through the floor or a wall and into
+// a place with no way out. (The original's rules do it too; here he mustn't be
+// lost.) He is then set at the nearest place that holds him, standing or else
+// crouching, in sight of where he was; without one he stays where he was.
+void Player::undo_throw(const Room& room, fx from_x, fx from_y) {
+  constexpr int FAR_X = 10, FAR_Y = 12, LOOK = 24;
+  const int ox = fx_floor(from_x), oy = fx_floor(from_y);
+  if (std::abs(fx_floor(x) - ox) <= FAR_X + std::abs(fx_floor(vx)) && std::abs(fx_floor(y) - oy) <= FAR_Y + std::abs(fx_floor(vy))) return;
+  const auto open = [&](int px, int py) {
+    const uint32_t e = classify(room, px, py).effects;
+    return !(e & fx_bits::SOLID) || (e & (fx_bits::FROM_ABOVE | fx_bits::FROM_BELOW));
+  };
+  const auto holds = [&](int px, int py, int top) {
+    for (int dy = top;; dy = std::min(dy + 8, 24)) {
+      if (!open(px - 7, py + dy) || !open(px, py + dy) || !open(px + 7, py + dy)) return false;
+      if (dy == 24) return true;
+    }
+  };
+  const auto in_sight = [&](int px, int py) {
+    const int n = std::max({1, std::abs(px - ox), std::abs(py - oy)});
+    for (int k = 0; k <= n; ++k)
+      if (!open(ox + (px - ox) * k / n, oy + (py - oy) * k / n)) return false;
+    return true;
+  };
+  x = from_x;
+  y = from_y;
+  vx = vy = 0;
+  for (const int top : {sensors::STANDING.ceiling[1], sensors::CROUCHING.ceiling[1]}) {
+    int best = LOOK * 2 + 1, bx = 0, by = 0;
+    for (int dy = -LOOK; dy <= LOOK; ++dy)
+      for (int dx = -LOOK; dx <= LOOK; ++dx) {
+        const int d = std::abs(dx) + std::abs(dy);
+        if (d < best && holds(ox + dx, oy + dy, top) && in_sight(ox + dx, oy + dy)) { best = d; bx = dx; by = dy; }
+      }
+    if (best > LOOK * 2) continue;
+    add_pixels(x, bx);
+    add_pixels(y, by);
+    return;
+  }
+}
+
 // Turning back: the bat's small sensors grow back to full size one pixel per
 // frame, then (after the effect finishes) Alucard hops out with a short,
 // unsteerable jump that counts as a second jump.
@@ -1874,6 +1916,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
 
   const PlayerState start = state;
   const uint32_t timer_before = state_timer;
+  const fx start_x = x, start_y = y;
   if (death_pending) {
     start_death();
   } else if (hit_pending) {
@@ -1932,6 +1975,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   anim.tick();
   if (swing.active && swing.data) finish_data_swing();
   collide(room);
+  if (start == PlayerState::UnmorphBat || start == PlayerState::UnmorphMist || start == PlayerState::Stuck) undo_throw(room, start_x, start_y);
   if (state == PlayerState::Wolf) update_wolf_body(room);
   if (contact.spikes && !spike_proof) hit(!facing_left);  // hazards knock you backwards
   chair = 0;

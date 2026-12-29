@@ -233,9 +233,16 @@ Reach& Reach::known() {
 
 void Reach::find(const Game& g) {
   rooms_.assign(size_t(g.room_count()), {});
-  struct At { int room, x, y; };  // cells
-  std::vector<At> line;
-  const auto reach = [&](int k, int x, int y, int slack) {  // room px; the nearest cell that fits
+  steps_.clear();
+  std::vector<int> line;
+  const auto add = [&](int k, int cx, int cy, int before, const std::string& why) {
+    Map& m = rooms_[size_t(k)];
+    m.had[size_t(cy * m.w + cx)] = 1;
+    m.step[size_t(cy * m.w + cx)] = int(steps_.size());
+    line.push_back(int(steps_.size()));
+    steps_.push_back({k, cx, cy, before, why});
+  };
+  const auto reach = [&](int k, int x, int y, int slack, int before, const std::string& why) {  // room px; the nearest cell that fits
     Map& m = rooms_[size_t(k)];
     int bx = -1, by = 0, how = slack + 1;
     for (int cy = std::max(0, (y - slack) / CELL); cy <= (y + slack) / CELL && cy < m.h; ++cy)
@@ -244,8 +251,7 @@ void Reach::find(const Game& g) {
         if (m.fits[size_t(cy * m.w + cx)] && d < how) { how = d; bx = cx; by = cy; }
       }
     if (bx < 0 || m.had[size_t(by * m.w + bx)]) return;
-    m.had[size_t(by * m.w + bx)] = 1;
-    line.push_back({k, bx, by});
+    add(k, bx, by, before, why);
   };
   for (int k = 0; k < g.room_count(); ++k) {
     const Room& r = g.world_room(k);
@@ -254,32 +260,33 @@ void Reach::find(const Game& g) {
     m.h = r.pixel_height() / CELL;
     m.fits.resize(size_t(m.w * m.h));
     m.had.resize(m.fits.size());
+    m.step.assign(m.fits.size(), -1);
     for (int y = 0; y < m.h; ++y)
       for (int x = 0; x < m.w; ++x)  // (at the edges, the part of him that is inside)
         m.fits[size_t(y * m.w + x)] = body_fits(r, std::clamp(x * CELL + 4, 6, r.pixel_width() - 7), std::clamp(y * CELL + 4, 20, r.pixel_height() - 21), true);
   }
-  if (g.room_index() >= 0 && g.room_index() < g.room_count()) reach(g.room_index(), px(g), py(g), 32);
+  if (g.room_index() >= 0 && g.room_index() < g.room_count()) reach(g.room_index(), px(g), py(g), 32, -1, "the start");
   for (int k = 0; k < g.room_count(); ++k) {
     const Room& r = g.world_room(k);
-    if (r.save_room) reach(k, 128, 152, 48);
-    if (!r.has_map) reach(k, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, 32);
+    if (r.save_room) reach(k, 128, 152, 48, -1, "its save point");
+    if (!r.has_map) reach(k, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, 32, -1, "its first spot");
     for (const Room::Object& o : r.objects)
-      if (o.name == "relic_orb" || o.name == "persistent_item_drop" || o.name == "breakable" || o.name == "warp" || o.name == "red_door") reach(k, o.x, o.y, 40);
+      if (o.name == "relic_orb" || o.name == "persistent_item_drop" || o.name == "breakable" || o.name == "warp" || o.name == "red_door") reach(k, o.x, o.y, 40, -1, "the " + o.name + " at " + std::to_string(o.x) + "," + std::to_string(o.y));
     if (const Game::StageData* d = g.stage_data(r.stage); d && r.has_map)
       for (const StageTeleport& t : d->teleports)
-        if (const int to = find_room(g, t.room); to >= 0) reach(to, t.x, t.y, 48);
+        if (const int to = find_room(g, t.room); to >= 0) reach(to, t.x, t.y, 48, -1, "the way in from " + r.stage);
   }
   while (!line.empty()) {
-    const At a = line.back();
+    const int at = line.back();
     line.pop_back();
+    const Step a = steps_[size_t(at)];
     const Room& r = g.world_room(a.room);
     Map& m = rooms_[size_t(a.room)];
     constexpr int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
     for (int n = 0; n < 4; ++n) {
       const int x = a.x + DX[n], y = a.y + DY[n];
       if (x >= 0 && y >= 0 && x < m.w && y < m.h) {
-        uint8_t& had = m.had[size_t(y * m.w + x)];
-        if (m.fits[size_t(y * m.w + x)] && !had) { had = 1; line.push_back({a.room, x, y}); }
+        if (m.fits[size_t(y * m.w + x)] && !m.had[size_t(y * m.w + x)]) add(a.room, x, y, at, "");
         continue;
       }
       if (!r.has_map) continue;
@@ -288,7 +295,7 @@ void Reach::find(const Game& g) {
         const Room& to = g.world_room(k);
         if (k == a.room || !to.has_map || to.stage != r.stage) continue;
         const int tx = wx - to.map_x * 256, ty = wy - to.map_y * 256;
-        if (tx >= 0 && ty >= 0 && tx < to.pixel_width() && ty < to.pixel_height()) { reach(k, tx, ty, 16); break; }
+        if (tx >= 0 && ty >= 0 && tx < to.pixel_width() && ty < to.pixel_height()) { reach(k, tx, ty, 16, at, ""); break; }
       }
     }
   }
@@ -299,6 +306,22 @@ bool Reach::here(int room, int x, int y) const {
   const Map& m = rooms_[size_t(room)];
   const int cx = std::clamp(x / CELL, 0, m.w - 1), cy = std::clamp(y / CELL, 0, m.h - 1);
   return m.w && m.had[size_t(cy * m.w + cx)];
+}
+
+std::string Reach::how(const Game& g, int room, int x, int y) const {
+  if (rooms_.empty() || !here(room, x, y)) return "";
+  const Map& m = rooms_[size_t(room)];
+  std::string t;
+  int k = m.step[size_t(std::clamp(y / CELL, 0, m.h - 1) * m.w + std::clamp(x / CELL, 0, m.w - 1))], most = 6;
+  for (; k >= 0; k = steps_[size_t(k)].before) {
+    const Step& s = steps_[size_t(k)];
+    if (s.before < 0) return t + (t.empty() ? "" : "; ") + "from " + s.why + (s.room == room ? "" : " in " + g.world_room(s.room).id);
+    const Step& b = steps_[size_t(s.before)];
+    if (b.room == s.room) continue;
+    if (most-- == 0) return t + " and on";
+    t += (t.empty() ? "through " : ", ") + g.world_room(b.room).id + " at " + std::to_string(b.x * CELL + 4) + "," + std::to_string(b.y * CELL + 4);
+  }
+  return t;
 }
 
 bool Reach::trim(int room, Opening& o) const {

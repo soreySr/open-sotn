@@ -49,7 +49,7 @@ void ArenaScene::steer(int player_x, bool grounded, uint16_t form_button, uint32
       if (player_x <= kPlaceX) { hold = false; break; }
       if (form_button) { pad = frame_count & 1 ? form_button : uint16_t(0); break; }
       if (player_x > kRightWayIn || shut) {  // in from the right
-        shut = true;
+        shut |= player_x < kInsideRight;  // (before, the gate would come up in front of him)
         pad = BTN_LEFT;
         if (player_x > kPlaceX + 4) break;
         pad = 0;
