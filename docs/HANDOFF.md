@@ -75,6 +75,44 @@ and straight through; `test_weights`, `test_weight_heard_only_moving` and
 To hear with the disc: any red door, both ways, slowly and at a run; the rock from
 the switch to the top; then leave and come back.
 
+## Done 2026-12-29: dying while time is held, and the axe in the axe armor's hand
+
+Branch `stopwatch-axe`, on top of `main-castle` (24b4500). Importer unchanged (61):
+no new import. Two faults from the owner's play.
+
+- **The stopwatch** (`stopped_time.cpp`, used by `Game::update_entities`). Every
+  enemy but drops and the shared explosions stood still, the beaten too, so a death
+  waited for time to run again. Now, as the original's `st_update.h` has it, a beaten
+  one runs its death at once. With it goes what belonged to it (weapon, limbs) and
+  everything its death throws out (`Enemy::loose`, set on what a dying one makes, so
+  a new enemy's pieces need nothing more). An enemy with a life of its own is never
+  set loose: a new one goes into `lives_by_itself`. Experience, the kill and the drop
+  came at the blow already.
+- **Also as the original**: the living stand still, but their hit flash and stun run
+  out, they are removed when far off screen, and one that comes into view gets its
+  picture. Flags in the disc's enemy table let some go on (0x2000), or go on at a
+  quarter of their pace (0x200); which ones only the disc tells. By hand the original
+  lets Richter, the Mudmen, the ape called by a button and a few glows go on.
+- Not as closely followed: a part moves with its owner here, where the original has
+  flags for each; Richter's thrown weapons may stand still there.
+- A spell that holds the world and the talks still hold everything, as before.
+- **The axe** (`draw_enemy_body`). The knight's own picture has the axe. Over it lay
+  the plain box that stands in for a missing picture, drawn for `AxeKnightReach`, the
+  unseen hitbox of that axe. With the disc's pictures in, whatever shows no picture
+  (frame 0) now draws nothing. The same box was there for the Sword Lord's sword, the
+  spear guard's spear, the owl knight's sword, the ape's fist and others without a
+  case of their own. A set that is asked for and missing would still show as a box: the
+  test player reports those, but passes over `dra0`, which is why it never told of this.
+
+Tests in `tests/stopwatch_tests.cpp`: every enemy that can be placed without a disc,
+beaten with and without the watch; a neighbour, the owl and the living wait; the
+flags; the axe knight with its axe; no kind draws a box for no picture. The Skull
+Lord is left out: its outline loops for ever without the disc's tables (older).
+
+To see with the disc: an axe armor of the Outer Wall or Colosseum walking and
+swinging; the stopwatch, then killing a few kinds, one of them made of parts; a boss
+under the stopwatch, which may go on slowly.
+
 ## Done 2026-12-29: no box on a floor opens a hole in it
 
 Branch `gate-platform-2`, on top of `gate-platform` (b035f8b). Importer unchanged.
