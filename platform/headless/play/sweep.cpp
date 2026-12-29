@@ -249,6 +249,7 @@ Walks::Walks(Game& g, int room) {
     if (std::any_of(from_.begin(), from_.end(), [&](const Search& s) { return s.near(px(g), py(g), 12, 12) >= 0; })) return;
     SearchOptions opt;
     opt.most = 60000;
+    opt.in = &g;
     from_.emplace_back(g.room(), all, g.player(), opt);
     cut_ |= from_.back().cut_short();
   };
@@ -503,6 +504,7 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
       if (g.room_index() != room) continue;
       SearchOptions opt;
       opt.most = speed.quick ? 6000 : 20000;
+      opt.in = &g;
       const Search s(g.room(), rel, g.player(), opt);
       const std::vector<uint8_t> out = s.leads_out();
       const int step = speed.quick ? 128 : 64;

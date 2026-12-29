@@ -34,6 +34,8 @@ enum Act : int {
   HighJump = 18, HighLeft, HighRight,
   ToBat, ToMist, FromBat, FromMist,
   CrawlLeft, CrawlRight,       // taps that shuffle him along under a low ceiling
+  LeapLeft, LeapRight,         // run off the edge, and jump at the last moment that he still can
+  LeapTwiceLeft, LeapTwiceRight,  // ... and once more from the top of that
   ACTS,
 };
 constexpr uint16_t kDirs[3] = {0, L, R};
@@ -77,6 +79,7 @@ bool Search::play(const Player& from, int act, Player& out, int& frames, std::ve
     out.purse.left = 1 << 20;
     out.order = {};
     out.effect_cues = 0;
+    if (opt_.in) opt_.in->soak(out);
     out.update(held, uint16_t(held & ~prev), room_, relics_);
     prev = held;
     ++frames;
@@ -105,6 +108,29 @@ bool Search::play(const Player& from, int act, Player& out, int& frames, std::ve
     if (hold(0, 2) && hold(D, 3) && hold(0, 1) && hold(U, 2) && hold(U | J, 3))
       for (int k = 0; k < 90 && out.state == PlayerState::HighJump; ++k)
         if (!tick(dir)) break;
+  } else if (act >= LeapLeft) {
+    const uint16_t dir = act == LeapLeft || act == LeapTwiceLeft ? L : R;
+    const bool twice = act >= LeapTwiceLeft;
+    if (!hold(dir, 1)) return alive;
+    // Off it, and at the last frame that a jump is still his.
+    for (int still = 0; on_feet(out);) {
+      const fx was = out.x;
+      if (!tick(dir)) return alive;
+      still = out.x == was ? still + 1 : 0;
+      if (still > 3 || frames > 120) return false;  // no edge that way
+    }
+    if (out.state != PlayerState::Fall && !tick(dir)) return alive;  // (the frame that sees it)
+    while (out.state == PlayerState::Fall && out.ledge_jump_timer > 2)
+      if (!tick(dir)) return alive;
+    if (out.state != PlayerState::Fall || !out.ledge_jump_timer) return alive;
+    if (!hold(uint16_t(dir | J), 2)) return alive;
+    for (bool again = false; frames < 240 && !on_feet(out);) {
+      if (twice && !again && out.vy > -FX(0.5)) {
+        again = true;
+        if (!hold(dir, 1)) break;
+      }
+      if (!tick(uint16_t(dir | J))) break;
+    }
   } else if (act >= CrawlLeft) {
     for (int k = 0; k < 4; ++k)
       if (!hold(act == CrawlLeft ? L : R, 2) || !hold(0, 14)) break;
@@ -169,7 +195,9 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       // Once he can fly, whatever he could jump to he can fly to.
       // (Looked at closely, both: from a low place he may have no room to change.)
       if (flies && !opt_.fine && act >= 3 && act < Fly && !here.deep_water) continue;
-      if (act >= CrawlLeft && !(feet && here.low_ceiling)) continue;
+      if ((act == CrawlLeft || act == CrawlRight) && !(feet && here.low_ceiling)) continue;
+      if (act >= LeapLeft && (!feet || here.low_ceiling || (flies && !opt_.fine))) continue;
+      if (act >= LeapTwiceLeft && !relics_.leap_stone) continue;
       if (act >= 6 && act < Fly && feet) continue;       // (a held jump button is let go by standing first)
       if (act >= 6 && act < Fly && air && (here.air_move_used || !relics_.leap_stone)) continue;
       Player next;

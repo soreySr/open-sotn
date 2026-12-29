@@ -55,6 +55,8 @@ class WaterEffects {
   // Which of `count` areas from `first` holds the point.
   static WaterReading read(const std::vector<WaterArea>& areas, int first, int count, int x, int y);
 
+  // How far a strong current carries him in a frame.
+  static fx pull(const WaterReading& now, const Wader& w);
   // One frame. Returns how far the current carries him.
   fx update(const WaterReading& now, const Wader& w);
   // Something else's splash or bow wave (the game plays the splash's sound).

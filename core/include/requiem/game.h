@@ -344,6 +344,12 @@ class Game {
   bool has_cutscenes(const std::string& stage) const { return cutscenes_.count(stage) != 0; }
   void set_cutscene(const std::string& stage, CutsceneData d) { cutscenes_[stage] = std::move(d); }  // tests
   const std::vector<RoomForeground>& room_foregrounds() const { return room_fgs_; }
+  // How the water of this room holds and carries him where he is, as the
+  // next frame would: for whoever plays him ahead.
+  void soak(Player& p) const;
+  // The Clock Tower's wall gears all turned the right way (its secret door
+  // opens): no flag of the castle's keeps that, so tests set it here.
+  void turn_gears() { mechanisms_.ct_gears = 0xF; }
   bool robbed() const { return robbed_; }
   // An announcement on show: the game stands still until it has gone.
   bool frozen_for_announcement() const { return !announcements_.empty(); }
@@ -953,6 +959,9 @@ private:
   void hear_struck(int element);
   void player_takes_hit(int amount, int element, bool from_right, bool queue_only = false);
   void update_water();
+  static WaterEffects::Wader wader(const Player& p);
+  WaterReading water_round(const WaterEffects::Wader& w) const;
+  static void wet(Player& p, const WaterReading& at);
   void splash_water(std::vector<WaterMark>& marks);  // others' splashes; empties the list
   bool water_tile(int x, int y) const;
   void step_menu(uint16_t held);

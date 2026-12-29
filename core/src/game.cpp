@@ -3111,6 +3111,7 @@ void Game::reset() {
     if (!keep.buttons.complete()) menu_.settings.buttons = {};  // (restarted while he was choosing)
   }
   notice_ = Notice{};
+  announcements_.clear();  // ("LEVEL UP" and the like hold the game still while they show)
   message_box_ = MessageBox{};
   transition_ = Transition{};
   taken_.clear();
@@ -3251,32 +3252,30 @@ void Game::splash_water(std::vector<WaterMark>& marks) {
 // wolf). Under it, without the Holy Symbol, it hurts: 1 HP every 10 frames,
 // the scrape each time and the pain voice at most every 32. The splashes,
 // ripples and the pull of a current are water_effects.h.
-void Game::update_water() {
-  player_.water_depth = 0;
-  player_.deep_water = false;
-  player_.deep_depth = 0;
-  if (water_pain_) --water_pain_;
-  const auto sd = stage_data_.find(room_.stage);
-  const PlayerState st = player_.state;
-  const bool bat = st == PlayerState::Bat, mist = st == PlayerState::Mist, small = bat || mist;
-  const bool wolf = st == PlayerState::Wolf;
-  const bool crouch = st == PlayerState::Crouch || (wolf && player_.sub == sub::WOLF_CROUCH);
+WaterEffects::Wader Game::wader(const Player& p) {
+  const bool bat = p.state == PlayerState::Bat, mist = p.state == PlayerState::Mist, small = bat || mist;
+  const bool wolf = p.state == PlayerState::Wolf;
+  const bool crouch = p.state == PlayerState::Crouch || (wolf && p.sub == sub::WOLF_CROUCH);
   WaterEffects::Wader w;
-  w.x = fx_floor(player_.x);
-  w.y = fx_floor(player_.y) + (small ? 5 : 25);
-  w.vx = player_.vx;
-  w.vy = player_.vy;
+  w.x = fx_floor(p.x);
+  w.y = fx_floor(p.y) + (small ? 5 : 25);
+  w.vx = p.vx;
+  w.vy = p.vy;
   w.full = crouch ? (wolf ? 10 : 20) : small ? 12 : wolf ? 20 : 40;
   w.bat = bat;
   w.mist = mist;
-  w.wall_left = player_.contact.wall_left;
-  w.wall_right = player_.contact.wall_right;
-  // The stage's water areas, or else (a room of a pack's own stage, with no
-  // table) the top of the water tiles over the point it is measured from.
+  w.wall_left = p.contact.wall_left;
+  w.wall_right = p.contact.wall_right;
+  return w;
+}
+
+// The stage's water areas, or else (a room of a pack's own stage, with no
+// table) the top of the water tiles over the point it is measured from.
+WaterReading Game::water_round(const WaterEffects::Wader& w) const {
   WaterReading at;
+  const auto sd = stage_data_.find(room_.stage);
   if (scylla_stage()) {  // rising and falling
     if (water_index_ >= 0) at = WaterEffects::read(scylla_.water(), water_index_, water_count_, w.x, w.y);
-    water_fx_.shift(scylla_.moved);
   } else if (sd != stage_data_.end() && !sd->second.water.empty()) {
     if (water_index_ >= 0) at = WaterEffects::read(sd->second.water, water_index_, water_count_, w.x, w.y);
   } else if (water_tile(w.x, w.y)) {
@@ -3287,13 +3286,36 @@ void Game::update_water() {
     at.to_left = at.to_right = 0x100;
     at.area = {w.x - 0x100, 0x200, 0, surface, room_.pixel_height(), 7, 7, 0};
   }
+  return at;
+}
+
+void Game::wet(Player& p, const WaterReading& at) {
+  p.water_depth = p.deep_depth = 0;
+  p.deep_water = false;
+  if (!at.in) return;
+  const bool small = p.state == PlayerState::Bat || p.state == PlayerState::Mist, wolf = p.state == PlayerState::Wolf;
+  const bool crouch = p.state == PlayerState::Crouch || (wolf && p.sub == sub::WOLF_CROUCH);
+  const int limit = crouch ? (wolf ? 4 : 8) : small ? 6 : wolf ? 8 : 16;
+  p.water_depth = at.depth;
+  p.deep_water = at.depth > limit;
+  p.deep_depth = std::max(0, at.depth - limit);
+}
+
+void Game::soak(Player& p) const {
+  const WaterEffects::Wader w = wader(p);
+  const WaterReading at = water_round(w);
+  p.x += WaterEffects::pull(at, w);
+  wet(p, at);
+}
+
+void Game::update_water() {
+  if (water_pain_) --water_pain_;
+  const WaterEffects::Wader w = wader(player_);
+  const WaterReading at = water_round(w);
+  if (scylla_stage()) water_fx_.shift(scylla_.moved);
   player_.x += water_fx_.update(at, w);
   for (const WaterEffects::Heard& h : water_fx_.sounds) play_sfx(h.id, 0x7F, water_pan(h.x - cam_x_));
-  if (!at.in) return;
-  const int limit = crouch ? (wolf ? 4 : 8) : small ? 6 : wolf ? 8 : 16;
-  player_.water_depth = at.depth;
-  player_.deep_water = at.depth > limit;
-  player_.deep_depth = std::max(0, at.depth - limit);
+  wet(player_, at);
   if (!player_.deep_water || relics_.holy_symbol || dying_ || player_.invincible_timer > 0 ||
       player_.state == PlayerState::Hit)
     return;

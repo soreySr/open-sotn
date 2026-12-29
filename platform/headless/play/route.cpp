@@ -175,7 +175,10 @@ struct Route {
   bool settle(int most = 3000) {
     int free = 0;
     for (int k = 0; k < most && free < 4; ++k) {
-      step(g.librarian().here && !free && k > 40 ? by_the_librarian(k) : skip_talk(g, k));
+      uint16_t b = g.librarian().here && !free && k > 40 ? by_the_librarian(k) : skip_talk(g, k);
+      // (A scene may wait for him to come further in: the arena's does.)
+      if (!g.librarian().here && !free && k % 1000 > 700) b |= px(g) < g.room().pixel_width() / 2 ? BTN_RIGHT : BTN_LEFT;
+      step(b);
       if ((g.ending() && g.ending()->kind != Ending::Kind::Freed) || g.game_over() || g.front_end_active()) return false;
       free = held(g) ? 0 : free + 1;
     }
@@ -185,6 +188,7 @@ struct Route {
   bool closely = false;  // a second, slower look at rooms with something left over
   SearchOptions options() const {
     SearchOptions o;
+    o.in = &g;
     o.most = most_places;
     if (closely) {
       o.most *= 3;
@@ -219,6 +223,8 @@ struct Route {
       step(b);
     }
   }
+
+  std::map<std::string, std::pair<int, std::string>> strays{};  // by room: how often he left his plan, and the first time
 
   // To a place, with real buttons. He starts from wherever he stands; put off
   // his way (an enemy, a lift, a door) he thinks again.
@@ -273,7 +279,12 @@ struct Route {
         if (g.room_changes() != changes || g.in_room_transition()) { arrive(pads[k]); return Got::Away; }
         if (held(g)) off = true;
         off |= std::abs(path[k].first - px(g)) > 5 || std::abs(path[k].second - py(g)) > 5;
-        if (off && getenv("DBG")) note("  off at " + std::to_string(k) + "/" + std::to_string(pads.size()) + ": " + std::to_string(px(g)) + "," + std::to_string(py(g)) + " meant " + std::to_string(path[k].first) + "," + std::to_string(path[k].second) + " " + player_state_name(g.player().state) + " held " + std::to_string(held(g)));
+        // (Off it with nothing in his way to put him there: his plan and the game don't agree.)
+        if (off && alone && !held(g) && !boss_here()) {
+          auto& [times, first] = strays[g.room().id];
+          if (!times++)
+            first = std::to_string(px(g)) + "," + std::to_string(py(g)) + ", meant " + std::to_string(path[k].first) + "," + std::to_string(path[k].second) + ", " + player_state_name(g.player().state);
+        }
       }
       if (!off) {
         if (goal(g.player())) return Got::There;
@@ -305,6 +316,9 @@ struct Route {
           if (g.room_changes() != changes || held(g)) break;
         }
     }
+    settle();
+    // Not left hanging in the hole: back down it, if that's where he falls.
+    for (int k = 0; k < 200 && !g.player().contact.ground && (g.player().state == PlayerState::Jump || g.player().state == PlayerState::Fall) && !held(g); ++k) step();
     settle();
   }
 
@@ -473,7 +487,7 @@ struct Route {
     if (const auto c = route_crashes().find(g.world_room(port.room).id); c != route_crashes().end() && c->second > 1) { note("not into " + c->first + ": it crashed twice there"); return; }
     // (Before anything else: his talk takes hold of him at the door.)
     for (const Room::Object& o : g.world_room(port.room).objects)
-      if (o.name == "librarian_chair" && !poked.count(o.name)) {
+      if (o.name == "librarian_chair" && !poked.count(o.name) && std::abs(port.y - 135) < 60) {
         // (In by the door again: by the desk, where he was let go, no one speaks to him.)
         put_in(g, port.room, g.world_room(port.room).pixel_width() - 12, 135);
         if (library()) poked.insert(o.name);
@@ -592,8 +606,14 @@ struct Route {
         return y >= h - 28 && x / 256 == along / 256;
       };
       // Up through a hole with speed left, to come out of it in the next room.
-      Got got = want.dir_y < 0 ? go([=](const Player& p) { return over_it(p) && p.vy < -FX(2); }, 12) : Got::No;
-      if (got == Got::No && want.dir_y < 0 && !to_port(port)) return;
+      // As much as he can: it takes about 3 px a frame to get over the edge there.
+      Got got = Got::No;
+      if (want.dir_y < 0)
+        for (const fx fast : {FX(4), FX(3), FX(2)}) {
+          got = go([=](const Player& p) { return over_it(p) && p.vy < -fast; }, 12);
+          if (got != Got::No) break;
+          if (!to_port(port)) return;
+        }
       if (got == Got::No) got = go(over_it);
       // Fallen where there is no way on from: again from the door.
       for (int again = 0; again < 2 && got == Got::No && !over(); ++again) {
@@ -708,6 +728,7 @@ struct Route {
         const std::string near = how_near(p.room, o);
         if (!to_port(p)) continue;
         const int along = o.dir_x ? std::min(o.to - 24, o.from + 200) : (o.from + o.to) / 2;
+        if (o.dir_x < 0) open_gear_door(g);
         const uint32_t changes = g.room_changes();
         for (int k = 0; k < 60 && g.room_changes() == changes && !g.in_room_transition(); ++k) {
           if (o.dir_x) g.place_player(o.dir_x < 0 ? 24 - k * 2 : r.pixel_width() - 24 + k * 2, along);
@@ -832,6 +853,11 @@ RouteResult play_route(Game& g, const Speed& s, const std::string& notes, const 
   r.end = std::chrono::steady_clock::now() + std::chrono::minutes(s.quick ? 8 : 60);
   r.run(from_room >= 0 ? from_room : g.room_index());
   const RouteResult& d = r.done;
+  if (!r.strays.empty()) {
+    std::string t = "off his plan with nothing in the way:";
+    for (const auto& [id, how] : r.strays) t += " " + id + " " + std::to_string(how.first) + " (first at " + how.second + ")";
+    r.note(t);
+  }
   {
     std::vector<std::pair<double, std::string>> most;
     double all = 0;

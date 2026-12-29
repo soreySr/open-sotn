@@ -63,6 +63,13 @@ int WaterEffects::roll(int mask) {
   return int(seed_ >> 8) & mask;
 }
 
+fx WaterEffects::pull(const WaterReading& now, const Wader& w) {
+  const int current = now.area[7];
+  if (!now.in || w.mist || (w.vy >> 16 && !w.bat) || std::abs(current) <= 0x1000) return 0;
+  const int push = now.depth < w.full ? current * now.depth / 0x50 : w.bat ? current * 3 / 4 : current / 2;
+  return (push < 0 ? w.wall_left : w.wall_right) ? 0 : push * 16;
+}
+
 fx WaterEffects::update(const WaterReading& now, const Wader& w) {
   sounds.clear();
   step_pieces();
@@ -81,10 +88,7 @@ fx WaterEffects::update(const WaterReading& now, const Wader& w) {
       ripple(now, w, moved && w.vx ? std::min(4, (w.full - now.depth) >> 3) : 0);
       wait_ = kRippleGap;
     }
-    if (std::abs(current) > 0x1000) {
-      const int pull = now.depth < w.full ? current * now.depth / 0x50 : w.bat ? current * 3 / 4 : current / 2;
-      if (pull < 0 ? !w.wall_left : !w.wall_right) push = pull * 16;
-    }
+    push = pull(now, w);
   }
   if (wait_) --wait_;
   seen_ = true;

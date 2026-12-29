@@ -113,6 +113,15 @@ void put_in(Game& g, int room, int x, int y) {
   g.apply_save(s);
 }
 
+void open_gear_door(Game& g) {
+  const Room& r = g.room();
+  if (std::none_of(r.objects.begin(), r.objects.end(), [](const Room::Object& o) { return o.name == "secret_area_door"; })) return;
+  g.turn_gears();
+  const int x = px(g), y = py(g);
+  for (int k = 0; k < 60; ++k) { keep_alive(g); g.clear_enemies(); g.step(InputFrame{}); }
+  g.place_player(x, y);
+}
+
 static SaveData g_fresh;
 static bool g_has_fresh = false;
 
@@ -133,6 +142,7 @@ bool set_down(Game& g, int room, int x, int y, bool all_open) {
   // In again, as a loaded game: the camera is with him from the start, and
   // the room's objects stand as they would.
   put_in(g, room, x, y);
+  if (all_open) open_gear_door(g);
   keep_alive(g);
   g.step(InputFrame{});
   return g.room_index() == room || g.in_room_transition();

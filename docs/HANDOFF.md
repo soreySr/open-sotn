@@ -76,6 +76,25 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the fifth run** (Dec 28: no crash, 27 of 27 with the disc, 16 faults,
+  327 rooms, 15 relics; the route reached the way into the reversed castle for
+  the first time, with 44 places it was helped past, and the Form of Mist and
+  the Soul of Bat put into its hands). Mended in the game: "LEVEL UP" and the
+  like were still up after a save was loaded or a room set anew, and held the
+  game still until they were over (`reset` clears `announcements_`): likely the
+  four rooms that didn't play the same twice. The test player's own: it planned
+  as if water were air (`Game::soak`, the same reading and pull as
+  `update_water`), so every jump in a flooded room failed; it didn't jump from
+  past an edge at the last moment (`Leap...` in `planner.cpp`); it hung in the
+  hole after going up through a floor; it waited at the arena's door for a talk
+  that waits for him; it was set down at the librarian's desk, not at his door.
+  nz1_06 to nz1_05 was a false alarm: the door behind the four gears was shut
+  (`open_gear_door`). A candle by the room's edge is tried from its other side
+  too. New in the report: rooms where he leaves his plan with nothing in the way
+  (`route.txt`, "off his plan"), and which enemy parts when two goes differ.
+  Open: nz1_11 at 138,439 (can't get away again), which of the helped places
+  only want a relic he hasn't got yet, and the bosses not fought yet: the
+  arena's two, Granfaloon and Olrox. **To do: a sixth run.**
 - **After the fourth run** (Dec 28: no crash, 27 of 27 tests with the disc, 28
   faults; the route saw 289 rooms and took 9 relics before its 40 minutes were
   up, but not the Soul of Bat). Mended: Granfaloon's defeat is kept from the
@@ -108,7 +127,6 @@ the game's art and stay on that computer.
   `UpperFlag::LaterEntrance`). `tools/test_play.sh` tells whether the disc's two
   shafts have the same tiles: they do. The test player's route comes back
   to the trapdoor once he has the relic, and is never put through it before.
-  **To do: a fifth run**, and whether the route now gets to the end.
 - **Building on a Mac**: a name in `familiar_faerie.cpp` was a macro of
   Apple's math.h (now `SING_POSE`). Everything was compiled here with clang and
   libc++ and Apple's macro names defined; no other clash. That showed one more

@@ -28,6 +28,7 @@ struct SearchOptions {
   bool fine = false;         // tell places in the air apart more closely: slower, for tight jumps
   bool tight = false;        // flown a few px at a time: for gaps no higher than the bat
   bool through_spikes = false;
+  const Game* in = nullptr;  // whose water holds and carries him
 };
 
 class Search {

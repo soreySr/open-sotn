@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include "check.h"
 #include "planner.h"
 #include "play.h"
@@ -323,6 +325,51 @@ static void test_low_gap_for_the_bat() {
   CHECK(faults() == 0 && !found.empty(), "in and out through the gap as the bat:%s", all_of_it().c_str());
 }
 
+// The longest jump there is: off the edge, at the last moment. The planner
+// finds it at once, and what it plans is what happens.
+static void test_longest_jump() {
+  Room r = box("t_00", 3, 1, 0, 0);
+  fill(r, 1, 10, 9, 13, col::BLOCK);
+  fill(r, 17, 10, 46, 13, col::BLOCK);
+  Player p;
+  p.x = fx_from_int(60);
+  p.y = fx_from_int(135);
+  const auto over = [](const Player& c) { return c.contact.ground && fx_floor(c.x) > 272 && fx_floor(c.y) < 140; };
+  const Relics none;
+  Search s(r, none, p, SearchOptions{}, over);
+  CHECK(s.goal() >= 0 && s.places() < 5000, "a gap of seven blocks (%d places)", int(s.places()));
+  if (s.goal() < 0) return;
+  uint16_t prev = 0;
+  for (const uint16_t b : s.pads(s.goal())) {
+    p.update(b, uint16_t(b & ~prev), r, none);
+    prev = b;
+  }
+  CHECK(over(p), "and the buttons take him over (%d,%d)", fx_floor(p.x), fx_floor(p.y));
+}
+
+// Water slows and carries him: a way planned for a flooded room is planned with it.
+static void test_way_through_water() {
+  Room r = box("t_00", 2, 1, 0, 0);
+  fill(r, 16, 11, 30, 13, col::BLOCK);
+  r.objects.push_back(thing("alucard_water_effect", 128, 128, 0x100));
+  Game::StageData d;
+  d.water.push_back({0, 512, 0, 40, 240, 7, 7, 0x4000});  // a push to the right as well
+  Game g;
+  g.set_stage_data("t", d);
+  g.set_world({r}, 0);
+  g.place_player(60, 180);
+  for (int k = 0; k < 40; ++k) g.step(InputFrame{});
+  CHECK(g.player().water_depth > 0, "he stands in water");
+  const auto up = [](const Player& c) { return c.contact.ground && fx_floor(c.x) > 280 && fx_floor(c.y) < 160; };
+  SearchOptions o;
+  o.in = &g;
+  Search s(g.room(), Relics{}, g.player(), o, up);
+  CHECK(s.goal() >= 0, "up the ledge under water");
+  if (s.goal() < 0) return;
+  for (const uint16_t b : s.pads(s.goal())) g.step(InputFrame{b});
+  CHECK(up(g.player()), "and the game does what was planned (%d,%d)", fx_floor(g.player().x), fx_floor(g.player().y));
+}
+
 // Bosses who wait for him to come to the middle, or take their time to die:
 // the route stays until the gates are up again.
 static void test_bosses_who_take_their_time() {
@@ -351,7 +398,7 @@ static void test_bosses_who_take_their_time() {
 // The librarian's talk takes hold of him at the door: the route buys his relic
 // all the same, and gets out again to use it.
 static void test_library_route() {
-  const auto dir = std::filesystem::temp_directory_path() / "requiem_play_library";
+  const auto dir = std::filesystem::temp_directory_path() / ("requiem_play_library_" + std::to_string(getpid()));
   std::filesystem::create_directories(dir);
   {
     // A script of our own: the guide and the menu come in, he steps in to the
@@ -415,7 +462,7 @@ static void test_up_through_the_floor() {
 // A trapdoor that is floor until the Soul of Bat is his: the route comes back
 // for it, and nobody puts him through it before.
 static void test_trapdoor_route() {
-  const auto dir = std::filesystem::temp_directory_path() / "requiem_play_trapdoor";
+  const auto dir = std::filesystem::temp_directory_path() / ("requiem_play_trapdoor_" + std::to_string(getpid()));
   std::filesystem::create_directories(dir / "gate" / "rooms");
   std::ofstream(dir / "gate" / "pack.json") << R"({"format": 1, "id": "gate", "trapdoor_open": "soul_of_bat"})";
   std::ofstream(dir / "gate" / "rooms" / "t_00.json") << R"({"id": "t_00", "stage": "t", "grid": ["################", "#..............#", "#..P...........#", "################"]})";
@@ -625,6 +672,8 @@ int main() {
   test_trapdoor_route();
   test_library_route();
   test_low_gap_for_the_bat();
+  test_longest_jump();
+  test_way_through_water();
   test_bosses_who_take_their_time();
   test_up_through_the_floor();
   test_giant_loses_pieces();

@@ -49,6 +49,7 @@ uint16_t skip_talk(const Game& g, int k);
 void start_fresh(Game& g);
 // Into a room at a place with all he has and has done, as a loaded game.
 void put_in(Game& g, int room, int x, int y);
+void open_gear_door(Game& g);  // the Clock Tower's secret one, if it is in this room
 bool set_down(Game& g, int room, int x, int y, bool all_open);  // puts him in a room at a place; false: he can't be there
 
 int find_room(const Game& g, const std::string& id);

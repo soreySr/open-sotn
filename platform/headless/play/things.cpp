@@ -4,6 +4,7 @@
 // warp rooms and the librarian do their work. Pictures asked for and not
 // there are noted as it is all drawn.
 #include <algorithm>
+#include <sstream>
 #include <cstdlib>
 #include <utility>
 
@@ -226,19 +227,28 @@ struct Things {
     Rect box;
     no_swing.clear();
     bool met = false;  // his sword's box over its own
+    // (Beside it may be out of the room: he is brought back then, whole candle and all.)
+    const auto back = [&] {
+      if (g.room_index() == room && !g.in_room_transition()) return true;
+      if (!go(i, 32)) return false;
+      g.set_relics(cube);
+      for (int k = 0; k < 40 && !prop(i); ++k) step();
+      return prop(i) != nullptr;
+    };
     for (int n = 0; n < 36 && !broken; ++n) {
-      if (!prop(i)) break;
+      if (!back() || !prop(i)) break;
       box = prop(i)->hitbox();
       const int side = n % 2 ? 1 : -1;
       const int x = std::clamp(o.x + side * (24 + n % 3 * 6), 6, r.pixel_width() - 6);
       const int y = std::clamp(box.y + box.h / 2 + (n / 2 % 6 - 2) * 9, 24, r.pixel_height() - 30);
       g.clear_enemies();
       himself();
+      if (!body_fits(r, x, y)) continue;
       swings += swing_at(x, y, side > 0);
-      if (g.room_index() != room || !prop(i)) break;
+      if (g.room_index() != room || g.in_room_transition() || !prop(i)) continue;
       for (int k = 0; k < 24 && !broken; ++k) {
         step();
-        if (g.room_index() != room) break;
+        if (g.room_index() != room || g.in_room_transition()) break;
         broken = !prop(i) || prop(i)->broken;
         if (const Rect a = g.player().attack_box(); !a.empty()) {
           met |= overlaps(a, box);
@@ -246,18 +256,17 @@ struct Things {
           near_y = std::min(near_y, std::max({0, a.y - (box.y + box.h), box.y - (a.y + a.h)}));
         }
       }
-      if (g.room_index() != room) break;
     }
     // Not from beside it: from where he can get to by himself.
     Walks::Answer gets = Walks::Yes;
-    if (!broken && g.room_index() == room) {
+    if (!broken) {
       const Walks w(g, room);
       gets = w.near(o.x, box.y + box.h / 2, 52, 44);
       go(i, 32);
       g.set_relics(cube);
       for (int k = 0; k < 40 && !prop(i); ++k) step();
       for (const auto& [x, y] : w.places(o.x, box.y + box.h / 2, 52, 44, 60)) {
-        if (broken || !prop(i) || g.room_index() != room) break;
+        if (broken || !back() || !prop(i)) break;
         g.clear_enemies();
         himself();
         swings += swing_at(x, y, o.x < x);
@@ -402,6 +411,14 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
   const Room r = g.world_room(room);
   uint64_t seen[2][400] = {};
   std::vector<std::pair<const char*, uint64_t>> parts[2][400];
+  std::vector<std::string> who[2];  // each frame's enemies, to name the one that parts
+  const auto all_of_them = [&] {
+    std::string t;
+    for (const Enemy& n : g.enemies())
+      t += (n.def_name.empty() ? "a thing of kind " + std::to_string(int(n.kind)) : n.def_name) + " at " + std::to_string(fx_floor(n.x)) + "," + std::to_string(fx_floor(n.y)) + " step " + std::to_string(n.step) + "." +
+           std::to_string(n.step_s) + " timer " + std::to_string(n.timer) + " frame " + std::to_string(n.frame) + "\n";
+    return t;
+  };
   for (int go = 0; go < 2; ++go) {
     uint64_t& e = end[go];
     set_down(g, room, r.spawn_tx * 16 + 8, r.spawn_ty * 16 + 8, false);
@@ -414,6 +431,7 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
       }
       g.step(InputFrame{held});
       seen[go][k] = g.state_hash(&parts[go][k]);
+      who[go].push_back(all_of_them());
       e = e * 1099511628211ull ^ seen[go][k];
     }
   }
@@ -423,6 +441,12 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
     std::string what;
     for (size_t n = 0; what.empty() && at < 400 && n < parts[0][at].size() && n < parts[1][at].size(); ++n)
       if (parts[0][at][n].second != parts[1][at][n].second) what = parts[0][at][n].first;
+    if (what == "enemies") {
+      std::istringstream a(who[0][at]), b(who[1][at]);
+      std::string x, y;
+      do { x = y = ""; std::getline(a, x); std::getline(b, y); } while (x == y && !x.empty());
+      what += ": " + (x == y ? "alike to look at" : (x.empty() ? "none" : x) + ", then " + (y.empty() ? "none" : y));
+    }
     tell({Finding::Fault, "same twice", g.world_room(room).id, 0, 0, 1, "the same buttons played twice don't give the same game (from frame " + std::to_string(at) + " on, first in: " + what + ")"});
   }
 }
