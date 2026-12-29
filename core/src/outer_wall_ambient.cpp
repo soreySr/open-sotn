@@ -23,12 +23,12 @@
 // st/no1/unk_3A290.c and st/no1/unk_36490.c.
 // This is our own implementation of it.
 #include <algorithm>
-#include <tuple>
 #include <utility>
 
 #include "requiem/anim_pairs.h"
 #include "requiem/bg_blocks.h"
 #include "requiem/castle_mechanisms.h"
+#include "requiem/framebuffer.h"
 #include "requiem/game_tables.h"
 #include "requiem/input.h"
 #include "requiem/player.h"
@@ -115,32 +115,6 @@ constexpr int kRainStreaks = 128;
 constexpr int kRainSpeed = 0x30;
 enum Weathers { kRain = 0, kClear = 1, kFog = 2 };
 
-// The open sky's span on the original's screen (from, to) for the camera
-// at (sx, sy); "from" 0x100 or more: none on screen. Parameters 2 and 4
-// open further as the camera goes lower.
-std::pair<int, int> sky_span(int params, int sx, int sy) {
-  const int row = std::clamp(params, 0, 5) * 2;
-  int from = kSkySpans[size_t(row)] - sx, to = kSkySpans[size_t(row + 1)] - sx;
-  if (params == 4) {
-    if (sy < 0x260) from += 0x50;
-    if (sy < 0x80) from += 0x10;
-    if (sy > 0x190) to = 0x7000;
-  }
-  if (params == 2 && sy > 0x1B0) {
-    from -= 0x210;
-    to = 0x7000;
-  }
-  from = std::max(from, 0);
-  int right = 0xFF;
-  if (to + 0x20 > 0 && to < 0x100) {
-    to = std::max(to, 0);
-    if (from >= 0x100 && to < 0xE0) right = to + 0x20;
-  } else {
-    to = 0x7000;
-  }
-  return {std::min(from, to), right};
-}
-
 // Alucard standing still on the ground (the original asks for its status
 // to be exactly "on the ground, nothing else").
 bool standing_still(const Player& p) {
@@ -157,6 +131,32 @@ void mouse_anim(Mechanism& m, int which, int pose) {
 void mouse_runs(Mechanism& m) { m.vx = kMouseSpeeds[m.facing_left ? 1 : 0]; }
 
 }  // namespace
+
+// A row of the table is where the sky begins, on to the room's end, and where
+// a strip of its own 32 px wide begins (0x7000: none). They are places in the
+// room, so each shows wherever the picture stands and however wide it is; the
+// original works out the piece on its own screen (st/no1/unk_36490.c). Once
+// that screen holds some of both it draws what lies between them as well.
+// Parameters 2 and 4 open further as the camera goes lower.
+std::vector<Mechanisms::SkyStretch> Mechanisms::open_sky(int params, int sx, int sy) {
+  constexpr int kStrip = 0x20;
+  if (params < 0) return {};
+  const size_t row = size_t(std::min(params, 5)) * 2;
+  int from = kSkySpans[row], strip = kSkySpans[row + 1];
+  if (params == 4) {
+    if (sy < 0x260) from += 0x50;
+    if (sy < 0x80) from += 0x10;
+    if (sy > 0x190) strip = SKY_NO_END;
+  }
+  if (params == 2 && sy > 0x1B0) {
+    from -= 0x210;
+    strip = SKY_NO_END;
+  }
+  const int end = sx + ORIGINAL_SCREEN_W;
+  if (strip >= SKY_NO_END) return {{from, SKY_NO_END}};
+  if (from < end && strip < end && strip + kStrip > sx) return {{std::min(from, strip), SKY_NO_END}};
+  return {{strip, strip + kStrip}, {from, SKY_NO_END}};
+}
 
 Mechanisms::SkyLook Mechanisms::sky_look(int no1_weather) {
   const uint8_t* row = kSkyLooks.data() + 16 * std::clamp(no1_weather & 0x7F, 0, 2);
@@ -241,8 +241,7 @@ void Mechanisms::update_outer_wall_ambient(Mechanism& m, bool touched, Player& p
         f.no1_weather |= 0x80;
         ++m.step;
       }
-      std::tie(weather.sky_lo, weather.sky_hi) = sky_span(m.params, cam_x, cam_y);
-      weather.cam_y = cam_y;
+      weather.sky = std::max(m.params, 0);
       ++weather.ticks;
       return;
     case Kind::OwWeather:

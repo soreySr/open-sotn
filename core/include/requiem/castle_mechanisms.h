@@ -565,15 +565,14 @@ class Mechanisms {
   } spyglass;
   bool hide_player = false, no_pause = false;
   // The Outer Wall's weather (one per room, whichever object comes first):
-  // which (-1 none here; 0 rain, 1 clear, 2 fog), where the open sky is
-  // on the original's screen, the rain's streaks and the fog's drift. It
+  // which (-1 none here; 0 rain, 1 clear, 2 fog), the sky object the rain
+  // keeps to (its parameter), the rain's streaks and the fog's drift. It
   // only makes pictures, so it has its own random numbers and leaves the
   // game's alone.
   struct Weather {
     struct Streak { fx x = 0, y = 0, vx = 0, vy = 0; int dx = 0, dy = 0; };
     int kind = -1;
-    int sky_lo = 0x7000, sky_hi = 0xFF;
-    int cam_y = 0;  // the camera's y this frame (the fog drifts with it)
+    int sky = -1;  // its parameter; -1 none yet
     std::vector<Streak> rain;
     int fog_x[5] = {}, fog_y[5] = {};
     int tick = 0;
@@ -584,6 +583,11 @@ class Mechanisms {
   // The colour program and the colour behind everything for a weather (no1_weather).
   struct SkyLook { int program = 0; uint8_t r = 0, g = 0, b = 0; };
   static SkyLook sky_look(int no1_weather);
+  // The stretches of the room where a sky object (by its parameter) is open
+  // to the sky, for scenery's camera (Game::scenery_x): from, to, both within.
+  static constexpr int SKY_NO_END = 0x7000;
+  struct SkyStretch { int from = 0, to = 0; };
+  static std::vector<SkyStretch> open_sky(int params, int sx, int sy);
   // Another game: nothing of the last one, but for what the packs asked for.
   void new_game() {
     Mechanisms fresh;

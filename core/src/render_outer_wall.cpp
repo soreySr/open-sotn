@@ -113,13 +113,14 @@ void draw_spyglass_scene(Framebuffer& fb, const Mechanisms& ms, int ox) {
 
 // The fog: nine rows of the same bank of cloud, 144 x 66 px a piece, each
 // row's upper and lower edge swaying on its own, half see-through. It moves
-// a quarter faster than the room.
-bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox) {
+// a quarter faster than the room (cam_x: scenery's camera, which moves when
+// the picture does).
+bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox, int cam_x, int cam_y) {
   const Framebuffer* pic = stage_picture_piece("fog", 0x40, 1);
   if (!pic) return false;
   constexpr int WIDE = 0x90, HIGH = 0x42, ROWS = 9, TURNS = 5;
   const Mechanisms::Weather& w = ms.weather;
-  int left = -(ms.cam_x * 5) / 4, top = -(w.cam_y * 5) / 4;
+  int left = -(cam_x * 5) / 4, top = -(cam_y * 5) / 4;
   while (left < -WIDE) left += WIDE;
   while (top < -HIGH * TURNS) top += HIGH * TURNS;
   const auto edge_x = [&](int row) { return (isin(w.fog_x[row % TURNS]) >> 9) - 8 + left; };

@@ -90,7 +90,7 @@ struct Enemy;
 void draw_water_sheet(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 void draw_channel_bits(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
 void draw_spyglass_scene(Framebuffer& fb, const Mechanisms& ms, int ox);
-bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox);  // false without its picture
+bool draw_outer_wall_fog(Framebuffer& fb, const Mechanisms& ms, int ox, int cam_x, int cam_y);  // false without its picture
 void draw_lift_rope(Framebuffer& fb, int x, int top, int bottom);
 // What lies behind the open sky, by the weather; `sky` when there is none.
 uint32_t outer_wall_sky_colour(const Mechanisms* ms, uint32_t sky);

@@ -1597,9 +1597,9 @@ const Framebuffer* stage_picture(const char* name, int palette, int frame = 1);
 // The Outer Wall's sky from your disc (decomp: st/no1/unk_36490.c), where the
 // wall opens onto it: the glow over the horizon, the rippling sea, and the
 // clouds rolling by in rows that sway, or on a clear night the moon. Each
-// picture repeats across, so a wider screen's sky runs to its edges. False
-// without the pictures.
-bool draw_outer_wall_sky(Framebuffer& fb, const Mechanisms::Weather& w) {
+// picture repeats across, so a wider screen's sky runs to its edges. Drawn
+// over columns x0 to x1 of the picture. False without the pictures.
+bool draw_outer_wall_sky(Framebuffer& fb, const Mechanisms::Weather& w, int x0, int x1) {
   const bool night = w.kind == 1;
   // The sea's four ripples, four frames each.
   static constexpr int kSeaRain[4] = {0x3C, 0xF8, 0xF9, 0xF8}, kSeaNight[4] = {0xFF, 0xFA, 0xFB, 0xFA};
@@ -1607,9 +1607,7 @@ bool draw_outer_wall_sky(Framebuffer& fb, const Mechanisms::Weather& w) {
   const Framebuffer* glow = stage_picture(night ? "sky_night" : "sky_glow", night ? 0x45 : 0x46);
   const Framebuffer* sea = stage_picture("sky_sea", night ? kSeaNight[ripple] : kSeaRain[ripple]);
   if (!glow || !sea) return false;
-  if (w.sky_lo >= 0x100) return true;
   const int off = g_screen_off;
-  const int x0 = w.sky_lo <= 0 ? 0 : off + w.sky_lo, x1 = w.sky_hi >= 0xFF ? fb.width() - 1 : off + w.sky_hi;
   auto dot = [&](int x, int y, uint32_t c, int shade = 0x80) {
     if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height() || !(c >> 24)) return;
     fb.put(x, y, rgb(uint8_t(std::min(255, red(c) * shade / 0x80)), uint8_t(std::min(255, green(c) * shade / 0x80)),
@@ -1651,19 +1649,34 @@ bool draw_outer_wall_sky(Framebuffer& fb, const Mechanisms::Weather& w) {
   return true;
 }
 
-// The weather over it, on the original's screen: the rain's streaks; the
-// fog's drifting veils. (Without the pictures the sky is three plain bands.)
-void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
+// Where a sky object's openings lie in the picture (cam_x: its left edge in
+// the room), as columns, both ends within.
+std::vector<std::pair<int, int>> sky_columns(const Framebuffer& fb, int params, int cam_x, int cam_y) {
+  std::vector<std::pair<int, int>> out;
+  for (const Mechanisms::SkyStretch& s : Mechanisms::open_sky(params, cam_x + g_screen_off, cam_y)) {
+    const int x0 = std::max(0, s.from - cam_x), x1 = std::min(fb.width() - 1, s.to - cam_x);
+    if (s.from <= 0 && x0 > 0) out.push_back({0, x1});  // (a room narrower than the picture)
+    else if (x0 <= x1) out.push_back({x0, x1});
+  }
+  return out;
+}
+
+// The weather over it: the rain's streaks, which fall over the original's
+// screen and, in a wider picture, over as many more beside it as it takes;
+// the fog's drifting veils. (Without the pictures the sky is three plain bands.)
+void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y) {
   if (!g_mechs) return;
   const Mechanisms::Weather& w = g_mechs->weather;
   if (w.kind < 0) return;
   const int off = g_screen_off;
-  const int lo = w.sky_lo, hi = std::min(w.sky_hi, 0xFF);
+  const auto open = sky_columns(fb, m.kind == Mechanism::Kind::OwSky ? std::max(m.params, 0) : w.sky, cam_x, cam_y);
   auto band = [&](int y0, int y1, uint32_t c) {
-    if (lo < 0x100 && hi > lo) fb.fill_rect(off + lo, y0, hi - lo + 1, y1 - y0, c);
+    for (const auto& [lo, hi] : open) fb.fill_rect(lo, y0, hi - lo + 1, y1 - y0, c);
   };
   if (m.kind == Mechanism::Kind::OwSky) {
-    if (draw_outer_wall_sky(fb, w)) return;
+    bool drawn = true;
+    for (const auto& [lo, hi] : open) drawn = draw_outer_wall_sky(fb, w, lo, hi) && drawn;
+    if (drawn) return;
     if (w.kind == 1) {
       band(0, 0x4F, rgb(28, 30, 70));  // the clear night's glow, high up
     } else {
@@ -1674,23 +1687,31 @@ void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
     return;
   }
   if (w.kind == 0) {  // the streaks moved this frame, inside the open sky
-    for (size_t i = size_t(w.tick & 3); i < w.rain.size(); i += 4) {
-      const Mechanisms::Weather::Streak& s = w.rain[i];
-      const int x0 = fx_floor(s.x), y0 = fx_floor(s.y), x1 = x0 + s.dx, y1 = y0 + s.dy;
-      if (x0 < lo || x1 > hi || y0 > 0x100) continue;
-      const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+    // Their places spread over 256 px and 64 more: repeated every 256, they
+    // fall as thick everywhere.
+    const auto streak = [&](int x0, const Mechanisms::Weather::Streak& s) {
+      const int y0 = fx_floor(s.y), n = std::max(std::abs(s.dx), std::abs(s.dy));
+      if (y0 > 0x100) return;
+      if (std::none_of(open.begin(), open.end(), [&](const auto& o) { return x0 >= o.first && x0 + s.dx <= o.second; })) return;
       for (int k = 0; k <= n; ++k) {
-        const int x = off + x0 + (n ? (x1 - x0) * k / n : 0), y = y0 + (n ? (y1 - y0) * k / n : 0);
+        const int x = x0 + (n ? s.dx * k / n : 0), y = y0 + (n ? s.dy * k / n : 0);
         if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
         const int b = 8 + (0x4F - 8) * k / std::max(n, 1);
         fb.put(x, y, rgb(uint8_t(b), uint8_t(b), 0x4F));
       }
+    };
+    const bool wider = fb.width() > ORIGINAL_SCREEN_W;
+    for (size_t i = size_t(w.tick & 3); i < w.rain.size(); i += 4) {
+      int x = off + fx_floor(w.rain[i].x);
+      if (wider) x = ((x % ORIGINAL_SCREEN_W) + ORIGINAL_SCREEN_W) % ORIGINAL_SCREEN_W;
+      do streak(x, w.rain[i]);
+      while (wider && (x += ORIGINAL_SCREEN_W) < fb.width() + ORIGINAL_SCREEN_W);
     }
     return;
   }
   if (w.kind == 2) {  // veils of fog, a 4 x 9 grid swaying, half see-through
-    if (draw_outer_wall_fog(fb, *g_mechs, off)) return;
-    int px = -(g_mechs->cam_x * 5) / 4, py = -(w.cam_y * 5) / 4;
+    if (draw_outer_wall_fog(fb, *g_mechs, off, cam_x + off, cam_y)) return;
+    int px = -((cam_x + off) * 5) / 4, py = -(cam_y * 5) / 4;
     while (px < -0x90) px += 0x90;
     while (py < -0x14A) py += 0x14A;
     for (int i = 0; i < 36; ++i) {
@@ -1788,10 +1809,6 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
       }
       break;
     case K::OwFish:  // drawn in the spyglass's view (draw_spyglass_view)
-      break;
-    case K::OwSky:
-    case K::OwWeather:
-      draw_outer_wall_weather(fb, m);
       break;
     case K::OwChip:
     case K::OwStone: {
@@ -2018,6 +2035,10 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       draw_lib_shelf(fb, m, sx, sy);
       continue;
     }
+    if (m.kind == Mechanism::Kind::OwSky || m.kind == Mechanism::Kind::OwWeather) {
+      draw_outer_wall_weather(fb, m, cam_x, cam_y);
+      continue;
+    }
     if (m.kind >= Mechanism::Kind::OwWall && m.kind < Mechanism::Kind::CtConveyor) {
       draw_outer_wall_secret(fb, m, sx, sy);
       continue;
@@ -2148,8 +2169,12 @@ void draw_ct_clouds(Framebuffer& fb, const Mechanism& m, const ObjectSprites* se
     const SpriteSet::Part& tex = sky->frames[1].front();
     struct Column { int x[5], y[5]; };
     std::vector<Column> cols;
-    int up = m.timer, side = m.count;
-    for (int left = (m.sub >> 16) - 0xC0; left < 0x1C0; left += 0x80) {
+    // A wider picture has more columns each side, the sways wound back or on
+    // by a column's share (as when the drift starts over, clock_tower.cpp).
+    const int before = std::max(0, g_screen_off - 0x30 + 0x7F) / 0x80;
+    int up = m.timer - before * 0x500, side = m.count - before * 0x8C0;
+    const int end = std::max(0x1C0, fb.width() - g_screen_off + 0x90);
+    for (int left = (m.sub >> 16) - 0xC0 - before * 0x80; left < end; left += 0x80) {
       Column c;
       int y = 0x90;
       for (int i = 4; i >= 0; --i) {
