@@ -13,8 +13,8 @@ constexpr int SCREEN_H = 240;
 // The rows of it the original draws while playing: its drawing area leaves
 // out the first 20 and the last 13 (decomp: dra/42398.c, func_800E34DC, 207
 // rows from the 20th). Here they show the room too, but for what the original
-// never shows of it: that is black (room_edges.h). The HUD, the talks and the
-// message boxes all lie inside. Scenery that stays with the screen was made
+// never shows of it: that is black (room_edges.h). The talks and the message
+// boxes all lie inside; the HUD stands at the picture's own top (hud.h). Scenery that stays with the screen was made
 // for the rows between; what draws it carries it on to the picture's edges.
 constexpr int PLAY_TOP = 20, PLAY_BOTTOM = 227;
 

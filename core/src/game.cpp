@@ -1219,6 +1219,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (dying_ || scene_safe_ || player_.hit_pending || player_.invincible_timer > 0 || player_.state == PlayerState::Hit) return;
   const bool stone = player_.state == PlayerState::Stone;
   const PlayerDamage d = handle_player_damage(status_, amount, element, stone, status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
+  if (d.counted) hud_.hold();
   if (d.heart) heart_rises();
   if (d.healed) {
     heal_shown(d.healed);
@@ -1317,6 +1318,7 @@ void Game::strike_down(Player::DeathBy by, bool from_right) {
 void Game::crash_hurts_him() {
   const PlayerDamage d = handle_player_damage(status_, flung_damage_ / 2, 2, false,
                                               status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
+  hud_.hold();  // (whatever came of it, even death: func_80113D7C)
   if (d.heart) heart_rises();
   damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
   if (d.dead) { strike_down(Player::DeathBy::Blow, player_.hit_from_right); return; }
@@ -1850,6 +1852,7 @@ void Game::start_room_scenery() {
   if (room_.stage != flags_stage_) {
     castle_flags_.trapdoor = castle_flags_.no1_rising = false;
     flags_stage_ = room_.stage;
+    hud_.show_now();  // as the original's display is made anew with each stage (DrawHud)
     scylla_ = ScyllaFight{};
     mechanisms_.ct_gears = mechanisms_.ct_bridge = 0;
     mechanisms_.arena_lift_stop = 1;
@@ -3200,6 +3203,7 @@ void Game::reset() {
   transition_ = Transition{};
   taken_.clear();
   water_pain_ = 0;
+  hud_.show_now();
   magic_ring_ = -1;
   time_held_ = false;
   pending_damage_ = -1;
@@ -3594,7 +3598,7 @@ void Game::step(const InputFrame& pads) {
       coffin_frame_ = coffin_.update(player_, raw_pressed, frame_, sounds);
       for (int id : sounds) play_sfx(id);
       if (coffin_frame_.palette_fx) palette_fx_.start(coffin_frame_.palette_fx);
-      if (coffin_frame_.fill) { status_.hp = status_.hp_max; status_.mp = status_.mp_max; }
+      if (coffin_frame_.fill) { status_.hp = status_.hp_max; status_.mp = status_.mp_max; hud_.hold_saving(); }
       if (coffin_frame_.save) {
         std::string err;
         coffin_.saved(write_save_here(err));
@@ -3797,6 +3801,7 @@ void Game::step(const InputFrame& pads) {
   // they touched).
   if (!was_hit && player_.state == PlayerState::Hit && spike_hit && !dying_) {
     const PlayerDamage d = handle_player_damage(status_, damage::SPIKES, 0);
+    if (d.counted) hud_.hold();
     if (d.heart) heart_rises();
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
     if (d.dead) strike_down(Player::DeathBy::Blow, player_.hit_from_right);
@@ -5056,6 +5061,7 @@ void Game::step_dream_hold() {
     return;
   } else if (now == Hold::Bitten) {
     const PlayerDamage d = handle_player_damage(status_, dream_.bite_damage, 0, false);
+    if (d.counted) hud_.hold();
     if (d.heart) heart_rises();
     if (d.immune) return;
     damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
@@ -5203,9 +5209,8 @@ bool Game::blink_hidden() const {
 // (EntityPlayerBlinkWhite) also makes the level-up blink (mode 0x4A & 0x3F)
 // and others, not modelled yet.
 
-// Damage numbers, the HUD and the death fade. Plain shapes and the engine's
-// own font: the original's HUD graphics aren't read yet.
-void Game::draw_health(Framebuffer& fb) const {
+// The words by him, the damage numbers, the death fade and the health display.
+void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) const {
   draw_status_words(fb, words_, sprites_.get(), scenery_offset());
   for (const DamageNumber& d : damage_numbers_) {
     const std::string n = std::to_string(d.amount);
@@ -5236,24 +5241,30 @@ void Game::draw_health(Framebuffer& fb) const {
   draw_spyglass_view(fb);
   draw_dop_overlay(fb);
   draw_stage_name(fb);
-  // The original's HUD from your disc's pictures, with the announcements over it.
-  if (hud_layout_.loaded && sprites_ && sprites_->find("hud")) {
-    draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon);
-    for (const Announcement& a : announcements_) draw_announcement(fb, *sprites_, hud_layout_, a, view_x(), cam_y_);
-    return;
+  // The display, on black where a bar will be.
+  fb.fill_rect(0, 0, fb.width(), bar, rgb(0, 0, 0));
+  const bool pictures = hud_layout_.loaded && sprites_ && sprites_->find("hud");
+  if (pictures) {
+    draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon, margins_);
+  } else {
+    // Without the pictures: an HP bar and number, an MP bar, hearts.
+    const int x0 = margins_.left + HUD_EDGE, y0 = margins_.top + HUD_EDGE;
+    auto gauge = [&](int y, int value, int max, uint32_t colour) {
+      fb.fill_rect(x0, y, 62, 5, rgb(20, 20, 28));
+      if (max > 0) fb.fill_rect(x0 + 1, y + 1, 60 * value / max, 3, colour);
+    };
+    const int hp = hud_.display_hp < 0 ? status_.hp : hud_.display_hp;
+    gauge(y0, std::min(hp, status_.hp_max), status_.hp_max, rgb(200, 40, 50));
+    gauge(y0 + 7, status_.mp, status_.mp_max, rgb(60, 110, 220));
+    draw_text_shadowed(fb, x0 + 66, y0, "HP " + std::to_string(hp), rgb(235, 225, 225));
+    draw_text_shadowed(fb, x0 + 66, y0 + 7, "HEARTS " + std::to_string(status_.hearts), rgb(235, 200, 120));
+    const std::string gold = "$" + std::to_string(status_.gold);
+    draw_text_shadowed(fb, fb.width() - 6 - text_width(gold), PLAY_BOTTOM - 9, gold, rgb(235, 215, 140));
   }
-  // Without them: bottom left, HP bar and number, MP bar, hearts.
-  const int x0 = 6, y0 = PLAY_BOTTOM - 16;
-  auto bar = [&](int y, int value, int max, uint32_t colour) {
-    fb.fill_rect(x0, y, 62, 5, rgb(20, 20, 28));
-    if (max > 0) fb.fill_rect(x0 + 1, y + 1, 60 * value / max, 3, colour);
-  };
-  bar(y0, status_.hp, status_.hp_max, rgb(200, 40, 50));
-  bar(y0 + 7, status_.mp, status_.mp_max, rgb(60, 110, 220));
-  draw_text_shadowed(fb, x0 + 66, y0, "HP " + std::to_string(status_.hp), rgb(235, 225, 225));
-  draw_text_shadowed(fb, x0 + 66, y0 + 7, "HEARTS " + std::to_string(status_.hearts), rgb(235, 200, 120));
-  const std::string gold = "$" + std::to_string(status_.gold);
-  draw_text_shadowed(fb, fb.width() - 6 - text_width(gold), y0 + 7, gold, rgb(235, 215, 140));
+  over.assign(size_t(bar) * size_t(fb.width()), 0);
+  for (size_t k = 0; k < over.size(); ++k) over[k] = fb.data()[k] != rgb(0, 0, 0);
+  if (pictures)
+    for (const Announcement& a : announcements_) draw_announcement(fb, *sprites_, hud_layout_, a, view_x(), cam_y_);
 }
 
 void Game::render(Framebuffer& fb) const {
@@ -5466,7 +5477,9 @@ void Game::render(Framebuffer& fb) const {
   if (dream_.active) draw_dream_veil(fb, dream_scene_);
   draw_richter_lights(fb, vx, cam_y_);
   draw_richter_veil(fb);
-  draw_health(fb);
+  const Bars bars = bars_at(room_, room_ends_, cam_y_);
+  std::vector<uint8_t> on_bar;
+  draw_health(fb, bars.top, on_bar);
   draw_warp_veil(fb, vx, room_.pixel_width());
   if (dialogue_.active || dialogue_.box) {
     const auto cs = cutscenes_.find(room_.stage == "np3" ? "no3" : room_.stage);
@@ -5536,8 +5549,9 @@ void Game::render(Framebuffer& fb) const {
     }
   }
   // The room's rows that the original never shows: black (room_edges.h).
-  const Bars bars = bars_at(room_, room_ends_, cam_y_);
-  fb.fill_rect(0, 0, fb.width(), bars.top, rgb(0, 0, 0));
+  // Only the health display stands on them.
+  for (size_t k = 0; k < on_bar.size(); ++k)
+    if (!on_bar[k]) fb.data()[k] = rgb(0, 0, 0);
   fb.fill_rect(0, fb.height() - bars.bottom, fb.width(), bars.bottom, rgb(0, 0, 0));
   if (debug_overlay()) {
     // The original's hurtbox for the current pose, when its data is loaded.
@@ -5574,10 +5588,12 @@ void Game::render(Framebuffer& fb) const {
         fb.fill_rect(x - 2, y, 5, 1, rgb(120, 255, 140));
         fb.fill_rect(x, y - 2, 1, 5, rgb(120, 255, 140));
       }
-    draw_text_shadowed(fb, 4, 4, status_line(), rgb(230, 230, 230));
-    draw_text_shadowed(fb, 4, 11, room_.name, rgb(170, 170, 200));
+    // Its lines of figures, under the health display.
+    const int lx = margins_.left + 4, ly = margins_.top + HUD_EDGE + HUD_H + 2;
+    draw_text_shadowed(fb, lx, ly, status_line(), rgb(230, 230, 230));
+    draw_text_shadowed(fb, lx, ly + 7, room_.name, rgb(170, 170, 200));
     for (size_t k = 0; k < frame_report_.size(); ++k)
-      draw_text_shadowed(fb, 4, 18 + 7 * int(k), frame_report_[k], rgb(255, 230, 120));
+      draw_text_shadowed(fb, lx, ly + 14 + 7 * int(k), frame_report_[k], rgb(255, 230, 120));
   }
   if (map_screen_.active()) draw_map_screen(fb);
   // The fade into and out of the pause menu.

@@ -856,12 +856,25 @@ int main(int argc, char** argv) {
     TouchRect area{0, 0, float(out_w), float(out_h)};
     const double shape = (game && !importer && game->squeezed()) ? double(game->view_width()) / SCREEN_H
                                                                          : double(fb.width()) / fb.height();
+    // What a phone's corners and camera hide of the game's picture, for the
+    // display in its corner. (Not while the menus' other sizes show.)
+    auto tell_margins = [&](const SDL_FRect& at) {
+      if (!game || importer || game->squeezed() || fb.width() != game->view_width() || fb.height() != SCREEN_H) return;
+      float density = SDL_GetWindowPixelDensity(window);
+      if (density <= 0) density = 1;
+      SDL_Rect s{};
+      TouchRect safe{0, 0, float(out_w), float(out_h)};
+      if (SDL_GetWindowSafeArea(window, &s) && s.w > 0) safe = {s.x * density, s.y * density, s.w * density, s.h * density};
+      game->set_safe_margins(safe_margins({at.x, at.y, at.w, at.h}, safe));
+    };
     auto place = [&](const TouchRect& r) {
       float h = r.h, w = float(h * shape);
       if (w > r.w) { w = r.w; h = float(w / shape); }
       const float k = h / fb.height();
       if (!fill && std::floor(k) >= 1 && std::floor(k) >= k * 0.85f) { h = fb.height() * std::floor(k); w = float(h * shape); }
-      return SDL_FRect{std::round(r.x + (r.w - w) / 2), std::round(r.y + (r.h - h) / 2), std::round(w), std::round(h)};
+      const SDL_FRect at{std::round(r.x + (r.w - w) / 2), std::round(r.y + (r.h - h) / 2), std::round(w), std::round(h)};
+      tell_margins(at);
+      return at;
     };
     if (touch_mode) {
       const int view_w = (game && !importer) ? game->view_width() : fb.width();

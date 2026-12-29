@@ -135,6 +135,7 @@ void Game::settle_hands(HandContext& c) {
     if (status_.hp < status_.hp_max)
       damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, c.heal, 0, false, true});
     status_.hp = std::min(status_.hp_max, status_.hp + c.heal);
+    hud_.hold();
     // The Muramasa in both hands remembers the blood it drank.
     if (both_hands(MURAMASA)) ++status_.blood_drunk;
   }
