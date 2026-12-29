@@ -26,7 +26,9 @@
 // - Weights (room 15): a switch sinking 0.75 px a frame to y 160; the small
 //   weight then lowers 0.5 px a frame to y 175 and becomes a two-tile step,
 //   the tall one rises 0.5 px a frame to y -16, clearing its column of
-//   tiles as it goes; both hang from chains of 32 px links.
+//   tiles as it goes; both hang from chains of 32 px links. They hang at
+//   (416, 64) and (384, 112) whatever the room's list says: the later
+//   Entrance's has the small one elsewhere.
 // - Trapdoor (room 0's floor): from above it's floor; from below it's a
 //   hole with the trapdoor in it, which swings open when Alucard touches it
 //   and stays open until the stage is left.

@@ -107,3 +107,6 @@ target_compile_definitions(requiem_core_tests PRIVATE REQUIEM_CONTENT_DIR="${REQ
 add_executable(requiem_twin_flight_tests twin_flight_tests.cpp)
 target_link_libraries(requiem_twin_flight_tests PRIVATE requiem_core)
 add_test(NAME twin_flight_tests COMMAND requiem_twin_flight_tests)
+add_executable(requiem_gate_tests gate_tests.cpp)
+target_link_libraries(requiem_gate_tests PRIVATE requiem_core)
+add_test(NAME gate_tests COMMAND requiem_gate_tests)
