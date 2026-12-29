@@ -18,9 +18,14 @@
 //   4 frames later.
 // - Holy water: a vial from 8 px below him at 1.25 px a frame and 3.125 up,
 //   falling 28/128 a frame while slower than 4; it shatters on a wall or the
-//   floor (eight shards, eight drops of colour) and lights four flames, one
-//   every 4 frames; each burns about 63 frames, swaying, 18-33 px tall,
-//   hitting on one frame in four.
+//   floor (eight shards, eight drops of colour) and lights four flames on
+//   that spot, one every 4 frames; each burns about 63 frames, swaying, 18-33
+//   px tall, hitting on one frame in four. The vial itself hits too, in the
+//   air and for the 20 frames it lies broken.
+// - Each piece hits on its own account: it has one of four numbers (`slot`),
+//   the one fewest others have, and an enemy struck is safe for the table's
+//   frames from that number only. So something that stands in all four flames
+//   is burned by each of them, not by whichever comes first.
 // - Stopwatch: stops time (enemies and their spawners stand still) for
 //   about 514 frames: it floats up by Alucard, counts down 5 to 0 (81
 //   frames a count, ticking), then lets time go; its activation sends a
@@ -28,9 +33,7 @@
 //
 // TODO(verify): the throwing animation in the air and while walking (the
 // table's one animation is used everywhere); that Alucard can't throw while
-// crouching; whether the vial itself hits enemies (it does here, without
-// breaking); where the four flames stand (12 px apart in front here) and
-// which of the eight flame pictures each shows (cycling every 4 frames
+// crouching; which of the eight flame pictures each shows (cycling every 4 frames
 // here); the stopwatch's digit pictures (digit n at u 8n assumed).
 #include <array>
 #include <cstdint>
@@ -85,7 +88,8 @@ struct SubShot {
   int count = 0, lift = 0;     // the stopwatch's countdown and how far above him it floats (1/16 px)
   int r = 0, g = 0, b = 0;     // flat colours (shards, drops)
   int z = 0x96;
-  uint32_t id = 0;             // a new number per shot: each hits an enemy once per its invincibility
+  uint32_t id = 0;             // a new number per shot
+  int slot = 0;                // which of an enemy's waits it hits by (Enemy::immune_for)
   bool can_hit = false;
   Rect box;                    // room px, when it can hit
   bool hit_something = false;  // set by the game when it lands a hit
@@ -99,6 +103,11 @@ class Subweapons {
   std::vector<Spark> sparks;   // what flew off them this frame (hero_effects.h; drawing only)
   std::vector<int> sounds;     // effects started this frame
 
+  // The waits all thrown sub-weapons share (hand_shots.h has the others of
+  // them): how many of the others' pieces hold each now. The game keeps it.
+  static constexpr int FIRST_SLOT = 10;
+  std::array<int, 4> held_by_others{};
+
   void clear() { shots.clear(); time_stop = 0; sounds.clear(); }
   // How many of a sub-weapon's own pieces are out (its chainLimit counts these).
   int out(int weapon) const;
@@ -108,6 +117,9 @@ class Subweapons {
   void update(const Room& room, const Player& p, int cam_x, int cam_y, int view_w,
               const std::function<int()>& random, uint32_t& next_id);
   uint32_t hash() const;
+
+ private:
+  int free_slot(const std::vector<SubShot>& made) const;
 };
 
 }  // namespace rq

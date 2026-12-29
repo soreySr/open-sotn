@@ -144,6 +144,8 @@ class HandShots {
   bool holds_world() const;    // a spell is keeping everything else still
   int out(int item, int hand) const;  // pieces counting towards an item's limit
   int out_sub(int sub) const;
+  // How many pieces hold each of the four waits the sub-weapons share.
+  std::array<int, 4> sub_slots() const;
   // Throws a sub-weapon, an item's pieces or a spell's. False: nothing made.
   bool throw_sub(int sub, HandContext& c);
   bool use_item(int item, int hand, HandContext& c);

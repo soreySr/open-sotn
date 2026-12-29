@@ -374,6 +374,7 @@ void Game::launch_attack(uint16_t held, uint16_t pressed) {
   const int what = launch_.what, hand = launch_.hand;
   if (launch_.kind != Launch::None && (player_.obeyed || launch_.kind == Launch::Item)) {
     if (launch_.kind == Launch::Sub) {
+      subs_.held_by_others = hands_.sub_slots();
       const bool thrown = subs_.throw_from(what, player_, shot_ids_) || hands_.throw_sub(what, c);
       if (thrown) {
         status_.hearts = std::max(0, status_.hearts - heart_cost(what));

@@ -1359,14 +1359,14 @@ void Game::resolve_combat() {
   // The castle's breakable things and the trapdoor: hits and touches, as
   // the original's HitDetection gives them (read in their next update).
   mechanisms_.attack(attack, atk, invincible);
-  // Thrown sub-weapons hit what can be hit, each an enemy once per its
-  // table's invincibility (attacker slot 3).
+  // Thrown sub-weapons hit what can be hit, each piece on its own account,
+  // an enemy once per its table's invincibility (subweapons.h).
   for (SubShot& s : subs_.shots) {
     if (!s.can_hit || s.box.empty()) continue;
     const SubweaponDef& d = subweapon_table_.defs[size_t(std::clamp(s.weapon, 0, 12))];
     for (Enemy& e : enemies_) {
-      if (e.gone || e.defeated || !e.can_be_hit() || e.immune_for[3] || !overlaps(s.box, e.body())) continue;
-      hit_enemy(e, 3, sub_stats(s.weapon).attack, d.element ? d.element : 0x20, 0, d.stun,
+      if (e.gone || e.defeated || !e.can_be_hit() || e.immune_for[size_t(s.slot)] || !overlaps(s.box, e.body())) continue;
+      hit_enemy(e, s.slot, sub_stats(s.weapon).attack, d.element ? d.element : 0x20, 0, d.stun,
                 d.invincible ? d.invincible : 16, d.hit_effect, fx_floor(s.x) > fx_floor(e.x));
       s.hit_something = true;
     }
@@ -1390,9 +1390,10 @@ void Game::resolve_combat() {
         player_takes_hit(hz.attack, hz.element, hz.box.x + hz.box.w / 2 > px, false);
         break;
       }
-  // The shield held up (shield.h): its box attacks for 1 (attacker slot 4),
-  // which is how the original's shield stops projectiles; and, Requiem's
-  // own rule, a blow landing more on the shield than on him is stopped.
+  // The shield held up (shield.h): its box breaks the shots it meets
+  // (attacker slot 4) and leaves enemies as they are, unless its power is on;
+  // and, Requiem's own rule, a blow landing more on the shield than on him is
+  // stopped, with the clang and nothing more.
   const Rect guard = weapons_ && !dying_ ? shield_.hitbox(player_, *weapons_) : Rect{};
   const WeaponData::Equip* guard_equip = weapons_ && shield_.up() ? weapons_->equip(shield_.item) : nullptr;
   bool blocked_any = false;
@@ -1431,11 +1432,16 @@ void Game::resolve_combat() {
     if (!guard.empty() && e.can_be_hit() && !e.immune_for[4] && overlaps(guard, body)) {
       const bool projectile = e.kind == EnemyKind::Fireball || e.kind == EnemyKind::WaterBlast;
       const int kind_of_box = e.hitbox_state;
-      const bool strikes = shield_strikes();
-      const HitStats power = strikes ? item_stats(kAlucardSpell, player_.guard_hand) : HitStats{};
-      const int struck = hit_enemy(e, 4, strikes ? power.attack : 1, strikes ? power.element : 0, 0, guard_equip ? guard_equip->stun : 0,
-                                   guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6, 0, px > fx_floor(e.x));
-      if (strikes && struck) shield_struck();
+      const int wait = guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6;
+      if (shield_strikes()) {
+        const HitStats power = item_stats(kAlucardSpell, player_.guard_hand);
+        if (hit_enemy(e, 4, power.attack, power.element, 0, guard_equip ? guard_equip->stun : 0, wait, 0, px > fx_floor(e.x)))
+          shield_struck();
+      } else if (breaks_on_shield(e.kind)) {
+        hit_enemy(e, 4, 1, 0, 0, guard_equip ? guard_equip->stun : 0, wait, 0, px > fx_floor(e.x));
+      } else {
+        e.immune_for[4] = wait;  // an enemy, or what it holds: nothing happens to it
+      }
       if (projectile || (kind_of_box & MEETS_SHIELD)) shield_.stop(projectile || (kind_of_box & BREAKS_ON_SHIELD));
       if (projectile) {  // destroyed by the hit: blocked
         if (!blocked_any) play_sfx(SFX_METAL_CLANG);
@@ -3862,6 +3868,7 @@ void Game::step(const InputFrame& pads) {
 // scenes played in it and the blows exchanged.
 void Game::step_room(uint16_t pressed) {
   // The stopwatch holds time: enemies and their spawners stand still.
+  subs_.held_by_others = hands_.sub_slots();
   subs_.update(room_, player_, cam_x_, cam_y_, view_w_, [this] { return rand8(); }, shot_ids_);
   for (int id : subs_.sounds) play_sfx(id);
   for (const Subweapons::Spark& s : subs_.sparks) hero_effects_.at(s.maker, s.kind, s.x, s.y);

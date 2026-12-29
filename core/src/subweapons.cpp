@@ -18,6 +18,28 @@ using Kind = SubShot::Kind;
 
 bool solid_at(const Room& room, int x, int y, uint32_t bits) { return classify(room, x, y).effects & bits; }
 
+// The vial over a floor (its middle in it, open space above): set on its surface.
+bool rests(const Room& room, SubShot& s) {
+  const int x = fx_floor(s.x), y = fx_floor(s.y);
+  const Collider at = classify(room, x, y);
+  if (!(at.effects & fx_bits::SOLID)) return false;
+  int top = y + at.top;
+  if (const Collider over = classify(room, x, top - 1); over.effects & fx_bits::SOLID) {
+    if (!(over.effects & fx_bits::FLOOR_SLOPE)) return false;  // deep inside a wall
+    top += over.top - 1;
+  }
+  s.y = fx_from_int(top);
+  return true;
+}
+// Against a wall ahead, looked for a little above its middle: set beside it.
+bool meets_wall(const Room& room, SubShot& s) {
+  const int ahead = s.vx < 0 ? -4 : 4;
+  const Collider at = classify(room, fx_floor(s.x) + ahead, fx_floor(s.y) - 7);
+  if (!(at.effects & fx_bits::SIDE)) return false;
+  s.x = fx_from_int(fx_floor(s.x) + (ahead > 0 ? at.left - 1 : at.right + 1));
+  return true;
+}
+
 }  // namespace
 
 bool load_subweapon_table(const std::string& path, SubweaponTable& out, std::string& error) {
@@ -67,6 +89,15 @@ int Subweapons::out(int weapon) const {
   return n;
 }
 
+// The number the fewest pieces have, for a new one.
+int Subweapons::free_slot(const std::vector<SubShot>& made) const {
+  std::array<int, 4> held = held_by_others;
+  for (const auto* list : {&shots, &made})
+    for (const SubShot& s : *list)
+      if (s.alive && s.slot >= FIRST_SLOT) ++held[size_t(s.slot - FIRST_SLOT)];
+  return FIRST_SLOT + int(std::min_element(held.begin(), held.end()) - held.begin());
+}
+
 bool Subweapons::throw_from(int weapon, const Player& p, uint32_t& next_id) {
   SubShot s;
   s.weapon = weapon;
@@ -111,6 +142,7 @@ bool Subweapons::throw_from(int weapon, const Player& p, uint32_t& next_id) {
     default:
       return false;
   }
+  if (s.can_hit) s.slot = free_slot({});
   shots.push_back(s);
   return true;
 }
@@ -158,15 +190,14 @@ void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y,
         break;
       case Kind::HolyWater:
         if (s.step == 0) {
-          s.x += s.vx;
           s.y += s.vy;
           if (s.vy < FX(4)) s.vy += FX(28.0 / 128);
-          const int x = fx_floor(s.x), y = fx_floor(s.y);
-          if (solid_at(room, x, y + 4, fx_bits::SOLID) || solid_at(room, x + 4 * dir, y, fx_bits::SIDE)) {
+          const bool landed = rests(room, s);
+          s.x += s.vx;
+          if (meets_wall(room, s) || landed) {
             sounds.push_back(sfx::ALU_HOLY_WATER_ATTACK);
             s.step = 1;
             s.timer = 16;
-            s.can_hit = false;
             // The glass: eight shards and eight drops of colour.
             for (int k = 0; k < 16; ++k) {
               SubShot g;
@@ -184,15 +215,15 @@ void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y,
               made.push_back(g);
             }
           }
-          const int sx = x - cam_x, sy = y - cam_y;
+          const int sx = fx_floor(s.x) - cam_x, sy = fx_floor(s.y) - cam_y;
           if (sx < -64 || sx > view_w + 64 || sy > 300) s.alive = false;
         } else {
           if ((s.timer & 3) == 0 && s.timer > 0) {  // a flame every 4 frames
             SubShot fl;
             fl.kind = Kind::Flame;
             fl.weapon = s.weapon;
-            fl.x = s.x + fx_from_int(s.count * 12 * dir);
-            fl.y = s.y + fx_from_int(4);
+            fl.x = s.x;
+            fl.y = s.y;
             fl.facing_left = s.facing_left;
             fl.timer = 80;
             fl.base = (random() & 0xF) + 0x12;
@@ -200,17 +231,17 @@ void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y,
             fl.g = 0x80 + (random() & 0x1F);
             fl.b = 0x60 + (random() & 0x1F);
             fl.id = ++next_id;
+            fl.slot = free_slot(made);
             fl.z = 0x94 + 2;
             made.push_back(fl);
-            ++s.count;
           }
           if (--s.timer < -4) s.alive = false;
         }
         break;
       case Kind::Flame: {
-        --s.timer;
+        const int left = s.timer--;
         if (s.timer < 17) { s.alive = false; break; }
-        const int angle = (s.timer - 0x10) * 64 + 0xC00;
+        const int angle = (left - 0x10) * 64 + 0xC00;
         s.height = (isin(angle) >> 8) + s.base;
         s.sway += 0x180;
         s.cell = (s.age >> 2) & 7;
@@ -219,7 +250,7 @@ void Subweapons::update(const Room& room, const Player& p, int cam_x, int cam_y,
           s.g = std::max(16, s.g - 5);
           s.b = std::max(16, s.b - 5);
         }
-        s.can_hit = (s.age & 3) == 0;
+        s.can_hit = (left & 3) == 0;
         const int h = s.height;
         s.box = Rect{fx_floor(s.x) - 4, fx_floor(s.y) - h, 8, h};
         break;

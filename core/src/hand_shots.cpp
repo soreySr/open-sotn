@@ -56,6 +56,13 @@ int HandShots::out_sub(int sub) const {
   return n;
 }
 
+std::array<int, 4> HandShots::sub_slots() const {
+  std::array<int, 4> held{};
+  for (const HandShot& s : shots)
+    if (s.alive && s.slot >= kSubSlots && s.slot < kSubSlots + 4) ++held[size_t(s.slot - kSubSlots)];
+  return held;
+}
+
 void HandShots::take_slot(HandShot& s, bool child) {
   const int base = child ? kWeaponSlots : kSubSlots;
   std::array<int, 4> used{};
