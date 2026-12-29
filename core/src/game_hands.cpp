@@ -280,7 +280,14 @@ bool Game::decide_attack(uint16_t held, uint16_t pressed) {
   if ((held & BTN_UP) && subweapon_table_.loaded && sub > 0 && sub <= subweapon::AGUNEA) {
     const SubweaponDef& d = subweapon_table_.defs[size_t(sub)];
     const bool stopped = sub == subweapon::STOPWATCH && subs_.time_stop;
-    if (status_.hearts >= heart_cost(sub) && subs_.out(sub) + hands_.out_sub(sub) < d.chain && !stopped) {
+    if (status_.hearts < heart_cost(sub)) {
+      // The owner wants nothing to come of it: no pose, no cry, no swing. (The
+      // original attacks with that button's hand instead.) A shield still
+      // comes up, since that is no attack: Player::update_guard sees the press.
+      player_.ordered = true;
+      return false;
+    }
+    if (subs_.out(sub) + hands_.out_sub(sub) < d.chain && !stopped) {
       player_.order.kind = Player::Order::Pose;
       player_.order.anim = d.anim;
       launch_ = {Launch::Sub, sub, 0, false};

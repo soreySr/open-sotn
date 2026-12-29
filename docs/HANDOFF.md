@@ -29,6 +29,25 @@ without "(a guess ...)"; coming in from the Outer Wall, the box opens and the li
 name is whole and in the other names' colours; it doesn't come again on a second visit.
 Wrong letters would mean the bank or the page 0x11 rects differ for this stage. Which
 rooms hold the object is the disc's: `grep -l stage_name_popup CACHE/packs/*/rooms/lib_*`.
+## Done 2026-12-29: no throw without the hearts for it
+
+Branch `claude/subweapon-hearts-cws920`, on top of `main` (ce7503d). Importer
+unchanged (62): no new import. Asked for by the owner; written without a disc.
+
+- Up and an attack with too few hearts used to fall through to the ordinary attack of
+  that button's hand, with its swish and one of his cries, which looked and sounded
+  like a throw that failed. Now nothing comes of the press: no pose, no swing, no sound,
+  and he goes on walking or jumping (`Game::decide_attack` in `game_hands.cpp`).
+- **Not as in the original**, which does attack with the hand's weapon there. So with a
+  sub-weapon and too few hearts, a weapon only swings without Up (Up and a side too).
+- As before: spells and their commands, the shield (its button still raises it), Up and
+  an attack with no sub-weapon, and a throw refused for another reason (as many out as
+  there may be, time already stopped), which still attacks with the hand.
+
+Tests: `tests/no_hearts_tests.cpp`, which the old code fails.
+
+To see with the disc: spend the hearts, then press Up and an attack standing, walking
+and in the air: nothing seen or heard. Take a heart or two, and it throws again.
 
 ## Done 2026-12-29: the Doppelganger's stones in line with the floor
 
