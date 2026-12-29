@@ -3,6 +3,33 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: what the cursor is on, in the file menus
+
+Branch `file-cursor`, on top of `main-castle` (4da6f8d). The importer's version
+is unchanged: no new import. Asked for by the owner after playing on the iPhone:
+the chosen option was barely visible. Written and tested without a disc.
+
+- **The cause, on the cards:** the chosen block swung between 96 and 160 (128 is
+  as it is) while all the others stood at 128, so it was at times the dimmer one.
+  The original draws the others at half (64) and swings the chosen one from 128
+  to 248 (`func_801ADF94` in `sel/select.c`). Ours does so now.
+- **In the title's menu** only the letters' colours swung, between two sets of
+  the disc's, as in the original; and with no files yet, a greyed row under the
+  cursor showed nothing at all.
+- **Ours alone, by the owner's wish:** a glowing gold frame round what is chosen
+  (`Pen::frame`, `Pen::plate` in `front_end.cpp`), with the rest dimmer, in the
+  title's menu, the cards (new, load, rename, copy, erase, and while a question
+  is asked), the letters and the options. The name's next letter has a line under
+  it that doesn't blink. It is drawn, not a picture, so it shows whatever the
+  disc's colours are. Yes and No have no cursor: each is a button of its own.
+
+Test: `test_the_chosen_one_shows` in `tests/menu_tests.cpp`: every row, block,
+letter and option, on stand-ins and on made-up pictures as pale as the font, at
+every moment of the glow. The old drawing fails it.
+
+To look at on the phone: the frames against the real pictures, above all round a
+letter in the name entry, where the original's own letter cursor is drawn too.
+
 ## Done 2026-12-29: the red rim, Death's flicker and the copies behind him
 
 Branch `hero-death-drawing`, on top of `main-castle` (7cf45a1). No importer
