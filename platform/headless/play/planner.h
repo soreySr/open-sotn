@@ -26,6 +26,7 @@ struct SearchOptions {
   int step = 8;              // frames between choices
   int most = 40000;          // places looked at, at most
   bool fine = false;         // tell places in the air apart more closely: slower, for tight jumps
+  bool tight = false;        // flown a few px at a time: for gaps no higher than the bat
   bool through_spikes = false;
 };
 

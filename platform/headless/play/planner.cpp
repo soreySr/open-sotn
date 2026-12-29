@@ -48,7 +48,7 @@ bool in_air(const Player& p) { return p.state == PlayerState::Jump || p.state ==
 
 uint64_t Search::key(const Player& p) const {
   const bool feet = on_feet(p), form = p.state == PlayerState::Bat || p.state == PlayerState::Mist;
-  const int grain = feet ? 6 : opt_.fine || form ? CELL : 14;
+  const int grain = feet ? 6 : form && opt_.tight ? 3 : opt_.fine || form ? CELL : 14;
   const int x = fx_floor(p.x) / grain, y = fx_floor(p.y) / (feet ? CELL : grain);
   uint64_t k = uint64_t(x + 64) << 20 | uint64_t(y + 64);
   int kind = 0;
@@ -97,7 +97,7 @@ bool Search::play(const Player& from, int act, Player& out, int& frames, std::ve
     if (jump == 2 && !hold(dir, 1)) return alive;
     hold(uint16_t(dir | (jump ? J : 0)), opt_.step - (jump == 2));
   } else if (act < Drop) {
-    hold(kFly[act - Fly], opt_.step);
+    hold(kFly[act - Fly], opt_.tight ? 3 : opt_.step);
   } else if (act == Drop) {
     if (hold(D, 6) && hold(D | J, 4)) hold(0, 4);
   } else if (act <= HighRight) {

@@ -352,6 +352,14 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
           }
     return false;
   };
+  // Where the nearest place is that he would fit.
+  const auto free_spot = [&](int x, int y) {
+    int best = 1 << 30, bx = 0, by = 0;
+    for (int ay = 24; ay < g.room().pixel_height() - 24; ay += 8)
+      for (int ax = 8; ax < g.room().pixel_width() - 8; ax += 8)
+        if (const int d = std::abs(ax - x) + std::abs(ay - y); d < best && body_fits(g.room(), ax, ay, true)) { best = d; bx = ax; by = ay; }
+    return best == 1 << 30 ? std::string("no free place in it") : "free from " + std::to_string(bx) + "," + std::to_string(by);
+  };
   // A fault only where he gets to by himself.
   std::unique_ptr<Walks> walks;
   const auto gone_by = [&](const Opening& o) {
@@ -360,6 +368,16 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
   };
   const auto fault = [&](const Opening& o, int x, int y, const std::string& text) {
     const Walks::Answer a = gone_by(o);
+    // A corridor between areas is left by its doors; what is open above its
+    // ceiling is emptiness, though the check has set him down there. And the
+    // clock room of the first meeting is only ever seen with its floor shut.
+    const bool by_door = std::any_of(r.objects.begin(), r.objects.end(), [&](const Room::Object& n) {
+      return (n.name == "red_door" || n.name == "sealed_door") && std::abs(n.x - x) < 64 && std::abs(n.y - y) < 64;
+    });
+    if ((r.loading_room && !by_door) || (r.stage == "mar" && o.dir_y > 0)) {
+      tell({Finding::Look, "doors", r.id, x, y, 1, text + (r.loading_room ? " (not by the corridor's doors)" : " (with everything opened, as it never is there)")});
+      return;
+    }
     tell({a == Walks::Yes ? Finding::Fault : Finding::Look, "doors", r.id, x, y, 1,
           text + (a == Walks::Yes ? "" : a == Walks::No ? " (but he finds no way to it)" : " (not known whether he gets to it)")});
   };
@@ -418,7 +436,7 @@ void check_doors(Game& g, int room, const Speed&, const Tell& tell) {
       bool on_foot = o.dir_y != 0;
       for (int y = o.from; o.dir_x && y < std::min(o.to + 32, h); y += 8)
         on_foot |= (classify(r, ex, y).effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) != 0;
-      const std::string text = "through the way out at the " + side + " he arrives inside a wall of " + name;
+      const std::string text = "through the way out at the " + side + " he arrives inside a wall of " + name + " (" + std::to_string(nx) + "," + std::to_string(ny) + "; " + free_spot(nx, ny) + ")";
       if (on_foot) fault(o, ex, ey, text);
       else tell({Finding::Look, "doors", r.id, ex, ey, 1, text});
       continue;
@@ -503,7 +521,12 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
           // Not by the first look: a closer one from there.
           SearchOptions close = opt;
           close.fine = true;
-          const Search again(g.room(), rel, p, close, away);
+          Search again(g.room(), rel, p, close, away);
+          if (again.goal() < 0 && !again.cut_short() && with) {
+            close.tight = true;
+            close.most *= 6;
+            again = Search(g.room(), rel, p, close, away);
+          }
           if (again.goal() < 0) {
             if (again.cut_short()) continue;
             tell({with ? Finding::Fault : Finding::Look, "traps", r.id, x, at, 1,

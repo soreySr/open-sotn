@@ -76,6 +76,27 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the fourth run** (Dec 28: no crash, 27 of 27 tests with the disc, 28
+  faults; the route saw 289 rooms and took 9 relics before its 40 minutes were
+  up, but not the Soul of Bat). Mended: Granfaloon's defeat is kept from the
+  moment it starts to come apart, as the original does, not from its prize; a
+  new or loaded game starts with all of `Mechanisms` as new
+  (`Mechanisms::new_game`), and the last attack and the shots' and enemies'
+  numbers with it. The test player's own: "Granfaloon comes back" was the route
+  leaving before the ten seconds of its end were over (it waits for the end
+  now); it didn't know the Colosseum's `arena_fight` for a boss and left before
+  the two stepped out, so no Form of Mist and no way to the Soul of Bat; the
+  librarian's talk held it at his door, so his shop was never used and it could
+  not leave again; after every change it went over the whole castle anew (now
+  only what new relics or something done in that area can have opened, and a way
+  that failed from two places waits for that too). It has 60 minutes, and
+  `route.txt` ends with where the real time went. Gaps no higher than the bat
+  are looked at a few px at a time (`SearchOptions::tight`): likely what no3_15,
+  np3_15 and nz1_11 were told for. A corridor between areas counts only its
+  doors. Open, with more said about them in the next report: candles of kinds 5
+  and 7 that no swing reaches (cat_25, dai_11, no2_07, no4_00, no4_07: the swing
+  itself doesn't start), nz1_06 to nz1_05 behind the gears' door, and whether
+  are_12, dai_17, top_01 and no1_12 now play the same twice.
 - **The trapdoor waits for the Soul of Bat** (the owner's rule, Dec 28). The
   Northern Channel's pack now says `"trapdoor_open": "soul_of_bat"`: from above
   it is plain floor, as the original's always is, until he has the relic
@@ -85,10 +106,9 @@ the game's art and stay on that computer.
   no3, so the pack also cuts the opening into np3_01 and gives np3 the teleport,
   and the way back leads to the one he came from (`Game::entrance_now`,
   `UpperFlag::LaterEntrance`). `tools/test_play.sh` tells whether the disc's two
-  shafts have the same tiles; not seen yet. The test player's route comes back
+  shafts have the same tiles: they do. The test player's route comes back
   to the trapdoor once he has the relic, and is never put through it before.
-  **To do: a third run**, then what it tells, first of all the Entrance's way
-  to the Alchemy Laboratory (no3_15's upper left).
+  **To do: a fifth run**, and whether the route now gets to the end.
 - **Building on a Mac**: a name in `familiar_faerie.cpp` was a macro of
   Apple's math.h (now `SING_POSE`). Everything was compiled here with clang and
   libc++ and Apple's macro names defined; no other clash. That showed one more

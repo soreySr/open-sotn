@@ -15,6 +15,7 @@
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
+#include "requiem/lair_fight.h"
 #include "requiem/richter_scene.h"
 #include "route.h"
 
@@ -305,6 +306,45 @@ static void test_route() {
   }
 }
 
+// A gap no higher than the bat, a little way up the wall: he gets out by it.
+static void test_low_gap_for_the_bat() {
+  Room a = box("t_00", 2, 1, 0, 0), b = box("t_01", 1, 1, 2, 0);
+  fill(a, 13, 1, 20, 14, col::BLOCK);
+  fill(a, 13, 11, 20, 12, 0);
+  door_right(a);
+  door_left(b);
+  Game g;
+  g.set_world({a, b}, 0);
+  found.clear();
+  check_traps(g, 0, {}, keep);
+  CHECK(faults() == 0 && !found.empty(), "in and out through the gap as the bat:%s", all_of_it().c_str());
+}
+
+// Bosses who wait for him to come to the middle, or take their time to die:
+// the route stays until the gates are up again.
+static void test_bosses_who_take_their_time() {
+  struct Case { const char* id; const char* boss; int event; };
+  for (const Case& c : {Case{"bo2_00", "arena_fight", LairFight::ARENA_EVENT}, Case{"bo1_00", "granfaloon", LairFight::GRANFALOON_EVENT}}) {
+    // (Granfaloon stirs only with its numbers loaded: any will do.)
+    const auto numbers = [&](int v) {
+      for (GameTableBase* t : game_tables())
+        if (std::string(t->id()).rfind("granfaloon.", 0) == 0) CHECK(t->set(v ? std::vector<long long>(t->ints(), v) : std::vector<long long>{}), "%s", t->id());
+    };
+    if (c.event == LairFight::GRANFALOON_EVENT) numbers(1);
+    Room a = box(c.id, 2, 2, 0, 0), b = box(std::string(c.id).substr(0, 4) + "1", 1, 2, 2, 0);
+    door_right(a);
+    door_left(b);
+    a.spawn_tx = 6;
+    a.objects.push_back(thing(c.boss, 256, 256));
+    Game g;
+    g.set_world({a, b}, 0);
+    found.clear();
+    const RouteResult r = play_route(g, Speed{true}, "", keep);
+    CHECK(count(Finding::Story, "Meets the boss") == 1 && g.status().recorded(c.event) && r.rooms == 2, "%s: met once and beaten (%d rooms):%s", c.boss, r.rooms, all_of_it().c_str());
+    if (c.event == LairFight::GRANFALOON_EVENT) numbers(0);
+  }
+}
+
 // Up through a hole in the next room's floor he comes still rising, and must
 // land beside it.
 static void test_up_through_the_floor() {
@@ -533,6 +573,8 @@ int main() {
   test_things_check();
   test_route();
   test_trapdoor_route();
+  test_low_gap_for_the_bat();
+  test_bosses_who_take_their_time();
   test_up_through_the_floor();
   test_giant_loses_pieces();
   test_whole_way();

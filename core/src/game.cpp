@@ -3154,11 +3154,14 @@ void Game::reset() {
   sub_seen_ = 0;
   pending_element_ = flung_damage_ = 0;
   using_hand_ = -1;
+  last_attack_ = 0;
+  shot_ids_ = enemy_serials_ = 0;
+  healing_mail_ = 0;
   red_tint_ = 0;
   gas_ready_ = false;
   familiar_holds_ = familiar_busy_ = false;
   warp_ = WarpRoom{};
-  mechanisms_.statue_aside[0] = mechanisms_.statue_aside[1] = false;
+  mechanisms_.new_game();
   beaten_guards_ = 0;  // a restart is a fresh run (the original's flag lasts until the stage reloads)
   // A loaded game: what it remembers is in place before the room's objects
   // come alive, so they see what has been opened.
@@ -4575,6 +4578,8 @@ void Game::update_lair() {
   if (!lair_.active) return;
   if (lair_.event == LairFight::ARENA_EVENT) update_arena();
   if (lair_.has(LairFight::AWAKE)) status_.bosses_met |= 1u << lair_.event;
+  // Granfaloon's counts from the moment it starts to come apart, not with its prize.
+  if (lair_.event == LairFight::GRANFALOON_EVENT && lair_.has(LairFight::DYING)) status_.record(lair_.event);
   if (lair_.has(LairFight::DOWN) && !lair_.has(LairFight::PRIZE)) {
     lair_.flags |= LairFight::PRIZE;
     status_.record(lair_.event);
@@ -5517,12 +5522,15 @@ uint64_t Game::state_hash(std::vector<std::pair<const char*, uint64_t>>* parts) 
   // For whoever asks where two games part: the hash as it stood after each.
   const auto mark = [&](const char* name) { if (parts) parts->push_back({name, h}); };
   mix(frame_);
+  mark("frame");
   if (!world_.empty()) mix(uint32_t(room_index_));
+  mark("room");
   mix(uint32_t(view_w_));  // the spawn windows depend on it
   mix(uint8_t(transition_.phase)); mix(uint32_t(transition_.fade)); mix(uint32_t(transition_.timer));
+  mark("room change");
   mix(uint32_t(player_.x)); mix(uint32_t(player_.y));
   mix(uint32_t(player_.vx)); mix(uint32_t(player_.vy));
-  mark("room and place");
+  mark("place");
   const Player& p = player_;
   mix(p.facing_left);
   mix(uint8_t(p.state)); mix(uint32_t(p.sub)); mix(p.state_timer);

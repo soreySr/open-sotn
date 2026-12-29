@@ -90,6 +90,8 @@ struct Things {
 
   // Set down there and swinging: once he stands or falls there, since a
   // landing left over from where he was would end the swing at once.
+  // Why a press gave no swing, by what he was at; for the report.
+  std::map<std::string, int> no_swing;
   bool swing_at(int x, int y, bool left) {
     for (int k = 0; k < 3; ++k) {
       g.place_player(x, y);
@@ -101,8 +103,14 @@ struct Things {
     }
     g.place_player(x, g.player().contact.ground ? fx_floor(g.player().y) : y);
     g.mutable_player().facing_left = left;
+    const PlayerState was = g.player().state;
     step(BTN_ATTACK);
-    return g.player().swing.active;
+    const Player& p = g.player();
+    if (!p.swing.active)
+      ++no_swing[std::string(player_state_name(was)) + " to " + player_state_name(p.state) + " " + std::to_string(p.sub) + (p.hit_pending ? " struck" : "") +
+                 (p.input_lock_timer ? " buttons locked" : "") + (p.contact.ground ? " on the ground" : "") + (p.low_ceiling ? " low" : "") +
+                 (body_fits(g.room(), x, y) ? "" : " in a wall") + (held(g) ? " held" : "") + (g.room_index() != room ? " in " + g.room().id : "")];
+    return p.swing.active;
   }
 
   void enemy(int i, std::set<std::string>& struck, int& good) {
@@ -198,6 +206,11 @@ struct Things {
     return !e || (!e->is_drop() && e->def_name != "relic_orb");
   }
 
+  std::string why() const {
+    std::string t;
+    for (const auto& [w, n] : no_swing) t += (t.empty() ? "; no swing: " : ", ") + std::to_string(n) + "x " + w;
+    return t.substr(0, 300);
+  }
   void breakable(int i, int& good) {
     const Room::Object& o = r.objects[size_t(i)];
     if (o.name == "candle_table" && (o.params & 0x600)) return;  // a picture only
@@ -211,6 +224,8 @@ struct Things {
     bool broken = false, gave = false;
     int swings = 0, near_x = 999, near_y = 999;  // for the report: how close his sword came
     Rect box;
+    no_swing.clear();
+    bool met = false;  // his sword's box over its own
     for (int n = 0; n < 36 && !broken; ++n) {
       if (!prop(i)) break;
       box = prop(i)->hitbox();
@@ -226,6 +241,7 @@ struct Things {
         if (g.room_index() != room) break;
         broken = !prop(i) || prop(i)->broken;
         if (const Rect a = g.player().attack_box(); !a.empty()) {
+          met |= overlaps(a, box);
           near_x = std::min(near_x, std::max({0, a.x - (box.x + box.w), box.x - (a.x + a.w)}));
           near_y = std::min(near_y, std::max({0, a.y - (box.y + box.h), box.y - (a.y + a.h)}));
         }
@@ -250,7 +266,7 @@ struct Things {
     }
     if (!broken) { say(gets == Walks::Yes ? Finding::Fault : Finding::Look, "breakables", o, o.name + (gets == Walks::Yes ? "" : gets == Walks::No ? " (he finds no way to it)" : " (not known whether he gets to it)") + " can't be broken with the sword (kind " + std::to_string(o.params >> 12) + ", its box " + std::to_string(box.x - o.x) + "," +
         std::to_string(box.y - o.y) + " " + std::to_string(box.w) + "x" + std::to_string(box.h) + ", " + std::to_string(swings) + " swings, nearest " + std::to_string(near_x) + "," +
-        std::to_string(near_y) + ", he is " + player_state_name(g.player().state) + " with " + std::to_string(g.status().equipment[0]) + ")"); return; }
+        std::to_string(near_y) + ", he is " + player_state_name(g.player().state) + " with " + std::to_string(g.status().equipment[0]) + (met ? ", the sword over it" : "") + why() + ")"); return; }
     // (It may come a moment later, or be his already.)
     const auto worth = [&] { return g.status().gold + g.status().hearts + int(g.make_save().taken.size()); };
     const int had = worth();

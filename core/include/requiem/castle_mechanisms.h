@@ -578,6 +578,13 @@ class Mechanisms {
   // The colour program and the colour behind everything for a weather (no1_weather).
   struct SkyLook { int program = 0; uint8_t r = 0, g = 0, b = 0; };
   static SkyLook sky_look(int no1_weather);
+  // Another game: nothing of the last one, but for what the packs asked for.
+  void new_game() {
+    Mechanisms fresh;
+    fresh.trapdoor_open = trapdoor_open;
+    fresh.trapdoor_for_bat = trapdoor_for_bat;
+    *this = std::move(fresh);
+  }
   void clear() {
     list.clear(); specks.clear(); sounds.clear(); spawned.clear(); hazards.clear();
     keep_lift_y = 0;

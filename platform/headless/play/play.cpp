@@ -207,7 +207,7 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
     int shot = 0;
     const Job& j = jobs[k];
     crash_watch().begin(last(k).string());
-    alarm(j.check < 0 ? 3000 : 240);
+    alarm(j.check < 0 ? 4500 : 240);
     run(g, j, [&](const Finding& x) {
       std::fprintf(to, "%s\n", to_line(x).c_str());
       std::fflush(to);
