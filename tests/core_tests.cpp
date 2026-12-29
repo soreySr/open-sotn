@@ -5833,7 +5833,7 @@ struct TwinSim {
   Room room = twin_room();
   TwinLink link;
   std::vector<Enemy> live;
-  int px = 400, py = 420;
+  int px = 400, py = 420, cam_y = 0;
   uint32_t frame = 0, seed = 7;
   std::vector<Enemy> made;  // everything spawned so far
   TwinSim() {
@@ -5854,6 +5854,7 @@ struct TwinSim {
       c.room = &room;
       c.player_x = px;
       c.player_y = py;
+      c.cam_y = cam_y;
       c.timer = frame;
       c.random = [this] { seed = seed * 1103515245u + 12345u; return int(seed >> 16) & 0xFF; };
       c.spawned = &out;
@@ -5923,6 +5924,7 @@ static void test_twin_ground_attacks() {
 
 static void test_twin_carry_combo() {
   TwinSim s;
+  s.cam_y = 260;  // the camera with the player on the room's floor
   s.link.flags |= twin::FIGHT_BEGIN;
   for (int i = 0; i < 40; ++i) s.step();
   Enemy* g = s.find(EnemyKind::TwinGround);
@@ -5934,11 +5936,12 @@ static void test_twin_carry_combo() {
     g = s.find(EnemyKind::TwinGround);
     caught |= s.link.carrying;
     if (s.link.carrying) top = std::min(top, fx_floor(g->y));
-    high |= s.link.carrying && fx_floor(g->y) < 80;
+    high |= s.link.carrying && fx_floor(g->y) - s.cam_y < 16 + 28;
     if (s.link.shake) { stomp = true; s.link.shake = false; }
   }
   CHECK(caught, "knocked up, the ground boss is caught by the flyer");
-  CHECK(high, "and lifted to the ceiling (highest %d)", top);
+  CHECK(high, "and lifted to the top of the screen (highest %d)", top);
+  CHECK(top - s.cam_y >= 14 + 28, "and no further up the room (highest %d)", top);
   CHECK(stomp && fx_floor(g->y) == s.link.arena.floor_y, "then dropped: it stomps and the room shakes");
 }
 

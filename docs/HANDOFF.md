@@ -30,6 +30,40 @@ every moment of the glow. The old drawing fails it.
 To look at on the phone: the frames against the real pictures, above all round a
 letter in the name entry, where the original's own letter cursor is drawn too.
 
+## Done 2026-12-29: how high Slogra and Gaibon fly
+
+Branch `twin-flight`, on top of `main-castle` (4da6f8d). No importer change,
+nothing new from the disc. From the user's own play (they flew up far out of the
+picture before the drop); written and tested without a disc.
+
+- **The climb** (`twin_enemies.cpp`, `FS_PICKUP`). Gaibon carries Slogra up until
+  he is above row 16. In the original (st/nz0/gaibon.c) an entity's place is its
+  place on the SCREEN, and so is that 16; ours was compared with a place in the
+  room, which is 512 rows high: with the player on the floor they went about 260
+  rows too far. It is a row of the screen now (`LIFT_TOP`), and `ceiling_y` is gone.
+  The speeds, the 96 frames of aiming and the drop were right already.
+- **Never over the top** (`keep_twins_in_view`, after the camera has moved). Ours,
+  not the original's: there Gaibon can pass the top of the screen, in his own
+  flights (each goes a set time, not to a place) and while he aims, when the player
+  comes down from a jump and the camera with him. He now stops at the row where the
+  climb ends, and what he carries stays under him. The end of the first meeting is
+  left out: there they leave for good.
+- **The weapon before the drop.** Slogra points it down (and it hurts) from the
+  moment the climb is over, as in the original, not only once he is let go.
+- At the top, Gaibon's middle is at row 14 or 15, as in the original: Slogra shows
+  whole, Gaibon mostly from the waist down while the rows above 20 are black.
+- The first meeting (Castle Entrance) has no lift: its mistake would have been the
+  same, but nothing there can start one.
+
+Tests: `tests/twin_flight_tests.cpp` plays the fight through `Game` in a made-up
+room of the same size: four picture shapes, the player at the left, middle and
+right, standing and jumping, both bosses or either alone, before and after
+Gaibon's rage. Both must have rows on show between `PLAY_TOP` and `PLAY_BOTTOM`
+whenever they are in the air. It fails without either of the first two parts.
+
+To look at on the Mac: the Alchemy Laboratory's fight, striking Slogra with Gaibon
+in the air, with the real pictures.
+
 ## Done 2026-12-29: the red rim, Death's flicker and the copies behind him
 
 Branch `hero-death-drawing`, on top of `main-castle` (7cf45a1). No importer
