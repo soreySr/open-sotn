@@ -3730,7 +3730,11 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
   const SpriteSet* set = enemy_set(e);
   if (!set) {  // (just made and not dressed yet: nothing, as in the original)
-    if (e.age > 0) draw_enemy_placeholder(fb, e, cam_x, cam_y);
+    // A box stands in for a picture that isn't there. With the disc's pictures
+    // in, what shows none (frame 0) is meant to be unseen: the reach of a
+    // weapon already drawn in its owner's hand.
+    const bool unseen = g_sprite_bank && !g_sprite_bank->empty() && e.frame <= 0 && e.kind != EnemyKind::Dummy && e.kind != EnemyKind::Walker;
+    if (e.age > 0 && !unseen) draw_enemy_placeholder(fb, e, cam_x, cam_y);
     return;
   }
   SpriteDraw d;

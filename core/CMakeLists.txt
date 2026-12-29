@@ -21,6 +21,7 @@ add_library(requiem_core STATIC
   src/player_death.cpp
   src/wolf_body.cpp
   src/enemy.cpp
+  src/stopped_time.cpp
   src/giant_brothers.cpp
   src/boss_prize.cpp
   src/render_boss_prize.cpp

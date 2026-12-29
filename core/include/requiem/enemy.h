@@ -638,6 +638,7 @@ struct Enemy {
   int bite_element = -1;  // that box's element (-1: the body's)
   bool defeated = false;  // the original's FLAG_DEAD: runs its death next update
   bool gone = false;      // removed at the end of the frame
+  bool loose = false;     // part of a death: the stopwatch doesn't hold it (stopped_time.h)
   uint32_t age = 0;
   uint32_t flags = 0;     // the original's entity flags (eflag)
   int params = 0;         // the room object's or spawner's parameters

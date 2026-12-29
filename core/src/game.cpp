@@ -6,6 +6,7 @@
 #include "requiem/boss_prize.h"
 #include "requiem/sound.h"
 #include "requiem/standin.h"
+#include "requiem/stopped_time.h"
 #include "requiem/game.h"
 #include "requiem/giant_brothers.h"
 
@@ -1601,10 +1602,16 @@ void Game::update_entities() {
       if (found) { c.water_top = y - 8; c.water_bottom = room_.pixel_height(); break; }
     }
   }
+  // A spell, a talk (the original's pauseEnemies): all of them stand still,
+  // the dying too. The stopwatch lets those die, and moves on a few others.
+  const bool all_held = hands_.holds_world() || familiar_holds_ || mechanisms_.hold_enemies || chapel_meeting_.holding() ||
+                        richter_scene_.guide == RichterScene::kThrone;
+  const bool watch = subs_.time_stop > 0;
+  StoppedTime stopped;
+  if (watch && !all_held) stopped.look(enemies_, c.timer);
   for (Enemy& e : enemies_) {
     if (e.gone) continue;
-    // The stopwatch, or the Ferryman's talk (the original's pauseEnemies).
-    if ((subs_.time_stop || hands_.holds_world() || familiar_holds_ || mechanisms_.hold_enemies || chapel_meeting_.holding() || richter_scene_.guide == RichterScene::kThrone) && !e.is_drop() && !e.is_effect()) continue;
+    if (all_held && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
       const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
@@ -1627,13 +1634,16 @@ void Game::update_entities() {
         if (!(e.flags & 0x100000)) continue;
       }
     }
+    if (watch && !stopped.moves(e, enemies_)) continue;
     if (e.kind == EnemyKind::PrizeDrop && e.step == 0 && status_.subweapon) {
       // A sub-weapon he already carries comes out as a big heart.
       const int sub = (e.item & 0x7FFF) - prize::SUBWEAPON_FIRST;
       if (sub >= 0 && sub <= prize::SUBWEAPON_LAST - prize::SUBWEAPON_FIRST && kSubweapons[size_t(sub)] == status_.subweapon)
         e.item = prize::BIG_HEART;
     }
+    const size_t made = spawned.size();
     if (e.def_name != "relic_orb") e.update(c);  // the orb floats by update_relic_orbs
+    if (watch) StoppedTime::made_by(e, spawned, made);
     e.hit_flags = 0;
   }
   if (guard_met) shield_.stop(false);
