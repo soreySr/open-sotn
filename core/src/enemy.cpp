@@ -10,6 +10,7 @@
 #include "requiem/lesser_demon.h"
 
 #include <cmath>
+#include <string_view>
 
 #include "requiem/anim_pairs.h"
 #include "requiem/collision.h"
@@ -1117,21 +1118,44 @@ void update_intense_explosion(Enemy& e) {
 const GameTable<uint8_t> kPuffOne("enemy.puff_one", 28);
 const GameTable<uint8_t> kPuffTwo("enemy.puff_two", 30);
 
-// EntityExplosionPuffOpaque (the Castle Entrance's four kinds): 0 and 3 from
-// DRA set 14 (shifted texture pages, palette 0xD0 + n, added), 1 and 2 from
-// the stage's set 9. Kind 3 (the zombie's) drifts up, stretched; kind 2
-// flies out along `spin` (angle) at a speed (`cycle`), as CreateExplosionPuff
-// sends six of them.
+// EntityExplosionPuffOpaque: flames in four kinds, dressed and moving as the
+// stage they burn in has them. 0 and 3 are DRA set 14's pictures (shifted
+// texture pages), 1 and 2 the bursts of the Castle Entrance's set 9. The
+// flames' colours lie at palette 0xD0 in both Entrances, but at 0x2E0 in the
+// other stages, where 0xD0 holds colours of the scenery (green, in the
+// Alchemy Laboratory).
+//   0  drifts straight down; in the Laboratory and the Clock Tower up
+//   2  flies out along `spin` (angle) at a speed (`cycle`), as
+//      CreateExplosionPuff sends six of them
+//   3  drifts up, stretched (the zombie's); in the Clock Tower it fades and
+//      flies off ever faster, up and to a side (Karasuman burning away)
+enum class FlameStage { Entrance, EntranceAgain, Laboratory, ClockTower, Elsewhere };
+FlameStage flame_stage(const EnemyContext& c) {
+  const std::string_view stage = c.room ? std::string_view(c.room->stage) : std::string_view();
+  if (stage == "nz0") return FlameStage::Laboratory;
+  if (stage == "nz1") return FlameStage::ClockTower;
+  if (stage == "are") return FlameStage::Elsewhere;
+  return stage == "np3" ? FlameStage::EntranceAgain : FlameStage::Entrance;
+}
+
+struct FlameLook { int set, palette, blend; const uint8_t* anim; };
+FlameLook flame_look(FlameStage stage, int kind) {
+  const bool entrance = stage == FlameStage::Entrance || stage == FlameStage::EntranceAgain;
+  const int colours = entrance ? 0xD0 : 0x2E0;
+  if (kind == 0) return {14, colours, blend_mode::ADD, kPuffOne};
+  if (kind == 3) return {14, colours + (stage == FlameStage::EntranceAgain ? 0 : 4), blend_mode::ADD, kPuffOne};
+  // (Only the Entrance has the bursts in a set of its own number 9. The
+  // Laboratory's are the same pictures, which the importer doesn't cut there.)
+  return {stage == FlameStage::Entrance ? OVL | 9 : ENTRANCE_BURSTS, colours + (kind == 2 ? 3 : 0),
+          kind == 2 && !entrance ? blend_mode::ADD : blend_mode::NONE, kPuffTwo};
+}
+
 void update_puff_opaque(Enemy& e, EnemyContext& c) {
-  struct Config { int set, palette, blend; const uint8_t* anim; };
-  static const Config kConfig[4] = {{14, 0, blend_mode::ADD, kPuffOne},
-                                    {OVL | 9, 0, 0, kPuffTwo},
-                                    {OVL | 9, 3, 0, kPuffTwo},
-                                    {14, 4, blend_mode::ADD, kPuffOne}};
-  const Config& k = kConfig[e.params & 3];
+  const FlameStage stage = flame_stage(c);
+  const FlameLook k = flame_look(stage, e.params & 3);
   if (e.step == 0) {
     e.anim_set = k.set;
-    e.palette = k.palette + 0xD0;
+    e.palette = k.palette;
     e.blend = k.blend;
     e.step = (e.params & 0xF) + 1;
     if (e.params & 0xFF00) e.z = (e.params & 0xFF00) >> 8;
@@ -1140,8 +1164,9 @@ void update_puff_opaque(Enemy& e, EnemyContext& c) {
   }
   switch (e.step) {
     case 1:
+      if (stage == FlameStage::ClockTower) e.vy = -FX(0.875);
       move(e);
-      e.vy = FX(1);
+      if (stage != FlameStage::ClockTower) e.vy = stage == FlameStage::Laboratory ? -FX(1) : FX(1);
       if (!animate(e, k.anim)) e.gone = true;
       break;
     case 2:
@@ -1166,6 +1191,23 @@ void update_puff_opaque(Enemy& e, EnemyContext& c) {
       if (!animate(e, k.anim)) e.gone = true;
       break;
     case 4:
+      if (stage == FlameStage::ClockTower) {
+        if (e.step_s == 0) {
+          e.opacity = 0x80;
+          e.flip = c.rnd() & 1;
+          e.rotate = (c.rnd() & 0x1F) * 0x10;  // leaning up to 44 degrees to its side
+          e.sub = c.rnd() * 0x10 + 0x4000;     // and what it gains a frame
+          ++e.step_s;
+          e.vx = (e.flip ? -1 : 1) * isin(e.rotate) * 0x18;  // 1.5 px a frame the way it leans
+          e.vy = -icos(e.rotate) * 0x18;
+        }
+        move(e);
+        --e.opacity;
+        e.vx += fx(int64_t(e.flip ? -e.sub : e.sub) * isin(e.rotate) >> 12);
+        e.vy += fx(int64_t(-e.sub) * icos(e.rotate) >> 12);
+        if (!animate(e, k.anim)) e.gone = true;
+        break;
+      }
       if (e.step_s == 0) {
         e.flip = c.rnd() & 1;
         e.scale_x = 0xC0;
@@ -1185,6 +1227,8 @@ void create_explosion_puff(EnemyContext& c, const Enemy& self) {
   puff.params = 2;
   puff.sub = c.rnd() & 3;                            // style
   puff.spin = ((c.rnd() & 0xF) << 8) - 0x800;        // heading
+  // (Marble Gallery names no pictures for them: nothing is seen there.)
+  if (c.room && c.room->stage == "no0") return;
   for (puff.cycle = 6; puff.cycle > 0; --puff.cycle) spawn(c, puff);
 }
 
@@ -7727,7 +7771,7 @@ void update_axe_knight(Enemy& e, EnemyContext& c) {
   const int sx = px(e) - c.cam_x, sy = py(e) - c.cam_y;
   if (e.defeated && e.step != DYING) {
     c.sfx_at(sfx::AXE_KNIGHT_DEATH, sx, sy);
-    spawn(c, child(e, EnemyKind::PuffOpaque));
+    create_explosion_puff(c, e);
     e.hitbox_state = 0;
     e.z -= 0x10;
     e.timer = 65;

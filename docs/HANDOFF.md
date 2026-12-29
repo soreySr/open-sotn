@@ -3,6 +3,49 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: green fire, the light of poison, quicker lights after a boss
+
+Branch `lights-fire-poison`, on top of `main-castle` (fc913b0). Three of the
+owner's faults from playing on the iPhone. The importer's version is unchanged
+(61): no new import. Written and tested without a disc.
+
+- **Green fire** (`update_puff_opaque` in `enemy.cpp`, the original's
+  EntityExplosionPuffOpaque). Every stage used the Castle Entrance's flames. Their
+  colours lie at palette 0xD0 there but at 0x2E0 in the other stages, where 0xD0
+  holds the scenery's colours. `flame_look` now dresses them by stage, and they
+  move as the stage has them: in the Laboratory (nz0) and Clock Tower (nz1) they
+  rise where ours sank. All who use them: the axe knight and the dying Gaibon in
+  the Laboratory, Karasuman burning away (his flames also fade and fly off
+  faster), and the second Entrance (np3), whose merman burst was cut from the
+  Bloody Zombie's set.
+- **An axe knight beaten** lets out six flames that fly apart
+  (`create_explosion_puff`); ours let out one that sank. In Marble Gallery the
+  original names no picture for them, so nothing of them is seen there. His other
+  explosions and the pieces of his armour were right already.
+- The Laboratory's six-flame pictures are its overlay set 11 (page shift 0x57),
+  which the importer doesn't cut. The Entrance's set 9 stands in
+  (`ENTRANCE_BURSTS`), in the Laboratory's own colours. The decomp calls both
+  `e_explosion_g`; that they are the same picture is not proved without a disc.
+- **Poison** turns him purple. A shimmer's way of mixing was read from the wrong
+  bits of its row (`hero_light_look`): poison's green light was added instead of
+  taken away. A curse and a dark blow had the same fault. All the other lights
+  on him (healing, burning, a level gained...) and the outlines were added at a
+  quarter and are now added whole, as in the original: **four times as strong**.
+  Being turned to stone doesn't go this way.
+- **The lights before a boss's Life Max Up** matched the original, 367 frames (6.1
+  seconds). **The owner finds that too slow, and that goes first**: ours takes
+  125 (2.1 seconds). `boss_prize::pace` runs up to five frames in one while the
+  rings only drift; the closing in and the glow keep the original's pace.
+
+Tests, in `tests/play_fault_tests.cpp`, each failing without its fix:
+`test_boss_prize`, `test_flames_of_each_stage`, `test_axe_knight_bursts`,
+`test_poison_is_purple`. State hashes of runs that beat an axe knight, Gaibon,
+Karasuman or a boss change; pictures change wherever a light is on him.
+
+To look at on the phone: the six flames of an axe armor in the Laboratory (their
+picture and colour), the purple of poison, whether the light of a potion or a
+level gained is now too strong, and the pace of the lights after a boss.
+
 ## Done 2026-12-29: what the cursor is on, in the file menus
 
 Branch `file-cursor`, on top of `main-castle` (4da6f8d). The importer's version

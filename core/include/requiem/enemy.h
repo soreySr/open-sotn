@@ -504,6 +504,10 @@ inline int water_pan(int screen_x) { return std::clamp((screen_x - 120) >> 4, -8
 // entity's point. A beaten enemy's pieces start there.
 using PartLayouts = std::map<int, std::vector<std::vector<std::array<int, 4>>>>;
 
+// An animation set by itself: the Castle Entrance's bursts of flame (its set
+// 9), wherever they burn.
+constexpr int ENTRANCE_BURSTS = 0x4009;
+
 struct EnemyContext {
   const Room* room = nullptr;
   int player_x = 0, player_y = 0;   // room px
@@ -644,7 +648,7 @@ struct Enemy {
   // in AnimateEntity), the frame shown and how it's drawn.
   int step = 0, step_s = 0;
   int pose = 0, pose_timer = 0;
-  int anim_set = 0;       // 0x8000 | n: the stage's set n; n: DRA.BIN's set n
+  int anim_set = 0;       // 0x8000 | n: the stage's set n; n: DRA.BIN's set n; or ENTRANCE_BURSTS
   int frame = 0;          // animCurFrame (0: nothing)
   // The twin bosses' pictures (twin_boss.h): their `frame` holds a twin_pose
   // the behaviour reads, so the set's frame shown is kept apart, with the

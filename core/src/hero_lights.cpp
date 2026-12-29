@@ -172,8 +172,9 @@ void HeroLights::update(const Player& p, const Causes& why) {
 bool hero_light_look(const HeroLights::Shimmer& s, HeroLightLook& out) {
   const int16_t* look = look_of(s.code);
   if (!look) return false;
-  // (The console's draw mode: which of its four ways of mixing.)
-  out = {look[PALETTE], (look[MIX] & 0x30) << 1};
+  // (The draw mode's 0x20 and 0x40 pick one of the console's four ways of
+  // mixing, numbered as blend() in render.cpp has them; 0x10 is another flag.)
+  out = {look[PALETTE], look[MIX] & 0x60};
   return true;
 }
 
