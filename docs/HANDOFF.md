@@ -48,6 +48,24 @@ Tests: `tests/no_hearts_tests.cpp`, which the old code fails.
 
 To see with the disc: spend the hearts, then press Up and an attack standing, walking
 and in the air: nothing seen or heard. Take a heart or two, and it throws again.
+## Done 2026-12-29: the name being typed sits on its line
+
+Branch `claude/name-entry-letters-d7xzmo`, on top of `main` (ce7503d). Importer
+unchanged: no new import. Asked for by the owner; written and tested without a disc.
+
+- **The letters** of the name (new file and rename share the screen) were drawn 8 px
+  above their row: `72 - 8` in `FrontEnd::draw_menus`. They are at 72 now, and the
+  disc's own blinking cursor with them (`kNameX`, `kNameY` in `front_end.cpp`). The
+  grid of letters below hasn't moved.
+- **The gold line** under the letter to come is gone. It was ours, not the original's.
+  The blinking cursor still shows the place; the gold frame round the chosen letter
+  of the grid, and in the other menus, stays.
+
+Test: `test_the_name_on_its_line` in `tests/menu_tests.cpp`, which the old code fails.
+
+To see with the disc: the name in the middle of its line. The 8 px come from the
+code's numbers, not from the window's picture, which wasn't at hand; if it is a pixel
+or two off, `kNameY` is the one number to change.
 
 ## Done 2026-12-29: the Doppelganger's stones in line with the floor
 
@@ -546,8 +564,8 @@ the chosen option was barely visible. Written and tested without a disc.
 - **Ours alone, by the owner's wish:** a glowing gold frame round what is chosen
   (`Pen::frame`, `Pen::plate` in `front_end.cpp`), with the rest dimmer, in the
   title's menu, the cards (new, load, rename, copy, erase, and while a question
-  is asked), the letters and the options. The name's next letter has a line under
-  it that doesn't blink. It is drawn, not a picture, so it shows whatever the
+  is asked), the letters and the options. (The line it also had under the name's next
+  letter is gone again: see above.) It is drawn, not a picture, so it shows whatever the
   disc's colours are. Yes and No have no cursor: each is a button of its own.
 
 Test: `test_the_chosen_one_shows` in `tests/menu_tests.cpp`: every row, block,

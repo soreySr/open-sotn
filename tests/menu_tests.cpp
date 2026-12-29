@@ -413,6 +413,50 @@ static void test_files_drawn() {
   CHECK(differs(), "the answer");
 }
 
+// The name being typed, new or changed: each letter's row of 16 px starts 24 px
+// down its window (48), its blinking cursor on the same row, and with the
+// cursor's blink off nothing marks the place: no gold line.
+static void test_the_name_on_its_line() {
+  MenuGraphics g;
+  const auto block = [](int w, int h, uint16_t c) {
+    MenuImage m;
+    m.w = w; m.h = h; m.colours = {0, c};
+    m.index.assign(size_t(w * h), 1);
+    return m;
+  };
+  g.images["menu_bg"] = block(384, 240, 0x7C00);     // blue
+  g.images["font16"] = block(128, 80, 0x03E0);       // green
+  g.images["text_cursor"] = block(15, 15, 0x001F);   // red
+  Framebuffer fb(384, 240);
+  for (const bool rename : {false, true}) {
+    Desk d("requiem_test_name_line", {{0, made_up("one", 1)}});
+    d.choose(rename ? FrontEnd::RENAME_FILE : FrontEnd::NEW_FILE);
+    if (!rename) d.press(BTN_RIGHT);
+    d.press(BTN_JUMP);
+    CHECK(d.front->screen() == Screen::Name, "the name entry");
+    d.press(BTN_JUMP);  // one letter; the cursor is on the second
+    bool on = false, off = false;
+    for (int t = 0; t < 64; ++t) {
+      d.wait(1);
+      d.front->draw(fb, &g, nullptr);
+      int first = 999, last = -1, cursor_first = 999, cursor_last = -1, others = 0;
+      for (int y = 40; y < 100; ++y)
+        for (int x = 112; x < 272; ++x) {
+          const uint32_t p = fb.get(x, y);
+          const bool green_px = green(p) > 200 && red(p) < 50, red_px = red(p) > 200 && green(p) < 50;
+          if (green_px && x < 144) { first = std::min(first, y); last = std::max(last, y); }
+          if (red_px) { cursor_first = std::min(cursor_first, y); cursor_last = std::max(cursor_last, y); }
+          if (!green_px && !red_px && blue(p) < 200) ++others;
+        }
+      CHECK(first == 72 && last == 87, "frame %d: the letter's rows are %d to %d", t, first, last);
+      CHECK(others == 0, "frame %d: %d px of something else by the name", t, others);
+      if (cursor_last >= 0) CHECK(cursor_first == 72 && cursor_last == 86, "frame %d: the cursor's rows are %d to %d", t, cursor_first, cursor_last);
+      (cursor_last >= 0 ? on : off) = true;
+    }
+    CHECK(on && off, "the cursor blinks");
+  }
+}
+
 // --- which one the cursor is on ----------------------------------------------
 
 struct Box { int x, y, w, h; };
@@ -823,6 +867,7 @@ int main() {
   test_failed_copy_from_the_menu();
   test_erase_from_the_menu();
   test_files_drawn();
+  test_the_name_on_its_line();
   test_the_chosen_one_shows();
   test_choosing_buttons();
   test_new_file_has_usual_buttons();

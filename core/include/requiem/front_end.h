@@ -31,7 +31,8 @@
 //   screen, 16:9, 4:3).
 //
 // What the cursor is on has a glowing gold frame in all of these menus, and
-// what it isn't on is dimmer: the blocks by half, as the original's.
+// what it isn't on is dimmer: the blocks by half, as the original's. The place
+// in the name being typed has only the original's own blinking cursor.
 //
 // Buttons as the original's US release: Cross (BTN_JUMP) or Start decide,
 // Triangle (BTN_BACKDASH) goes back; R1/L1 (BTN_BAT/BTN_MIST) move the name

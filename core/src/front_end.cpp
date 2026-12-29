@@ -24,6 +24,9 @@ constexpr uint16_t kDecide = BTN_JUMP | BTN_START;
 constexpr uint16_t kBack = BTN_BACKDASH;
 // The name entry's letter grid, as the original's: 8 x 4, two blanks last.
 constexpr const char* kLetters = "abcdefghijklmnopqrstuvwxyz&!-.'  ";
+// The name being typed and its blinking cursor: the first letter's corner, on
+// the line of the name's window (the window's own corner is 112, 48).
+constexpr int kNameX = 128, kNameY = 72;
 const char* const kMenuItems[FrontEnd::ROWS] = {"new file", "load file", "rename file", "copy file", "erase file", "options"};
 constexpr int kMenuX = 32, kMenuY = 92, kMenuRight = 24, kMenuDown = 22;  // each row a step right and down
 
@@ -719,9 +722,8 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
     case Screen::Name: {
       P.text16("your name?", 112, 24, font);
       P.image("name_window", 112, 48);
-      P.text16(name_, 128, 72 - 8, font);
-      if ((timer_ & 16) == 0) P.image("text_cursor", 128 + name_pos_ * 16, 72 - 8);
-      P.frame(128 + name_pos_ * 16, 72 + 9, 16, 4, timer_);  // under the letter to come, never blinking
+      P.text16(name_, kNameX, kNameY, font);
+      if ((timer_ & 16) == 0) P.image("text_cursor", kNameX + name_pos_ * 16, kNameY);
       P.image("grid_window0", 48, 96);
       P.image("grid_window1", 176, 96);
       P.image("grid_window2", 304, 96);
