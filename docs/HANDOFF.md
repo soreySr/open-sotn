@@ -51,6 +51,35 @@ Seen, not done:
   original's take 64 and 128. A pixel or two of height by the end.
 - A damage number on show as he changes rooms keeps the last room's place.
 
+## Done 2026-12-29: the clouds in a wide picture, widened anew
+
+Branch `edges-clouds-preview`, on top of `edges-clouds-scenery`. Joined on the
+owner's word ("I can just check it in game actually"): they judge it while playing. The importer is as it was (61): this is drawing only.
+
+- **Cause.** The clouds of the opening and of the first castle room are one still
+  picture of 256 px. Beside it we drew its edge reflected and faded it over 48 px into
+  the picture's other side. Where cloud met see-through sky that fade was a pattern of
+  4 x 4 checks: the dithering out of place. The rest was two clouds mixed.
+- **Now** (`widen.h`, `widen.cpp`): blocks of the picture itself are laid on beside it
+  and joined where they differ least. No pixel is made up, mixed or dithered. The
+  outer 40 px of the picture at each side take part in the join, the rest is untouched;
+  at the original's width nothing changes. The same plan serves the lightning's flash,
+  moving colours and the dark hall (whose sides were bare before). Planned once a
+  picture (about a quarter of a second), by the app ahead of time
+  (`Game::prepare_backgrounds`). It goes for every still background narrower than the
+  view, not only the clouds.
+- **To see it**, on the computer with the disc:
+
+      bash tools/clouds_preview.sh
+
+  makes `~/Documents/Requiem-assets/screens/clouds-preview.png`: each still background of
+  the Castle Entrance, before on the left and now on the right, as played and alone, at
+  16:9 and at an iPhone's shape (522 px). It lists the backgrounds it found.
+- `widen_tests`: on made-up dithered clouds, stray dots at the sides are as rare as in the
+  middle (the old way: dozens of times as many) and no join stands out.
+- **After a yes:** take out the old way (`BgExtension`, `set_old_widening`, `--clouds`,
+  the script) and join. After a no: `edges-clouds-scenery` stands by itself.
+
 ## Done 2026-12-29: black above and below a room, and its objects from the first picture
 
 Branch `edges-clouds-scenery`, on top of `main-castle` (7cf45a1). The importer is

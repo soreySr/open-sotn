@@ -435,6 +435,7 @@ int main(int argc, char** argv) {
           std::string names;
           for (const std::string& id : game->loaded_packs()) names += (names.empty() ? "" : ", ") + id;
           SDL_Log("loaded %d rooms from packs: %s", n, names.c_str());
+          game->prepare_backgrounds();
         } else {
           SDL_Log("could not load packs (%s)", err.c_str());
         }

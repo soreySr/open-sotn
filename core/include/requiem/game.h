@@ -279,6 +279,9 @@ class Game {
   int room_index() const { return room_index_; }
   int room_count() const { return int(world_.size()); }
   const Room& world_room(int i) const { return world_[size_t(i)]; }
+  // Works out ahead, beside the game, how the rooms' still backgrounds go on
+  // in a wide picture (widen.h); without it, each as its room is first shown.
+  void prepare_backgrounds() const;
   uint32_t room_changes() const { return room_changes_; }
 
   void step(const InputFrame& input);
