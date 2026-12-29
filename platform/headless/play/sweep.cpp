@@ -529,10 +529,26 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
             close.most *= 6;
             again = Search(g.room(), rel, p, close, away);
           }
+          if (again.goal() < 0 && !again.cut_short() && with) {  // and with the room's own workings going on
+            SearchOptions going = opt;
+            going.moving = true;
+            going.most = 20000;
+            Search third(g.room(), rel, p, going, away);
+            if (third.goal() >= 0 || third.cut_short()) again = third;
+          }
           if (again.goal() < 0) {
             if (again.cut_short()) continue;
+            // How far he does get, and what is there.
+            int x0 = x, x1 = x, y0 = at, y1 = at;
+            for (int n = 0; n < again.places(); ++n) {
+              const int qx = fx_floor(again.place(n).x), qy = fx_floor(again.place(n).y);
+              x0 = std::min(x0, qx); x1 = std::max(x1, qx); y0 = std::min(y0, qy); y1 = std::max(y1, qy);
+            }
+            std::string by;
+            for (const Room::Object& n : r.objects)
+              if (n.mode != 0x8000 && n.x > x0 - 48 && n.x < x1 + 48 && n.y > y0 - 48 && n.y < y1 + 48 && by.size() < 200) by += (by.empty() ? ", by " : ", ") + n.name;
             tell({with ? Finding::Fault : Finding::Look, "traps", r.id, x, at, 1,
-                  with ? "he can get here and can't get away again, even with every relic (he is " + std::string(player_state_name(p.state)) + ", " + std::to_string(again.places()) + " places from here)" : "he can get here and can't get away again without a relic"});
+                  with ? "he can get here and can't get away again, even with every relic (he is " + std::string(player_state_name(p.state)) + ", " + std::to_string(again.places()) + " places from here, " + std::to_string(x0) + "-" + std::to_string(x1) + " across and " + std::to_string(y0) + "-" + std::to_string(y1) + " down" + by + ")" : "he can get here and can't get away again without a relic"});
             continue;
           }
         }

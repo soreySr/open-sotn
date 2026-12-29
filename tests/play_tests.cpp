@@ -347,6 +347,53 @@ static void test_longest_jump() {
   CHECK(over(p), "and the buttons take him over (%d,%d)", fx_floor(p.x), fx_floor(p.y));
 }
 
+// A lift that never rests is the only way up: the route rides it out.
+static void test_lift_route() {
+  Room a = box("top_91", 1, 2, 0, 0), b = box("top_92", 1, 1, 1, 0);
+  fill(a, 11, 12, 15, 30, col::BLOCK);  // a wall too high to jump, with the way out over it
+  fill(a, 15, 6, 16, 12, 0);
+  fill(b, 0, 6, 1, 12, 0);
+  fill(b, 0, 12, 16, 16, col::BLOCK);
+  a.objects.push_back(thing("triangle_elevator", 128, 400, 1));
+  a.spawn_tx = 3;
+  a.spawn_ty = 28;
+  Game g;
+  g.set_world({a, b}, 0);
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "/tmp/lift_route", keep);
+  CHECK(r.rooms == 2 && r.helps == 0, "up by the lift and out (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
+}
+
+// A sealed door in the middle of a room, come to from the side it doesn't
+// lead to: past it with the jewel, and on into the next room. A way out only
+// a higher jump gets to is told with the relics it takes.
+static void test_sealed_door_route() {
+  Room a = box("dai_91", 3, 1, 0, 0), b = box("dai_92", 1, 1, 3, 0), c = box("dai_93", 1, 1, 0, -1);
+  fill(a, 0, 1, 48, 6, col::BLOCK);
+  door_right(a);
+  door_left(b);
+  a.objects.push_back(thing("sealed_door", 200, a.pixel_height() - 32 - 25 - 31, 0));
+  a.spawn_tx = 4;
+  Game g;
+  Relics q;
+  q.jewel_of_open = true;
+  g.set_relics(q);
+  g.set_world({a, b, c}, 0);
+  g.set_relics(q);
+  found.clear();
+  const RouteResult r = play_route(g, Speed{true}, "", keep);
+  CHECK(r.rooms == 2 && r.helps == 0, "past the door and out (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
+
+  Room d = box("t_00", 1, 2, 0, 0), e = box("t_01", 1, 1, 1, 0);
+  fill(d, 15, 4, 16, 9, 0);
+  fill(e, 0, 4, 1, 9, 0);
+  Game h;
+  h.set_world({d, e}, 0);
+  found.clear();
+  play_route(h, Speed{true}, "", keep);
+  CHECK(all_of_it().find("what it takes: with the Leap Stone and the Gravity Boots") != std::string::npos, "a way for the high jump:%s", all_of_it().c_str());
+}
+
 // Water slows and carries him: a way planned for a flooded room is planned with it.
 static void test_way_through_water() {
   Room r = box("t_00", 2, 1, 0, 0);
@@ -547,6 +594,19 @@ static void test_whole_way() {
   const RouteResult r = play_route(g, Speed{true}, "", keep);
   CHECK(r.finished && r.helps == 0, "the whole way without help (%d):%s", r.helps, all_of_it().c_str());
   CHECK(g.castle_flags().cavern && g.castle_flags().nz1_karasuman, "by the switch and over the boss");
+
+  // From the far end of the throne's own room: up to it on purpose, last of all.
+  d.objects.push_back(thing("richter_fight_trigger", 1024, 900));
+  d.spawn_tx = 90;
+  Game h;
+  Game::StageData top, fight;
+  top.teleports.push_back({d.map_x + 3, d.map_y + 3, d.map_x + 3, d.map_y + 3, "bo6_00", 224, 180, true, RichterScene::kEvent});
+  fight.teleports = second.teleports;
+  h.set_stage_data("top", top);
+  h.set_world({c, d}, 1);
+  found.clear();
+  const RouteResult last = play_route(h, Speed{true}, "", keep, 1);
+  CHECK(last.finished && last.helps == 0 && count(Finding::Story, "Up to the throne by himself") == 1, "to the throne and up (%d):%s", last.helps, all_of_it().c_str());
 }
 
 // A giant brother whose sword or limbs are gone before him (flown out of the
@@ -674,6 +734,8 @@ int main() {
   test_low_gap_for_the_bat();
   test_longest_jump();
   test_way_through_water();
+  test_lift_route();
+  test_sealed_door_route();
   test_bosses_who_take_their_time();
   test_up_through_the_floor();
   test_giant_loses_pieces();

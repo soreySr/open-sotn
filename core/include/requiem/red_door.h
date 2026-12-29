@@ -57,6 +57,11 @@ struct RedDoor {
   // shut until the Jewel of Open is active. Without it, walking into the door
   // once shows "Magically sealed" (once per visit: the entity's flag).
   bool sealed = false;
+  // A sealed door may stand in the middle of its room: he opens it from either
+  // side, is walked past it, and it shuts behind him. (Not Olrox's, which is
+  // built like the red ones and asks for no jewel.)
+  bool both_ways = false;
+  bool to_right = false;  // the way he is let through this time
   // The Outer Wall's door to its warp room (parameter bit 0x10; decomp:
   // st/no1/e_red_door.c) stands a screen inside its room, in the tower's own
   // wall: he and the leaf pass behind the scenery, the wall's column beside
@@ -84,6 +89,7 @@ struct RedDoor {
   // Input stays locked from the moment it starts opening until it has shut
   // again (the original keeps renewing its input lock, 4 frames at a time
   // while it shuts).
+  bool passing_right() const { return both_ways ? to_right : opens_right; }
   bool controls_player() const { return step != Closed && !by_actor; }
   bool within_reach(const Player& p) const;
   // One frame, after the player has moved: steps the door and writes its

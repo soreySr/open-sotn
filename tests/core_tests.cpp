@@ -925,6 +925,41 @@ static void test_sealed_door() {
     while (g.red_doors()[0].step == RedDoor::Closed && guard++ < 300) g.step(InputFrame{BTN_LEFT});
     CHECK(g.red_doors()[0].step == RedDoor::Opening, "with the Jewel of Open it opens");
   }
+  // In the middle of its room (the Marble Gallery's): from either side, and
+  // it shuts behind him.
+  const auto middle = [](const char* stage, int params) {
+    std::string grid;
+    for (int i = 0; i < 6; ++i) grid += "################\n";
+    for (int i = 0; i < 3; ++i) grid += "#..............#\n";
+    grid += "#..P...........#\n";
+    for (int i = 0; i < 6; ++i) grid += "################\n";
+    Room r = make_room(grid.c_str());
+    r.stage = stage;
+    r.objects.push_back({"sealed_door", 136, 97, params});
+    return r;
+  };
+  for (const int params : {0, 0x100}) {
+    Game g;
+    Relics r;
+    r.jewel_of_open = true;
+    g.set_relics(r);
+    g.set_room(middle("no0", params));
+    run(g, 5, 0);
+    for (const bool right : {true, false}) {
+      for (int k = 0; k < 400 && (right ? px(g.player().x) < 200 : px(g.player().x) > 60); ++k) g.step(InputFrame{right ? BTN_RIGHT : BTN_LEFT});
+      CHECK(right ? px(g.player().x) >= 200 : px(g.player().x) <= 60, "door %x: past it to the %s (x %d)", params, right ? "right" : "left", px(g.player().x));
+      run(g, 60, 0);
+      CHECK(g.red_doors()[0].step == RedDoor::Closed && !g.red_doors()[0].controls_player(), "shut again, and he is free");
+    }
+  }
+  // Olrox's opens to anybody, the way it leads.
+  {
+    Game g;
+    g.set_room(middle("no2", 0x100));
+    run(g, 5, 0);
+    for (int k = 0; k < 300 && g.red_doors()[0].step == RedDoor::Closed; ++k) g.step(InputFrame{BTN_RIGHT});
+    CHECK(g.red_doors()[0].step == RedDoor::Opening, "Olrox's door needs no jewel");
+  }
 }
 
 // The Alchemy Laboratory meeting's actors (maria_scene.h), with made-up

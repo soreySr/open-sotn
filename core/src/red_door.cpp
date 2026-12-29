@@ -40,18 +40,20 @@ void RedDoor::update(const Player& p, Room& room) {
   notice = false;
   ++glow;
   pan = opens_right ? kSfxPan : -kSfxPan;
-  const uint16_t toward = opens_right ? BTN_RIGHT : BTN_LEFT;
+  const uint16_t toward = passing_right() ? BTN_RIGHT : BTN_LEFT;
   const uint16_t away = opens_right ? BTN_LEFT : BTN_RIGHT;
   switch (step) {
     case Closed: {
       pad = 0;
-      const bool facing = opens_right ? !p.facing_left : p.facing_left;
+      const bool from_left = both_ways ? fx_floor(p.x) < x : opens_right;
+      const bool facing = from_left != p.facing_left;
       if (p.state == PlayerState::Walk && facing && within_reach(p)) {
         if (sealed && !unlocked) {
           if (!told) told = notice = true;
           break;
         }
         sound = sfx::DOOR_OPEN;
+        to_right = from_left;
         step = Opening;
       }
       break;
@@ -66,17 +68,22 @@ void RedDoor::update(const Player& p, Room& room) {
       break;
     case PassThrough:
       pad = by_actor ? 0 : toward;  // until the room changes (or the actor shuts it)
+      if (both_ways && !by_actor && !within_reach(p)) {
+        pad = 0;
+        sound = sfx::DOOR_OPEN;
+        step = Closing;
+      }
       break;
     case PushOut:
       pad = away;
-      if (!within_reach(p)) { pad = 0; step = Closing; }
+      if (!within_reach(p)) { pad = 0; sound = both_ways ? int(sfx::DOOR_OPEN) : 0; step = Closing; }
       break;
     case Closing:
       pad = 0;
       angle += opens_right ? kTurnSpeed : -kTurnSpeed;
       if (opens_right ? angle >= kClosedAngle : angle <= kClosedAngle) {
         angle = kClosedAngle;
-        sound = sfx::DOOR_CLOSE_A;
+        sound = both_ways ? 0 : int(sfx::DOOR_CLOSE_A);  // (those are heard as they start to shut)
         step = Closed;
         by_actor = false;
       }

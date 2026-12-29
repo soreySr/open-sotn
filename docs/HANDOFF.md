@@ -76,6 +76,29 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the sixth run** (Dec 28: no crash, 27 of 27 with the disc, 3 faults,
+  329 rooms, 14 relics, 43 helps; the arena's two and Olrox met and beaten, the
+  Form of Mist and the librarian's Jewel had by itself; it never went back to
+  the throne). Two real faults in the game, found from the help list, and likely
+  why the Royal Chapel, the Keep and the Leap Stone came so late: a magically
+  sealed door in the middle of its room (Marble Gallery, Alchemy Laboratory,
+  Royal Chapel) opened only from the side it leads from; now from either, he is
+  walked past it and it shuts behind him (`RedDoor::both_ways`). And the one to
+  Olrox asked for the Jewel of Open after all: it was let open as the room was
+  made and shut to him again every frame. The test player's own: it planned as if
+  lifts, gears, gates and crumbling walls stood still. `SearchOptions::moving`
+  now plays the room's workings ahead with him (`Game::works`, `Game::work`),
+  used where he strayed from his plan and on closer looks where something moves.
+  The throne was only ever found by luck (its trigger is no way out): the route
+  goes there on purpose, last of all (`finale`), with 8 minutes kept for it.
+  Walls that take many blows are struck until they go. New in the report: every
+  help says which relics would take him through, and from where ("what it takes");
+  a way out he comes straight back from tells the rooms he passed ("went"); a
+  trap tells how far he gets and what is there; "same twice" gives every number
+  of the enemy that differs. Open: nz1_11 at 138,439, no1_12 from frame 182, ways
+  he takes as the bat and comes straight back from (np3_11, top_07, nz1_00 and
+  others). cat_25's prize was a false alarm (he had walked out of the room).
+  **To do: a seventh run.**
 - **After the fifth run** (Dec 28: no crash, 27 of 27 with the disc, 16 faults,
   327 rooms, 15 relics; the route reached the way into the reversed castle for
   the first time, with 44 places it was helped past, and the Form of Mist and
@@ -95,7 +118,7 @@ the game's art and stay on that computer.
   (`route.txt`, "off his plan"), and which enemy parts when two goes differ.
   Open: nz1_11 at 138,439 (can't get away again), which of the helped places
   only want a relic he hasn't got yet, and the bosses not fought yet: the
-  arena's two, Granfaloon and Olrox. **To do: a sixth run.**
+  arena's two, Granfaloon and Olrox.
 - **After the fourth run** (Dec 28: no crash, 27 of 27 tests with the disc, 28
   faults; the route saw 289 rooms and took 9 relics before its 40 minutes were
   up, but not the Soul of Bat). Mended: Granfaloon's defeat is kept from the

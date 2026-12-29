@@ -1981,6 +1981,7 @@ void Game::spawn_object(int i) {
   else if (o.name == "red_door" || o.name == "sealed_door") {
     red_doors_.push_back(RedDoor::make(i, o.x, o.y, o.params, player_));
     red_doors_.back().sealed = o.name == "sealed_door";
+    red_doors_.back().both_ways = red_doors_.back().sealed && room_.stage != "no2";
     // The one in Olrox's Quarters opens to anybody.
     red_doors_.back().unlocked = !red_doors_.back().sealed || relics_.jewel_of_open || room_.stage == "no2";
     if (red_doors_.back().sealed && !red_doors_.back().unlocked && red_doors_.back().step != RedDoor::Closed) {
@@ -3301,6 +3302,17 @@ void Game::wet(Player& p, const WaterReading& at) {
   p.deep_depth = std::max(0, at.depth - limit);
 }
 
+void Game::work(Works& w, Room& room, Player& p, uint16_t pressed) {
+  w.works.pressed = pressed;
+  const auto middle = [](int at, int half, int size, int all) { return std::clamp(at - half, 0, std::max(0, all - size)); };
+  w.works.cam_x = middle(fx_floor(p.x), 128, 256, room.pixel_width());
+  const int cam_y = middle(fx_floor(p.y), 128, 240, room.pixel_height());
+  w.works.update(room, p, cam_y, w.flags, ++w.frame, [&w] {
+    w.seed = w.seed * 1103515245u + 12345u;
+    return int(w.seed >> 16 & 0xFF);
+  });
+}
+
 void Game::soak(Player& p) const {
   const WaterEffects::Wader w = wader(p);
   const WaterReading at = water_round(w);
@@ -3922,7 +3934,7 @@ void Game::step(const InputFrame& pads) {
   for (const Mechanisms::Find& found : mechanisms_.finds) uncover(found);
   if (door_.finished) opening_done_ = true;
   for (RedDoor& d : red_doors_) {
-    d.unlocked = !d.sealed || relics_.jewel_of_open;
+    d.unlocked = !d.sealed || relics_.jewel_of_open || room_.stage == "no2";
     d.update(player_, room_);
     if (d.sound) play_sfx(d.sound, 0x60, d.pan);
     if (d.notice) show_notice("Magically sealed.");

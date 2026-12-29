@@ -290,6 +290,7 @@ struct Things {
         int lx = 0, ly = 0;
         for (int k = 0; k < 300 && of(i); ++k) { lx = fx_floor(of(i)->x); ly = fx_floor(of(i)->y); g.place_player(lx, ly - 4); step(); }
         const std::string at = " (it was last at " + std::to_string(lx) + "," + std::to_string(ly) + ", he in " + g.room().id + " at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + ")";
+        if (of(i) && g.room_index() != room) { say(Finding::Look, "breakables", o, "what it held led out of the room" + at); return; }
         if (of(i)) { say(Finding::Fault, "breakables", o, "what it held can't be picked up" + at); return; }
         if (g.room_index() != room || !g.prize_given(prize)) { say(Finding::Look, "breakables", o, "what it held went before he had it" + at); return; }
         // Broken again after a load: nothing the second time.
@@ -416,7 +417,8 @@ void check_same_twice(Game& g, int room, const Tell& tell) {
     std::string t;
     for (const Enemy& n : g.enemies())
       t += (n.def_name.empty() ? "a thing of kind " + std::to_string(int(n.kind)) : n.def_name) + " at " + std::to_string(fx_floor(n.x)) + "," + std::to_string(fx_floor(n.y)) + " step " + std::to_string(n.step) + "." +
-           std::to_string(n.step_s) + " timer " + std::to_string(n.timer) + " frame " + std::to_string(n.frame) + "\n";
+           std::to_string(n.step_s) + " timer " + std::to_string(n.timer) + " frame " + std::to_string(n.frame) + " hp " + std::to_string(n.hp) + " item " + std::to_string(n.item) + " pose " + std::to_string(n.pose) + "." + std::to_string(n.pose_timer) +
+           " palette " + std::to_string(n.palette) + " flash " + std::to_string(int(n.flash)) + " stun " + std::to_string(int(n.stun)) + " flags " + std::to_string(n.flags) + " tall " + std::to_string(int(n.half_h)) + " to the hair " + std::to_string(n.x) + "," + std::to_string(n.y) + (n.defeated ? " beaten" : "") + "\n";
     return t;
   };
   for (int go = 0; go < 2; ++go) {

@@ -347,6 +347,15 @@ class Game {
   // How the water of this room holds and carries him where he is, as the
   // next frame would: for whoever plays him ahead.
   void soak(Player& p) const;
+  // The room's lifts, gears and gates as they are now, to be played ahead
+  // beside him; nothing of the game itself moves by it.
+  struct Works {
+    Mechanisms works;
+    CastleFlags flags;
+    uint32_t frame = 0, seed = 1;
+  };
+  Works works() const { return {mechanisms_, castle_flags_, frame_, 1}; }
+  static void work(Works& w, Room& room, Player& p, uint16_t pressed);
   // The Clock Tower's wall gears all turned the right way (its secret door
   // opens): no flag of the castle's keeps that, so tests set it here.
   void turn_gears() { mechanisms_.ct_gears = 0xF; }

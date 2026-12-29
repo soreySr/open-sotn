@@ -120,7 +120,12 @@ struct Route {
     if (const auto c = route_crashes().find(g.room().id); c != route_crashes().end() && !boss_here()) g.clear_enemies();
     g.step(InputFrame{held});
     note_sounds(g);
-    if (++done.frames % 60 == 1 || g.room_changes() != changes_seen) { changes_seen = g.room_changes(); entered_room(); }
+    if (++done.frames % 60 == 1 || g.room_changes() != changes_seen) {
+      if (g.room_changes() != changes_seen && trail.size() < 300)
+        trail += " > " + g.room().id + " " + std::to_string(px(g)) + "," + std::to_string(py(g)) + " " + player_state_name(g.player().state) + (rq::play::held(g) ? " held" : "");
+      changes_seen = g.room_changes();
+      entered_room();
+    }
     look();
     if (done.frames % 30 == 0) {
       // (Not what he wears or carries: ways() knows what matters of that.)
@@ -132,6 +137,7 @@ struct Route {
     }
   }
   uint32_t changes_seen = ~0u;
+  std::string trail;  // the rooms he passed through since this was last emptied, and how he came into each
   // What has changed: relics had, bosses beaten.
   uint32_t seen_relics = 0;
   void look() {
@@ -186,6 +192,8 @@ struct Route {
   }
 
   bool closely = false;  // a second, slower look at rooms with something left over
+  // (Where something moves, or he left his plan with nothing in the way, the
+  // room's own workings are played ahead with him.)
   SearchOptions options() const {
     SearchOptions o;
     o.in = &g;
@@ -195,6 +203,14 @@ struct Route {
       o.step = 5;
       o.fine = true;
       o.tight = g.relics().has(0);
+    }
+    if (strays.count(g.room().id) || (closely && !g.room().solids.empty())) {
+      const bool tight = o.tight;
+      o = SearchOptions{};
+      o.in = &g;
+      o.moving = true;
+      o.tight = tight;
+      o.most = closely ? 24000 : 12000;
     }
     return o;
   }
@@ -440,10 +456,13 @@ struct Route {
       for (int k = 0; k < 50 && !changed(); ++k) step(b);
       ride(b);
     }
-    for (int k = 0; k < 6 && !changed(); ++k) {
+    // (A wall takes many blows, and may go in layers.)
+    const bool wall = o.name.find("wall") != std::string::npos || o.name.find("floor") != std::string::npos;
+    for (int k = 0; k < (wall ? 60 : 6) && !changed(); ++k) {
       const uint16_t face = o.x < px(g) ? BTN_LEFT : BTN_RIGHT;
       step(face);
-      for (int n = 0; n < 24 && !changed(); ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | (k > 3 ? BTN_DOWN : 0)));
+      for (int n = 0; wall && n < 12 && std::abs(o.x - px(g)) > 24; ++n) step(face);
+      for (int n = 0; n < 24 && !changed(); ++n) step(uint16_t((n < 2 ? BTN_ATTACK : 0) | (k % 8 > 3 ? BTN_DOWN : 0)));
     }
     for (int k = 0; k < 120 && !changed(); ++k) step(o.x < px(g) ? BTN_LEFT : BTN_RIGHT);
     for (int k = 0; k < 60 && !changed(); ++k) step();
@@ -452,6 +471,17 @@ struct Route {
     if (g.room_index() != room) add_port(" (by the " + o.name + ")");
     if (signature(g) != before) { story("Something changed by the \"" + o.name + "\" in " + where()); return true; }
     return false;
+  }
+
+  // On against a door until he is in the next room, or past it in this one
+  // (a sealed door may stand in the middle of its room).
+  bool through(const Room::Object& o, bool to_left) {
+    const int room = g.room_index();
+    for (int k = 0; k < 600 && g.room_index() == room; ++k) {
+      if (!held(g) && (to_left ? o.x - px(g) : px(g) - o.x) > 40) return true;
+      step(to_left ? BTN_LEFT : BTN_RIGHT);
+    }
+    return g.room_index() != room;
   }
 
   // Whether the shop opened at all.
@@ -568,12 +598,12 @@ struct Route {
       if (!poked.insert(way + "/" + ways(port.room)).second || !to_port(port)) continue;
       Got got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12);
       if (got == Got::No && to_port(port)) got = go(at(o.x + (left ? 24 : -24), o.y, 14, 40, true), 12, true);
-      for (int k = 0; k < 600 && g.room_index() == port.room && got == Got::There; ++k) step(left ? BTN_LEFT : BTN_RIGHT);
+      bool past = got == Got::There && through(o, left);
       // (One in the middle of a room: from its other side.)
-      if (g.room_index() == port.room && to_port(port) && go(at(o.x + (left ? -24 : 24), o.y, 14, 40, true), 8, true) == Got::There)
-        for (int k = 0; k < 600 && g.room_index() == port.room; ++k) step(left ? BTN_RIGHT : BTN_LEFT);
+      if (!past && g.room_index() == port.room && to_port(port) && go(at(o.x + (left ? -24 : 24), o.y, 14, 40, true), 8, true) == Got::There)
+        past = through(o, !left);
       settle();
-      if (g.room_index() == port.room) { note("the " + o.name + " of " + r.id + " stays shut"); ports[which].left_over = true; continue; }
+      if (!past && g.room_index() == port.room) { note("the " + o.name + " of " + r.id + " stays shut"); ports[which].left_over = true; continue; }
       went.insert(way);
       add_port(" through the door of " + r.id);
     }
@@ -608,6 +638,7 @@ struct Route {
       // Up through a hole with speed left, to come out of it in the next room.
       // As much as he can: it takes about 3 px a frame to get over the edge there.
       Got got = Got::No;
+      trail.clear();
       if (want.dir_y < 0)
         for (const fx fast : {FX(4), FX(3), FX(2)}) {
           got = go([=](const Player& p) { return over_it(p) && p.vy < -fast; }, 12);
@@ -625,7 +656,7 @@ struct Route {
         for (int k = 0; k < 30 && !g.in_room_transition() && g.room_changes() == changes; ++k)
           step(want.dir_x < 0 ? BTN_LEFT : want.dir_x > 0 ? BTN_RIGHT : want.dir_y < 0 ? BTN_JUMP : 0);
       if (got == Got::There) arrive(want.dir_y < 0 ? BTN_JUMP : 0);
-      if (got == Got::No || g.room_index() == port.room) note("could not get out of " + way + " (" + (got == Got::No ? "no way" : got == Got::There ? "at the edge" : "away") + ") from " + std::to_string(port.x) + "," + std::to_string(port.y) + ", is at " + std::to_string(px(g)) + "," + std::to_string(py(g)));
+      if (got == Got::No || g.room_index() == port.room) note("could not get out of " + way + " (" + (got == Got::No ? "no way" : got == Got::There ? "at the edge" : "away") + ") from " + std::to_string(port.x) + "," + std::to_string(port.y) + ", is at " + std::to_string(px(g)) + "," + std::to_string(py(g)) + (got == Got::Away ? "; went" + trail : ""));
       if (got == Got::No || g.room_index() == port.room) {
         ports[which].left_over = true;
         Failed& f = failed[way];
@@ -650,6 +681,52 @@ struct Route {
     return how_near(room, o.dir_x < 0 ? 0 : o.dir_x > 0 ? r.pixel_width() : (o.from + o.to) / 2,
                     o.dir_y < 0 ? 0 : o.dir_y > 0 ? r.pixel_height() : std::max(o.from + 20, o.to - 24),
                     "the way out's " + std::to_string(o.from) + "-" + std::to_string(o.to));
+  }
+  // What it would take: the fewest relics with which the planner gets him over
+  // that edge from where he has come in, or else from another way in.
+  std::string what_it_takes(int room, const Opening& o) {
+    const Room& r = g.world_room(room);
+    const Relics now = g.relics();
+    struct Kit { const char* name; std::vector<int> relics; };
+    static const Kit kits[] = {{"what he has", {}}, {"the Leap Stone", {13}}, {"the Leap Stone and the Gravity Boots", {12, 13}}, {"the Soul of Bat", {0}},
+                               {"the Form of Mist", {7, 8}}, {"the bat, the mist, the Leap Stone and the Gravity Boots", {0, 7, 8, 12, 13}}};
+    const auto over_it = [&](const Player& p) {
+      const int x = fx_floor(p.x), y = fx_floor(p.y);
+      if (o.dir_x < 0) return x < 0 && y >= o.from - 24 && y <= o.to + 24;
+      if (o.dir_x > 0) return x >= r.pixel_width() && y >= o.from - 24 && y <= o.to + 24;
+      if (o.dir_y < 0) return y < 4 && x >= o.from - 16 && x <= o.to + 16;
+      return y >= r.pixel_height() - 28 && x >= o.from - 16 && x <= o.to + 16;
+    };
+    std::vector<Port> in;
+    for (const Port& p : ports) if (p.room == room) in.push_back(p);
+    const size_t his = in.size();
+    for (const Opening& w : openings(r)) {
+      if (w.dir_x == o.dir_x && w.dir_y == o.dir_y && w.from == o.from) continue;
+      const int mid = (w.from + w.to) / 2;
+      if (w.dir_y >= 0) in.push_back({room, w.dir_x < 0 ? 12 : w.dir_x > 0 ? r.pixel_width() - 12 : mid, w.dir_x ? std::max(w.from + 20, w.to - 24) : r.pixel_height() - 40});
+      else in.push_back({room, mid, 24});
+    }
+    std::string t;
+    bool cut = false;
+    for (int part = 0; part < 2 && t.empty(); ++part)
+      for (const Kit& kit : kits) {
+        Relics with = now;
+        for (const int n : kit.relics) with.obtain(n);
+        for (size_t k = part ? his : 0; k < (part ? in.size() : his) && t.empty(); ++k) {
+          put_in(g, room, in[k].x, in[k].y);
+          if (!settle() || g.room_index() != room) continue;
+          SearchOptions so;
+          so.in = &g;
+          so.moving = !g.room().solids.empty();
+          so.most = so.moving ? 16000 : 40000;
+          Search s(g.room(), with, g.player(), so, over_it);
+          cut |= s.cut_short();
+          if (s.goal() >= 0) t = std::string("with ") + kit.name + ", from " + std::to_string(in[k].x) + "," + std::to_string(in[k].y) + (part ? " (another way in)" : "");
+        }
+        if (!t.empty()) break;
+      }
+    if (t.empty()) t = cut ? "nothing found, but not everything was looked at" : "not even with all of them, as the room stands now";
+    return "what it takes: " + t;
   }
   std::string how_near(int room, int ox, int oy, const std::string& what) {
     const Room& r = g.world_room(room);
@@ -725,7 +802,7 @@ struct Route {
         if (went.count(way) || !leads_on(g, r, o) || !Reach::known().trim(p.room, o) || !helped.insert(way).second) continue;
         if (o.dir_y > 0 && trapdoor_waits(r)) { helped.erase(way); continue; }  // not a way yet: he is not put through it
         if (!to_port(p)) continue;
-        const std::string near = how_near(p.room, o);
+        const std::string near = how_near(p.room, o) + "; " + what_it_takes(p.room, o);
         if (!to_port(p)) continue;
         const int along = o.dir_x ? std::min(o.to - 24, o.from + 200) : (o.from + o.to) / 2;
         if (o.dir_x < 0) open_gear_door(g);
@@ -759,8 +836,9 @@ struct Route {
         const std::string near = how_near(p.room, o.x, o.y, "the door at " + std::to_string(o.x) + "," + std::to_string(o.y));
         if (!to_port(p)) continue;
         g.place_player(o.x + (left ? 28 : -28), o.y);
-        for (int k = 0; k < 600 && g.room_index() == p.room; ++k) step(left ? BTN_LEFT : BTN_RIGHT);
+        const bool past = through(o, left);
         settle();
+        if (past && g.room_index() == p.room) { went.insert(way); add_port(" (helped past a door)"); ++done.helps; story("HELP: found no way by himself to the door in " + r.id + "; set down before it, and past it"); note(near); return true; }
         if (g.room_index() == p.room) { note("the " + o.name + " of " + r.id + " stays shut even from close by"); continue; }
         went.insert(way);
         if (rooms.count(g.room_index())) continue;
@@ -805,20 +883,67 @@ struct Route {
     spent[id] += std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
   }
 
+  // The end: up to the throne, through Richter's fight, and into the light.
+  // Last of all, so that the rest of the castle has been seen by then.
+  void finale() {
+    if (done.finished || g.castle_flags().has(UpperFlag::SavedRichter)) return;
+    int throne = -1;
+    for (int k = 0; k < g.room_count() && throne < 0; ++k)
+      for (const Room::Object& o : g.world_room(k).objects)
+        if (o.name == "richter_fight_trigger") throne = k;
+    if (throne < 0) {  // (straight in, from wherever he came to it)
+      for (size_t k = 0; k < ports.size(); ++k)
+        if (g.world_room(ports[k].room).stage == "bo6") { look_over(k); break; }
+      return;
+    }
+    if (!rooms.count(throne)) { story("The throne room's stairs were never reached"); return; }
+    if (std::find(g.status().equipment.begin(), g.status().equipment.end(), item::HOLY_GLASSES) == g.status().equipment.end()) story("He goes to the throne without the Holy Glasses");
+    const auto before_it = [](const Player& p) { const int x = fx_floor(p.x), y = fx_floor(p.y); return x >= 964 && x < 1030 && y >= 768 && y < 1024; };
+    const auto in_the_fight = [&] { return g.world_room(g.room_index()).stage == "bo6"; };
+    std::string from;
+    for (const bool slow : {false, true}) {
+      closely = slow;
+      for (const Port& p : std::vector<Port>(ports)) {
+        if (p.room != throne || in_the_fight() || over()) continue;
+        if (to_port(p) && go(before_it, 8, true) != Got::No) {
+          for (int k = 0; k < 400 && !in_the_fight() && !(k > 60 && !g.in_room_transition()); ++k) step();
+          from = std::to_string(p.x) + "," + std::to_string(p.y);
+        }
+      }
+      if (in_the_fight()) break;
+    }
+    closely = false;
+    if (!in_the_fight()) {
+      put_in(g, throne, 1060, RichterScene::kThroneY);
+      for (int k = 0; k < 400 && !in_the_fight(); ++k) step(g.in_room_transition() ? 0 : BTN_LEFT);
+      if (!in_the_fight()) { story("The throne room lets nobody in"); return; }
+      ++done.helps;
+      story("HELP: found no way by himself up to the throne; set down before it");
+    } else story("Up to the throne by himself, from " + from);
+    settle(6000);
+    look_over(size_t(add_port(" (the throne)")));
+    // Into the light: looking up where Richter sat.
+    if (done.finished || g.room_index() != throne) return;
+    if (go(at(RichterScene::kThroneX, RichterScene::kThroneY, 3, 3, true), 12, true) == Got::There)
+      for (int k = 0; k < 600 && !done.finished; ++k) step(k % 60 < 40 ? BTN_UP : 0);
+  }
+
   void run(int from) {
     if (from >= 0) g.enter_room(from);
     seen_relics = g.relics().found;
     settle(6000);
     add_port(" (the start)");
     story("A new game, in " + where());
+    // (Richter waits until the rest of the castle has been seen: finale().)
+    const auto later = [&](const Port& p) { return g.world_room(p.room).stage == "bo6"; };
     while (!over()) {
       int next = -1;
-      for (size_t k = 0; k < ports.size() && next < 0; ++k) if (!ports[k].times) next = int(k);
+      for (size_t k = 0; k < ports.size() && next < 0; ++k) if (!ports[k].times && !later(ports[k])) next = int(k);
       for (size_t k = 0; k < ports.size() && next < 0; ++k)
-        if (ports[k].left_over && ports[k].tried != ways(ports[k].room) && ports[k].times < 40) next = int(k);
+        if (ports[k].left_over && !later(ports[k]) && ports[k].tried != ways(ports[k].room) && ports[k].times < 40) next = int(k);
       if (next < 0) {
         for (size_t k = 0; k < ports.size() && next < 0; ++k)
-          if (ports[k].left_over && ports[k].looked_close != std::to_string(movers(g) & kMoves) && worth_a_closer_look(ports[k])) next = int(k);
+          if (ports[k].left_over && !later(ports[k]) && ports[k].looked_close != std::to_string(movers(g) & kMoves) && worth_a_closer_look(ports[k])) next = int(k);
         if (next < 0) {
           if (!help()) break;
           continue;
@@ -833,6 +958,8 @@ struct Route {
       }
       look_over(size_t(next));
     }
+    end = std::max(end, std::chrono::steady_clock::now()) + std::chrono::minutes(speed.quick ? 2 : 8);
+    finale();
     done.rooms = int(rooms.size());
   }
 };

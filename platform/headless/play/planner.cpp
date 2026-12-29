@@ -36,6 +36,7 @@ enum Act : int {
   CrawlLeft, CrawlRight,       // taps that shuffle him along under a low ceiling
   LeapLeft, LeapRight,         // run off the edge, and jump at the last moment that he still can
   LeapTwiceLeft, LeapTwiceRight,  // ... and once more from the top of that
+  Wait,                        // for what moves near him to have moved on
   ACTS,
 };
 constexpr uint16_t kDirs[3] = {0, L, R};
@@ -64,13 +65,29 @@ uint64_t Search::key(const Player& p) const {
     const int side = !opt_.fine ? 0 : p.vx < 0 ? 1 : p.vx > 0 ? 2 : 0;
     kind = kind * 3 + side;
   }
-  return k << 12 | uint64_t(kind);
+  k = k << 12 | uint64_t(kind);
+  if (opt_.moving)
+    for (size_t n = 0; n < room_.solids.size(); ++n) {
+      const Room::Solid& o = room_.solids[n];
+      const Room::Solid& was = n < before_.size() ? before_[n] : o;
+      const int way = (o.y0 > was.y0) - (o.y0 < was.y0) + 3 * ((o.x0 > was.x0) - (o.x0 < was.x0)) + 4;
+      if (std::abs((o.x0 + o.x1) / 2 - fx_floor(p.x)) < 128 && std::abs((o.y0 + o.y1) / 2 - fx_floor(p.y)) < 128)
+        k = (k ^ (uint64_t(way) << 40 | uint64_t(uint32_t(o.x0 / 12)) << 16 | uint32_t(o.y0 / 12 & 0xFFFF))) * 0x9E3779B97F4A7C15ull;
+    }
+  return k;
 }
 
 // One act played out. False: it leads nowhere worth going on from (he is
 // hurt, or stuck); the way there still counts.
-bool Search::play(const Player& from, int act, Player& out, int& frames, std::vector<std::pair<int, int>>* path,
+bool Search::play(int node, int act, Player& out, int& frames, std::vector<std::pair<int, int>>* path,
                   std::vector<uint16_t>* pads) {
+  const Player& from = nodes_[size_t(node)].p;
+  if (opt_.moving) {
+    if (room_.codes != tiles_) room_.codes = tiles_;
+    now_ = works_[size_t(node)];
+    now_.works.write_solids(room_);
+    before_ = room_.solids;
+  }
   out = from;
   frames = 0;
   uint16_t prev = from.prev_held;
@@ -81,13 +98,15 @@ bool Search::play(const Player& from, int act, Player& out, int& frames, std::ve
     out.effect_cues = 0;
     if (opt_.in) opt_.in->soak(out);
     out.update(held, uint16_t(held & ~prev), room_, relics_);
+    if (opt_.moving && frames % 2 == 0) before_ = room_.solids;  // (half a pixel a frame shows in two)
+    if (opt_.moving) Game::work(now_, room_, out, uint16_t(held & ~prev));
     prev = held;
     ++frames;
     const int x = fx_floor(out.x), y = fx_floor(out.y);
     if (path) path->push_back({x, y});
     if (pads) pads->push_back(held);
     if (out.state == PlayerState::Hit || out.state == PlayerState::Dying || out.hit_pending) alive = opt_.through_spikes;
-    return alive && frames < 250 && x >= 0 && y >= 4 && x < room_.pixel_width() && y < room_.pixel_height() - 4;
+    return alive && frames < (act == Wait ? 1200 : 250) && x >= 0 && y >= 4 && x < room_.pixel_width() && y < room_.pixel_height() - 4;
   };
   const auto hold = [&](uint16_t held, int n) {
     for (int k = 0; k < n; ++k)
@@ -108,6 +127,12 @@ bool Search::play(const Player& from, int act, Player& out, int& frames, std::ve
     if (hold(0, 2) && hold(D, 3) && hold(0, 1) && hold(U, 2) && hold(U | J, 3))
       for (int k = 0; k < 90 && out.state == PlayerState::HighJump; ++k)
         if (!tick(dir)) break;
+  } else if (act == Wait) {
+    // (Half a pixel a frame: which way they go is known after two.)
+    if (!hold(0, 4)) return alive;
+    const uint64_t was = key(out);
+    while (key(out) == was)
+      if (!tick(0)) break;
   } else if (act >= LeapLeft) {
     const uint16_t dir = act == LeapLeft || act == LeapTwiceLeft ? L : R;
     const bool twice = act >= LeapTwiceLeft;
@@ -160,6 +185,8 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
   };
   nodes_.push_back({from, -1, 0, 0, 0});
   nodes_[0].p.hit_pending = false;
+  opt_.moving = opt_.moving && opt_.in;
+  if (opt_.moving) { works_.push_back(opt_.in->works()); tiles_ = room_.codes; }
   mark(fx_floor(from.x), fx_floor(from.y));
   seen[key(from)] = 0;
   line[0].push_back(0);
@@ -196,14 +223,15 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       // (Looked at closely, both: from a low place he may have no room to change.)
       if (flies && !opt_.fine && act >= 3 && act < Fly && !here.deep_water) continue;
       if ((act == CrawlLeft || act == CrawlRight) && !(feet && here.low_ceiling)) continue;
-      if (act >= LeapLeft && (!feet || here.low_ceiling || (flies && !opt_.fine))) continue;
-      if (act >= LeapTwiceLeft && !relics_.leap_stone) continue;
+      if (act == Wait && !(opt_.moving && feet)) continue;
+      if (act >= LeapLeft && act < Wait && (!feet || here.low_ceiling || (flies && !opt_.fine))) continue;
+      if (act >= LeapTwiceLeft && act < Wait && !relics_.leap_stone) continue;
       if (act >= 6 && act < Fly && feet) continue;       // (a held jump button is let go by standing first)
       if (act >= 6 && act < Fly && air && (here.air_move_used || !relics_.leap_stone)) continue;
       Player next;
       int frames = 0;
       way.clear();
-      const bool good = play(here, act, next, frames, &way, nullptr);
+      const bool good = play(at, act, next, frames, &way, nullptr);
       for (const auto& [x, y] : way) mark(x, y);
       if (!good) continue;
       const int x = fx_floor(next.x), y = fx_floor(next.y);
@@ -215,6 +243,7 @@ Search::Search(const Room& room, const Relics& relics, const Player& from, const
       }
       nodes_.push_back({next, at, uint8_t(act), uint8_t(std::min(frames, 255)), cost + uint32_t(frames)});
       const int me = int(nodes_.size()) - 1;
+      if (opt_.moving) works_.push_back(now_);
       if (out_x || out_y) {
         Exit e{x < 0 ? -1 : x >= w ? 1 : 0, out_x ? 0 : y < 4 ? -1 : 1, x, y, me};
         const bool known = std::any_of(exits_.begin(), exits_.end(), [&](const Exit& o) {
@@ -275,7 +304,7 @@ std::vector<uint16_t> Search::pads(int end) const {
     const Node& n = nodes_[size_t(way[k])];
     Player p;
     int frames;
-    const_cast<Search*>(this)->play(nodes_[size_t(n.parent)].p, n.act, p, frames, nullptr, &out);
+    const_cast<Search*>(this)->play(n.parent, n.act, p, frames, nullptr, &out);
   }
   return out;
 }
@@ -288,7 +317,7 @@ std::vector<std::pair<int, int>> Search::path(int end) const {
     const Node& n = nodes_[size_t(way[k])];
     Player p;
     int frames;
-    const_cast<Search*>(this)->play(nodes_[size_t(n.parent)].p, n.act, p, frames, &out, nullptr);
+    const_cast<Search*>(this)->play(n.parent, n.act, p, frames, &out, nullptr);
   }
   return out;
 }

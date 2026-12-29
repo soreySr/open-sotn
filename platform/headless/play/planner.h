@@ -29,6 +29,7 @@ struct SearchOptions {
   bool tight = false;        // flown a few px at a time: for gaps no higher than the bat
   bool through_spikes = false;
   const Game* in = nullptr;  // whose water holds and carries him
+  bool moving = false;       // and whose lifts, gears and gates are played ahead with him: slow
 };
 
 class Search {
@@ -63,9 +64,13 @@ class Search {
     uint8_t frames = 0;
     uint32_t cost = 0;
   };
-  bool play(const Player& from, int act, Player& out, int& frames, std::vector<std::pair<int, int>>* path,
+  bool play(int from, int act, Player& out, int& frames, std::vector<std::pair<int, int>>* path,
             std::vector<uint16_t>* pads);
   uint64_t key(const Player& p) const;
+  std::vector<Game::Works> works_;  // by place, if they are played ahead
+  Game::Works now_;                 // as the last act left them
+  std::vector<uint8_t> tiles_;
+  std::vector<Room::Solid> before_; // the frame before, for which way they go
 
   Room room_;
   Relics relics_;
