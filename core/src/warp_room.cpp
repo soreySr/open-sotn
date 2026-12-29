@@ -139,11 +139,6 @@ void WarpRoom::update_rock(Rock& r, int cam_y, Events& out) {
   }
 }
 
-const char* WarpRoom::area(int number) {
-  static constexpr const char* kAreas[kRooms] = {"no3", "chi", "no1", "top", "no2"};
-  return kAreas[size_t(std::clamp(number, 0, kRooms - 1))];
-}
-
 int WarpRoom::next(uint8_t open) const {
   for (int k = 1; k < kRooms; ++k) {
     const int there = (number + k) % kRooms;

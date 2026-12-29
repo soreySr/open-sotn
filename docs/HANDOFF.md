@@ -3,6 +3,20 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: the warp rooms and their corridors silent
+
+Branch `quiet-warps`, on top of `main-castle` (d957227). Importer unchanged (61).
+
+- The owner's last word on it (Dec 29, replacing the half volume asked for that
+  morning): no music in the warp rooms, nor in the corridors that lead to them, as in
+  the original. `Game::quiet_room` is every loading room and all of stage wrp; the
+  song fades with the picture on the way in, as at any red door, and the area's own
+  starts as he comes out. `warp_area`, `corridor_area` and `WarpRoom::area` are gone.
+- Save rooms and the map screen keep their half volume.
+
+Tests: `test_to_the_warp_room_and_back` in `tests/quiet_door_tests.cpp` listens at the
+speakers; `test_warp_music` and `test_warp_ride` in `tests/pace_tests.cpp`.
+
 ## Done 2026-12-29: his fists' reach, a still shield, no flash after a hit
 
 Branch `alucard-body`, on top of `main-castle` (24b4500). Importer unchanged (61):
@@ -51,7 +65,8 @@ Branch `quiet-doors`, on top of `main-castle` (24b4500). Importer unchanged
   before the room changes (`Game::music_leaving`), and in there no song and no tune
   is asked for and the volume is 0. The app's side is `song_feed.h`: silence is set
   at once, together with the volume. Save rooms, warp rooms and the corridors to
-  them are as they were; a familiar still finishes what it is saying, but the
+  them were left as they were (the last two are silent since: `quiet-warps`, above);
+  a familiar still finishes what it is saying, but the
   faerie's song stops at the door. The original does fade the song inside (its
   SET_UNK_80); the owner wants none there.
 - **The rock by the gallery door** (`weight_tall`) moves without a sound in the
@@ -619,7 +634,8 @@ playing on the iPhone. Importer unchanged. Checks: `tests/pace_tests.cpp`.
   F1 changes the same setting. F2 (collision in place of the pictures) stays a
   developer's key. `requiem_headless --debug-info` draws it; `regression.sh` does, so
   the lines in `BASELINE.md` still hold.
-- **The warp rooms play the area's song at half volume**, unlike the original, where
+- (Taken out again the same day: `quiet-warps`, above.) **The warp rooms play the
+  area's song at half volume**, unlike the original, where
   they are silent. `Game::warp_area()`: the stage a warp room belongs to
   (`WarpRoom::area`), and for a corridor of stage wrp the warp room it ends at. In the
   corridor the song goes on in full, so nothing starts over on the way in or out; the
@@ -1972,7 +1988,7 @@ tested without a disc; see "To run on the Mac" below.
   it for 24 frames). With its dust, sounds and a sideways shake. Kinds 7 and
   16 to 18 used to fling him too; they throw him up as kind 3 does.
 - The warp rooms are silent in the original. The owner first kept that (Dec 28),
-  then asked for music in them (Dec 29): see the section of that day.
+  then asked for music in them and, later that day, for none after all (Dec 29).
 - Two missing standard includes added, so it builds with GCC on Linux.
 
 To run on the Mac (needs the disc cache; none of it could be run here):

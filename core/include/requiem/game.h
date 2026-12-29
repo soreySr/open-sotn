@@ -837,21 +837,14 @@ private:
   // castle's music back, only its spoken lines and effects are heard. The
   // song playing as it stopped fades out over kSceneFadeFrames.
   bool scene_quiet() const;
-  // A loading room (the corridor between areas): no music at any time while
-  // he is there. The song fades out with the picture as he leaves for it, so
-  // it is gone before the room is there; coming out starts the area's own.
-  // (The original fades it over 16 frames once inside, SET_UNK_80; the owner
-  // wants none heard there, Dec 29. Not in the corridor to a warp room: the
-  // area's song goes on there.)
-  bool quiet_corridor(const Room& r) const { return r.loading_room && corridor_area(r).empty(); }
+  // The rooms with no music at any time while he is there: the loading rooms
+  // (the corridors between areas) and the warp rooms. The song fades out with
+  // the picture as he leaves for one, so it is gone before the room is there;
+  // coming out starts the area's own. (The original fades it over 16 frames
+  // once inside, SET_UNK_80; the owner wants none heard, Dec 29.)
+  static bool quiet_room(const Room& r) { return r.loading_room || r.stage == "wrp"; }
   // How much of the music is left on the way out to one, 0-128.
   int music_leaving() const;
-  // The stage whose song is heard in a warp room and its corridor: that of
-  // the area they belong to. Empty anywhere else. The original is silent
-  // there; the owner wants the song, at a save room's half volume (Dec 29).
-  std::string warp_area() const;
-  std::string corridor_area(const Room& corridor) const;  // of a corridor that ends at a warp room
-  std::string warp_area_;
   bool was_scene_quiet_ = false;
   int last_music_ = 0, fading_music_ = 0, music_fade_ = 0;
   uint32_t blocks_ = 0;

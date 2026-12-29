@@ -1,4 +1,4 @@
-// The corridors between areas (loading rooms): no music is ever heard there
+// The corridors between areas (loading rooms) and the warp rooms: no music is ever heard there
 // (the owner, Dec 29 2026). The game is played through the doors with the
 // real mixer behind it, fed as the app feeds it, and what comes out of the
 // speakers is listened to. Made-up rooms and songs (a steady tone each).
@@ -61,6 +61,21 @@ static void two_areas(Game& g) {
                room_of("chi_01", "chi", 20, 9, true), room_of("chi_00", "chi", 21, 9, false)}, 0);
 }
 
+// The Outer Wall, the corridor to its warp room, and the warp room.
+static void warp_room(Game& g) {
+  Game::StageData wall, warps;
+  wall.music = kWallSong;
+  warps.music = kMineSong;  // (whatever the stage's own list may say)
+  wall.teleports.push_back(StageTeleport{11, 5, 11, 5, "wrp_00", 40, 160});
+  warps.teleports.push_back(StageTeleport{10, 5, 10, 5, "no1_00", 216, 160});
+  g.set_stage_data("no1", wall);
+  g.set_stage_data("wrp", warps);
+  std::vector<Room> rooms{room_of("no1_00", "no1", 10, 5, false), room_of("wrp_00", "wrp", 11, 5, true), room_of("wrp_01", "wrp", 12, 5, false)};
+  rooms[2].objects.push_back({"warp", 128, 144, 2});
+  g.set_world(rooms, 0);
+}
+static bool silent(const Room& r) { return r.loading_room || r.stage == "wrp"; }
+
 // The app's end: a frame of the game, the song it asks for, its volume, and
 // a sixtieth of a second of sound. `slow` ms is how long a song takes to read.
 struct Speakers {
@@ -99,14 +114,14 @@ struct Walk {
     g.step(InputFrame{held});
     // The room is being changed: that takes as long as it takes, and the
     // speakers go on with what they were told last.
-    if (g.room_index() != room && g.room().loading_room) {
+    if (g.room_index() != room && silent(g.room())) {
       s.mixer.mix(s.out.data(), 735);
       const int meanwhile = *std::max_element(s.out.begin(), s.out.end());
-      CHECK(!meanwhile, "%s: while the corridor is being loaded (%d, before it %d)", when, meanwhile, before);
+      CHECK(!meanwhile, "%s: while the room is being loaded (%d, before it %d)", when, meanwhile, before);
     }
     heard = s.hear(g);
     if (pause) std::this_thread::sleep_for(std::chrono::milliseconds(pause));
-    if (g.room().loading_room)
+    if (silent(g.room()))
       CHECK(!heard && !g.music_id() && !g.tune_id(), "%s: heard in %s (%d, song %x)", when, g.room().id.c_str(), heard, g.music_id());
   }
   void through(uint16_t held, int to, const char* when) {
@@ -161,6 +176,24 @@ static void test_through_the_doors() {
   }
 }
 
+static void test_to_the_warp_room_and_back() {
+  for (const int slow : {0, 5, 40}) {
+    Game g;
+    warp_room(g);
+    Speakers s;
+    s.slow = slow;
+    Walk w{g, s, 2};
+    w.until_heard(8000, "at the start");
+    w.through(BTN_RIGHT, 1, "to the warp room");
+    w.stay(60, "in its corridor");
+    w.through(BTN_RIGHT, 2, "into the warp room");
+    w.stay(120, "in the warp room");
+    w.through(BTN_LEFT, 1, "out of it");
+    w.through(BTN_LEFT, 0, "out of it");
+    w.until_heard(8000, "back in the area");
+  }
+}
+
 // On the way in it falls evenly with the picture, whatever the options say.
 static void test_fades_with_the_picture() {
   Game g;
@@ -208,6 +241,7 @@ static void test_silence_waits_for_nothing() {
 
 int main() {
   test_through_the_doors();
+  test_to_the_warp_room_and_back();
   test_fades_with_the_picture();
   test_silence_waits_for_nothing();
   if (g_failures) { std::printf("%d failures\n", g_failures); return 1; }

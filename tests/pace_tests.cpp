@@ -299,34 +299,23 @@ static void test_warp_music() {
     return n;
   };
   idle(g, 5);
-  CHECK(now() == std::pair(0x311, 128), "the area's song");
+  CHECK(now() == std::pair(0x311, 128) && !fades(), "the area's song");
   g.jump_to_room(1);
-  idle(g, 40);
-  CHECK(now() == std::pair(0x311, 128) && !fades(), "goes on in the corridor (%x, %d)", g.music_id(), g.music_volume());
-  g.jump_to_room(2);
-  CHECK(now() == std::pair(0x311, 64), "and at half volume in the warp room (%x, %d)", g.music_id(), g.music_volume());
-  idle(g, 40);
-  CHECK(now() == std::pair(0x311, 64), "all the while");
-  g.jump_to_room(3);
-  CHECK(now() == std::pair(0x322, 64), "the next area's at once, still at half (%x, %d)", g.music_id(), g.music_volume());
-  idle(g, 40);
-  g.jump_to_room(4);
-  CHECK(now() == std::pair(0x322, 128), "in full on the way out (%x, %d)", g.music_id(), g.music_volume());
-  idle(g, 40);
+  for (int f = 0; f < 40; ++f, idle(g, 1))
+    CHECK(now() == std::pair(0, 0), "none in the corridor (%x, %d, frame %d)", g.music_id(), g.music_volume(), f);
+  CHECK(fades() == 1, "as in any corridor");
+  for (const int room : {2, 3, 4}) {  // the warp room, another area's, its corridor
+    g.jump_to_room(room);
+    for (int f = 0; f < 40; ++f, idle(g, 1))
+      CHECK(now() == std::pair(0, 0), "nor in room %d (%x, %d, frame %d)", room, g.music_id(), g.music_volume(), f);
+  }
   g.jump_to_room(5);
-  idle(g, 5);
-  CHECK(now() == std::pair(0x322, 128) && !fades(), "and it is the area's own (%x, %d)", g.music_id(), g.music_volume());
-  g.jump_to_room(6);
-  idle(g, 40);
-  CHECK(g.music_id() == 0 && fades() == 1, "between two areas it still stops (%x)", g.music_id());
-  g.jump_to_room(7);
-  idle(g, 40);
-  CHECK(g.music_id() == 0, "as in a corridor that leads to no warp room");
-  // The Entrance's is the castle's song, whichever Entrance he came from.
+  CHECK(now() == std::pair(0x322, 128), "out in the other area its own song, in full (%x, %d)", g.music_id(), g.music_volume());
+  // The Entrance's, whichever Entrance he came from.
   rooms[2].objects.front().params = 0;
   Game e;
   e.set_world(rooms, 2);
-  CHECK(e.music_id() == Game::MU_DRACULAS_CASTLE && e.music_volume() == 64, "%x", e.music_id());
+  CHECK(e.music_id() == 0 && e.music_volume() == 0, "%x", e.music_id());
 }
 
 // He stands on the dais, presses up and is carried to the next warp room.
@@ -350,8 +339,7 @@ static void test_warp_ride() {
   int there = 0;
   for (int f = 0; f < 700; ++f) {
     g.step(InputFrame{0});
-    CHECK(g.music_volume() == 64, "half throughout (%d, frame %d)", g.music_volume(), f);
-    CHECK(g.music_id() == (g.room_index() == 1 ? 0x322 : 0x311), "never silence (%x, frame %d)", g.music_id(), f);
+    CHECK(!g.music_id() && !g.music_volume(), "silent throughout (%x, %d, frame %d)", g.music_id(), g.music_volume(), f);
     there += g.room_index() == 1;
   }
   CHECK(there > 300, "carried to the other (%d)", there);
