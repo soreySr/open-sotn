@@ -139,6 +139,43 @@ static void test_weights(const char* stage, int small_x, int small_y) {
   check_settled(g, "and a second later");
 }
 
+// Out of the door along the ledge the switch stands on: he steps up onto it as
+// he walks, or lands on it from a hop begun anywhere, and never goes through
+// the ledge.
+static void test_ledge_with_the_switch() {
+  for (const char* stage : {"no3", "np3"})
+    for (int hop = 0; hop <= 60; hop += 2) {  // 0: he walks
+      Room r = weights_room(stage, 416, 256, 112);
+      r.spawn_tx = 30;
+      r.spawn_ty = 9;
+      Game g;
+      g.set_view_width(256);
+      g.set_room(r);
+      for (int k = 0; k < 5; ++k) g.step(InputFrame{0});
+      const int from = fx_floor(g.player().x);
+      int lowest = 0, onto = -1;
+      for (int k = 0; k < 200 && !g.castle_flags().weights; ++k) {
+        const int x = fx_floor(g.player().x);
+        const bool there = std::abs(x - 456) <= 4 && g.player().contact.ground;
+        g.step(InputFrame{uint16_t((there ? 0 : x > 456 ? BTN_LEFT : BTN_RIGHT) | (hop && k >= hop && k < hop + 6 ? BTN_JUMP : 0))});
+        lowest = std::max(lowest, fx_floor(g.player().y) + 25);
+        if (onto < 0 && height(g, Kind::WeightsSwitch) > 156) onto = k;
+      }
+      CHECK(from > 470 && lowest <= 160, "%s, hop %d: the ledge holds him (feet at %d)", stage, hop, lowest);
+      CHECK(onto >= 0 && g.castle_flags().weights, "%s, hop %d: and he presses the switch (x %d)", stage, hop, fx_floor(g.player().x));
+      // Down, it is a small step on the way: over it and back.
+      for (const int dir : {BTN_RIGHT, BTN_LEFT, BTN_RIGHT})
+        for (int k = 0; k < 40; ++k) {
+          const int x = fx_floor(g.player().x);
+          g.step(InputFrame{uint16_t(dir == BTN_LEFT ? (x > 436 ? dir : 0) : (x < 480 ? dir : 0))});
+          lowest = std::max(lowest, fx_floor(g.player().y) + 25);
+        }
+      CHECK(lowest <= 160 && fx_floor(g.player().x) >= 478, "%s, hop %d: nor when it is down (feet at %d, x %d)", stage, hop, lowest, fx_floor(g.player().x));
+      for (int k = 0; k < 400; ++k) g.step(InputFrame{0});
+      check_settled(g, "pressed on foot");
+    }
+}
+
 // From the other side too, with the switch pressed in an earlier session.
 static void test_weights_kept() {
   for (const bool pressed : {false, true}) {
@@ -271,6 +308,7 @@ int main() {
   test_weights("no3", 416, 64);
   test_weights("np3", 416, 200);
   test_weights("np3", 470, 130);
+  test_ledge_with_the_switch();
   test_weights_kept();
   test_lever_behind_base();
   test_coffin_on_the_floor();

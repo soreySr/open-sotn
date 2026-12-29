@@ -3,6 +3,28 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: falling through the ledge by the gallery door
+
+Branch `gate-platform`, on top of `main-castle` (7cc891c). Importer unchanged
+(61): no new import. The owner fell through the ledge the weights' switch stands
+on (no3_15 and np3_15), so the switch couldn't be pressed.
+
+- **The cause** was in `Player::collide_pass`, not the room: the ledge's tiles are
+  solid (0x03 at 432-511, 160). The switch is a one-way solid 8 px high standing
+  on them. Walking into it, his feet found the ledge but the switch right above
+  it, which counted as "no open floor here", so nothing held him. A hop that
+  came down into it did the same; only landing on its top worked.
+- **Now** a one-way solid never blocks the floor under it, and one no more than
+  8 px high lifts him on top as he walks into it, as the original's
+  `GetPlayerCollisionWith` does. This goes for every switch of the kind.
+- The weights stay as left through rooms, saves and both Entrances, as before.
+
+Test: `test_ledge_with_the_switch` in `tests/gate_tests.cpp` walks and hops onto
+the switch from 30 places in both stages; the old code fails it. The older tests
+dropped him from above, which hid this.
+
+To see with the disc: out of the gallery door, walk left onto the switch.
+
 ## Done 2026-12-29: enemies unhurt by a shield, and how often holy water burns
 
 Branch `shield-holy-water`, on top of `main-castle` (fc913b0). No importer

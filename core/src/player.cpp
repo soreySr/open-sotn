@@ -2083,6 +2083,9 @@ bool Player::passes_grates() const {
   return state == PlayerState::Mist || (state == PlayerState::UnmorphMist && !mist_grown);
 }
 
+// How far up a switch or the like lifts him as he walks into it, in pixels.
+constexpr int kStepOnto = 8;
+
 void Player::collide_pass(const Room& room) {
   prev_contact = contact;
   const uint32_t prev = prev_contact.vram;
@@ -2131,7 +2134,19 @@ void Player::collide_pass(const Room& room) {
       const uint32_t kind = fc.effects & (FLOOR_SLOPE | CEIL_SLOPE | SOLID);
       if (kind == SOLID || (kind & CEIL_SLOPE)) {
         if (small_form && !(kind & SOLID)) continue;
-        const Collider above = probe(room, px, py + fc.top - 1);
+        Collider above = probe(room, px, py + fc.top - 1);
+        // A switch standing on the floor: he walks into it, and it lifts him
+        // on top if that is no more than a small step up. It is never in the
+        // way of the floor under it.
+        if (above.object && (above.effects & FROM_ABOVE)) {
+          const int rise = 1 - fc.top - above.top;  // from the sensor to its top (the first is `extra` below his feet)
+          if (!morphed && vy >= 0 && rise - extra <= kStepOnto && !(probe(room, px, py - rise - 1).effects & SOLID)) {
+            add_pixels(y, extra - rise);
+            v |= V_GROUND;
+            return;
+          }
+          above.effects = 0;
+        }
         if (!(above.effects & SOLID)) {  // open above the surface: stand on it
           if ((fc.effects != SOLID && fc.effects != (FROM_ABOVE | SOLID)) || vy >= 0) {
             add_pixels(y, extra + ((kind & CEIL_SLOPE) ? fc.raw_top : fc.top));
