@@ -1071,11 +1071,13 @@ bool Player::push_out_sideways(const Room& room) {
   return false;
 }
 
-// Turning back in a gap too low or beside a slope, the growing body can be
-// moved a tile or more in a single frame, through the floor or a wall and into
-// a place with no way out. (The original's rules do it too; here he mustn't be
+// In a gap too low, or where a sloped ceiling meets another shape, a single
+// frame's collision can move him a tile or two, through the floor or a wall and
+// into a place with no way out: as mist or bat, or as the body grows back.
+// (The original's rules do it too, as far as they are known; here he mustn't be
 // lost.) He is then set at the nearest place that holds him, standing or else
-// crouching, in sight of where he was; without one he stays where he was.
+// crouching, in sight of where he was; without one, or in another shape, he
+// stays where he was.
 void Player::undo_throw(const Room& room, fx from_x, fx from_y) {
   constexpr int FAR_X = 10, FAR_Y = 12, LOOK = 24;
   const int ox = fx_floor(from_x), oy = fx_floor(from_y);
@@ -1093,12 +1095,23 @@ void Player::undo_throw(const Room& room, fx from_x, fx from_y) {
   const auto in_sight = [&](int px, int py) {
     const int n = std::max({1, std::abs(px - ox), std::abs(py - oy)});
     for (int k = 0; k <= n; ++k)
-      if (!open(ox + (px - ox) * k / n, oy + (py - oy) * k / n)) return false;
+      for (const int side : {-3, 3})  // (not between two corners that touch)
+        if (!open(ox + (px - ox) * k / n + side, oy + (py - oy) * k / n)) return false;
     return true;
   };
+  // (Off the edge of a floor he is pushed up to a tile, and may be: only not through anything.)
+  const int nx = fx_floor(x), ny = fx_floor(y);
+  if (in_sight(nx, ny) && open(nx, ny - 7) && open(nx, ny + 7) && open(nx - 6, ny) && open(nx + 6, ny)) return;
   x = from_x;
   y = from_y;
   vx = vy = 0;
+  if (state == PlayerState::Bat || state == PlayerState::Mist || state == PlayerState::Wolf) return;
+  // (Himself again already, he can't stand up here: he is stuck, as when he turned back between floor and ceiling.)
+  const auto stay_low = [&] {
+    if (state != PlayerState::Jump && state != PlayerState::Fall && state != PlayerState::Stand && state != PlayerState::Walk) return;
+    set_state(PlayerState::Stuck, 0);
+    anim.set(Anim::StuckWhat);
+  };
   for (const int top : {sensors::STANDING.ceiling[1], sensors::CROUCHING.ceiling[1]}) {
     int best = LOOK * 2 + 1, bx = 0, by = 0;
     for (int dy = -LOOK; dy <= LOOK; ++dy)
@@ -1109,8 +1122,10 @@ void Player::undo_throw(const Room& room, fx from_x, fx from_y) {
     if (best > LOOK * 2) continue;
     add_pixels(x, bx);
     add_pixels(y, by);
+    if (top == sensors::CROUCHING.ceiling[1]) stay_low();
     return;
   }
+  stay_low();
 }
 
 // Turning back: the bat's small sensors grow back to full size one pixel per
@@ -1975,7 +1990,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   anim.tick();
   if (swing.active && swing.data) finish_data_swing();
   collide(room);
-  if (start == PlayerState::UnmorphBat || start == PlayerState::UnmorphMist || start == PlayerState::Stuck) undo_throw(room, start_x, start_y);
+  if (state != PlayerState::Carried && state != PlayerState::SwordWarp && state != PlayerState::Dying && state != PlayerState::Grabbed) undo_throw(room, start_x, start_y);
   if (state == PlayerState::Wolf) update_wolf_body(room);
   if (contact.spikes && !spike_proof) hit(!facing_left);  // hazards knock you backwards
   chair = 0;

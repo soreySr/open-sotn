@@ -365,9 +365,15 @@ struct Route {
   }
 
   bool to_port(const Port& p) {
-    put_in(g, p.room, p.x, p.y);
-    if (!settle()) return false;
-    return g.room_index() == p.room;
+    // (He may have come in low, as bat or mist, right at the edge: himself he
+    // needs more room there, or he is out again.)
+    const int in = p.x < g.world_room(p.room).pixel_width() / 2 ? 1 : -1;
+    for (const auto& [dx, dy] : {std::pair<int, int>{0, 0}, {0, -17}, {10, 0}, {10, -17}, {24, -17}}) {
+      put_in(g, p.room, p.x + in * dx, p.y + dy);
+      if (settle() && g.room_index() == p.room) return true;
+      if (over()) return false;
+    }
+    return false;
   }
 
   int add_port(const std::string& how) {
@@ -609,7 +615,8 @@ struct Route {
     for (size_t i = 0; i < r.objects.size() && !over(); ++i) {
       const Room::Object& o = r.objects[i];
       if (o.mode == 0x8000 || !workable(o) || g.enemy_defs().count(o.name)) continue;
-      if (all.near(o.x, o.y, 30, 50) < 0) continue;
+      const bool wall = o.name.find("wall") != std::string::npos;  // (one's own spot may lie behind it)
+      if (all.near(o.x, o.y, 30, 50) < 0 && !(wall && all.near(o.x, o.y + 16, 48, 56) >= 0)) continue;
       const std::string key = r.id + ":" + std::to_string(i) + "/" + std::to_string(movers(g));
       if (poked.count(key)) continue;
       if (!to_port(port)) return;
@@ -802,6 +809,13 @@ struct Route {
       for (size_t k = 0; k < in.size() && t.empty(); ++k) {
         put_in(g, room, in[k].x, in[k].y);
         if (!settle() || g.room_index() != room) continue;
+        if (o) {  // (what stands by the way out is only there, and open, once it has been in the picture)
+          const int x = px(g), y = py(g);
+          g.place_player(std::clamp(ox, 40, std::max(40, r.pixel_width() - 40)), std::clamp(oy, 40, std::max(40, r.pixel_height() - 40)));
+          for (int n = 0; n < 40 && g.room_index() == room; ++n) g.step(InputFrame{});
+          if (g.room_index() != room) { put_in(g, room, in[k].x, in[k].y); if (!settle() || g.room_index() != room) continue; }
+          else { g.place_player(x, y); settle(); }
+        }
         SearchOptions so;
         so.in = &g;
         so.moving = !g.room().solids.empty();

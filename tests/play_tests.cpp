@@ -577,22 +577,34 @@ static void test_no_way_through_walls() {
       "################\n#..............#\n#......####....#\n#####.S.########\n#####...########\n#....###########\n#....####/##...#\n#....#######...#\n"
       "#....##......./#\n#....##........#\n#..............#\n#..............#\n#........./....#\n#.../..........#\n#....#.........#\n################\n",
       "################\n#..............#\n#..............#\n#.........######\n#.........######\n#..#####.......#\n#..#####.......#\n#......####/...#\n"
-      "#####..##....###\n######/....//###\n######...S...###\n######.........#\n################\n#.....##########\n#.....######...#\n################\n"};
+      "#####..##....###\n######/....//###\n######...S...###\n######.........#\n################\n#.....##########\n#.....######...#\n################\n",
+      // (Slopes, ceilings and floors that let one through from one side: the mist itself was thrown two tiles down in one frame.)
+      "################\n#..............#\n#.....######...#\n#.......#####_##\n"
+      "#.......########\n#_........##u###\n#.L....._.\\#L###\n#....S..######.#\n"
+      "########=#####.#\n##############.#\n#..............#\n#.......###o####\n"
+      "#.......###\\####\n#.......########\n#.........######\n################\n",
+      "################\n#..............#\n#...R......#...#\n#............u.#\n"
+      "#..............#\n###R#....../...#\n#######........#\n#######........#\n"
+      "#.###.#.###....#\n#.._..#####....#\n#....S..###....#\n#....###.......#\n"
+      "#....#__=......#\n#....#####.....#\n#.....####.....#\n################\n"};
   for (const char* t : grids)
-    for (const int slope : {int(col::SLOPE45_R), int(col::SLOPE45_L), int(col::CEIL45_L), int(col::CEIL45_R)}) {
+    for (const int slope : {int(col::SLOPE45_R), int(col::SLOPE45_L), int(col::CEIL45_L), int(col::CEIL45_R), int(col::SLOPE22_R0), int(col::CEIL22_L1), int(col::UNDER_FLOOR_SLOPE), int(col::OVER_CEIL_SLOPE)}) {
       Room r = box("a", 1, 1, 0, 0);
       int sx = 0, sy = 0;
       for (int y = 0; y < 16; ++y)
         for (int x = 0; x < 16; ++x) {
           const char c = t[y * 17 + x];
-          r.codes[size_t(y * 16 + x)] = uint8_t(c == '#' ? int(col::BLOCK) : c == '/' ? slope : 0);
+          const std::string_view shapes = "#_u\\LRo=";
+          constexpr uint8_t codes[] = {col::BLOCK, col::FLOOR_ONLY, col::UNDER_FLOOR_SLOPE, col::SLOPE45_L, col::CEIL45_L, col::CEIL45_R, col::OVER_CEIL_SLOPE, col::DROP_THROUGH};
+          const size_t n = shapes.find(c);
+          r.codes[size_t(y * 16 + x)] = uint8_t(c == '/' ? slope : n != std::string_view::npos ? codes[n] : 0);
           if (c == 'S') { sx = x; sy = y; }
         }
       std::vector<int> open{sy * 16 + sx};
       std::vector<bool> his(256);
       his[size_t(open[0])] = true;
       for (size_t k = 0; k < open.size(); ++k)
-        for (int n = 0; n < 9; ++n) {  // (corners too: mist gets past them)
+        for (int n = 1; n < 9; n += 2) {
           const int c = open[k] + (n % 3 - 1) + (n / 3 - 1) * 16;
           if (c < 0 || c > 255 || his[size_t(c)] || r.codes[size_t(c)] == col::BLOCK) continue;
           his[size_t(c)] = true;

@@ -76,6 +76,25 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the tenth run** (Dec 29, 1:20: no crash, 27 of 27 with the disc, 5
+  faults, 324 rooms, 16 relics, 17 helps; both passes reached the reversed castle;
+  the arena, both of Maria's talks and the Soul of Bat went by themselves). All
+  five faults are one thing: thrown through a floor in a single frame, still in
+  the Clock Tower (nz1_11) and, found by the longer looks, in the entrance's shaft
+  (no3_12, np3_12). Cause, proven on made-up rooms: where a sloped ceiling meets
+  another shape, the ceiling's push can be up to 31 px, more than a tile, and it
+  isn't only while he turns back: mist, a bat or the hop afterwards do it as well.
+  `Player::undo_throw` now looks at every frame and steps in only when he'd go
+  through something or end inside it; being pushed clear of a floor's edge stays
+  as in the original. In some 600 made-up rooms nobody gets behind a wall any more
+  (`test_no_way_through_walls`). To be seen in the three rooms themselves.
+  The test player's own: coming in low as a bat, right at the edge, it couldn't be
+  put back there as himself, so cat_04 and nch_03 were never looked at, and with
+  them Granfaloon and 18 rooms; it never went up to the Catacombs' left secret
+  wall (it breaks here, blows high and low); a way out was called shut with
+  everything open because what stands there is only set up once it has been in the
+  picture. **To do: an eleventh run.** Read first: "traps", cat_11, cat_04,
+  Granfaloon, cen_02.
 - **After the ninth run** (Dec 28, near midnight: no crash, 27 of 27 with the
   disc, 6 faults, 344 rooms, 17 relics, 31 helps; both passes reached the reversed
   castle; the Chapel right after the Jewel, the Leap Stone taken by itself,
@@ -100,8 +119,7 @@ the game's art and stay on that computer.
   struck the Catacombs' left secret wall (it stood too far from the wall's own
   spot); ways in behind the walls counted as ways in; of two openings in one wall
   it was put through the upper one. New: what is shut between him and a way out
-  that nothing opens. **To do: a tenth run.** Read first: "talks", nz1_11, Soul of
-  Bat, cat_11 and nch_09 ("then he gets as near as"), "another way in, ...".
+  that nothing opens. The tenth run followed.
 - **After the eighth run** (Dec 28: no crash, 27 of 27 with the disc, 1 fault,
   318 rooms, 37 helps; the reversed castle reached, up to the throne by itself;
   no1_12 gone, the bouncing at side doors gone). In every run he came into nz0_01
