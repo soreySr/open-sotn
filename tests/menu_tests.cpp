@@ -413,6 +413,121 @@ static void test_files_drawn() {
   CHECK(differs(), "the answer");
 }
 
+// --- which one the cursor is on ----------------------------------------------
+
+struct Box { int x, y, w, h; };
+struct Colour { int r = 0, g = 0, b = 0; };
+static int apart(Colour p, Colour q) { return std::abs(p.r - q.r) + std::abs(p.g - q.g) + std::abs(p.b - q.b); }
+// The colour of a box's outline, two pixels thick, or of what is inside it.
+static Colour colour_of(const Framebuffer& fb, Box b, bool inside = false) {
+  Colour sum;
+  int n = 0;
+  for (int y = 0; y < b.h; ++y)
+    for (int x = 0; x < b.w; ++x) {
+      const bool edge = x < 2 || y < 2 || x >= b.w - 2 || y >= b.h - 2;
+      if (edge == inside) continue;
+      const uint32_t p = fb.get(b.x + x, b.y + y);
+      sum.r += red(p); sum.g += green(p); sum.b += blue(p);
+      ++n;
+    }
+  return {sum.r / n, sum.g / n, sum.b / n};
+}
+
+// Made-up pictures with the worst colours for it: one pale font whose glowing
+// sets are the font's own colours, and a background nearly as pale.
+static MenuGraphics pale_pictures() {
+  MenuGraphics g;
+  const auto grey = [](int v) { return uint16_t(v | v << 5 | v << 10); };
+  const std::vector<uint16_t> colours = {0, grey(24)};
+  const auto flat = [&](int w, int h, uint16_t c) {
+    MenuImage m;
+    m.w = w; m.h = h; m.colours = {0, c};
+    m.index.assign(size_t(w * h), 1);
+    return m;
+  };
+  g.images["menu_bg"] = flat(384, 240, grey(18));
+  g.images["font16"] = flat(128, 80, grey(24));
+  g.images["digits8"] = flat(80, 8, grey(24));
+  g.images["block_free"] = flat(16, 16, grey(14));
+  for (int i = 0; i < 16; ++i) g.images["icon" + std::to_string(i)] = flat(16, 48, grey(14));
+  for (const char* p : {"font", "glow_a", "glow_b"}) g.palettes[p] = colours;
+  return g;
+}
+
+// On every row, block and letter, at every moment of the glow: the chosen one
+// stands out from all the others.
+static void test_the_chosen_one_shows() {
+  const MenuGraphics pale = pale_pictures();
+  Framebuffer fb(384, 240);
+  for (const MenuGraphics* g : {static_cast<const MenuGraphics*>(nullptr), &pale}) {
+    const char* art = g ? "pale pictures" : "stand-ins";
+    const auto check = [&](Desk& d, const std::vector<Box>& boxes, int chosen, const char* where) {
+      int least = 999;
+      for (int t = 0; t < 32; ++t) {
+        d.wait(1);
+        d.front->draw(fb, g, nullptr);
+        const Colour on = colour_of(fb, boxes[size_t(chosen)]);
+        for (int i = 0; i < int(boxes.size()); ++i)
+          if (i != chosen) least = std::min(least, apart(on, colour_of(fb, boxes[size_t(i)])));
+      }
+      CHECK(least >= 150, "%s, %s, number %d: only %d apart from another", art, where, chosen, least);
+    };
+    const int widths[] = {8, 9, 11, 9, 10, 7};  // letters in each row's words
+    std::vector<Box> rows, blocks, letters;
+    for (int i = 0; i < FrontEnd::ROWS; ++i) rows.push_back({24 + i * 24, 89 + i * 22, widths[i] * 16 + 16, 22});
+    for (int i = 0; i < kSaveSlots; ++i) blocks.push_back({30 + i % 15 % 3 * 24 + i / 15 * 256, 142 - i % 15 / 3 * 16, 20, 20});
+    for (int i = 0; i < 32; ++i) letters.push_back({68 + i % 8 * 32, 109 + i / 8 * 24, 24, 22});
+    const std::vector<Box> settings = {{72, 89, 240, 22}, {72, 117, 240, 22}, {48, 155, 320, 50}};
+    for (bool saves : {false, true}) {  // without any, four rows are greyed: the cursor still shows on them
+      Desk d("requiem_test_chosen", saves ? std::vector<std::pair<int, SaveData>>{{0, made_up("one", 1)}, {4, made_up("two", 2)}}
+                                          : std::vector<std::pair<int, SaveData>>{});
+      for (int i = 0; i < FrontEnd::ROWS; ++i) {
+        check(d, rows, d.front->cursor(), saves ? "the menu" : "the menu without files");
+        d.press(BTN_DOWN);
+      }
+      d.choose(FrontEnd::OPTIONS);
+      for (int i = 0; i < 3; ++i) { check(d, settings, i, "options"); d.press(BTN_DOWN); }
+      d.press(BTN_BACKDASH);
+      d.choose(FrontEnd::NEW_FILE);
+      for (int i = 0; i < 15; ++i) {  // three across, then up a row
+        check(d, blocks, d.front->grid_cursor(), "the cards");
+        d.press(i % 6 == 5 ? BTN_UP : BTN_RIGHT);
+      }
+      while (d.store.has(d.front->grid_cursor())) d.press(BTN_RIGHT);
+      d.press(BTN_JUMP);
+      CHECK(d.front->screen() == Screen::Name, "the name entry");
+      for (int i = 0; i < 32; ++i) {
+        check(d, letters, i, "the letters");
+        d.press(BTN_RIGHT);
+        if (i % 8 == 7) d.press(BTN_DOWN);
+      }
+      if (!saves) continue;
+      d.press(BTN_BACKDASH);
+      d.press(BTN_BACKDASH);
+      for (int row : {FrontEnd::RENAME_FILE, FrontEnd::COPY_FILE, FrontEnd::ERASE_FILE}) {
+        d.choose(row);
+        check(d, blocks, d.front->grid_cursor(), "which file");
+        if (row != FrontEnd::RENAME_FILE) {
+          d.press(BTN_JUMP);
+          check(d, blocks, d.front->grid_cursor(), "after the first question");
+          d.press(BTN_BACKDASH);
+        }
+        d.press(BTN_BACKDASH);
+      }
+    }
+  }
+  // The blocks' own brightness, as the original's: the chosen one as it is or
+  // up to twice as bright, the others half.
+  Desk d("requiem_test_shades", {});
+  d.choose(FrontEnd::NEW_FILE);
+  for (int t = 0; t < 64; ++t) {
+    d.wait(1);
+    d.front->draw(fb, &pale, nullptr);
+    const int on = colour_of(fb, {30, 142, 20, 20}, true).g, off = colour_of(fb, {54, 142, 20, 20}, true).g;
+    CHECK(on >= 110 && on >= off * 19 / 10, "frame %d: %d against %d", t, on, off);
+  }
+}
+
 // --- the pause menu ---------------------------------------------------------
 
 static GameTableBase* table(const char* id) {
@@ -708,6 +823,7 @@ int main() {
   test_failed_copy_from_the_menu();
   test_erase_from_the_menu();
   test_files_drawn();
+  test_the_chosen_one_shows();
   test_choosing_buttons();
   test_new_file_has_usual_buttons();
   test_settings_across_sittings();

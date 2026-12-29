@@ -31,6 +31,15 @@ constexpr int kMenuX = 32, kMenuY = 92, kMenuRight = 24, kMenuDown = 22;  // eac
 int block_x(int slot) { return kCardX + 8 + (slot % kSlotsPerCard % 3) * 24 + (slot / kSlotsPerCard) * kCardGap; }
 int block_y(int slot) { return 144 - (slot % kSlotsPerCard / 3) * 16; }
 
+// How bright what isn't chosen is (128 as it is): the cards' blocks as the
+// original's, the menus' rows less dimmed, so that they still read well.
+constexpr int kOtherBlock = 64, kOtherRow = 88, kGreyedRow = 44;
+// The chosen block swings between these over 32 frames, as the original's.
+int chosen_block_shade(uint32_t timer) {
+  const int t = int(timer % 32);
+  return 128 + (t < 16 ? 15 - t : t - 16) * 8;
+}
+
 }  // namespace
 
 FrontEnd::FrontEnd(SaveStore* saves, FrontSettings* settings, uint32_t seed)
@@ -383,6 +392,33 @@ struct Pen {
       x += 16;
     }
   }
+  // What the cursor is on, in every menu here: a frame two pixels thick that
+  // glows between gold and near white. Ours, not the original's: it shows
+  // whatever the colours of the pictures are.
+  void frame(int x, int y, int w, int h, uint32_t timer) const {
+    const int t = int(timer % 32), k = t < 16 ? t : 32 - t;
+    const uint32_t gold = rgb(uint8_t(240 + k / 2), uint8_t(196 + k * 3), uint8_t(64 + k * 9));
+    x += ox;
+    y += down;
+    const uint32_t dark = rgb(8, 8, 8);  // a thin dark line round it, for a pale background
+    fb.fill_rect(x - 1, y - 1, w + 2, 1, dark);
+    fb.fill_rect(x - 1, y + h, w + 2, 1, dark);
+    fb.fill_rect(x - 1, y, 1, h, dark);
+    fb.fill_rect(x + w, y, 1, h, dark);
+    fb.fill_rect(x, y, w, 2, gold);
+    fb.fill_rect(x, y + h - 2, w, 2, gold);
+    fb.fill_rect(x, y + 2, 2, h - 4, gold);
+    fb.fill_rect(x + w - 2, y + 2, 2, h - 4, gold);
+  }
+  // The same with what is behind darkened, to be written on.
+  void plate(int x, int y, int w, int h, uint32_t timer) const {
+    for (int yy = std::max(0, y + down); yy < std::min(fb.height(), y + down + h); ++yy)
+      for (int xx = std::max(0, ox + x); xx < std::min(fb.width(), ox + x + w); ++xx) {
+        const uint32_t p = fb.get(xx, yy);
+        fb.put(xx, yy, rgb(uint8_t(red(p) / 4), uint8_t(green(p) / 4), uint8_t(blue(p) / 4)));
+      }
+    frame(x, y, w, h, timer);
+  }
   // The game's 8 x 8 menu font (the pause menu's), for the summary's figures.
   void text8(const std::string& s, int x, int y) const {
     y += down;
@@ -649,7 +685,9 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
       const bool any = any_save();
       for (int i = 0; i < ROWS; ++i) {
         const bool greyed = i >= LOAD_FILE && i <= ERASE_FILE && !any;
-        P.text16(kMenuItems[i], kMenuX + i * kMenuRight, kMenuY + i * kMenuDown, i == cursor_ && !greyed ? hi : font, greyed ? 60 : 128);
+        const int x = kMenuX + i * kMenuRight, y = kMenuY + i * kMenuDown;
+        if (i == cursor_) P.plate(x - 8, y - 3, int(std::string(kMenuItems[i]).size()) * 16 + 16, kMenuDown, timer_);
+        P.text16(kMenuItems[i], x, y, i == cursor_ && !greyed ? hi : font, greyed ? kGreyedRow : i == cursor_ ? 128 : kOtherRow);
       }
       break;
     }
@@ -661,10 +699,7 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
       P.image("card_window1", kCardX + kCardGap, kCardY);
       for (int i = 0; i < kSaveSlots; ++i) {
         MenuDraw d;
-        if (i == grid_) {  // the selected block pulses
-          const int t = int(timer_ % 32);
-          d.shade = 96 + (t < 16 ? t : 32 - t) * 4;
-        }
+        d.shade = i == grid_ ? chosen_block_shade(timer_) : kOtherBlock;
         const SaveData* s = saves_ ? saves_->get(i) : nullptr;
         if (s) {
           d.sy = int((timer_ / 10) % 3) * 16;
@@ -673,9 +708,9 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
         } else {
           P.image(saves_ && saves_->unreadable(i) ? "block_used" : "block_free", block_x(i), block_y(i), d);
         }
-        if (i == grid_ && !art) fb.fill_rect(ox + block_x(i), block_y(i) + 15, 16, 1, rgb(240, 200, 80));
         if (!art && !s) fb.fill_rect(ox + block_x(i) + 4, block_y(i) + 4, 8, 8, rgb(60, 70, 110));
       }
+      P.frame(block_x(grid_) - 2, block_y(grid_) - 2, 20, 20, timer_);  // over its neighbours' edges
       const bool above = screen_ == Screen::Files && source_ >= 0;  // the one being copied, over where to
       if (above) draw_summary(fb, g, bank, ox, source_, -40);
       draw_summary(fb, g, bank, ox, grid_, above ? 56 : 0);
@@ -686,25 +721,29 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
       P.image("name_window", 112, 48);
       P.text16(name_, 128, 72 - 8, font);
       if ((timer_ & 16) == 0) P.image("text_cursor", 128 + name_pos_ * 16, 72 - 8);
+      P.frame(128 + name_pos_ * 16, 72 + 9, 16, 4, timer_);  // under the letter to come, never blinking
       P.image("grid_window0", 48, 96);
       P.image("grid_window1", 176, 96);
       P.image("grid_window2", 304, 96);
+      P.plate((letter_ % 8) * 0x20 + 0x44, (letter_ / 8) * 0x18 + 0x6D, 24, 22, timer_);
       for (int i = 0; i < 32; ++i)
-        P.text16(std::string(1, kLetters[i]), 0x48 + (i % 8) * 0x20, 0x70 + (i / 8) * 0x18, font);
+        P.text16(std::string(1, kLetters[i]), 0x48 + (i % 8) * 0x20, 0x70 + (i / 8) * 0x18, font, i == letter_ ? 128 : kOtherRow);
       MenuDraw c;
       const std::vector<uint16_t>* cur = g ? g->palette("cursor" + std::to_string((timer_ / 6) % 4)) : nullptr;
       c.colours = cur;
       P.image("letter_cursor", (letter_ % 8) * 0x20 + 0x40, (letter_ / 8) * 0x18 + 0x68, c);
-      if (!art) fb.fill_rect(ox + (letter_ % 8) * 0x20 + 0x44, (letter_ / 8) * 0x18 + 0x86, 24, 2, rgb(240, 200, 80));
       break;
     }
     case Screen::Options: {
       P.text16("options", 136, 24, font);
       P.text16("volume", 56, 64, font);
       const char* rows[2] = {"music", "sound"};
+      if (cursor_ == 2) P.plate(48, 155, 320, 50, timer_);
+      else P.plate(72, 92 + cursor_ * 28 - 3, 240, 22, timer_);
+      const auto lit = [&](int row) { return cursor_ == row ? 128 : kOtherRow; };
       for (int r = 0; r < 2; ++r) {
         const int y = 92 + r * 28;
-        P.text16(rows[r], 80, y, cursor_ == r ? hi : font);
+        P.text16(rows[r], 80, y, cursor_ == r ? hi : font, lit(r));
         const int level = settings_ ? (r == 0 ? settings_->music : settings_->sound) : 10;
         for (int k = 0; k < 10; ++k) {  // the bar: ten blocks
           const int x = ox + 184 + k * 12;
@@ -712,10 +751,10 @@ void FrontEnd::draw_menus(Framebuffer& fb, const MenuGraphics* g, const SpriteBa
           fb.fill_rect(x + 1, y + 4, 8, 8, k < level ? rgb(248, 208, 24) : rgb(40, 40, 48));
         }
       }
-      P.text16("aspect ratio", 56, 160, cursor_ == 2 ? hi : font);
+      P.text16("aspect ratio", 56, 160, cursor_ == 2 ? hi : font, lit(2));
       const int shape = settings_ ? settings_->shape : FrontSettings::Fit;
       P.text16(shape == FrontSettings::Classic ? "4:3" : shape == FrontSettings::Wide ? "16:9" : "fit to screen",
-               shape == FrontSettings::Fit ? 152 : 264, 184, cursor_ == 2 ? hi : font);
+               shape == FrontSettings::Fit ? 152 : 264, 184, cursor_ == 2 ? hi : font, lit(2));
       break;
     }
     default: break;
