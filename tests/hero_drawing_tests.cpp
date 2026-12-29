@@ -205,7 +205,7 @@ static void test_death() {
       Framebuffer fb(ORIGINAL_SCREEN_W, SCREEN_H);
       g.render(fb);
       const int x = fx_floor(d.dx) - g.camera_x(), y = fx_floor(d.dy) - g.camera_y();
-      if (x >= 0 && y >= 0 && x < fb.width() && y < fb.height()) on_top += fb.get(x, y) != psx_rgb(0x03E0);
+      if (x >= 0 && y >= PLAY_TOP && x < fb.width() && y < PLAY_BOTTOM) on_top += fb.get(x, y) != psx_rgb(0x03E0);
     }
     for (size_t k = 0; k < old.size(); ++k)
       if (!old[k].alive && d.shadows[k].alive) { ++fresh; CHECK(d.shadows[k].opacity == 0x40, "a new shadow at its brightest (%d)", d.shadows[k].opacity); }
