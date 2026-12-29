@@ -77,6 +77,37 @@ bool held(const Game& g) {
          std::any_of(g.red_doors().begin(), g.red_doors().end(), [](const RedDoor& d) { return d.controls_player(); });
 }
 
+std::string held_by(const Game& g) {
+  std::string t;
+  const auto add = [&](bool on, const std::string& what) { if (on) t += (t.empty() ? "" : ", ") + what; };
+  const Dialogue& d = g.dialogue();
+  const auto script = [&] {
+    const CutsceneData* cs = g.cutscene(g.room().stage == "np3" ? "no3" : g.room().stage);
+    const int op = cs ? cs->byte(d.pc) : -1, arg = cs ? cs->byte(d.pc + 1) : -1;
+    return "a talk (step " + std::to_string(d.step) + ", order " + std::to_string(op) + (op >= 16 && op <= 24 ? " of " + std::to_string(arg) : "") + ", " + (d.skip ? "being skipped" : "not skipped") +
+           ", wait " + std::to_string(d.char_timer) + ", voice " + std::to_string(d.voice_left) + (d.has_events ? ", events at " + std::to_string(d.ev_timer) : ", no events") + ")";
+  };
+  add(d.active, d.active ? script() : "");
+  add(g.in_room_transition(), "the way between two rooms");
+  add(g.frozen_for_announcement(), "an announcement");
+  add(g.death_encounter().active, "Death's scene");
+  const MariaScene& m = g.maria_scene();
+  add(m.active(), "the Laboratory's meeting (walker " + std::to_string(m.walker) + "." + std::to_string(m.walker_step) + ", Maria " + std::to_string(m.here) + "." + std::to_string(m.step) + " at " + std::to_string(fx_floor(m.x)) + ")");
+  add(g.clock_meeting().active(), "the clock room's meeting");
+  add(g.hip_meeting().active(), "the Hippogryph's meeting");
+  add(g.chapel_meeting().active(), "the Chapel's meeting");
+  add(g.richter_scene().active(), "Richter's scene");
+  add(g.pillar().active(), "the light he is carried off in");
+  add(g.opening_run().active, "the opening run");
+  add(g.door_push().active, "a great door");
+  add(g.librarian().steering(), "the librarian's guide");
+  add(g.paused(), "the pause menu");
+  add(std::any_of(g.red_doors().begin(), g.red_doors().end(), [](const RedDoor& r) { return r.controls_player(); }), "a door");
+  char flags[24];
+  std::snprintf(flags, sizeof flags, "0x%X", unsigned(g.cutscene_flags()));
+  return (t.empty() ? "nothing known" : t) + "; flags " + flags + ", he is " + player_state_name(g.player().state) + " at " + std::to_string(px(g)) + "," + std::to_string(py(g));
+}
+
 // (Start skips a talk, but by the librarian it opens the pause menu.)
 uint16_t skip_talk(const Game& g, int k) {
   return uint16_t(k % 40 > 36 && (g.paused() || (g.dialogue().active && !g.librarian().here)) ? BTN_START : 0);

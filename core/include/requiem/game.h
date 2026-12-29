@@ -342,6 +342,7 @@ class Game {
   bool lightning_idle() const { return lightning_idle_; }
   // The stages' converted cutscene scripts (<stage>_cutscene.bin beside the sprite sets).
   bool has_cutscenes(const std::string& stage) const { return cutscenes_.count(stage) != 0; }
+  const CutsceneData* cutscene(const std::string& stage) const { const auto c = cutscenes_.find(stage); return c == cutscenes_.end() ? nullptr : &c->second; }
   void set_cutscene(const std::string& stage, CutsceneData d) { cutscenes_[stage] = std::move(d); }  // tests
   const std::vector<RoomForeground>& room_foregrounds() const { return room_fgs_; }
   // How the water of this room holds and carries him where he is, as the

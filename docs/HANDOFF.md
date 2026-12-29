@@ -76,6 +76,27 @@ the game's art and stay on that computer.
   functions, and the route goes again, minding that room (twice at most).
   Open: no1_12 and dai_17 played twice differ (the report now says in what);
   no3_15, np3_15 and nz1_11 have places he can't leave with every relic.
+- **After the eighth run** (Dec 28: no crash, 27 of 27 with the disc, 1 fault,
+  318 rooms, 37 helps; the reversed castle reached, up to the throne by itself;
+  no1_12 gone, the bouncing at side doors gone). In every run he came into nz0_01
+  (the Laboratory's room by the Royal Chapel, where Maria comes in) and was never
+  seen to go on, so the early way Laboratory to Chapel to Keep to the Leap Stone
+  was never played, and many helps came before their relic. Two faults in the
+  talks (`cutscene.cpp`): order 24 waits until its flag is *set* and leaves it (all
+  the original's copies do; ours waited while it was set, so a flag already set
+  held the talk for good, which Start could bring about: shown with a made-up
+  script, likely nz0_01, not proven with the disc); and Start skipped before the
+  box had opened, when the actors aren't in place yet (the original asks for the
+  box, in every stage). The test player's own: its trial with every relic and
+  everything open was written down as if it had happened (28 relics); a room he
+  could not be put back into was passed over without a word. New: the check
+  "talks" (each talk that begins at a door, without Start and with Start at ten
+  moments, must let him go), "HELD" in the route with what holds him, the places
+  that what he has would do for are helped first, and a trap tells where he was
+  moved too far in one frame. nz1_11's trap: likely him turning back into a wall
+  and being pushed through it, as made-up rooms show the original's own rules can
+  do; the next report says. **To do: a ninth run.** Read first: "talks", "HELD",
+  "could not be put back", whether the Chapel comes right after the Jewel.
 - **After the seventh run** (Dec 28: no crash, 27 of 27 with the disc, 2 faults,
   330 rooms, 14 relics, 45 helps; the reversed castle reached again, this time
   up to the throne by itself). Two real faults in the game. **Memory:** a blow
@@ -93,7 +114,7 @@ the game's art and stay on that computer.
   back to; a relic in a room too great to look through whole (the Keep's Leap
   Stone) is looked for on its own. New in the report: what a helped door or relic
   would take too, and whether everything that opens standing open would let him
-  through; a trap tells his way in. **To do: an eighth run.**
+  through; a trap tells his way in. The eighth run followed.
 - **After the sixth run** (Dec 28: no crash, 27 of 27 with the disc, 3 faults,
   329 rooms, 14 relics, 43 helps; the arena's two and Olrox met and beaten, the
   Form of Mist and the librarian's Jewel had by itself; it never went back to

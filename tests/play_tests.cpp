@@ -529,6 +529,28 @@ static void test_up_by_wing() {
   CHECK(r.rooms == 3 && r.helps == 0, "up by wing and on (%d rooms, %d helps):%s", r.rooms, r.helps, all_of_it().c_str());
 }
 
+// A talk that begins at the door and never ends is a fault; one that ends isn't.
+static void test_talk_that_holds_him() {
+  for (const bool ends : {true, false}) {
+    Room a = box("nz0_90", 1, 1, 0, 0), b = box("nz0_91", 1, 1, 1, 0);
+    door_right(a);
+    door_left(b);
+    b.objects.push_back(thing("cutscene", 128, 128));
+    Game g;
+    CutsceneData d;
+    d.scripts.push_back(0x80181000);
+    d.segments.push_back({0x80181000, {21, 3, 60, uint8_t(ends ? 17 : 16), 5, 0}});  // sets a flag, or waits for one no one sets
+    d.speakers.push_back({0x258, 0x1A1, {}});
+    g.set_cutscene("nz0", d);
+    g.set_world({a, b}, 0);
+    Reach::known().find(g);
+    found.clear();
+    check_talks(g, 1, Speed{true}, keep);
+    CHECK((all_of_it().find("never lets him go") != std::string::npos) != ends, "a talk that %s:%s", ends ? "ends" : "holds him", all_of_it().c_str());
+  }
+  Reach::known() = Reach{};
+}
+
 // A trapdoor that is floor until the Soul of Bat is his: the route comes back
 // for it, and nobody puts him through it before.
 static void test_trapdoor_route() {
@@ -762,6 +784,7 @@ int main() {
   test_bosses_who_take_their_time();
   test_up_through_the_floor();
   test_up_by_wing();
+  test_talk_that_holds_him();
   test_giant_loses_pieces();
   test_whole_way();
   test_report();

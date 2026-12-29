@@ -322,4 +322,26 @@ std::vector<std::pair<int, int>> Search::path(int end) const {
   return out;
 }
 
+std::string Search::leaps(int end) const {
+  std::vector<int> way;
+  for (int n = end; n >= 0; n = nodes_[size_t(n)].parent) way.push_back(n);
+  std::string t;
+  for (size_t k = way.size(); k-- > 1;) {
+    const Node& from = nodes_[size_t(way[k])];
+    const Node& to = nodes_[size_t(way[k - 1])];
+    Player p;
+    int frames;
+    std::vector<std::pair<int, int>> by;
+    const_cast<Search*>(this)->play(way[k], to.act, p, frames, &by, nullptr);
+    int x = fx_floor(from.p.x), y = fx_floor(from.p.y);
+    for (const auto& [a, b] : by) {
+      if (std::abs(a - x) > 10 || std::abs(b - y) > 12)
+        t += (t.empty() ? "" : "; ") + std::to_string(x) + "," + std::to_string(y) + " to " + std::to_string(a) + "," + std::to_string(b) + " between " + player_state_name(from.p.state) + " and " + player_state_name(to.p.state);
+      x = a;
+      y = b;
+    }
+  }
+  return t;
+}
+
 }  // namespace rq::play

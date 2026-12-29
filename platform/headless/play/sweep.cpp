@@ -550,6 +550,7 @@ void check_traps(Game& g, int room, const Speed& speed, const Tell& tell) {
               const std::vector<std::pair<int, int>> way = s.path(k);
               for (size_t n = way.size() > 160 ? way.size() - 160 : 0; n < way.size(); n += 8) by += (by.empty() ? ", in by " : " ") + std::to_string(way[n].first) + "," + std::to_string(way[n].second);
             }
+            if (const std::string far = s.leaps(k); !far.empty()) by += ", moved in one frame from " + far;
             for (const Room::Object& n : r.objects)
               if (n.mode != 0x8000 && n.x > x0 - 48 && n.x < x1 + 48 && n.y > y0 - 48 && n.y < y1 + 48 && by.size() < 500) by += ", by " + n.name;
             tell({with ? Finding::Fault : Finding::Look, "traps", r.id, x, at, 1,

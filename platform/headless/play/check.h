@@ -39,6 +39,8 @@ void open_everything(Game& g);
 void keep_alive(Game& g);
 // A talk, a scene, a fade or an announcement has hold of the game.
 bool held(const Game& g);
+// What it is, and where a talk stands, for whoever reads the report.
+std::string held_by(const Game& g);
 // He is alone with the game: steps until nothing holds it (at most `most`
 // frames, tapping Start when a talk can be skipped). False: it never let go.
 bool wait_free(Game& g, int most = 1500);
@@ -76,6 +78,9 @@ Asked& asked();
 void note_sounds(Game& g);
 void check_asked(Game& g, const Asked& a, const Tell& tell);
 void check_same_twice(Game& g, int room, const Tell& tell);
+// A talk or a scene that begins as he comes in must let him go again, whether
+// Start is never pressed or pressed at any moment of it.
+void check_talks(Game& g, int room, const Speed& s, const Tell& tell);
 
 // Openings in a room's edge wide enough for him.
 struct Opening { int dir_x = 0, dir_y = 0, from = 0, to = 0; };  // px along the edge

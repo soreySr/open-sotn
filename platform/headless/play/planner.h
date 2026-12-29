@@ -8,6 +8,7 @@
 // the buttons in the real one.
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <vector>
 
 #include "requiem/game.h"
@@ -50,6 +51,9 @@ class Search {
   std::vector<uint16_t> pads(int end) const;
   // His middle, by frame, along the same way (to see that he keeps to it).
   std::vector<std::pair<int, int>> path(int end) const;
+  // Where on that way he is moved further in one frame than he can go (pushed
+  // out of a wall, say), and in what shape.
+  std::string leaps(int end) const;
   int places() const { return int(nodes_.size()); }
   const Player& place(int k) const { return nodes_[size_t(k)].p; }
   // By place: whether some way on from it leads out of the room.

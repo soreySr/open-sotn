@@ -406,6 +406,38 @@ void check_things(Game& g, int room, const Speed& speed, const Tell& tell) {
   if (breakables) tell({Finding::Done, "breakables", r.id, 0, 0, breakables, ""});
 }
 
+void check_talks(Game& g, int room, const Speed& speed, const Tell& tell) {
+  start_fresh(g);
+  const Room r = g.world_room(room);
+  std::vector<int> sides;
+  for (const Opening& o : openings(r)) if (o.dir_x && leads_on(g, r, o) && Reach::known().here(room, o.dir_x < 0 ? 8 : r.pixel_width() - 8, (o.from + o.to) / 2)) sides.push_back(o.dir_x * 100000 + std::max(o.to - 26, o.from + 24));
+  int good = 0;
+  for (const int side : sides) {
+    const bool left = side < 0;
+    const int x = left ? 12 : r.pixel_width() - 12, y = left ? side + 100000 : side - 100000;
+    std::string bad;
+    // -1: Start is never pressed. A door walks him in, and is no talk.
+    for (const int press : speed.quick ? std::vector<int>{-1, 40} : std::vector<int>{-1, 5, 20, 40, 90, 200, 400, 700, 1200, 2000, 3500}) {
+      if (!set_down(g, room, x, y, false) || g.librarian().here) break;
+      const auto talks = [&] { return g.dialogue().active || g.maria_scene().active() || g.clock_meeting().active() || g.hip_meeting().active() || g.chapel_meeting().active() || g.richter_scene().active(); };
+      int k = 0;
+      for (; k < 60 && !talks() && g.room_index() == room; ++k) { keep_alive(g); g.step(InputFrame{}); }
+      if (!talks()) break;
+      int free = 0;
+      for (k = 0; k < 18000 && free < 30 && !g.ending() && !g.front_end_active(); ++k) {
+        keep_alive(g);
+        g.step(InputFrame{uint16_t(k == press ? BTN_START : g.paused() && k % 40 == 0 ? BTN_START : 0)});
+        free = held(g) ? 0 : free + 1;
+      }
+      if (free >= 30) { ++good; continue; }
+      bad += (bad.empty() ? "" : "; ") + (press < 0 ? std::string("without Start") : "with Start at frame " + std::to_string(press)) + ": " + held_by(g);
+      if (press < 0 || bad.size() > 900) break;
+    }
+    if (!bad.empty()) tell({Finding::Fault, "talks", r.id, x, y, 1, "the talk that begins here never lets him go (five minutes): " + bad});
+  }
+  if (good) tell({Finding::Done, "talks", r.id, 0, 0, good, ""});
+}
+
 void check_same_twice(Game& g, int room, const Tell& tell) {
   uint64_t end[2] = {};
   start_fresh(g);

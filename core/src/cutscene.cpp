@@ -476,6 +476,7 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
       case OP_RESET:
         flags = 0;
         skip = false;
+        box_opened = false;
         continue;
       case OP_CLEAR_FLAG:
         flags &= ~(1u << d.byte(pc++));
@@ -484,9 +485,9 @@ void Dialogue::run_script(const CutsceneData& d, uint32_t& flags) {
         return;
       case OP_WAIT_FOR_FLAG_RESET: {
         const int bit = d.byte(pc);
-        // (The original's rule, which the open box follows, is to wait until
-        // the flag is set and leave it so.)
-        if (((flags >> bit) & 1) != uint32_t(open_box)) { pc = at; return; }
+        // (Named for a reset, but every stage's copy waits until the flag is
+        // set, as the op above does, and leaves it so.)
+        if (!((flags >> bit) & 1)) { pc = at; return; }
         ++pc;
         continue;
       }
@@ -524,7 +525,8 @@ void Dialogue::update(const CutsceneData& d, uint32_t& flags, bool skip_pressed)
   if (voice_wait > 0) --voice_wait;
   else if (voice_left > 0) --voice_left;
   if (has_events) run_events(d, flags);
-  if (skip_pressed && !skip && step >= 1 && step < 7) {
+  box_opened |= box != 0;
+  if (skip_pressed && !skip && box_opened && step >= 1 && step < 7) {
     // CutsceneSkip: the box goes, the music stops, the rest runs at once.
     skip = true;
     box = 0;

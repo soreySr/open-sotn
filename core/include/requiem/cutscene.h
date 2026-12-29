@@ -121,6 +121,7 @@ struct Dialogue {
   int step = 0, step_s = 0, timer = 0;
   uint32_t pc = 0;               // the script's next byte
   bool skip = false;
+  bool box_opened = false;       // Start skips nothing before a box has opened (the actors aren't in their places)
   // The event timeline.
   bool has_events = false;
   uint32_t ev = 0;

@@ -167,13 +167,13 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
   std::vector<Job> jobs;
   if (o.route) jobs.push_back({-1, 0});
   if (o.rooms)
-    for (int check = 0; check < 5; ++check)
+    for (int check = 0; check < 6; ++check)
       for (int k = 0; k < g.room_count(); ++k) {
         const Room& r = g.world_room(k);
         if (!o.only.empty() && r.id != o.only && r.stage != o.only) continue;
         jobs.push_back({check, k});
       }
-  static const char* const kChecks[] = {"camera", "doors", "things", "same twice", "traps"};
+  static const char* const kChecks[] = {"camera", "doors", "things", "same twice", "traps", "talks"};
   const auto name = [&](const Job& j) { return j.check < 0 ? std::string("the route") : std::string(kChecks[j.check]); };
 
   std::vector<Finding> all;
@@ -184,6 +184,7 @@ int play(const std::function<bool(Game&)>& load, const PlayOptions& o, std::stri
     if (j.check == 1) return check_doors(game, j.room, o.speed, tell);
     if (j.check == 4) return check_traps(game, j.room, o.speed, tell);
     if (j.check == 2) return check_things(game, j.room, o.speed, tell);
+    if (j.check == 5) return check_talks(game, j.room, o.speed, tell);
     check_same_twice(game, j.room, tell);
   };
   Finding f;

@@ -1048,6 +1048,44 @@ static void test_maria_scene() {
   CHECK(d.step == RedDoor::Opening && !d.controls_player(), "the actor's door doesn't steer the player");
 }
 
+// The Laboratory's meeting with a made-up script: the talk waits until Maria
+// stands in her place (order 24: until the flag is set, and it stays set) and
+// lets him go again, whether Start is pressed or not, and whenever it is.
+static void test_laboratory_talk_lets_go() {
+  CutsceneData d;
+  const uint32_t script = 0x80181000, events = 0x80181100;
+  std::vector<uint8_t> t = {21, 12, 0x81, 1, 0, 0,        // SET_EVENTS
+                            17, 2, 24, 0, 24, 1,          // the door; until she is in place, and past the door
+                            7, 60, 148, 2, 2, 'H', 'i', 8};  // a box, and away
+  for (uint8_t f = 3; f < 12; ++f) t.insert(t.end(), {3, 20, 17, f});  // her poses, and off
+  t.insert(t.end(), {24, 12, 17, 13, 23, 0});             // gone: he may go
+  d.segments.push_back({script, t});
+  d.segments.push_back({events, {0, 1, 0, 1, 0x4D, 0, 0, 0, 0, 0, 1, 0, 2, 0x4C, 0, 0, 8, 3, 0xFF, 0xFF}});
+  d.scripts.push_back(script);
+  d.speakers.push_back({0x258, 0x1A1, {}});
+  d.sweep.assign(72, 40);
+  d.anims.assign(11, std::vector<uint8_t>{2, 5, 2, 6, 0, 0});
+  std::string grid = "################\n";
+  for (int i = 0; i < 9; ++i) grid += i == 7 ? "#.............P#\n" : "#..............#\n";
+  grid += "################\n################\n";
+  Room r = make_room(grid.c_str());
+  r.stage = "nz0";
+  r.objects.push_back({"cutscene", 128, 128, 0});
+  for (const int press : {-1, 2, 5, 20, 60, 90, 120, 150, 200, 300}) {
+    Game g;
+    g.set_cutscene("nz0", d);
+    g.set_world({r}, 0);
+    int k = 0, in_place = -1, first_pose = -1;
+    for (; k < 3000 && (k < 5 || g.dialogue().active || g.maria_scene().active()); ++k) {
+      g.step(InputFrame{uint16_t(k == press ? BTN_START : 0)});
+      if (in_place < 0 && g.maria_scene().step >= 5) in_place = k;
+      if (first_pose < 0 && (g.cutscene_flags() & 8)) first_pose = k;
+    }
+    CHECK(k < 3000 && g.castle_flags().met_maria, "Start at %d: he is let go (%d frames, Maria at step %d)", press, k, g.maria_scene().step);
+    if (press < 0) CHECK(in_place > 0 && first_pose > in_place, "the talk waits for her (%d, %d)", in_place, first_pose);
+  }
+}
+
 // The first meeting, in the clock room (clock_meeting.h), with made-up
 // animations: the guide walks him in and lets go, Maria's poses follow the
 // script's flags, and she runs, leaps and is gone.
@@ -8113,6 +8151,7 @@ int main() {
   test_warp_room();
   test_doppelganger(have_tables);
   test_maria_scene();
+  test_laboratory_talk_lets_go();
   test_clock_meeting();
   test_cutscene_places();
   test_chapel_meeting();
