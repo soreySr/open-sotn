@@ -314,9 +314,9 @@ void draw_block(Framebuffer& fb, const DopBlock& b, int cam_x, int cam_y) {
     draw_sprite(fb, g_sprite_bank->palettes, *set, picture, x, y, SpriteDraw{});
     return;
   }
-  fb.fill_rect(x - 16, y, 32, 16, rgb(118, 112, 104));
-  fb.fill_rect(x - 16, y, 32, 1, rgb(168, 160, 150));
-  fb.fill_rect(x - 16, y + 15, 32, 1, rgb(62, 58, 54));
+  fb.fill_rect(x - 16, y - 8, 32, 16, rgb(118, 112, 104));
+  fb.fill_rect(x - 16, y - 8, 32, 1, rgb(168, 160, 150));
+  fb.fill_rect(x - 16, y + 7, 32, 1, rgb(62, 58, 54));
 }
 }  // namespace
 

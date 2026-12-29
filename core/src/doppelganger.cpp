@@ -55,7 +55,9 @@ constexpr int kNear = 64;            // how near the middle Alucard must come
 constexpr int kHoldFrames = 0x240;   // how long he is held as the door opens
 constexpr int kWalkIn = 0x18;        // the walk in from the door
 constexpr int kWalkInStop = 9;       // the blocks start once this much of it is left
-constexpr int kBlockTop = 0x68;      // where the blocks start falling from
+constexpr int kBlockStart = 0x68;    // where a block's middle hangs before it falls
+constexpr int kBlockHalf = 8;        // half a block's height: it fills one row of tiles
+constexpr int kDoorwayFloor = 160;   // the floor of both doorways, that the lowest block stands on
 constexpr int kBlockShake = 3;       // frames a block shakes before it drops
 constexpr int kDoorShake = 64;       // the first layer's shudder
 constexpr int kDoorCharges = 10;     // the lightning's colour steps (every other frame)
@@ -114,8 +116,8 @@ void DopFight::start_entrance(int player_x) {
     const int n = i & 3;
     const bool right = i >= 4;
     b.x = right ? 0x1F0 : 0x10;
-    b.y = fx_from_int(kBlockTop);
-    b.target = (3 - n) * 16 + 96;
+    b.y = fx_from_int(kBlockStart);
+    b.target = kDoorwayFloor - kBlockHalf - n * 2 * kBlockHalf;
     b.dir = right ? 1 : -1;
   }
 }
@@ -350,8 +352,8 @@ void DopFight::write_solids(Room& room) const {
     Room::Solid s;
     s.x0 = b.x - 16;
     s.x1 = b.x + 16;
-    s.y0 = b.target;
-    s.y1 = b.target + 16;
+    s.y0 = b.target - kBlockHalf;
+    s.y1 = b.target + kBlockHalf;
     s.effects = fx_bits::BLOCK;
     room.solids.push_back(s);
   }

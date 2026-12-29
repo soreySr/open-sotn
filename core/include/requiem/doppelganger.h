@@ -60,9 +60,9 @@ enum Pose : int { P_NONE, P_BODY, P_DYING, P_DISSOLVING };
 // and slides out sideways once the fight is over.
 struct DopBlock {
   int x = 0;           // middle across (room px)
-  fx y = 0, vy = 0;    // top
+  fx y = 0, vy = 0;    // middle down, as its picture is drawn from
   fx slide = 0;        // how far it has slid out
-  int target = 0;      // where its top lands
+  int target = 0;      // where its middle comes to rest
   int dir = 0;         // which way it slides out (-1 left, +1 right)
   int step = 0;        // 0 waiting, 1 shaking, 2 falling, 3 in place, 4 sliding out, 5 gone
   int timer = 0;

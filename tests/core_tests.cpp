@@ -48,6 +48,11 @@
 
 #include "made_disc.h"
 
+namespace rq {  // core/src/render.h
+void set_dop_fight(const DopFight* f, int cam_x, int cam_y);
+void draw_dop_room(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
+}  // namespace rq
+
 using namespace rq;
 
 static int g_failures = 0;
@@ -1361,6 +1366,30 @@ static void test_doppelganger(bool have_tables) {
     changed.insert(changed.end(), f.swaps.begin(), f.swaps.end());
   }
   CHECK(f.enter_step == 3 && changed.size() == 8 && changed.front() == "dop_shut0" && changed.back() == "dop_shut7", "sealed: %d", int(changed.size()));
+  // In place, each doorway is filled from its floor (160) to its ceiling (96),
+  // a tile row to a block: the stones as they are drawn, not only as solids.
+  // A stone's picture is drawn about its middle.
+  Room shut;
+  f.write_solids(shut);
+  CHECK(shut.solids.size() == 8, "a solid for each block: %d", int(shut.solids.size()));
+  constexpr uint32_t kBare = rgb(255, 0, 255);
+  Framebuffer seen(512, 256);
+  seen.clear(kBare);
+  set_dop_fight(&f, 0, 0);
+  draw_dop_room(seen, 0, 0, 0x88, 0x89);  // the blocks alone
+  set_dop_fight(nullptr, 0, 0);
+  for (size_t i = 0; i < f.blocks.size() && i < shut.solids.size(); ++i) {
+    const Room::Solid& s = shut.solids[i];
+    const int top = 144 - int(i & 3) * 16, left = i < 4 ? 0 : 480;
+    CHECK(s.x0 == left && s.x1 == left + 32 && s.y0 == top && s.y1 == top + 16, "block %d stops him at %d-%d", int(i), s.y0, s.y1);
+    CHECK(fx_floor(f.blocks[i].y) == top + 8, "block %d rests at %d", int(i), fx_floor(f.blocks[i].y));
+  }
+  for (int x : {0, 16, 31, 480, 496, 511}) {
+    int first = -1, last = -1;
+    for (int y = 0; y < seen.height(); ++y)
+      if (seen.get(x, y) != kBare) { if (first < 0) first = y; last = y; }
+    CHECK(first == 96 && last == 159, "at %d the stones are seen from %d to %d", x, first, last);
+  }
 }
 
 // The warp rooms (warp_room.h): what coming in opens, the way out and back in.

@@ -3,6 +3,28 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: the Doppelganger's stones in line with the floor
+
+Branch `doppel-stones`, on top of `main-castle` (2a11a01). Importer unchanged (61):
+no new import. From the owner's own play and picture; written without a disc.
+
+- The blocks that shut both doorways (`DopBlock`, `doppelganger.cpp`) rested 8 px too
+  high. The original keeps a block's middle and draws the picture about it; ours took
+  the same number for its top. They now rest with their middles at 152, 136, 120 and
+  104, each filling its row of tiles from the floor (160) up to the ceiling (96).
+- What stops him was right and hasn't moved, nor have the tiles changed under them.
+  Each block falls 8 px further than before, as far as in the original, and slides out
+  level with its row when the fight is over.
+- Stones that shut other fights don't have this fault. The Lesser Demon's walls
+  (`DemonWall`) rest where the original's do. Slogra and Gaibon's (`TwinBlock`) are
+  drawn and stand by the same middle, in whole tile rows; their heights are the
+  disc's, not looked at here. Richter's room has none.
+
+Tests: `test_doppelganger` in `tests/core_tests.cpp`, which the old code fails.
+
+To see with the disc: come in from the left and from the right; both stacks should
+stand on the floor and meet the ceiling, with no line of the doorway left showing.
+
 ## Done 2026-12-29: the warp rooms and their corridors silent
 
 Branch `quiet-warps`, on top of `main-castle` (d957227). Importer unchanged (61).
