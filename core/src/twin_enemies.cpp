@@ -372,10 +372,11 @@ void update_ground(Enemy& e, EnemyContext& c) {
         case 0:  // held: the game puts it under the flyer
           e.vx = e.vy = 0;
           e.frame = P_HURT;
-          if (!L.lifting && !L.carrying) sub(e, 1);
+          if (!L.lifting) sub(e, 1);
           break;
-        case 1:  // dropped: it plunges, weapon down, and stomps
+        case 1:  // the climb over, it points its weapon down; dropped, it plunges and stomps
           e.frame = P_PLUNGE;
+          if (L.carrying) break;  // still held while the flyer takes aim
           move(e);
           e.vy += FALL;
           if (py(e) >= a.floor_y) {
@@ -747,19 +748,19 @@ void update_flyer(Enemy& e, EnemyContext& c) {
           }
           break;
         }
-        case 2:  // lift it to the ceiling
+        case 2:  // lift it to the top of the screen (the room goes on far above that)
           e.frame = ((e.age >> 3) & 1) ? F_CARRY : F_FLAP;
           if ((e.age % 24) == 0) sound(c, e, sfx::WING_FLAP_B);
           move(e);
           e.vy = std::max(e.vy - FLY_ACCEL, LIFT_MAX);
           L.lifting = L.carrying = true;
-          if (py(e) < a.ceiling_y) {
+          if (py(e) - c.cam_y < LIFT_TOP) {
             e.vx = e.vy = 0;
             e.timer = AIM_TIME;
             sub(e, 3);
           }
           break;
-        case 3:  // follow the player along the ceiling
+        case 3:  // follow the player along the top of the screen
           e.frame = ((e.age >> 3) & 1) ? F_CARRY : F_FLAP;
           if ((e.age % 24) == 0) sound(c, e, sfx::WING_FLAP_B);
           e.vx += player_left(e, c) ? -FLY_ACCEL : FLY_ACCEL;
@@ -987,6 +988,19 @@ void update_twin_entity(Enemy& e, EnemyContext& c) {
     case EnemyKind::TwinFlyerBigShot: update_flyer_shot(e, c, true); break;
     case EnemyKind::TwinTrail: update_trail(e); break;
     default: break;
+  }
+}
+
+void keep_twins_in_view(std::vector<Enemy>& enemies, TwinLink& link, int cam_y) {
+  // The lift ends within one frame's climb of its row.
+  const int highest = cam_y + LIFT_TOP + fx_floor(LIFT_MAX);
+  for (Enemy& e : enemies) {
+    if (e.gone || e.kind != EnemyKind::TwinFlyer || e.step == FS_LEAVE || py(e) >= highest) continue;
+    set_py(e, highest);
+    if (!link.carrying) continue;
+    link.carry_y = e.y + fx_from_int(CARRY_BELOW);
+    for (Enemy& held : enemies)
+      if (!held.gone && held.kind == EnemyKind::TwinGround) held.y = link.carry_y;
   }
 }
 

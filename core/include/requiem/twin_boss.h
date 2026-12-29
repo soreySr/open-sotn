@@ -10,7 +10,7 @@
 //     its music.
 //   - The ground boss paces at a distance, thrusts its weapon or fires a
 //     shot from it, and when struck is knocked up into the air. While it is
-//     falling, the flyer may swoop in, carry it to the ceiling, follow the
+//     falling, the flyer may swoop in, carry it to the top of the screen, follow the
 //     player and drop it in a stomp that shakes the room. Below a quarter
 //     of its HP it loses its weapon and fights bare-handed.
 //   - The flyer swoops toward the player, strafes with small shots, lands
@@ -55,7 +55,6 @@ struct TwinArena {
   int ground_min_x = 64, ground_max_x = 896;
   int floor_y = 416;                       // the ground boss's centre when standing
   int flyer_min_x = 96, flyer_max_x = 784, flyer_max_y = 420;
-  int ceiling_y = 16;                      // the flyer stops lifting here
   int ground_start_x = 640, ground_start_y = 416;
   int flyer_start_x = 672, flyer_start_y = 352;
   int close_min_x = 24, close_max_x = 968; // the player inside: the room shuts
@@ -143,6 +142,7 @@ constexpr fx SMALL_SHOT = FX(2.5), BIG_SHOT = FX(3.5);
 constexpr fx GRAB_ACCEL = FX(0.5), GRAB_MAX = FX(3.5);
 constexpr int CARRY_BELOW = 28;            // the ground boss hangs this far under it
 constexpr fx LIFT_MAX = FX(-2.0);
+constexpr int LIFT_TOP = 16;               // it stops lifting above this row of the SCREEN, not of the room
 constexpr int AIM_TIME = 96;
 constexpr int RAGE_CYCLES = 6;
 // The first meeting
@@ -167,5 +167,9 @@ struct Enemy;
 struct EnemyContext;
 // One frame of a twin entity (EnemyKind::TwinGround .. TwinTrail).
 void update_twin_entity(Enemy& e, EnemyContext& c);
+// Once the camera has moved for the frame: a flyer above the row where its
+// lift stops comes down to it, with what it carries, so that neither is out
+// of sight over the top of the picture. (Not when they leave for good.)
+void keep_twins_in_view(std::vector<Enemy>& enemies, TwinLink& link, int cam_y);
 
 }  // namespace rq

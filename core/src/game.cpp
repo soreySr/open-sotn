@@ -2566,7 +2566,6 @@ void Game::start_twin_meeting(int object) {
   a.ground_min_x = a.flyer_min_x = left + 16;
   a.ground_max_x = a.flyer_max_x = right - 16;
   a.flyer_max_y = a.floor_y + 4;
-  a.ceiling_y = 16;
   twin_.start_meeting(a);
   const EnemyDefs builtin = builtin_enemy_defs();
   auto def = [&](const char* name) -> const EnemyDef& {
@@ -4262,6 +4261,7 @@ void Game::step_rest(bool is_bat, bool sitting) {
   apply_camera_locks();
   update_camera(snap_camera_);
   snap_camera_ = false;
+  if (twin_.active) keep_twins_in_view(enemies_, twin_.link, cam_y_);
   // Screen-space scenery follows the picture by its parallax.
   if (room_changes_ == room_before) {
     bg_blocks_.scroll(old_scenery_x - scenery_x(), old_cam_y - cam_y_);

@@ -101,3 +101,6 @@ endif()
 
 # The hand-made example pack in content/packs is loaded by the pack tests.
 target_compile_definitions(requiem_core_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
+add_executable(requiem_twin_flight_tests twin_flight_tests.cpp)
+target_link_libraries(requiem_twin_flight_tests PRIVATE requiem_core)
+add_test(NAME twin_flight_tests COMMAND requiem_twin_flight_tests)
