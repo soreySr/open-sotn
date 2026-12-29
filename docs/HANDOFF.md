@@ -3,6 +3,49 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-29: enemies unhurt by a shield, and how often holy water burns
+
+Branch `shield-holy-water`, on top of `main-castle` (fc913b0). No importer
+change, nothing new from the disc. From the user's own play; written and tested
+without a disc.
+
+- **Shields** (`game.cpp`, `resolve_combat`). A raised shield struck whatever it
+  met for 1: the enemy flashed, froze for the shield's stun, cried or was knocked
+  back, a blow was heard, and one with 1 HP left died. In the original a shield
+  meets only what is marked as stopped by one, so an enemy's body is passed over.
+  Now it strikes only shots (`breaks_on_shield` in `shield.cpp`, a list of kinds:
+  add a new enemy's shot there). An enemy, a part of it, a weapon in its hand, a
+  boss or a jar is left as it is; a blow that is stopped gives the clang alone.
+  As before: the Alucard Shield with its power on strikes, the Shield Rod's
+  spells, and what the Iron, Herald and Fire Shields do (the lightning still
+  answers every blow the Iron Shield stops).
+- **Holy water** (`subweapons.cpp`). The vial, its four flames and the daggers all
+  hit through one of an enemy's waits, so with the table's 32 frames only one of
+  them could burn it at a time. In the original each piece takes one of four
+  numbers, the least used (`func_80118894`), and an enemy waits out each number
+  apart. Ours do so now (`SubShot::slot`, shared with the axe and the others,
+  which had it already). Hits on an enemy that stands in it: 3 before, 9 now, and
+  9 by the original's rules (each flame 2, the vial 1).
+- **Also as in the original, found on the way:** the four flames burn on the spot
+  where the vial broke (they stood in a row, 12 px apart: a guess of ours); the
+  broken vial still hits for its last 20 frames; it lands on the floor's surface,
+  not up to 4 px into it; a flame hits from its first frame, 16 times.
+- **The same cause elsewhere:** three daggers thrown quickly could lose a hit; mended
+  with it. The axe, cross, bible, stone, vibhuti and agunea never had it. Nor
+  does Richter's holy water, which hurts Alucard: his own safe moment decides.
+
+Tests: `test_holy_water_hits` in `tests/core_tests.cpp`, `test_enemies_unhurt` in
+`tests/shield_tests.cpp`. Both fail on the code before.
+
+Not settled without the disc: whether some shot is missing from the list (it would
+be stopped with a clang, and not broken).
+
+To look at on the phone:
+1. Hold a shield against a skeleton, an axe knight and a boss: the clang, no flash,
+   no stagger. Bones, axes and fireballs still break on it.
+2. Holy water under a big enemy, with the Spirit Orb on: about nine numbers.
+3. The flames: one fire of four, on the floor, where the vial broke.
+
 ## Done 2026-12-29: what the cursor is on, in the file menus
 
 Branch `file-cursor`, on top of `main-castle` (4da6f8d). The importer's version

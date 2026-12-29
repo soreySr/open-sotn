@@ -619,9 +619,9 @@ struct Enemy {
   int stun = 0;           // frames frozen by the weapon that hit it
   int stagger = 0;        // the test walker's knockback
   // Per attacker, the frames before it can hit again: 0 the right hand's
-  // swing, 1 the bat's fireball, 2 a touch, 3 the dagger, holy water and
-  // stopwatch, 4 the shield, 5 the left hand's swing, 6-9 what weapons throw
-  // off, 10-13 the other sub-weapons and spells (hand_shots.h).
+  // swing, 1 the bat's fireball, 2 a touch, 3 nothing now, 4 the shield, 5
+  // the left hand's swing, 6-9 what weapons throw off, 10-13 the sub-weapons
+  // and spells, by turns (subweapons.h, hand_shots.h).
   std::array<int, 18> immune_for{};  // (14-17: a familiar's)
   uint32_t serial = 0;    // names it for what aims at it (0: not named yet)
   uint32_t last_swing = 0;

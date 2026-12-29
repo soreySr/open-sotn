@@ -308,6 +308,59 @@ static void test_alucard() {
   }
 }
 
+// An enemy met with a shield is not hurt by it and doesn't act so: its touch is
+// stopped with the clang, and nothing else happens to it, whatever the shield.
+static void test_enemies_unhurt() {
+  struct Case { EnemyKind kind; int box, damage; bool clangs; };
+  for (const int item : {5, item::IRON_SHIELD, item::HERALD_SHIELD, item::FIRE_SHIELD, item::ALUCARD_SHIELD})
+    for (const Case& k : {Case{EnemyKind::Dummy, 3, 8, true}, {EnemyKind::Dummy, 7, 8, true}, {EnemyKind::Dummy, 19, 8, true},
+                          {EnemyKind::Dummy, 2, 0, false}, {EnemyKind::Walker, 3, 8, true}, {EnemyKind::Walker, 3, 0, false}}) {
+      Guarding t(item);
+      t.g.spawn_enemy(k.kind, t.guard.x, t.guard.y);
+      const size_t who = t.g.enemies().size() - 1;
+      const int hp = t.g.status().hp;
+      const uint32_t before = t.g.hits_landed();
+      bool clang = false, cry = false;
+      for (int f = 0; f < 60; ++f) {
+        t.guard = t.g.shield().hitbox(t.g.player(), *t.g.weapons());
+        Enemy& e = const_cast<Enemy&>(t.g.enemies()[who]);
+        if (!f) { e.hp = e.max_hp = 1; e.flags |= eflag::BLOOD; }
+        e.half_w = 3; e.half_h = 6; e.off_y = e.off_back = 0;
+        e.hitbox_state = k.box; e.contact_damage = k.damage;
+        e.x = fx_from_int(t.guard.x + t.guard.w - 1);
+        e.y = fx_from_int(t.guard.y + t.guard.h / 2);
+        t.hold(1);
+        const Enemy& now = t.g.enemies()[who];
+        CHECK(now.hp == 1 && !now.defeated && !now.gone, "it lives (shield %d, box %d, frame %d)", item, k.box, f);
+        CHECK(!now.flash && !now.stun && !now.stagger && !now.hits && !(now.hit_flags & 0x1F), "it doesn't act hurt (shield %d, box %d, frame %d)", item, k.box, f);
+        for (int s : t.g.take_sound_events_with_levels()) {
+          clang |= (s & 0xFFFF) == sfx::METAL_CLANG_E;
+          cry |= (s & 0xFFFF) == sfx::WEAPON_HIT_A || (s & 0xFFFF) == sfx::WEAPON_STAB_B;
+        }
+        if (now.defeated || now.gone) break;
+      }
+      CHECK(t.g.hits_landed() == before && !cry, "no hit counted or heard (shield %d, box %d)", item, k.box);
+      CHECK(clang == k.clangs && (t.g.blocks() > 0) == k.clangs, "the clang alone, when it meant to touch him (shield %d, box %d)", item, k.box);
+      CHECK(t.g.status().hp == hp, "and he isn't hurt");
+    }
+  // What it lets fly still goes to pieces on the shield.
+  for (EnemyKind shot : {EnemyKind::Fireball, EnemyKind::SkeletonBone, EnemyKind::KnightAxe, EnemyKind::HarpyFlame}) {
+    Guarding t(5);
+    t.g.spawn_enemy(EnemyKind::Dummy, t.guard.x, t.guard.y);
+    Enemy& e = const_cast<Enemy&>(t.g.enemies().back());
+    e.kind = shot;
+    e.half_w = 3; e.half_h = 6; e.hitbox_state = 3; e.hp = e.max_hp = 1; e.contact_damage = 8; e.stun = 2;
+    e.step = 1;
+    e.x = fx_from_int(t.guard.x + t.guard.w / 2);
+    e.y = fx_from_int(t.guard.y + t.guard.h / 2);
+    t.hold(1);
+    CHECK(t.g.enemies().empty() || t.g.enemies()[0].defeated || t.g.enemies()[0].gone, "a shot is broken (%s)", enemy_kind_name(shot));
+  }
+  for (EnemyKind k : {EnemyKind::AxeKnight, EnemyKind::Ghost, EnemyKind::GiantPart, EnemyKind::Richter, EnemyKind::Hippogryph,
+                      EnemyKind::ScyllaWolf, EnemyKind::Container, EnemyKind::Doppelganger})
+    CHECK(!breaks_on_shield(k), "%s is no shot", enemy_kind_name(k));
+}
+
 // None of the pictures is in the state: the same with the disc's numbers and without.
 static void test_pictures_apart() {
   for (int item : {item::IRON_SHIELD, item::HERALD_SHIELD, item::FIRE_SHIELD}) {
@@ -340,6 +393,7 @@ int main() {
   test_herald();
   test_fire();
   test_alucard();
+  test_enemies_unhurt();
   test_pictures_apart();
   if (g_failures) std::printf("%d failures\n", g_failures);
   else std::printf("all shield tests passed\n");

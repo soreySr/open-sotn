@@ -6,8 +6,10 @@
 //   playing animations from its weapon file (weapons.h, `wanim`): raising
 //   it (10 standing, 11 crouching), holding it (0 standing, 1 crouching, or
 //   one following the player's walk, turn or jump), lowering it (12, 13).
-// - While up, its hitbox attacks for 1. A projectile that touches it is hit
-//   and, like any hit, destroyed: that is the whole of the original's block.
+// - While up, its hitbox meets only what is marked as stopped by a shield: a
+//   projectile that touches it is hit and destroyed, and that is the whole of
+//   the original's block. An enemy's body it passes over: no hurt, no flash,
+//   no stagger. Here the shots are told by their kind (breaks_on_shield()).
 // - A hit while guarding knocks the shield away: it flies up off his
 //   current speed, spinning, falls and blinks out.
 //
@@ -19,12 +21,13 @@
 // no damage, a recoil, the enemy kept from touching again for a moment. One
 // whose box lies mostly on his body hurts him as usual and knocks the shield
 // away (a big enemy or a blow from behind). See block_share().
+// The enemy isn't hurt by it and doesn't act so (the owner's word, Dec 29 2026).
 // TODO(verify): the tuning of the melee block is guesswork, to be tried in
-// play: the recoil, the pause before the same enemy can touch again, and
-// whether the shield's own 1-point hits should still land on blocked foes.
+// play: the recoil, the pause before the same enemy can touch again.
 #include <cstdint>
 
 #include "requiem/combat.h"
+#include "requiem/enemy.h"
 #include "requiem/fixed.h"
 #include "requiem/weapons.h"
 
@@ -51,6 +54,10 @@ struct BlockShare {
   bool blocked() const { return shield > 0 && shield >= body; }
 };
 BlockShare block_share(const Rect& attack, const Rect& shield, const Rect& body);
+
+// What an enemy has let fly, that goes to pieces on a raised shield. Not the
+// enemy, a part of it or a weapon in its hand.
+bool breaks_on_shield(EnemyKind k);
 
 struct ShieldState {
   enum class Phase : uint8_t { Off, Raise, Hold, Lower, Flying };

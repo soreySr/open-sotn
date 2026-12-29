@@ -17,6 +17,36 @@ BlockShare block_share(const Rect& attack, const Rect& shield, const Rect& body)
   return BlockShare{area(attack, shield), area(attack, body)};
 }
 
+bool breaks_on_shield(EnemyKind k) {
+  using K = EnemyKind;
+  switch (k) {
+    // The entrance, the laboratory, the gallery.
+    case K::Fireball: case K::WaterBlast: case K::SkeletonBone: case K::KnightAxe: case K::Spit:
+    case K::TwinGroundShot: case K::TwinFlyerShot: case K::TwinFlyerBigShot: case K::SlingerRib: case K::SkelerangRang:
+    case K::OuijaPiece: case K::RoseSeed: case K::RoseSpore: case K::CtulhuFireball: case K::CtulhuShockwave:
+    case K::DiploFireball: case K::WraithHook: case K::SpoutJet:
+    // The Outer Wall, the library, the Clock Tower.
+    case K::ThrownSpear: case K::BoneArcherArrow: case K::MusketShot: case K::ApeBarrel: case K::ArmorLordFlame:
+    case K::DopKnife: case K::BookSpell: case K::CorpseweedSpit: case K::DemonSpit: case K::DemonBlast:
+    case K::HarpyDagger: case K::HarpyFlame: case K::KaraFeatherShot: case K::KaraOrb: case K::KaraRaven:
+    // The caverns, the chapel, the keep.
+    case K::FishheadFireball: case K::FishheadBubble: case K::FishheadFlame: case K::FrozenShadeCrystal:
+    case K::FrozenShadeIcicle: case K::FrozenShadeIcicleTip: case K::ScyllaBlade: case K::ScyllaSkull: case K::ScyllaOrb:
+    case K::ScyllaRock: case K::SuccubusPetal: case K::SuccubusBall: case K::BonePillarFire: case K::HipFire:
+    case K::HipEgg: case K::RicArm:
+    // The mine, the catacombs.
+    case K::GremlinFire: case K::SalemWitchCurse: case K::SalemWitchBolt: case K::VenusDart: case K::WereskeletonBone:
+    case K::BoneArkShot: case K::LossothFireball: case K::LossothFire: case K::HellfireBolt: case K::HellfirePillar:
+    case K::CerberusFire: case K::GranfaloonLaser: case K::GranfaloonDart:
+    // The Colosseum, Olrox's Quarters.
+    case K::BladeMasterFire: case K::ParanthropusBone: case K::OlroxSkull: case K::OlroxBolt: case K::OlroxFire:
+    case K::MinotaurBreath: case K::WerewolfWave:
+      return true;
+    default:
+      return false;
+  }
+}
+
 int shield_hold_index(const Player& p) {
   // The original picks by Alucard's animation number: his walk's poses (7-13),
   // settling after a walk or run (14, 15), turning in the air (24, 25) and

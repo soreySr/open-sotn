@@ -1798,7 +1798,7 @@ static void test_subweapons() {
   t.defs[3] = {1, 3, 0x20, 3, 32, 8, 188, 27, 1, 11};
   std::string grid3 = "################\n";
   for (int i = 0; i < 6; ++i) grid3 += "#..............#\n";
-  grid3 += "#....P...E.....#\n################\n";
+  grid3 += "#....P..E......#\n################\n";
   Game w;
   w.set_room(make_room(grid3.c_str()));
   w.set_subweapon_table(t);
@@ -1840,6 +1840,127 @@ static void test_subweapons() {
   int f = 0;
   while (h.subweapons().time_stop && f < 1000) { h.step(InputFrame{}); ++f; }
   CHECK(!h.subweapons().time_stop && f > 200, "time runs again (%d frames later)", f);
+}
+
+// How often holy water burns what stands in it. In the original
+// (sotn-decomp: HitDetection, func_80118894) every piece hits by a number of its
+// own, and an enemy struck is safe from that number only: with the table's 32
+// frames, twice from each of the four flames (alight 63 frames, hitting on one
+// in four) and once from the vial. All four burn where the vial broke.
+static void test_holy_water_hits() {
+  SubweaponTable t;
+  t.defs[1] = {5, 1, 0x1040, 3, 4, 4, 93, 3, 132, 0};
+  t.defs[3] = {1, 3, 0x20, 3, 32, 8, 188, 27, 1, 11};
+  t.loaded = true;
+  auto setup = [&](Game& g, const char* last, const char* above = "#..............#") {
+    std::string grid = "################\n";
+    for (int i = 0; i < 6; ++i) grid += std::string(above) + "\n";
+    grid += std::string(last) + "\n################\n";
+    g.set_room(make_room(grid.c_str()));
+    g.set_subweapon_table(t);
+    run(g, 1, BTN_RIGHT);
+    run(g, 10, 0);
+    g.status_mut().hearts = 90;
+  };
+  const int floor = 8 * 16;
+  // Where it lands, first with nobody there.
+  int spot = 0;
+  {
+    Game g;
+    setup(g, "#....P.........#");
+    g.status_mut().subweapon = subweapon::HOLY_WATER;
+    g.step(InputFrame{BTN_UP | BTN_ATTACK});
+    std::map<uint32_t, int> burned;
+    int out = 0;
+    for (int f = 0; f < 160; ++f) {
+      g.step(InputFrame{});
+      int now = 0;
+      for (const SubShot& s : g.subweapons().shots) {
+        if (s.kind == SubShot::Kind::HolyWater && s.step) {
+          spot = px(s.x);
+          CHECK(px(s.y) == floor && s.can_hit, "broken on the floor, it still hits (y %d)", px(s.y));
+        }
+        if (s.kind != SubShot::Kind::Flame) continue;
+        ++now;
+        burned[s.id] += s.can_hit;
+        CHECK(px(s.x) == spot && px(s.y) == floor, "a flame at %d, %d, the vial broke at %d", px(s.x), px(s.y), spot);
+      }
+      out = std::max(out, now);
+    }
+    CHECK(out == 4 && burned.size() == 4, "four flames (%d, %zu)", out, burned.size());
+    for (const auto& [id, n] : burned) CHECK(n == 16, "each hits on 16 frames (%d)", n);
+  }
+  // Somebody standing there the whole time: the hits, one frame at a time.
+  auto hits_on = [&](Game& g, int half_w, int frames, int throws, bool standing) {
+    g.spawn_enemy(EnemyKind::Dummy, spot, floor);
+    const size_t who = g.enemies().size() - 1;
+    Enemy& e = const_cast<Enemy&>(g.enemies()[who]);
+    e.half_w = half_w;
+    e.half_h = 20;
+    e.y = fx_from_int(floor - 20);
+    e.hp = e.max_hp = 9999;
+    e.contact_damage = 0;
+    e.hitbox_state = standing ? 2 : 0;
+    const uint32_t before = g.hits_landed();
+    for (int k = 0; k < throws; ++k) { g.step(InputFrame{BTN_UP | BTN_ATTACK}); g.step(InputFrame{BTN_UP}); }
+    for (int f = 0; f < frames; ++f) {
+      for (const SubShot& s : g.subweapons().shots)
+        if (s.kind == SubShot::Kind::HolyWater && s.step == 1 && s.timer < 0) e.hitbox_state = 2;  // (steps in as the last flame is lit)
+      g.step(InputFrame{});
+    }
+    return int(g.hits_landed() - before);
+  };
+  {
+    Game g;
+    setup(g, "#....P.........#");
+    g.status_mut().subweapon = subweapon::HOLY_WATER;
+    const int n = hits_on(g, 10, 160, 1, true);
+    std::printf("holy water on a standing enemy: %d hits (the original's 9)\n", n);
+    CHECK(n == 9, "nine hits on a standing enemy, as in the original (%d)", n);
+  }
+  {
+    Game g;
+    setup(g, "#....P.........#");
+    g.status_mut().subweapon = subweapon::HOLY_WATER;
+    const int n = hits_on(g, 2, 160, 1, true);
+    CHECK(n == 9, "a narrow one is burned as often (%d)", n);
+  }
+  {  // One who steps in late is still burned by each of the four at once.
+    Game g;
+    setup(g, "#....P.........#");
+    g.status_mut().subweapon = subweapon::HOLY_WATER;
+    const int n = hits_on(g, 10, 160, 1, false);
+    CHECK(n >= 7, "stepping into the four flames (%d hits)", n);
+  }
+  {  // Against a wall it breaks beside it, and burns there.
+    Game g;
+    setup(g, "#.....P#.......#", "#......#.......#");
+    g.status_mut().subweapon = subweapon::HOLY_WATER;
+    g.step(InputFrame{BTN_UP | BTN_ATTACK});
+    bool lit = false;
+    for (int f = 0; f < 90; ++f) {
+      g.step(InputFrame{});
+      for (const SubShot& s : g.subweapons().shots)
+        if (s.kind == SubShot::Kind::Flame) { lit = true; CHECK(px(s.x) < 7 * 16 && px(s.x) >= 6 * 16, "on this side of the wall (%d)", px(s.x)); }
+    }
+    CHECK(lit, "it broke");
+  }
+  {  // Daggers close behind one another: each strikes.
+    Game g;
+    setup(g, "#P.............#");
+    g.status_mut().subweapon = subweapon::DAGGER;
+    spot = 60;
+    const int n = [&] {
+      g.spawn_enemy(EnemyKind::Dummy, spot, floor);
+      Enemy& e = const_cast<Enemy&>(g.enemies().back());
+      e.half_h = 30; e.y = fx_from_int(floor - 30); e.hp = e.max_hp = 9999; e.contact_damage = 0; e.hitbox_state = 2;
+      const uint32_t before = g.hits_landed();
+      for (int k = 0; k < 3; ++k) { g.step(InputFrame{BTN_UP | BTN_ATTACK}); g.step(InputFrame{BTN_UP}); }
+      run(g, 60, 0);
+      return int(g.hits_landed() - before);
+    }();
+    CHECK(n >= 3, "three daggers, three hits (%d)", n);
+  }
 }
 
 // Food and drinks (hand_items.h): a hand's attack button uses what it holds;
@@ -8183,6 +8304,7 @@ int main() {
   test_pack_trapdoor(have_tables);
   test_marble_mechanisms();
   test_subweapons();
+  test_holy_water_hits();
   test_hand_items();
   test_shield();
   test_weapon_powers();
