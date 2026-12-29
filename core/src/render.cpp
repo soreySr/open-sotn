@@ -760,6 +760,21 @@ const uint32_t* layer_tile(const Tileset& ts, int id) {
   return px ? px : ts.tile(id);
 }
 
+// A background that doesn't go along with the room has rows of its own that
+// the original never shows, above and below, and may have no tiles there. Here
+// a high room brings them into the picture (room_edges.h). Such a tile is made
+// from its neighbour on the inner side, mirrored, so that nothing ends in a
+// straight cut; a column that is see-through where they meet has ended by
+// itself and stays so.
+bool blank_tile(const uint32_t* t) { return !t || std::all_of(t, t + 256, [](uint32_t c) { return !(c >> 24); }); }
+std::array<uint32_t, 256> mirrored_tile(const uint32_t* inner, bool above) {
+  std::array<uint32_t, 256> out{};
+  for (int x = 0; x < 16; ++x)
+    if (inner[(above ? 0 : 240) + x] >> 24)
+      for (int y = 0; y < 16; ++y) out[size_t(y * 16 + x)] = inner[(15 - y) * 16 + x];
+  return out;
+}
+
 // Draw a tile layer of w x h tiles scrolled to (scroll_x, scroll_y), the way
 // the original walks its layers: tiles before the layer's start or past its
 // end are simply not drawn, unless the layer wraps every 16 tiles.
@@ -921,8 +936,17 @@ std::vector<uint32_t> flat_background(const Room& room, const TileOf& tile_of) {
   std::vector<uint32_t> px(size_t(w) * size_t(room.bg_height * 16), 0);
   for (int ty = 0; ty < room.bg_height; ++ty)
     for (int tx = 0; tx < room.bg_width; ++tx)
-      if (const uint32_t* t = tile_of(room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)]))
+    {
+      const auto tile = [&](int row) { return tile_of(room.bg[size_t(row) * size_t(room.bg_width) + size_t(tx)]); };
+      const uint32_t* t = tile(ty);
+      // (It stands 4 px up: of its first tiles and its sixteenth nothing was ever shown.)
+      std::array<uint32_t, 256> made;
+      const int inner = ty == 0 ? 1 : ty == 15 ? 14 : -1;
+      if (inner >= 0 && inner < room.bg_height && blank_tile(t) && !blank_tile(tile(inner)))
+        made = mirrored_tile(tile(inner), ty == 0), t = made.data();
+      if (t)
         for (int y = 0; y < 16; ++y) std::copy(t + y * 16, t + y * 16 + 16, px.begin() + std::ptrdiff_t((ty * 16 + y) * w + tx * 16));
+    }
   return px;
 }
 
@@ -1050,6 +1074,34 @@ void background_scroll(const Room& room, int cam_x, int cam_y, int& bx, int& by)
   if (mode == 4 && room.stage == "rchi") by += 0x80;
   if (rdai && (mode == 5 || mode == 6)) bx += 0x80;
   if (rdai && mode == 6) by = cam_y / 2;
+}
+
+// The tiles a background that moves by itself lacks in its rows never shown
+// (mirrored_tile). bx, by: where it is scrolled to.
+void draw_background_ends(Framebuffer& fb, const Room& room, const Tileset& ts, int bx, int by, const ShadeTiles* shade, int state) {
+  if (room.bg_scroll_mode == 1 || (room.bg_flags & (layer::WRAP_BG | layer::WRAP_WHOLE))) return;
+  int x = 0, first = 0, last = 0;
+  background_scroll(room, 0, 4, x, first);
+  background_scroll(room, 0, std::max(4, room.pixel_height() - 252), x, last);
+  if (state < 0 && (!shade || shade->group.empty())) shade = nullptr;
+  const auto tile = [&](int tx, int ty) -> const uint32_t* {
+    if (ty < 0 || ty >= room.bg_height) return nullptr;
+    const int id = room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)];
+    const uint32_t* px = shade ? shade->tile(id, state, g_group_shades) : nullptr;
+    return px ? px : layer_tile(ts, id);
+  };
+  const auto row = [&](int inner, int ty) {
+    const int y = ty * TILE_SIZE - by;
+    if (y <= -TILE_SIZE || y >= fb.height()) return;
+    for (int tx = std::max(0, bx >> 4); tx < room.bg_width && tx * TILE_SIZE - bx < fb.width(); ++tx) {
+      const uint32_t* from = tile(tx, inner);
+      if (blank_tile(from) || !blank_tile(tile(tx, ty))) continue;
+      blit_tile(fb, mirrored_tile(from, ty < inner).data(), tx * TILE_SIZE - bx, y, room.bg_flags);
+    }
+  };
+  const int top = (first + PLAY_TOP) >> 4, bottom = (last + PLAY_BOTTOM - 1) >> 4;  // the outermost rows of tiles that were shown
+  row(top, top - 1);
+  row(bottom, bottom + 1);
 }
 
 // --- background bushes and trees ------------------------------------------
@@ -1568,10 +1620,13 @@ bool draw_outer_wall_sky(Framebuffer& fb, const Mechanisms::Weather& w) {
   const int top = night ? 0x14 : 0x8E, bottom = night ? 0x4F : 0xB4;
   for (int x = x0; x <= x1; ++x) {
     const int u = (x1 > x0) ? (x - x0) * glow->width() / (x1 - x0 + 1) : 0;
-    for (int y = top; y < bottom; ++y) dot(x, y, glow->get(u, (y - top) * glow->height() / (bottom - top)));
+    for (int y = night ? 0 : top; y < bottom; ++y)  // (the night's reaches the picture's top as it begins)
+      dot(x, y, glow->get(u, std::max(0, y - top) * glow->height() / (bottom - top)));
     if (!night)
       for (int y = 0xB4; y < 0xBC; ++y) dot(x, y, rgb(48, 8, 136));  // the horizon
-    for (int y = 0xB5; y < 0xE3; ++y) dot(x, y, sea->get(across(x - off), y - 0xB5));
+    // The sea ends where the original's picture does; below, it is mirrored.
+    constexpr int kSea = 0xE3 - 0xB5;
+    for (int y = 0; y < fb.height() - 0xB5; ++y) dot(x, 0xB5 + y, sea->get(across(x - off), y < kSea ? y : 2 * kSea - 1 - y));
   }
   if (night)
     if (const Framebuffer* moon = stage_picture("sky_moon", 0x3A))
@@ -1610,12 +1665,12 @@ void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m) {
   if (m.kind == Mechanism::Kind::OwSky) {
     if (draw_outer_wall_sky(fb, w)) return;
     if (w.kind == 1) {
-      band(0x14, 0x4F, rgb(28, 30, 70));  // the clear night's glow, high up
+      band(0, 0x4F, rgb(28, 30, 70));  // the clear night's glow, high up
     } else {
       band(0x8E, 0xB4, rgb(40, 24, 80));
       band(0xB4, 0xBC, rgb(48, 8, 136));  // the horizon
     }
-    band(0xB5, 0xE3, rgb(14, 22, 60));    // the sea
+    band(0xB5, SCREEN_H, rgb(14, 22, 60));  // the sea
     return;
   }
   if (w.kind == 0) {  // the streaks moved this frame, inside the open sky
@@ -2115,6 +2170,11 @@ void draw_ct_clouds(Framebuffer& fb, const Mechanism& m, const ObjectSprites* se
         const double qy[4] = {double(cols[k].y[i]), double(cols[k + 1].y[i]), double(cols[k].y[i + 1]),
                               double(cols[k + 1].y[i + 1])};
         strip(qx, qy, i * 0x20);
+        if (i) continue;
+        // Above the first the original shows no more; on to the picture's
+        // edge, its mirror image.
+        const double up_x[4] = {qx[0], qx[1], qx[0], qx[1]}, up_y[4] = {qy[0], qy[1], qy[0] - 0x20, qy[1] - 0x20};
+        strip(up_x, up_y, 0);
       }
   }
   if (set && 2 < int(set->frames.size()))
@@ -2228,7 +2288,10 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     if (still && g_old_widening && g_hall_shade < 0) draw_bg_extension(fb, bg_extension(room, ts), -bx, -by, room.bg_flags);
     if (still && !g_old_widening)
       draw_wide_background(fb, wide_background(room, ts, fb.width(), room.hall_tiles, g_hall_shade), -bx, -by, room.bg_flags);
-    else draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
+    else {
+      draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
+      draw_background_ends(fb, room, ts, bx, by, room.hall_tiles, g_hall_shade);
+    }
   }
   // Waterfalls behind the room's tiles; the fire behind Cerberus's.
   if (g_falls) draw_cerberus_blaze(fb, *g_falls);

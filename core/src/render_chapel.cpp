@@ -75,6 +75,12 @@ void draw_chapel_sky(Framebuffer& fb, int cam_x) {
       q[2] = {double(x), 228, 0, land->height()};
       q[3] = {double(x + w), 228, w, land->height()};
       shade_quad(fb, land, q, QUAD_OVER);
+      // Below what the original shows, down to the picture's edge: mirrored.
+      q[0] = {double(x), 228, 0, land->height()};
+      q[1] = {double(x + w), 228, w, land->height()};
+      q[2] = {double(x), 264, 0, 0};
+      q[3] = {double(x + w), 264, w, 0};
+      shade_quad(fb, land, q, QUAD_OVER);
     }
   }
   if (!grids.loaded() || !planes.loaded() || !stage_picture_piece("sky_clouds", kCloudPalette, 1)) return;

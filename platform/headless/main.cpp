@@ -44,6 +44,7 @@ struct Options {
   bool check_determinism = false;
   std::string check_map;  // a folder for its save file
   bool list_breakables = false;
+  bool list_bars = false;
   play::PlayOptions play;          // --play: the test player
   bool trace = false;
   std::string csv;        // optional per-frame trace in raw 16.16 units
@@ -106,6 +107,7 @@ void usage() {
       "  --workers N           (with --play) how many processes (default: one for each processor)\n"
       "  --clouds FILE         a picture of the Castle Entrance's still backgrounds, the clouds, as widened\n"
       "                        before and now, at 16:9 and an iPhone's shape (it shows the disc's art)\n"
+      "  --list-bars           list which rooms have black bars above and below, and which fill the picture\n"
       "  --list-breakables     list the breakables of every room that are more than a candle, and what each gives\n"
       "  --check-determinism   run twice, compare state hashes every frame\n"
       "  --front-end DIR       start at the title screen and file menu, saves in DIR\n"
@@ -169,6 +171,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     else if (a == "--workers") o.play.workers = std::atoi(next());
     else if (a == "--clouds") o.clouds = next();
     else if (a == "--list-breakables") o.list_breakables = true;
+    else if (a == "--list-bars") o.list_bars = true;
     else if (a == "--front-end") o.front_end = next();
     else if (a == "--tap-to-start") o.tap = true;
     else if (a == "--logo") o.logo = true;
@@ -301,6 +304,18 @@ int main(int argc, char** argv) {
   if (!setup(game)) return 1;
 
   if (!o.clouds.empty()) return clouds_preview(game, o.clouds) ? 0 : 1;
+
+  if (o.list_bars) {
+    int without = 0;
+    for (int i = 0; i < game.room_count(); ++i) {
+      const Room& r = game.world_room(i);
+      const RoomEnds e = filled_ends(r);
+      without += e.top && e.bottom;
+      std::printf("%s\n", bars_line(r).c_str());
+    }
+    std::printf("%d rooms, %d without any bar\n", game.room_count(), without);
+    return 0;
+  }
 
   if (o.list_breakables) {
     const BreakableList list = list_breakables(game);

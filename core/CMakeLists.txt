@@ -3,6 +3,7 @@ add_library(requiem_core STATIC
   src/font.cpp
   src/room.cpp
   src/collision.cpp
+  src/room_edges.cpp
   src/room_io.cpp
   src/stage_colours.cpp
   src/import_stage_colours.cpp
