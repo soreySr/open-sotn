@@ -1917,6 +1917,35 @@ void draw_mine_wall(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
   if (m.count == 0) draw_sprite(fb, g_sprite_bank->palettes, *set, 2, sx + 9, sy - 31, d);
 }
 
+// The laboratory's lever stands in a base that is part of the room's tiles,
+// so it is drawn just before them (the owner's wish, Dec 29; the original's
+// goes over them). Were there wall all behind it, it would vanish: then it
+// stays in front, and only the tiles at its foot go over it.
+int g_lever_z = -1;  // its priority while the room is drawn; -1 its own
+const Mechanism* cannon_lever() {
+  if (g_mechs)
+    for (const Mechanism& m : g_mechs->list)
+      if (m.kind == Mechanism::Kind::CannonLever && !m.gone) return &m;
+  return nullptr;
+}
+bool wall_behind_lever(const Room& room, const Tileset& ts, const Mechanism& m) {
+  int covered = 0;
+  for (int y = fx_floor(m.y) + m.pic_dy; y < fx_floor(m.y); ++y)
+    for (int x = fx_floor(m.x) - 4; x < fx_floor(m.x) + 4; ++x) {
+      if (x < 0 || y < 0 || x >= room.pixel_width() || y >= room.pixel_height()) continue;
+      const uint32_t* t = layer_tile(ts, room.fg[size_t(y / 16) * size_t(room.width) + size_t(x / 16)]);
+      covered += t && t[(y & 15) * 16 + (x & 15)] >> 24;
+    }
+  return covered > -m.pic_dy * 8 / 2;
+}
+void draw_tiles_at_lever_foot(Framebuffer& fb, const Room& room, const Tileset& ts, const Mechanism& m, int cam_x, int cam_y) {
+  const int x = fx_floor(m.x), top = (fx_floor(m.y) + m.pic_pivot_dy) / 16;
+  for (int ty = std::max(top, 0); ty <= top + 1 && ty < room.height; ++ty)
+    for (int tx = std::max((x - 12) / 16, 0); tx <= (x + 8) / 16 && tx < room.width; ++tx)
+      if (const uint32_t* t = layer_tile(ts, room.fg[size_t(ty) * size_t(room.width) + size_t(tx)]))
+        blit_tile(fb, t, tx * 16 - cam_x, ty * 16 - cam_y, room.fg_flags);
+}
+
 // The mechanisms with priority in [z0, z1).
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
@@ -1946,7 +1975,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       draw_ferry(fb, m, set, cam_x, cam_y, z0, z1);
       continue;
     }
-    if (m.z < z0 || m.z >= z1) continue;
+    if (const int at = m.kind == Mechanism::Kind::CannonLever && g_lever_z >= 0 ? g_lever_z : m.z; at < z0 || at >= z1) continue;
     if (m.kind == Mechanism::Kind::Lift || m.kind == Mechanism::Kind::LiftPiece) {
       draw_lift(fb, m, sx, sy);
       continue;
@@ -2311,6 +2340,9 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
         for (int x = x0; x < fb.width(); x += 0x80) draw_sprite(fb, g_sprite_bank->palettes, *lab, 9, x, y, d);
     }
   }
+  const Mechanism* lever = room.fg.empty() ? nullptr : cannon_lever();
+  const bool lever_on_wall = lever && wall_behind_lever(room, ts, *lever);
+  g_lever_z = lever && !lever_on_wall ? std::min(lever->z, fg_layer_z(room) - 1) : -1;
   // Far scenery up to the bushes, by priority: blocks, pine rows and the
   // distant tree line interleave here.
   for (int z = 0; z < kParallaxZ; ++z) {
@@ -2351,6 +2383,7 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     draw_layer(fb, ts, room.fg, room.width, room.height, cam_x, cam_y, room.fg_flags, room.hall_tiles, g_hall_shade);
   draw_blocks(fb, blocks, sprites, fg_z, kPlayerZ);
   draw_mechanisms(fb, cam_x, cam_y, fg_z, kPlayerZ);
+  if (lever_on_wall) draw_tiles_at_lever_foot(fb, room, ts, *lever, cam_x, cam_y);
   marble_sky(std::max(fg_z, bg_z), kPlayerZ);
   draw_cavern_scenery(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
   draw_catacombs(fb, cam_x, cam_y, std::max(fg_z, bg_z), kPlayerZ);
@@ -2465,10 +2498,8 @@ void draw_coffin_line(Framebuffer& fb, const CoffinTri& l, int g0, int g1, int o
 void draw_save_coffin(Framebuffer& fb, bool front, int cam_x, int cam_y) {
   if (!g_coffin || !g_coffin_data) return;
   if (g_coffin->behind && front) return;
-  // The original places it on its screen (x 0x80, y 0x88) with the camera
-  // at the room's left edge; Requiem keeps it in the room at x 128, y 152
-  // (0x88 with the camera at the bottom of the 256-high room, which the
-  // original's must be with Alucard on the floor). TODO(verify): the height.
+  // The original places it on its screen (x 0x80, y 0x88); Requiem keeps it
+  // in the room, where that is with the original's view (kRoomY).
   const int ox = -cam_x, oy = SaveCoffin::kRoomY - SaveCoffin::kCentreY - cam_y;
   std::vector<const CoffinTri*> order;
   for (const CoffinTri& t : g_coffin->tris)

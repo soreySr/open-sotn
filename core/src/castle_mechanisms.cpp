@@ -22,6 +22,11 @@ using Kind = Mechanism::Kind;
 // The cannon's lever: how far below its middle the point it turns about lies
 // (4 px up from its lower end, in the middle of its foot), and how far it tips.
 constexpr int kLeverFoot = 16, kLeverTips = 0xC0;  // 17 degrees
+// The weights by the Marble Gallery's door: where they hang before the switch
+// is pressed, and where each comes to rest. The later Entrance's own list has
+// the small one somewhere else, and the original moves it here as it appears;
+// everything else about them (the tiles, the stops) goes by these places.
+constexpr struct { int x, up, rest; } kSmallWeight{416, 64, 175}, kTallWeight{384, 112, -16};
 constexpr int kItemDrop = 0x80;          // make_drop: equipment from 0x80
 constexpr int ITEM_POT_ROAST = 0x43, ITEM_TURKEY = 0x45;
 constexpr int kSpecks = 64;              // each door's prims
@@ -88,6 +93,22 @@ Enemy explosion(int x, int y, int params, int z, int scale = 0x100) {
   return e;
 }
 Enemy intense_explosion(int x, int y, int params, int z) { return make_intense_explosion(x, y, params, z); }
+
+// The small weight, down: two tiles of floor in its place.
+void settle_small_weight(Mechanism& m, Room& room) {
+  room.apply_swap("small_weight_step");
+  m.solid_w = 0;  // the tiles take over
+  m.step = 4;
+}
+
+// The tall weight's column: a row of tiles clears for every 16 px it has risen.
+void clear_tall_column(Mechanism& m, Room& room) {
+  const int cleared = std::clamp((kTallWeight.up - fx_floor(m.y)) / 16, 0, 8);
+  if (cleared == m.count && m.timer) return;
+  for (int k = 0; k < 8; ++k) room.apply_swap((k < cleared ? "tall_open" : "tall_shut") + std::to_string(k));
+  m.count = cleared;
+  m.timer = 1;
+}
 
 }  // namespace
 
@@ -524,12 +545,17 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       m.z = 0x5E;
       m.solid_w = m.solid_h = 16;
       m.solid_block = true;
-      if (f.weights) { m.y += fx_from_int(111); m.step = 3; }
+      m.x = m.prev_x = fx_from_int(kSmallWeight.x);
+      m.y = fx_from_int(f.weights ? kSmallWeight.rest : kSmallWeight.up);
+      if (f.weights) settle_small_weight(m, room);
       break;
     case Kind::TallWeight:
       m.frame = 7;
       m.z = 0x5E;
-      if (f.weights) { m.y -= fx_from_int(128); m.step = 3; }
+      m.x = m.prev_x = fx_from_int(kTallWeight.x);
+      m.y = fx_from_int(f.weights ? kTallWeight.rest : kTallWeight.up);
+      if (f.weights) m.step = 3;
+      clear_tall_column(m, room);
       break;
     case Kind::Trapdoor:
       m.frame = 27;
@@ -1404,30 +1430,27 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
           if (f.weights) m.step = 2;
         } else if (m.step == 2) {
           m.y += FX(0.5);
-          if (fx_floor(m.y) >= 175) { m.y = fx_from_int(175); m.step = 3; }
+          if (fx_floor(m.y) >= kSmallWeight.rest) {
+            m.y = fx_from_int(kSmallWeight.rest);
+            m.step = 3;
+            int volume = 0, pan = 0;  // (only the later Entrance's is heard landing)
+            if (room.stage == "np3" && positional_level(sx - cam_x, kSmallWeight.rest - cam_y, volume, pan))
+              sounds.push_back(sfx::START_SLAM_B | volume << 16 | (pan + 9) << 24);
+          }
         } else if (m.step == 3) {
-          room.apply_swap("small_weight_step");
-          m.solid_w = 0;  // the tiles take over
-          m.step = 4;
+          settle_small_weight(m, room);
         }
         if (m.step < 3 && on_box(p, m)) p.y += fx_from_int(1);
         break;
-      case Kind::TallWeight: {
+      case Kind::TallWeight:
         if (m.step == 1) {
           if (f.weights) m.step = 2;
         } else if (m.step == 2) {
           m.y -= FX(0.5);
-          if (fx_floor(m.y) <= -16) { m.y = fx_from_int(-16); m.step = 3; }
-        }
-        // Its column: a tile row clears for every 16 px it has risen.
-        const int cleared = std::clamp((112 - fx_floor(m.y)) / 16, 0, 8);
-        if (cleared != m.count || m.timer == 0) {
-          for (int k = 0; k < 8; ++k) room.apply_swap((k < cleared ? "tall_open" : "tall_shut") + std::to_string(k));
-          m.count = cleared;
-          m.timer = 1;
+          if (fx_floor(m.y) <= kTallWeight.rest) { m.y = fx_from_int(kTallWeight.rest); m.step = 3; }
+          clear_tall_column(m, room);
         }
         break;
-      }
       case Kind::Trapdoor:
         if (m.step == 1) {
           if (touched) { f.trapdoor = true; m.step = 2; }

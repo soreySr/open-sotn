@@ -71,7 +71,10 @@ class SaveCoffin {
   // entering; the panels' trim fading once it settles (group 2).
   static constexpr int kRoomColours = 0x18, kSettledColours = 0x4020;
   static constexpr int kNightmareColours[2] = {0x19, 0x401E};
-  static constexpr int kRoomY = 152;                        // its middle's height in the room (render.cpp)
+  // Its middle's height in the room: the original's view of a room one screen
+  // high starts 4 px down (update_camera). Its foot, 50 below and a little
+  // nearer than its middle, is then at 192, where every save room's floor is.
+  static constexpr int kRoomY = kCentreY + 4;
 
   void reset() { *this = SaveCoffin{}; }
   void start_loaded();  // a game loaded in this room

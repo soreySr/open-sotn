@@ -89,6 +89,41 @@ To look at on the phone: the six flames of an axe armor in the Laboratory (their
 picture and colour), the purple of poison, whether the light of a potion or a
 level gained is now too strong, and the pace of the lights after a boss.
 
+## Done 2026-12-29: the weights by the gallery door, the lever's base, the coffin's foot
+
+Branch `gate-lever-coffin`, on top of `main-castle` (fc913b0). Three faults the
+owner met on the iPhone. Importer unchanged (61): no new import. Written and
+tested without a disc (`tests/gate_tests.cpp`; every test there fails on the old
+code).
+
+- **The weights** (no3_15 and np3_15, the Entrance's room on the Marble Gallery's
+  other side). np3's own list has the small weight in another place; the original
+  moves it to (416, 64) as it appears (`entrance_weights.h`, `STAGE_IS_NO3`),
+  which ours didn't. Its stops are fixed heights, so from the wrong one it jumped
+  on the switch, came back 111 px below where it began, and its picture and the
+  solid tiles it leaves lay in different places. This is an engine fault, not the
+  importer's. Both weights now take the original's places whatever the list says.
+  The tall one is the wall: up 0.5 px a frame, and gone. The small one comes
+  **down** as slowly and becomes the platform outside the door (x 400-431, top at
+  160); that is the original's way, though the owner spoke of it going up.
+- With the switch pressed before, both and their tiles are in place as the room
+  is made, not a frame later, from either side and after a load. The small one is
+  heard landing in np3 (START_SLAM_B), as in the original.
+- **The cannon's lever** is drawn just before the room's tiles, whose base it
+  stands in (`g_lever_z` in render.cpp); the original draws it over them. If the
+  tiles are wall all the way up behind it, it stays in front and only those at
+  its foot go over it. It still tips about its foot.
+- **The save coffin** stood 12 px too low, the gem too: the height was taken from
+  a view 16 px down the room, but a room one screen high is seen from 4
+  (`kRoomY` 140, was 152). All save rooms of the disc are that high with the
+  floor at 192, as is the Northern Channel's, and one constant serves them all.
+
+To see with the disc: where np3's list has the small weight was worked out from
+the original's code, not read; that the lever's base is in the room's front tiles
+and not its background; the coffin in any save room.
+Seen on the way, not changed: np3's heart room switch has another sound in the
+original than no3's (`e_heartroom.h`).
+
 ## Done 2026-12-29: what the cursor is on, in the file menus
 
 Branch `file-cursor`, on top of `main-castle` (4da6f8d). The importer's version
