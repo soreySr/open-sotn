@@ -31,15 +31,38 @@ constexpr int kItemDrop = 0x80;          // make_drop: equipment from 0x80
 constexpr int ITEM_POT_ROAST = 0x43, ITEM_TURKEY = 0x45;
 constexpr int kSpecks = 64;              // each door's prims
 
-// The Outer Wall's background blocks: 12 rows of 10 halfwords (picture
-// set, depth, an unused byte pair, palette, draw flags, blend, flags,
-// where its animation is), and the animations they point into.
+// Background blocks of the stages that list their own: rows of 10
+// halfwords (picture set, depth, the set's texture page shift, palette, draw
+// flags, blend, flags, where its animation is), and the animations they
+// point into.
 const GameTable<uint16_t> kOwBgRows("no1.bg_blocks", 120);
 const GameTable<uint8_t> kOwBgAnims("no1.bg_block_anims", 52);
-constexpr int kOwBgRow = 10;
-uint32_t ow_bg_anim_at(int row) {
-  auto ptr = [](int r) { return uint32_t(kOwBgRows[size_t(r * kOwBgRow + 8)]) | uint32_t(kOwBgRows[size_t(r * kOwBgRow + 9)]) << 16; };
-  return ptr(row) - ptr(0);
+const GameTable<uint16_t> kLibBgRows("lib.bg_blocks", 70);
+const GameTable<uint8_t> kLibBgAnims("lib.bg_block_anims", 44);
+const GameTable<uint16_t> kCtBgRows("nz1.bg_blocks", 60);
+const GameTable<uint8_t> kCtBgAnims("nz1.bg_block_anims", 24);
+struct BlockList {
+  const char* stage;
+  const GameTable<uint16_t>& rows;
+  const GameTable<uint8_t>& anims;
+  static constexpr int kRow = 10;
+  int count() const { return int(rows.size()) / kRow; }
+  int at(int row, int column) const { return rows[size_t(row * kRow + column)]; }
+  uint32_t address(int row) const { return uint32_t(at(row, 8)) | uint32_t(at(row, 9)) << 16; }
+  // The row's animation; null where it leads outside the list (they start
+  // where the lowest address points).
+  const uint8_t* anim(int row) const {
+    uint32_t first = address(0);
+    for (int r = 1; r < count(); ++r) first = std::min(first, address(r));
+    const uint32_t skip = address(row) - first;
+    return rows.loaded() && anims.loaded() && skip < anims.size() ? anims.data() + skip : nullptr;
+  }
+};
+const BlockList kBlockLists[] = {{"no1", kOwBgRows, kOwBgAnims}, {"lib", kLibBgRows, kLibBgAnims}, {"nz1", kCtBgRows, kCtBgAnims}};
+const BlockList* block_list(const std::string& stage) {
+  for (const BlockList& l : kBlockLists)
+    if (stage == l.stage) return &l;
+  return nullptr;
 }
 
 // The Outer Wall's furniture pictures: each one's depth and shade.
@@ -142,7 +165,7 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
       {"ow_lift_gear", Kind::OwLiftGear}, {"mist_door", Kind::MistDoor},
       {"ow_wall", Kind::OwWall}, {"ow_secret_lift", Kind::OwSecretLift},
       {"chair", Kind::Chair}, {"ow_furniture", Kind::OwFurniture}, {"ow_tower_tiles", Kind::OwTowerTiles},
-      {"outer_bg_block", Kind::OwBgBlock},
+      {"outer_bg_block", Kind::StageBlock},
       {"ow_mouse", Kind::OwMouse},
       {"ow_nest", Kind::OwNest},
       {"ow_bird", Kind::OwBird},
@@ -180,6 +203,13 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
   for (const auto& n : kNames)
     if (o.name == n.name) kind = &n.kind;
   if (!kind) return false;
+  if (o.name == "background_block" && room.stage != "cen") {
+    // The stage's own list's, where it has one; a kind it doesn't hold isn't guessed at.
+    static constexpr Kind kListed = Kind::StageBlock;
+    const BlockList* l = block_list(room.stage);
+    if (!l || o.params < 0 || o.params >= l->count() || !l->anim(o.params)) return false;
+    kind = &kListed;
+  }
   const bool crypt = room.stage == "cat";
   if (crypt && *kind == Kind::Lift) {
     static constexpr Kind kCryptLift = Kind::CbLift;
@@ -612,13 +642,16 @@ bool Mechanisms::spawn(const Room::Object& o, int index, Room& room, const Playe
     case Kind::OwTowerTiles:
       room.apply_swap("ow_tower_shut");
       break;
-    case Kind::OwBgBlock: {
-      const int row = std::clamp(m.params, 0, 11);
+    case Kind::StageBlock: {
+      const BlockList* l = block_list(room.stage);
+      if (!l) l = &kBlockLists[0];
+      const int row = std::clamp(m.params, 0, l->count() - 1);
       m.params = row;
-      m.set = kOwBgRows[size_t(row * kOwBgRow)];
-      m.z = kOwBgRows[size_t(row * kOwBgRow + 1)];
-      m.palette = kOwBgRows[size_t(row * kOwBgRow + 3)];
-      m.blend = kOwBgRows[size_t(row * kOwBgRow + 5)];
+      m.hand = int(l - kBlockLists);
+      m.set = l->at(row, 0);
+      m.z = l->at(row, 1);
+      m.palette = l->at(row, 3);
+      m.blend = l->at(row, 5);
       m.frame = 0;
       m.pose = m.pose_timer = 0;
       break;
@@ -1362,11 +1395,9 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
       case Kind::OwFurniture:
       case Kind::OwTowerTiles:
         break;
-      case Kind::OwBgBlock: {
-        const uint32_t at = ow_bg_anim_at(m.params);
-        if (at < kOwBgAnims.size()) animate(m, kOwBgAnims.data() + at);
+      case Kind::StageBlock:
+        if (const uint8_t* anim = kBlockLists[m.hand].anim(m.params)) animate(m, anim);
         break;
-      }
       case Kind::MistDoor:
         if (hit) {
           message = 1;

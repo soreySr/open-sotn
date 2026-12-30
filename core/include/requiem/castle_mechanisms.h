@@ -260,10 +260,12 @@ struct Mechanism {
     // floor switch would open; that switch isn't placed in this version's
     // rooms, so it puts its shut tiles in.
     OwTowerTiles,
-    // The Outer Wall's pictures over the background (st/no1/e_room_bg.c):
-    // the hanging skeleton, stone tiles, rain on the walls, the mist door's
-    // grille and the like, each row of the stage's table by its parameter.
-    OwBgBlock,
+    // The pictures over the background of the stages that keep a list of
+    // their own (st/e_room_bg.h), each a row of it by its parameter: the
+    // Outer Wall's hanging skeleton, stone tiles, rain on the walls, the mist
+    // door's grille and the like; the Long Library's; the Clock Tower's.
+    // `hand` says whose list.
+    StageBlock,
     // The mouse by the Doppelganger's exit (st/no1/e_mouse.c).
     OwMouse,
     // The bird's nest at the foot of the Outer Wall, the bird that comes

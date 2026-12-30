@@ -81,33 +81,43 @@ To see on the phone, held sideways and upright: strike something new with the re
 and pick up money and an item; the box's frame is whole over a room with a bar and one
 without.
 ## Done 2026-12-30: no entrance trees in the librarian's room
+## Done 2026-12-30: no entrance trees in the librarian's room, and its own pieces
 
-Branch `claude/librarian-room-trees-6mp3y2`, on top of `main` (759a866). Importer
-unchanged (63): no new import. Asked for by the owner, whose screenshot shows two of the
-Castle Entrance's front trees over the librarian's room. Written without a disc.
+Branch `claude/librarian-room-trees-6mp3y2`, on top of `main` (759a866). **Importer 64: a
+new disc import is needed** (the app does it by itself where the manifest's .cue is still
+there; else choose the disc again). Asked for by the owner, whose screenshot shows two of
+the Castle Entrance's front trees over the librarian's room. **Written without a disc: the
+new pieces have never been seen.**
 
 - Object 17, `background_block`, picks a kind from a table, and each stage has a table
   of its own. `bg_blocks.cpp` has only the entrance's, and read every stage's numbers
-  with it. The library has no pictures of its own for blocks either (it isn't in
+  with it. The library has no pictures of its own for those blocks either (it isn't in
   `object_sets` of `sprites.json`), so it fell back to the first room's stage's: the
-  entrance's trees, in the entrance's colours.
-- `has_own_block_kinds` now names the game's stages with other tables; their blocks are
-  left out. Of the stages imported so far that is the Long Library (lib) and the Clock
-  Tower (nz1), which had the same mix-up: its blocks were drawn as entrance kinds from
-  its own set 1, where the original uses its set 2. The Colosseum and the clock's
-  chamber place theirs in their own code, and the entrance (no3, np3) is as before. A
-  mod's own stage may still use the entrance's kinds.
-- **Open:** what the library's and the Clock Tower's blocks really show. It needs their
-  tables (`background_block_init` in st/lib and st/nz1) read from the disc and the
-  pictures checked by eye. The play check lists them under "objects" until then.
+  entrance's trees, in the entrance's colours. The Clock Tower (nz1) had the same mix-up,
+  with pictures from its own set 1 where the original uses its set 2.
+- `has_own_block_kinds` names the game's stages with other tables, and the entrance's
+  kinds stay at the entrance (no3, np3). A mod's own stage may still use them.
+- The library's and the Clock Tower's blocks are now drawn by their own lists,
+  `lib.bg_blocks` and `nz1.bg_blocks` with their `bg_block_anims`, read from LIB.BIN and
+  NZ1.BIN: the way the Outer Wall's already were, in one kind for all three
+  (`Kind::StageBlock`, was `OwBgBlock`). The librarian's room takes pieces from his own
+  set (11). The Clock Tower's need its set 2, which the importer now cuts.
+- A row that isn't in the list, or a list that isn't loaded, draws nothing and the play
+  check lists the object. A row that uses DRA.BIN's set 6 or 12 is drawn as the room
+  foregrounds are (`draw_shared_frame`).
+- The lists' places on the disc come from the decomp's addresses, and fit between the
+  tables around them; they weren't read from a disc here. The reversed stages
+  have lists too, to add with those stages.
 
-Tests: `tests/block_kinds_tests.cpp`, which goes through `object_types.json`; the old
-code fails it for every such stage, and a stage added later without being named fails it.
+Tests: `tests/block_kinds_tests.cpp`. It goes through `object_types.json` for the
+entrance's trees (the old code fails it), and plays both lists with made-up rows.
 
-To see with the disc: the librarian's room without trees; the trees still in front at the
-castle's entrance; the Clock Tower's rooms, for anything missed. State hashes of runs
-through the library or the Clock Tower change (`BASELINE.md`'s scenarios: `regression.sh`
-tells).
+To see with the disc: `requiem_disc import`, then the librarian's room: no trees, and what
+its two blocks show, in the right place and colours, one of them probably moving. The
+Clock Tower's blocks, in front of Alucard. The entrance's trees as before. Wrong or
+missing pieces would mean an offset in `game_tables.json` (LIB.BIN 0x9FC and 0xA28,
+NZ1.BIN 0xCF0 and 0xD08), or set 2's page shift. State hashes of runs through either stage
+change, and `regression.sh` will report the importer's new files.
 
 ## Done 2026-12-30: the ending never reads a closed game's lights
 

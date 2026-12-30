@@ -259,12 +259,15 @@ the core tests guard the importer's output. A developer cache:
     furniture and the columns' shadows, cut from texture page 0xF
     (`shelves`, `bookcase`, `furniture` rects) and set back by
     `lib.backdrop_depths`.
+  - The background blocks take their picture set, depth, palette, blend and
+    animation from `lib.bg_blocks` and `lib.bg_block_anims`, as the Outer
+    Wall's do (since version 64). TODO(verify): not seen with a disc yet.
   - The stage-name banner uses the `stage_name` rects (from the graphics bank
     of the room its object, type 9, stands in) and castle flag
     `UpperFlag::LibraryName`, saved.
 - **The Clock Tower (nz1)** is imported: its 15 rooms (room 0 Karasuman's
   room, room 10 the bridge, room 11 the way in from Marble Gallery), tiles,
-  music, map squares and red door tiles, overlay sets 1, 3-12
+  music, map squares and red door tiles, overlay sets 1-12
   (`sprites.json`), its prizes and set-up table (which, like the Long
   Library's, starts with its breakables' entry). Its breakable table has ten
   types and adds a column of hitbox offsets (`hitbox_y`). Its water table
@@ -277,6 +280,8 @@ the core tests guard the importer's output. A developer cache:
     falling bridge (`ct_bridge_*`), the wall of gears behind (`bg_gears`
     rects from page 0xF) and the blue over the pools. Its Medusa Head
     spawners read its own table (`nz1.medusa_spawners`).
+  - The background blocks (`nz1.bg_blocks`, `nz1.bg_block_anims`, pictures
+    from set 2; since version 64). TODO(verify): not seen with a disc yet.
   - The sky (Mechanism kind CtClouds, rooms 0, 4, 10-12): columns of
     cloud strips drifting and swaying, textured from the `clouds` rect
     (page 0x15, room 10's bank 3, palette 3), drawn under the background

@@ -56,10 +56,8 @@ const BlockStyle* block_style(int params);  // nullptr when out of range
 // other stage of the game that places a "background_block" numbers its kinds
 // by a table of its own, so a kind that is a front tree at the entrance is
 // something else in the Long Library. True for those stages. Their blocks
-// aren't drawn from here; the Colosseum and the clock's chamber bring theirs to life
-// themselves (colosseum_works.cpp, castle_mechanisms.cpp).
-// TODO: read the Long Library's (st/lib) and the Clock Tower's (st/nz1) own
-// tables from the disc.
+// aren't drawn from here: castle_mechanisms.cpp (Kind StageBlock) and
+// colosseum_works.cpp bring them to life.
 bool has_own_block_kinds(const std::string& stage);
 
 struct BgBlock {

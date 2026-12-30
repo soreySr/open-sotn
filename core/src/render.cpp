@@ -1733,6 +1733,10 @@ void draw_outer_wall_weather(Framebuffer& fb, const Mechanism& m, int cam_x, int
 }
 
 void draw_ct_clouds(Framebuffer& fb, const Mechanism& m, const ObjectSprites* set);
+}  // namespace
+// A picture of one of DRA.BIN's sets that come in finished colours (below).
+void draw_shared_frame(Framebuffer& fb, int set, int frame, int ox, int oy, bool turned);
+namespace {
 
 void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
   using K = Mechanism::Kind;
@@ -1751,9 +1755,9 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
         draw_standin(fb, sx - 16, sy - m.solid_h, 32, m.solid_h * 2, Standin::Platform, "lift");
       }
       break;
-    case K::OwBgBlock: {
-      // Row 6 (the dark bricks) also darkens a 48 x 80 box behind itself.
-      if (m.params == 6)
+    case K::StageBlock: {
+      // The Outer Wall's row 6 (the dark bricks) also darkens a 48 x 80 box behind itself.
+      if (m.params == 6 && g_sprite_stage == "no1")
         for (int y = sy - 0x28; y < sy + 0x28; ++y)
           for (int x = sx - 0x30; x < sx; ++x) {
             if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) continue;
@@ -1767,6 +1771,8 @@ void draw_outer_wall_secret(Framebuffer& fb, const Mechanism& m, int sx, int sy)
         d.palette = m.palette;
         d.blend = m.blend;
         draw_sprite(fb, g_sprite_bank->palettes, *set, m.frame, sx, sy, d);
+      } else if (!set && !(m.set & 0x8000)) {
+        draw_shared_frame(fb, m.set, m.frame, sx, sy, false);
       }
       break;
     }
@@ -4226,25 +4232,27 @@ LentForOnePicture::~LentForOnePicture() {
 
 // TODO(verify): the original's BLEND_TRANSP mode for these; pixels with the
 // blend bit are mixed half and half here, the rest drawn solid.
+void draw_shared_frame(Framebuffer& fb, int set, int frame, int ox, int oy, bool turned) {
+  if (!g_shared_sets) return;
+  const auto it = g_shared_sets->find(set);
+  if (it == g_shared_sets->end() || frame < 0 || frame >= int(it->second.frames.size())) return;
+  for (const ObjectSprites::Part& part : it->second.frames[size_t(frame)])
+    for (int y = 0; y < part.h; ++y)
+      for (int x = 0; x < part.w; ++x) {
+        const uint32_t c = part.pixels[size_t(y) * size_t(part.w) + size_t(x)];
+        if (!(c >> 24)) continue;
+        const int px = turned ? ox - part.x - x : ox + part.x + x;
+        const int py = turned ? oy - part.y - y : oy + part.y + y;
+        if (px < 0 || py < 0 || px >= fb.width() || py >= fb.height()) continue;
+        if ((c >> 24) != 0xFF) fb.put(px, py, blend(fb.get(px, py), c, blend_mode::HALF));
+        else fb.put(px, py, c);
+      }
+}
+
 void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
-  if (!g_room_fgs || !g_shared_sets) return;
-  for (const RoomForeground& f : *g_room_fgs) {
-    if ((f.z >= kPlayerZ) != front) continue;
-    const auto it = g_shared_sets->find(f.set);
-    if (it == g_shared_sets->end() || f.frame < 0 || f.frame >= int(it->second.frames.size())) continue;
-    const int ox = f.x - cam_x, oy = f.y - cam_y;
-    for (const ObjectSprites::Part& part : it->second.frames[size_t(f.frame)])
-      for (int y = 0; y < part.h; ++y)
-        for (int x = 0; x < part.w; ++x) {
-          const uint32_t c = part.pixels[size_t(y) * size_t(part.w) + size_t(x)];
-          if (!(c >> 24)) continue;
-          const int px = f.turned ? ox - part.x - x : ox + part.x + x;
-          const int py = f.turned ? oy - part.y - y : oy + part.y + y;
-          if (px < 0 || py < 0 || px >= fb.width() || py >= fb.height()) continue;
-          if ((c >> 24) != 0xFF) fb.put(px, py, blend(fb.get(px, py), c, blend_mode::HALF));
-          else fb.put(px, py, c);
-        }
-  }
+  if (!g_room_fgs) return;
+  for (const RoomForeground& f : *g_room_fgs)
+    if ((f.z >= kPlayerZ) == front) draw_shared_frame(fb, f.set, f.frame, f.x - cam_x, f.y - cam_y, f.turned);
 }
 
 void draw_spray_puff(Framebuffer& fb, int x, int top, int foot, int lit_top, int lit_foot) {
