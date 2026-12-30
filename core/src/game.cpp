@@ -1834,12 +1834,13 @@ void Game::start_room_scenery() {
   if (room_.loading_room) play_sfx(Mixer::FADE_OUT);
   if (quiet_room(room_)) familiar_song_.stop();  // hers too
   if (room_.stage == "dai" || room_.stage == "bo5")
-    for (const Room::Object& o : room_.objects)
-      if (o.name == "clouds") {
+    for (const Room::Object& o : room_.objects) {
+      if (o.name == "clouds" && !chapel_sky_.here) {
         chapel_sky_.here = true;
         chapel_sky_.anchor_x = o.x;
-        break;
       }
+      chapel_sky_.night |= o.name == "staircase";
+    }
   castle_door_ = CastleDoor{};
   door_ = DoorPush{};
   run_ = OpeningRun{};

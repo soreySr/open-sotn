@@ -98,38 +98,51 @@ bool same_frames(const std::vector<Frame>& a, const std::vector<Frame>& b) {
   return true;
 }
 
-// The first graphics bank (0-63) that writes every 128 x 128 block of
-// video memory the set's frames read (blocks F_GAME.BIN or the stage's tile
-// pages fill need none); -1 if none does.
-// Whether graphics bank g fills every video-memory block the set's frames
-// read (blocks the stage's own tile pages cover aside) and at least one.
-bool bank_fills(const Memory& ovl, uint32_t list, int shift, uint32_t banks, int g) {
-  std::set<std::pair<int, int>> need;
+// Which 128 x 128 blocks of video memory (by their first word's x and y) a
+// set's pictures are cut from, picture by picture.
+using Block = std::pair<int, int>;
+using Blocks = std::set<Block>;
+std::vector<Blocks> blocks_read(const Memory& ovl, uint32_t list, int shift) {
+  std::vector<Blocks> pictures;
   for (int i = 0; i < kMaxFrames && ovl.has(list + 4 * uint32_t(i), 4); ++i) {
     const uint32_t fp = ovl.u32(list + 4 * uint32_t(i));
     if (i > 0 && fp && !ovl.has(fp, 2)) break;
     if (!fp || !ovl.has(fp, 2)) continue;
     const int n = ovl.u16(fp);
     if (n > 32) continue;
+    Blocks need;
     for (int k = 0; k < n; ++k) {
       const int area = (s16(ovl, fp + 2 + 22 * uint32_t(k) + 12) + shift) & 0xFFFF;
       const int page = area >> 2, q = area & 3;
       need.insert({(page % 16) * 64 + ((q & 1) ? 0x20 : 0), (page / 16) * 256 + ((q & 2) ? 0x80 : 0)});
     }
+    pictures.push_back(std::move(need));
   }
-  if (!ovl.has(banks + 4 * uint32_t(g), 4)) return false;
+  return pictures;
+}
+// The blocks graphics bank g loads.
+Blocks blocks_loaded(const Memory& ovl, uint32_t banks, int g) {
+  Blocks got;
+  if (!ovl.has(banks + 4 * uint32_t(g), 4)) return got;
   const uint32_t b = ovl.u32(banks + 4 * uint32_t(g));
-  if (!ovl.has(b, 4)) return false;
-  std::set<std::pair<int, int>> got;
+  if (!ovl.has(b, 4)) return got;
   for (uint32_t e = b + 4; ovl.has(e, 12) && ovl.u32(e) != 0xFFFFFFFF; e += 12)
     got.insert({int(ovl.u32(e) >> 16), int(ovl.u32(e) & 0xFFFF)});
-  bool all = true, any = need.empty();
-  for (const auto& [x, y] : need) {
-    const bool filled = got.count({x, y}) != 0;
-    any = any || filled;
-    if (!filled && !(y >= 256 && x < 0x200) && !(y < 256 && x >= 0x200)) all = false;
-  }
-  return all && any;
+  return got;
+}
+// Blocks no bank needs to fill: F_GAME.BIN's and the stage's own tile pages.
+bool always_there(const Block& b) { return b.second >= 256 ? b.first < 0x200 : b.first >= 0x200; }
+
+// Whether graphics bank g fills every video-memory block the set's frames
+// read (those always there aside) and at least one.
+bool bank_fills(const Memory& ovl, uint32_t list, int shift, uint32_t banks, int g) {
+  if (!ovl.has(banks + 4 * uint32_t(g), 4) || !ovl.has(ovl.u32(banks + 4 * uint32_t(g)), 4)) return false;
+  Blocks need;
+  for (const Blocks& picture : blocks_read(ovl, list, shift)) need.insert(picture.begin(), picture.end());
+  const Blocks got = blocks_loaded(ovl, banks, g);
+  const auto filled = [&](const Block& b) { return got.count(b) != 0; };
+  return std::all_of(need.begin(), need.end(), [&](const Block& b) { return filled(b) || always_there(b); }) &&
+         (need.empty() || std::any_of(need.begin(), need.end(), filled));
 }
 
 // The first graphics bank that fills the set's blocks, or -1.
@@ -137,6 +150,25 @@ int find_bank(const Memory& ovl, uint32_t list, int shift, uint32_t banks) {
   for (int g = 0; g < 64 && ovl.has(banks + 4 * uint32_t(g), 4); ++g)
     if (bank_fills(ovl, list, shift, banks, g)) return g;
   return -1;
+}
+
+// A stage's own objects can share one set although no room has them all: the
+// Royal Chapel's torches, its short cut's block and a few pictures nothing
+// uses. Then no bank fills the set. How many of its pictures are whole in
+// video memory with bank g:
+int whole_pictures(const Memory& ovl, uint32_t list, int shift, uint32_t banks, int g) {
+  const Blocks got = blocks_loaded(ovl, banks, g);
+  int n = 0;
+  for (const Blocks& need : blocks_read(ovl, list, shift))
+    n += !need.empty() && std::all_of(need.begin(), need.end(), [&](const Block& b) { return got.count(b) != 0 || always_there(b); });
+  return n;
+}
+// The rooms' bank with the most of them; -1 if none has any.
+int fullest_bank(const Memory& ovl, uint32_t list, int shift, uint32_t banks, const std::set<int>& room_banks) {
+  int best = -1, most = 0;
+  for (int g : room_banks)
+    if (const int n = whole_pictures(ovl, list, shift, banks, g); n > most) best = g, most = n;
+  return best;
 }
 
 // Pictures as finished colours (RQOB): per frame a u16 part count; per part
@@ -331,7 +363,16 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       if (!ovl.has(list, 4)) continue;
       const int shift = int(num(s.a[1]));
       int bank = s.a[0].is_number() ? s.a[0].as_int() : find_bank(ovl, list, shift, ovl.u32(kStageBase + gfx_banks_at));
-      if (bank < 0) continue;
+      // No bank has all of it: each room's own then gives what is seen there.
+      const bool shared_out = bank < 0;
+      if (shared_out) {
+        bank = fullest_bank(ovl, list, shift, ovl.u32(kStageBase + gfx_banks_at), room_banks);
+        if (bank < 0) {
+          std::printf("sprites: %s set %s left out: no room has its pictures\n", stage.c_str(), key.c_str());
+          continue;
+        }
+        std::printf("sprites: %s set %s in parts, most of it from graphics bank %d\n", stage.c_str(), key.c_str(), bank);
+      }
       set_banks[key] = bank;
       const std::vector<Frame> main = read_set(ovl, list, stage_vram(bank), shift);
       if (!write_set(out / (stage + "_ovl" + key + ".isprites"), main)) {
@@ -342,9 +383,10 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
       // loads all of the set's pictures and they differ:
       // <stage>_ovl<n>_b<bank>, which a room with that bank uses. (A bank
       // that loads only some of them holds other things there: the set
-      // isn't seen in its rooms.)
+      // isn't seen in its rooms. Unless no bank has more than some.)
       for (int b : room_banks) {
-        if (b == bank || !bank_fills(ovl, list, shift, ovl.u32(kStageBase + gfx_banks_at), b)) continue;
+        const uint32_t banks = ovl.u32(kStageBase + gfx_banks_at);
+        if (b == bank || !(shared_out ? whole_pictures(ovl, list, shift, banks, b) > 0 : bank_fills(ovl, list, shift, banks, b))) continue;
         Vram over = stage_vram(bank);
         apply_stage_bank(over, ovl, ovl.u32(kStageBase + gfx_banks_at), b);
         const std::vector<Frame> other = read_set(ovl, list, over, shift);

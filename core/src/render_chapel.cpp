@@ -1,5 +1,5 @@
 // Drawing the Royal Chapel's sky and the Hippogryph's (chapel_sky.h): a dusky
-// clear colour, the far land along the bottom of the view, then three
+// clear colour (a deep blue over the long staircase), the far land along the bottom of the view, then three
 // layers of clouds laid out on flat planes, two overhead and one below,
 // that drift sideways and roll toward the viewer. Each plane is a grid of
 // 8 x 8 cells, 256 units square, a cloud picture or nothing in each; cells
@@ -63,7 +63,7 @@ void draw_chapel_sky(Framebuffer& fb, int cam_x) {
   const bool boss = g_sprite_stage == "bo5";
   const GameTable<uint8_t>& grids = boss ? kGridsBo5 : kGridsDai;
   const GameTable<int16_t>& planes = boss ? kPlanesBo5 : kPlanesDai;
-  fb.fill_rect(0, 0, fb.width(), fb.height(), rgb(0x30, 0x28, 0x40));
+  fb.fill_rect(0, 0, fb.width(), fb.height(), g_sky->night ? rgb(0x10, 0x08, 0x38) : rgb(0x30, 0x28, 0x40));
   const int off = g_screen_off;
   // The far land: one picture, repeated along the bottom 192 to 228 px down.
   if (const Framebuffer* land = stage_picture_piece("sky_land", kLandPalette, 1)) {

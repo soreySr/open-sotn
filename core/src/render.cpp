@@ -8,6 +8,7 @@
 
 #include <utility>
 
+#include "requiem/longer_layer.h"
 #include "requiem/widen.h"
 #include "requiem/fx_draw.h"
 #include "requiem/frame_times.h"
@@ -1079,7 +1080,8 @@ void background_scroll(const Room& room, int cam_x, int cam_y, int& bx, int& by)
 
 // The tiles a background that moves by itself lacks in its rows never shown
 // (mirrored_tile). bx, by: where it is scrolled to.
-void draw_background_ends(Framebuffer& fb, const Room& room, const Tileset& ts, int bx, int by, const ShadeTiles* shade, int state) {
+void draw_background_ends(Framebuffer& fb, const Room& room, const std::vector<uint16_t>& ids, int width, const Tileset& ts, int bx, int by,
+                          const ShadeTiles* shade, int state) {
   if (room.bg_scroll_mode == 1 || (room.bg_flags & (layer::WRAP_BG | layer::WRAP_WHOLE))) return;
   int x = 0, first = 0, last = 0;
   background_scroll(room, 0, 4, x, first);
@@ -1087,14 +1089,14 @@ void draw_background_ends(Framebuffer& fb, const Room& room, const Tileset& ts, 
   if (state < 0 && (!shade || shade->group.empty())) shade = nullptr;
   const auto tile = [&](int tx, int ty) -> const uint32_t* {
     if (ty < 0 || ty >= room.bg_height) return nullptr;
-    const int id = room.bg[size_t(ty) * size_t(room.bg_width) + size_t(tx)];
+    const int id = ids[size_t(ty) * size_t(width) + size_t(tx)];
     const uint32_t* px = shade ? shade->tile(id, state, g_group_shades) : nullptr;
     return px ? px : layer_tile(ts, id);
   };
   const auto row = [&](int inner, int ty) {
     const int y = ty * TILE_SIZE - by;
     if (y <= -TILE_SIZE || y >= fb.height()) return;
-    for (int tx = std::max(0, bx >> 4); tx < room.bg_width && tx * TILE_SIZE - bx < fb.width(); ++tx) {
+    for (int tx = std::max(0, bx >> 4); tx < width && tx * TILE_SIZE - bx < fb.width(); ++tx) {
       const uint32_t* from = tile(tx, inner);
       if (blank_tile(from) || !blank_tile(tile(tx, ty))) continue;
       blit_tile(fb, mirrored_tile(from, ty < inner).data(), tx * TILE_SIZE - bx, y, room.bg_flags);
@@ -1103,6 +1105,38 @@ void draw_background_ends(Framebuffer& fb, const Room& room, const Tileset& ts, 
   const int top = (first + PLAY_TOP) >> 4, bottom = (last + PLAY_BOTTOM - 1) >> 4;  // the outermost rows of tiles that were shown
   row(top, top - 1);
   row(bottom, bottom + 1);
+}
+
+// A background at half the room's speed, with what a picture wider than the
+// original's sees past its two ends (longer_layer.h). Null: it needs none.
+struct LongerBackground {
+  const Tileset* tiles = nullptr;
+  const uint32_t* pixels = nullptr;
+  std::vector<uint16_t> ids;
+  int w = 0, first = 0, last = 0, extra = 0;
+  TileLayer layer;
+};
+std::vector<LongerBackground> g_longer_bgs;
+
+const LongerBackground* longer_background(const Room& room) {
+  if (g_screen_off <= 0 || !room.tiles || (room.bg_flags & (layer::WRAP_BG | layer::WRAP_WHOLE))) return nullptr;
+  // The columns the original shows, its camera at either end of the room.
+  int start = 0, next = 0, stop = 0, y = 0;
+  const int far = std::max(0, room.pixel_width() - ORIGINAL_SCREEN_W);
+  background_scroll(room, 0, 0, start, y);
+  background_scroll(room, 2, 0, next, y);
+  background_scroll(room, far, 0, stop, y);
+  if (next - start != 1) return nullptr;  // still, or along with the room
+  const int first = start >> 4, last = (stop + ORIGINAL_SCREEN_W - 1) >> 4, extra = g_screen_off / 32 + 2;
+  for (const LongerBackground& b : g_longer_bgs)
+    if (b.tiles == room.tiles && b.pixels == room.tiles->pixels.data() && b.w == room.bg_width && b.first == first && b.last == last &&
+        b.extra == extra && b.ids == room.bg)
+      return &b;
+  if (g_longer_bgs.size() > 8) g_longer_bgs.erase(g_longer_bgs.begin());
+  LongerBackground b{room.tiles, room.tiles->pixels.data(), room.bg, room.bg_width, first, last, extra, {}};
+  b.layer = longer_layer(room.bg, room.bg_width, room.bg_height, first, last, extra, [&](int id) { return room.tiles->tile(id); });
+  g_longer_bgs.push_back(std::move(b));
+  return &g_longer_bgs.back();
 }
 
 // --- background bushes and trees ------------------------------------------
@@ -2373,8 +2407,12 @@ void draw_room_art(Framebuffer& fb, const Room& room, int cam_x, int cam_y, bool
     if (still && !g_old_widening)
       draw_wide_background(fb, wide_background(room, ts, fb.width(), room.hall_tiles, g_hall_shade), -bx, -by, room.bg_flags);
     else {
-      draw_layer(fb, ts, room.bg, room.bg_width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
-      draw_background_ends(fb, room, ts, bx, by, room.hall_tiles, g_hall_shade);
+      const LongerBackground* const longer = longer_background(room);
+      const std::vector<uint16_t>& ids = longer ? longer->layer.ids : room.bg;
+      const int width = longer ? longer->layer.w : room.bg_width;
+      if (longer) bx += longer->extra * TILE_SIZE;
+      draw_layer(fb, ts, ids, width, room.bg_height, bx, by, room.bg_flags, room.hall_tiles, g_hall_shade);
+      draw_background_ends(fb, room, ids, width, ts, bx, by, room.hall_tiles, g_hall_shade);
     }
   }
   // Waterfalls behind the room's tiles; the fire behind Cerberus's.

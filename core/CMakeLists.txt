@@ -10,6 +10,7 @@ add_library(requiem_core STATIC
   src/game_camera.cpp
   src/game_first_look.cpp
   src/widen.cpp
+  src/longer_layer.cpp
   src/game_scenery.cpp
   src/weapons.cpp
   src/json.cpp

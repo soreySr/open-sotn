@@ -3,6 +3,36 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the room above the Royal Chapel's entrance
+
+On top of `main` (f4c95d1). **Importer 65: a new disc import is needed**, for the torches.
+Asked for by the owner, with a picture. Written and tested without a disc.
+
+- **The square** was the box that stands in for a missing picture: the torch in the
+  statue's hand. The chapel's torches and its short cut's block are in overlay set 1, and
+  no graphics bank loads all of that set, so the importer left it out, everywhere in the
+  chapel. Such a set is now cut from the rooms' bank with the most of it, and again for
+  each other bank that has some (`whole_pictures`, `fullest_bank` in
+  `import_sprites.cpp`). The import says so: "dai set 1 in parts, ...". Any other set
+  left out until now comes in the same way.
+- **The trees** scroll at half speed and are as long as the original's 256 px screen
+  needs. At a room's end a wider picture saw past them, by half its extra width on that
+  side (21 px on the owner's phone). `longer_layer` puts the background's own tiles there,
+  going on from where its rows repeat. It holds for every background at half speed.
+- **The sky.** The clouds belong here: a map put together from the original's screens
+  shows them above the trees at the foot of the stairs and at the top. But behind them it
+  is a deep blue, 10 08 38, which the staircase's shade sets (e_staircase.h), not the
+  towers' purple (`ChapelSky::night`).
+- Not sure: we draw the far land along the picture's bottom wherever there are clouds; in
+  the original it is an object of its own (`background_sky_land`).
+
+Test: `tests/chapel_porch_tests.cpp`, which the old code fails (a made-up disc for the torch).
+
+To see with the disc: `requiem_disc import`, then into the chapel by its foot: the torch
+in the statue's hand burns and breaks; trees to the picture's left edge, with no seam that
+stands out; dark blue sky and clouds over the trees further up. Then the other torches,
+and the short cut's block and statue (they were boxes too).
+
 ## Done 2026-12-30: Alucard gets up quickly after a blow
 
 On top of `main` (f4c95d1). Importer unchanged: no new import for this. Asked for by the
