@@ -1,6 +1,7 @@
-// The Royal Chapel's Winged Guard (Dec 30 2026): it bobs as it flies and stays
-// right side up all the way; beaten, its skull tumbles. Every number and
-// picture here is made up for the test.
+// What bobs in the air and stays right side up (Dec 30 2026): the Royal
+// Chapel's Winged Guard, whose skull tumbles only once it is beaten, and the
+// sub-weapon floating in a glass cloche. Every number and picture here is made
+// up for the test.
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -71,6 +72,13 @@ static void write_pictures(const fs::path& dir) {
   std::vector<uint16_t> p(16, 0);
   p[1] = 0x001F;
   p[2] = 0x7C00;
+  // The sub-weapons, item 3 on: head and body again. The cloche itself is left
+  // out of the picture, so that nothing lies over what it holds.
+  std::vector<IndexFrame> prizes(0x22);
+  for (int f = 0x1A; f < 0x22; ++f) prizes[size_t(f)] = IndexFrame{{block(-4, -kHead - 8, 8, kHead, 1), block(-4, -8, 8, 16, 2)}};
+  for (IndexFrame& f : prizes) for (IndexPart& part : f) part.palette = kPalette;
+  write_index_set((dir / "dra3.isprites").string(), prizes);
+  write_index_set((dir / "dai_ovl12.isprites").string(), std::vector<IndexFrame>(16));
   write_palettes((dir / "dai.palettes").string(), {{kPalette, p}});
 }
 
@@ -170,15 +178,61 @@ static void test_the_skull_still_tumbles(const std::string& dir) {
   }
 }
 
+// In its cloche for two whole bobs, then let go as the glass breaks: upright
+// from first to last, and lying upright on the floor.
+static void test_what_a_cloche_holds(const std::string& dir) {
+  Game g;
+  set_out(g, dir, true);
+  everyone(g).clear();
+  g.spawn_enemy(EnemyKind::Cloche, fx_floor(g.player().x) - 60, 190);
+  int seen = 0, tipped = 0, landed = 0, high = 9999, low = -9999;
+  for (int f = 0; f < 256 + 40 + 120; ++f) {  // broken 40 frames into a bob, a third of the way round
+    if (f == 256 + 40) {
+      Enemy* glass = find(g, EnemyKind::Cloche);
+      CHECK(glass, "no cloche");
+      if (!glass) return;
+      glass->step = 2;
+    }
+    g.step(InputFrame{0});
+    const Enemy* prize = find(g, EnemyKind::PrizeDrop);
+    if (!prize || prize->frame <= 0) continue;
+    if (prize->held) {
+      high = std::min(high, fx_floor(prize->y));
+      low = std::max(low, fx_floor(prize->y));
+    }
+    landed += prize->step == 3;
+    const int cx = fx_floor(prize->x) - g.camera_x(), cy = fx_floor(prize->y) - g.camera_y();
+    Framebuffer fb;
+    g.render(fb);
+    Box head, body;
+    for (int y = std::max(0, cy - 20); y < std::min(fb.height(), cy + 20); ++y)
+      for (int x = std::max(0, cx - 20); x < std::min(fb.width(), cx + 20); ++x) {
+        if (is_red(fb.get(x, y))) head.add(x, y);
+        if (is_blue(fb.get(x, y))) body.add(x, y);
+      }
+    ++seen;
+    // (its picture may blink white, or be under a drop of the liquid, but never leans)
+    if (head.dots)
+      tipped += head.x1 - head.x0 > 7 || head.y1 - head.y0 >= kHead || (body.dots && head.y1 >= body.y0);
+    else
+      tipped += prize->held;
+  }
+  CHECK(seen > 350 && landed > 20, "seen in %d frames, %d of them on the floor", seen, landed);
+  CHECK(low > high, "it bobs by %d px", low - high);
+  CHECK(tipped == 0, "what the cloche holds isn't upright in %d of %d frames", tipped, seen);
+}
+
 int main() {
   set_table("dai.winged_guard_flap", {4, 1, 4, 2, 4, 3, 4, 4, 0, 0});
   set_table("dai.winged_guard_scatter", std::vector<long long>(16, -0x8000));
-  const fs::path dir = fs::temp_directory_path() / "requiem_winged_guard_test";
+  set_table("enemy.cloche_item", std::vector<long long>(9, 3));
+  const fs::path dir = fs::temp_directory_path() / "requiem_upright_test";
   write_pictures(dir);
   test_right_side_up(dir.string());
   test_the_skull_still_tumbles(dir.string());
+  test_what_a_cloche_holds(dir.string());
   fs::remove_all(dir);
   if (g_failures) std::printf("%d failures\n", g_failures);
-  else std::printf("all winged guard tests passed\n");
+  else std::printf("all upright tests passed\n");
   return g_failures != 0;
 }

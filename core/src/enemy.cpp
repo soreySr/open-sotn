@@ -9634,8 +9634,10 @@ void update_prize_drop(Enemy& e, EnemyContext& c) {
     }
     e.hitbox_state = 0;
     animate(e, kPrizeAnims[item < 24 ? item : 0]);
-    e.vy = isin(e.rotate) * 2;
-    e.rotate = (e.rotate + 0x20) & 0xFFF;
+    // A count of its own, not `rotate`: that would turn its picture, and leave
+    // it lying at a slant once the glass is broken.
+    e.vy = isin(e.cycle) * 2;
+    e.cycle = (e.cycle + 0x20) & 0xFFF;
     move(e);
     return;
   }
