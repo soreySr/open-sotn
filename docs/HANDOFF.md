@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Twin Emblem and eight fixes in one version
+
+The next nine entries were each written alone on top of `main` (2f221a2) and joined here.
+**Importer 67: one new disc import is needed**, for the Hunting Girl's spirit, the Armor
+Lord's fire and the other effects cut like it. Where an entry says "Importer unchanged
+(66)", that is of its own change. All tests run together in the cloud, without a disc or a Mac.
+
+- No fault came of joining them. Only two lines clashed, the `rect_banks` of `are` and `dai`
+  in `sprites.json`: the Hunting Girl's effect and the others' name their objects in both now.
+  Still by "set N", with no such fault known: `merman_leap`, `ctulhu_*`, `keep_*`, `balloons`
+  and the `candelabrum_pieces`.
+- `game.cpp` and `render.cpp` were changed by more than one, in places apart.
+- State hashes change after a boss that leaves a Life Max Up, in the arena from its fire on,
+  and in a game that holds a second sub-weapon.
+
+To do on the Mac: **`python3 tools/northern_channel.py` first** (it draws the Twin Emblem's
+icon), run CMake again (new tests), build, `ctest`, `requiem_disc import`, then
+`tools/standin_sweep.sh`, `tools/regression.sh` (it will report the importer's new and
+changed files) and `tools/similarity_check.py`. What to look at is under each entry.
+
 ## Done 2026-12-30: Alucard's last word in the arena is heard, and the fire is over the two
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by
