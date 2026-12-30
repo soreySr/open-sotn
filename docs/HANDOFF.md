@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: spikes strike as in the original, and are heard
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for
+by the owner. Written and tested without a disc.
+
+- Spike tiles hurt him by a way of their own, with a stand-in number and no sound. They
+  now go through `player_takes_hit` like a foe's cut, as the original's do (e_spikes.h):
+  one of his two cries for a hard blow, the stab under it, an eighth of his most HP
+  whatever he wears, and he is thrown up. In the Axe Lord armor too, with the yell.
+- Which way he is thrown goes by the stage (`damage::spikes_kind`): right in the
+  Clock Tower and the chapel, left in the Catacombs, away from the spike elsewhere.
+- When: his middle is in a spike's column and the spike's middle 8 px are in his hurtbox
+  (`Player::spike_in_him`), not as soon as a foot or side touches one. Mist passes.
+- `contact.spikes` is gone; the test player (`planner.cpp`) asks `spike_in_him` too.
+- The laboratory's moving spikes, deep water and his crashes had their voices already.
+
+Test: `tests/spike_cry_tests.cpp`, the old code fails it. State hashes change where
+spikes strike him. To see with the disc: the chapel's hall of spikes and the Catacombs'
+spike room; with the Spike Breaker and as mist, unhurt.
+
 ## Done 2026-12-30: the Hippogryph's gates slide behind the stone
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for

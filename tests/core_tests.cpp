@@ -4244,8 +4244,8 @@ static void test_health() {
         "##########\n"));
     int guard = 0;
     while (g.player().state != PlayerState::Hit && guard++ < 300) g.step(InputFrame{BTN_RIGHT});
-    CHECK(g.stats().hp == 75 - std::max(1, damage::SPIKES - g.status().defense), "spikes take %d less defence (now %d)",
-          damage::SPIKES, g.stats().hp);
+    CHECK(g.stats().hp == 75 - g.stats().max_hp / 8, "spikes take an eighth of his most HP, %d (now %d)", g.stats().max_hp / 8,
+          g.stats().hp);
   }
 }
 

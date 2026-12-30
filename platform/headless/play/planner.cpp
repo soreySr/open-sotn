@@ -99,6 +99,7 @@ bool Search::play(int node, int act, Player& out, int& frames, std::vector<std::
     out.effect_cues = 0;
     if (opt_.in) opt_.in->soak(out);
     out.update(held, uint16_t(held & ~prev), room_, relics_);
+    if (const int at = out.spike_in_him(room_); at >= 0 && !out.spike_proof) out.hit(at > fx_floor(out.x), damage::spikes_kind(room_.stage));
     if (opt_.moving && frames % 2 == 0) before_ = room_.solids;  // (half a pixel a frame shows in two)
     if (opt_.moving) Game::work(now_, room_, out, uint16_t(held & ~prev));
     prev = held;

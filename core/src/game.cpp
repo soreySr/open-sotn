@@ -1411,6 +1411,10 @@ void Game::resolve_combat() {
         player_takes_hit(hz.attack, hz.element, hz.box.x + hz.box.w / 2 > px, false);
         break;
       }
+  // The room's own spikes strike as a foe does, unless the Spike Breaker breaks them.
+  if (!player_.spike_proof)
+    if (const int at = player_.spike_in_him(room_); at >= 0)
+      player_takes_hit(damage::SPIKES, ELEMENT_CUT | damage::spikes_kind(room_.stage), at > px, false);
   // The shield held up (shield.h): its box breaks the shots it meets
   // (attacker slot 4) and leaves enemies as they are, unless its power is on;
   // and, Requiem's own rule, a blow landing more on the shield than on him is
@@ -3683,10 +3687,7 @@ void Game::step(const InputFrame& pads) {
                                          : deeds();
   const uint16_t pressed = held & ~prev_held_;
   pad_tapped_ = pressed;
-  const bool was_hit = player_.state == PlayerState::Hit;
   const uint32_t swings_before = player_.swing_count;
-  // A hit queued last frame by the player's own collision on spikes.
-  const bool spike_hit = player_.hit_pending && player_.contact.spikes;
   watch_magic();
   update_water();
   cavern_.update();
@@ -3823,15 +3824,6 @@ void Game::step(const InputFrame& pads) {
   if (!player_.ordered && player_.swing_count != swings_before && player_.swing.data && !player_.swing.failed) {
     const int r = rand8() % 8;
     if (r < 4) play_sfx(VO_ATTACK_A + r);
-  }
-  // Spikes: their damage as the hit lands (enemies' hits took theirs when
-  // they touched).
-  if (!was_hit && player_.state == PlayerState::Hit && spike_hit && !dying_) {
-    const PlayerDamage d = handle_player_damage(status_, damage::SPIKES, 0);
-    if (d.counted) hud_.hold();
-    if (d.heart) heart_rises();
-    number_by_him(d.taken);
-    if (d.dead) strike_down(Player::DeathBy::Blow, player_.hit_from_right);
   }
 
   // Visual effects.

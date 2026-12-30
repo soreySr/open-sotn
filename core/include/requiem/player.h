@@ -409,7 +409,6 @@ struct ContactFlags {
   bool wall_left = false;
   bool at_ledge = false;
   bool on_platform = false;  // a floor sensor is in a one-way platform tile
-  bool spikes = false;       // a sensor is resting on or against spikes
   int ceiling_slope = 0;     // +1 / -1: touching a sloped ceiling whose underside rises right / left
   SlopeKind slope = SlopeKind::None;  // slope under the body centre, if standing on one
 };
@@ -649,6 +648,10 @@ struct Player {
   // Where the player can be hit, in room px: the original's per-pose box when
   // your disc's animation data is loaded, otherwise the collision sensors' box.
   Rect hurtbox() const;
+  // The middle (x) of a spike that has reached him, or -1: one in the column
+  // of tiles he is in, at his own height or a tile above or below, whose
+  // middle 8 px are in his hurtbox. (Nothing reaches the mist.)
+  int spike_in_him(const Room& room) const;
   bool can_swing() const;
   // The directions an air swing still reads (left/right in Jump or Fall).
   uint16_t air_dirs(uint16_t held) const {

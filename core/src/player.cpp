@@ -2010,7 +2010,6 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   collide(room);
   if (state != PlayerState::Carried && state != PlayerState::SwordWarp && state != PlayerState::Dying && state != PlayerState::Grabbed) undo_throw(room, start_x, start_y);
   if (state == PlayerState::Wolf) update_wolf_body(room);
-  if (contact.spikes && !spike_proof) hit(!facing_left);  // hazards knock you backwards
   chair = 0;
   prev_held = held;
 }
@@ -2385,9 +2384,6 @@ void Player::collide_pass(const Room& room) {
   contact.slope = slope_from_vram(v);
   if (v & CEIL_SLOPE) contact.ceiling_slope = (v & 0x400) ? -1 : 1;
   for (const Collider& c : floor_col) if ((c.effects & FROM_ABOVE) && !c.object) contact.on_platform = true;
-  for (const Collider& c : floor_col) if (c.effects & HURT) contact.spikes = true;
-  for (const Collider& c : wall_col) if (c.effects & HURT) contact.spikes = true;
-  for (const Collider& c : ceil_col) if (c.effects & HURT) contact.spikes = true;
 }
 
 }  // namespace rq
@@ -2956,6 +2952,19 @@ Rect Player::hurtbox() const {
   if (state == PlayerState::Mist || state == PlayerState::UnmorphMist) return Rect{};
   const int top = sense.ceiling[1], bottom = sense.floor[1];
   return Rect{cx - sensors::WALL_X, cy + top, sensors::WALL_X * 2 + 1, bottom - top};
+}
+
+int Player::spike_in_him(const Room& room) const {
+  constexpr int REACH = 4;
+  const int column = fx_floor(x) >> 4, row = fx_floor(y) >> 4, middle = column * 16 + 8;
+  const Rect him = hurtbox();
+  if (him.empty()) return -1;
+  for (int at = row - 1; at <= row + 1; ++at) {
+    const int code = room.code(column, at);
+    if (code >= col::SPIKES && code < col::SPIKES + 4 && overlaps(him, Rect{middle - REACH, at * 16 + 8 - REACH, REACH * 2, REACH * 2}))
+      return middle;
+  }
+  return -1;
 }
 
 

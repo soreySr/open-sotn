@@ -9,6 +9,7 @@
 //
 // Health and damage: the player has HP, MP and hearts (PlayerStats); hits
 // take HP off the player and off enemies, and floating numbers show it.
+#include <string_view>
 #include <cstdint>
 
 namespace rq {
@@ -58,7 +59,14 @@ struct PlayerStats {
 namespace damage {
 constexpr int SWORD = 10;     // the basic sword's hit
 constexpr int FIREBALL = 8;   // the bat's fireball
-constexpr int SPIKES = 10;    // touching spikes
+// Spikes cut (e_spikes.h). By the kind of their blow it takes an eighth of his
+// most HP, whatever he wears, and throws him up: 16 away from the spike, 17
+// always to the right, 18 to the left. Which one goes by the stage.
+constexpr int SPIKES = 15;
+constexpr int spikes_kind(std::string_view stage) {
+  if (stage == "nz1" || stage == "dai" || stage == "rnz1" || stage == "rcat") return 17;
+  return stage == "cat" || stage == "rdai" ? 18 : 16;
+}
 }  // namespace damage
 
 // At 0 HP he dies his death (Player::die), then comes the game over screen
