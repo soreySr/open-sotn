@@ -3,6 +3,23 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the name box stays in the room it was shown in
+
+On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for by
+the owner, who saw money's name come back on leaving the librarian. Written and tested
+without a disc.
+
+- The box at the top right hides, its time stopped, while the librarian has the screen,
+  and nothing took it away at a door: outside it went on with the time it had left.
+- `Game::start_room_scenery`, which every way into a room goes through, clears it now.
+  So a name also ends at any other door, where it used to go along into the next room.
+- A talk within one room still only holds it back, so what is given in a talk is named.
+
+Tests: `test_other_rooms` in `tests/enemy_name_tests.cpp` and `test_his_own_door` in
+`tests/librarian_door_tests.cpp`; the old code fails both.
+
+To see with the disc: pick up money just outside the librarian's door, go in and out.
+
 ## Done 2026-12-30: the librarian's menu stands in the middle of its card
 
 On top of `main` (f4c95d1). Importer unchanged: no new import for this. Asked for by the

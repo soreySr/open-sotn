@@ -1,6 +1,7 @@
 // The librarian's talk starts at his own door and nowhere else. His room goes on
 // a floor below him, with a door of its own, and a jump down there used to set
-// the talk off. With made-up rooms and a made-up script.
+// the talk off. And the box in the corner that hides there doesn't come back
+// outside. With made-up rooms and a made-up script.
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -131,13 +132,16 @@ static void test_nothing_from_below() {
 }
 
 // In by his own door, on foot or jumping: he is met and the menu opens, the
-// first time and every time after.
+// first time and every time after. The money still being named as he goes in is
+// named no more: not in there, nor once he is out.
 static void test_his_own_door() {
   for (const int view : kViews) {
     for (const uint16_t with : {uint16_t(0), uint16_t(BTN_JUMP)}) {
       Visit v(UPPER_HALL, view);
       for (int visit = 1; visit <= 3; ++visit) {
+        const_cast<Game::Notice&>(v.g.notice()) = {"$100", 0x130};
         CHECK(v.go_in(with) && v.y() < kBelow, "view %d, visit %d: in by his door, at %d,%d", view, visit, v.x(), v.y());
+        CHECK(!v.g.notice().timer, "view %d, visit %d: the money's name came in with him", view, visit);
         // (Once met, he walks up to the desk by himself.)
         int f = 0;
         for (; f < 900 && v.g.librarian().m_step != 4; ++f) v.step(v.g.librarian().locked ? 0 : BTN_LEFT);
@@ -147,6 +151,7 @@ static void test_his_own_door() {
         for (f = 0; f < 900 && v.g.room_index() == HIS_ROOM; ++f) v.step(v.g.librarian().locked ? 0 : BTN_RIGHT);
         CHECK(v.g.castle_flags().met_librarian, "view %d, visit %d: they have met", view, visit);
         CHECK(v.g.room_index() == UPPER_HALL, "view %d, visit %d: and out again, he is at %d,%d", view, visit, v.x(), v.y());
+        CHECK(!v.g.notice().timer, "view %d, visit %d: its name came back", view, visit);
         for (f = 0; f < 60; ++f) v.step(BTN_RIGHT);
       }
     }

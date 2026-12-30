@@ -1798,6 +1798,7 @@ constexpr int kButtonSkeleton = 0x4000;
 
 void Game::start_room_scenery() {
   stage_name_ = StageNameBanner{};  // the banner goes with its room
+  notice_ = Notice{};  // and so does the box in the corner, whatever it names, with the time it had left
   enter_room_colours();
   // A save room sets its coffin's colours on the way in (func_801042C4).
   if (room_.save_room) palette_fx_.start(SaveCoffin::kRoomColours);

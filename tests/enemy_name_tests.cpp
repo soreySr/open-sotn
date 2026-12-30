@@ -1,7 +1,8 @@
 // Checks of the names the Faerie Scroll gives, and of the money and items he
 // picks up: in the picture's top right corner at every shape of picture and
 // screen, clear of a phone's buttons, its corners and camera, and the health
-// display; over a bar as over a room.
+// display; over a bar as over a room; and gone for good with the room they
+// were shown in.
 // Rooms, pictures, names and screens are made up for the tests.
 #include <algorithm>
 #include <cstdio>
@@ -230,6 +231,86 @@ static void test_talk() {
   CHECK(!changed(with.picture(), without.picture()).any(), "nor over the librarian's card");
 }
 
+// Rooms about one in the middle, open to it on every side: across its edges by
+// the map, into another stage, and by a hand-picked link.
+enum { MIDDLE, RIGHT, LEFT, ABOVE, BELOW, ELSEWHERE, LINKED };
+static std::vector<Room> rooms_about(bool linked) {
+  std::vector<Room> all;
+  const int at[][2] = {{1, 1}, {2, 1}, {0, 1}, {1, 0}, {1, 2}, {0, 0}, {0, 0}};
+  for (int k = MIDDLE; k <= LINKED; ++k) {
+    Room r = room(false);
+    r.id = r.name = "test_9" + std::to_string(k);
+    r.width = 16;
+    r.fg.assign(size_t(r.width * r.height), 0);
+    r.codes.assign(r.fg.size(), 0);
+    if (k == ELSEWHERE) r.stage = "other";
+    r.has_map = k < ELSEWHERE;
+    r.map_x = 10 + at[k][0];
+    r.map_y = 10 + at[k][1];
+    all.push_back(r);
+  }
+  if (linked) {
+    all.erase(all.begin() + RIGHT, all.begin() + ELSEWHERE);
+    all[MIDDLE].exit_right = all.back().id;
+  }
+  return all;
+}
+
+// A name shows in the room it was given in. Once he has gone on to another it
+// is gone, and doesn't come back there, nor when he returns.
+static void test_other_rooms() {
+  const Game::Notice kinds[] = {{kShort, 0x130, true}, {"$100", 0x130}, {"Made up sword", 0x130}, {"Magically sealed.", 0x130}};
+  const struct { const char* name; int x, y; const char* to; bool linked, teleport; } ways[] = {
+      {"right", 257, 120, "test_91", false, false}, {"left", -2, 120, "test_92", false, false},
+      {"up", 128, 2, "test_93", false, false}, {"down", 128, 250, "test_94", false, false},
+      {"another stage", 257, 120, "test_95", true, true}, {"a link", 257, 120, "test_96", true, false}};
+  for (const auto& way : ways)
+    for (const Game::Notice& kind : kinds) {
+      Game g;
+      std::string err;
+      CHECK(g.load_sprite_sets(made_pictures(), err), "%s", err.c_str());
+      g.set_view_width(426);
+      g.set_debug_overlay(false);
+      if (way.teleport) {
+        Game::StageData d;
+        d.teleports.push_back(StageTeleport{12, 11, 12, 11, "test_95", 128, 120});
+        g.set_stage_data("test", d);
+        g.set_stage_data("other", {});
+      }
+      g.set_world(rooms_about(way.linked), MIDDLE);
+      const auto hold = [&](int frames) { for (int k = 0; k < frames; ++k) g.place_player(128, 120), g.step(InputFrame{0}); };
+      hold(5);
+      Game::Notice& notice = const_cast<Game::Notice&>(g.notice());
+      notice = kind;
+      hold(5);
+      CHECK(g.notice().text == kind.text && g.notice().timer == kind.timer - 5, "%s: shown where it was given", kind.text.c_str());
+      const uint32_t before = g.room_changes();
+      g.place_player(way.x, way.y);
+      for (int k = 0; k < 40 && g.room_changes() == before; ++k) g.step(InputFrame{0});
+      CHECK(g.room_changes() == before + 1 && g.world_room(g.room_index()).id == way.to, "%s: he is in %s", way.name,
+            g.world_room(g.room_index()).id.c_str());
+      const auto picture = [&] { Framebuffer fb(426, SCREEN_H); g.render(fb); return fb; };
+      int shown = 0, drawn = 0;
+      for (int k = 0; k < 0x130 + 40; ++k) {
+        shown += g.notice().timer != 0 || !g.notice().text.empty();
+        if (k == 12 || k == 30) {  // (as the room fades in, and after)
+          const Framebuffer with = picture();
+          const Game::Notice was = g.notice();
+          notice = {};
+          drawn += changed(with, picture()).any();
+          notice = was;
+        }
+        if (g.in_room_transition()) g.step(InputFrame{0});
+        else hold(1);
+      }
+      CHECK(!shown && !drawn, "%s, %s: it came along (%d frames)", kind.text.c_str(), way.name, shown);
+      // What he finds there is named there, for its whole time.
+      g.add_entity(make_drop(0x80 + item::SHORT_SWORD, 128, 120));
+      for (int k = 0; k < 120 && !g.notice().timer; ++k) hold(1);
+      CHECK(g.notice().timer >= 0x12F, "%s: and what he finds there is named (%d)", way.name, g.notice().timer);
+    }
+}
+
 // Real phones' and tablets' screens: points, and what their corners and
 // camera hide (left, top, right, bottom).
 static void test_screens() {
@@ -271,6 +352,7 @@ int main() {
   test_place();
   test_finds();
   test_talk();
+  test_other_rooms();
   test_screens();
   if (g_failures) { std::printf("%d failure(s)\n", g_failures); return 1; }
   std::printf("enemy names: ok\n");
