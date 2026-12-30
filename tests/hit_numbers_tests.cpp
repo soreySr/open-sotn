@@ -367,6 +367,45 @@ static void test_standing_still() {
   CHECK(n.dealt[0].age == 0 && n.taken[0].age == 10, "%d, %d", n.dealt[0].age, n.taken[0].age);
 }
 
+// The box that names enemies and finds is at the top right, and under the
+// display where the picture is narrow: wherever his number flies, it passes
+// over the box, not under it, and the display is as it was.
+static void test_over_the_name_box() {
+  int crossed = 0;
+  for (const int view : {ORIGINAL_SCREEN_W, 342, 426})
+    for (const SafeMargins m : {SafeMargins{}, SafeMargins{36, 9, 36}})
+      for (const HitNumbers::Spot from : {HitNumbers::Spot{view / 2, 180}, HitNumbers::Spot{view - 30, 90}, HitNumbers::Spot{view - 60, 50}}) {
+        Play t(true, view);
+        t.g.set_safe_margins(m);
+        Game::Notice& named = const_cast<Game::Notice&>(t.g.notice());
+        const_cast<HitNumbers&>(t.g.hit_numbers()).take(188, false, from);
+        for (int f = 1; f < HitNumbers::TAKEN_FRAMES; ++f) {
+          t.rest(1);
+          named = {};
+          const Framebuffer without = t.picture();
+          named = {"Made Up Long Knight", 100, true};
+          t.picture();
+          const Seen a = look(without, kRed), b = look(t.fb, kRed);
+          CHECK(a.dots == b.dots && a.x0 == b.x0 && a.y1 == b.y1, "%d wide, margin %d, from %d,%d, frame %d: %d dots of %d", view, m.left,
+                from.x, from.y, f, b.dots, a.dots);
+          Seen box;  // where the name's box changes the picture
+          bool display = true;
+          for (int y = 0; y < without.height(); ++y)
+            for (int x = 0; x < without.width(); ++x) {
+              const bool same = without.get(x, y) == t.fb.get(x, y);
+              if (!same) {
+                box.x0 = std::min(box.x0, x); box.x1 = std::max(box.x1, x);
+                box.y0 = std::min(box.y0, y); box.y1 = std::max(box.y1, y);
+              }
+              display &= same || x >= m.left + HUD_EDGE + HUD_W || y >= m.top + HUD_EDGE + HUD_H;
+            }
+          crossed += a.x0 <= box.x1 && box.x0 <= a.x1 && a.y0 <= box.y1 && box.y0 <= a.y1;
+          CHECK(display, "the display is the same (%d wide, frame %d)", view, f);
+        }
+      }
+  CHECK(crossed > 50, "they did meet (%d frames)", crossed);
+}
+
 // Without the pictures the engine's own small figures go the same way.
 static void test_standins() {
   Play t(false);
@@ -395,6 +434,7 @@ int main() {
   test_dealt();
   test_figures();
   test_standing_still();
+  test_over_the_name_box();
   test_standins();
   if (g_failures) { std::printf("%d failure(s)\n", g_failures); return 1; }
   std::printf("hit numbers: ok\n");

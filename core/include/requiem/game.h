@@ -1024,7 +1024,7 @@ private:
   void show_notice(const std::string& text, bool enemy = false) { notice_ = {text, 0x130, enemy}; }
   int rand8() { return int(next_random() >> 8) & 0xFF; }  // the original's rand() & 0xFF
   bool corner_taken() const;  // the box named above waits (game.cpp)
-  void draw_notice(Framebuffer& fb) const;
+  Rect draw_notice(Framebuffer& fb) const;
   bool weapon_picture(struct WeaponPicture& out) const;
   struct BladeGlow { uint32_t swing = 0; int up = 0, down = 0; } blade_glow_;  // a two-handed sword's light
   void step_blade_glow();
@@ -1044,6 +1044,8 @@ private:
   // `bar` rows at the top are black by the end (room_edges.h): the display
   // stands on them, and `over` gets which of their pixels are its own.
   void draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) const;
+  bool numbers_show() const;  // those of blows and cures: not while he fades away
+  void draw_his_numbers(Framebuffer& fb) const;
   struct Lightning {
     int step = -1;      // place in the flicker; -1 waiting
     int timer = 0;      // frames left in this step (or of the wait)

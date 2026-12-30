@@ -3,6 +3,25 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the five fixes below in one version
+
+The next five entries were each written alone on top of `main` (759a866) and joined here.
+**Importer 64: a new disc import is needed**, for the librarian's room and the Clock
+Tower; where an entry says "Importer unchanged (63)", that is of its own change. All
+tests run together in the cloud, without a disc or a Mac.
+
+- One fault came of joining them: the box with an enemy's or a find's name is drawn last,
+  so it hid the number that flies from Alucard to the health display. `Game::render` now
+  lays his numbers over that box (`draw_his_numbers`, only within the box); everywhere
+  else they stay under the display. The numbers of his own blows go under the box.
+- State hashes change where the Dhuron, the library and the Clock Tower entries say so.
+
+Test: `test_over_the_name_box` in `tests/hit_numbers_tests.cpp`, narrow and wide pictures;
+the five only put together fail it.
+
+To see on the phone, upright, with the Faerie Scroll on: strike something new and be hit
+while its name shows. The number passes over the box, and lands under the HP.
+
 ## Done 2026-12-30: the Ectoplasm keeps to its spot in the room
 
 Branch `claude/ectoplasm-movement-9vq3iy`, on top of `main` (759a866). Importer
@@ -27,6 +46,7 @@ Tests: `tests/ectoplasm_tests.cpp`, which the old code fails.
 To see with the disc: in the Long Library, walk past one: it stays circling where it
 is, and can be reached and struck. The one the Lesser Demon calls up stays where it
 came out.
+
 ## Done 2026-12-30: the Dhuron's lightning and the flames it ends in
 
 Branch `claude/dhuron-flame-c209on`, on top of `main` (759a866). Importer unchanged
@@ -57,7 +77,7 @@ Tests: `tests/dhuron_tests.cpp`; the old code fails all four.
 To see with the disc: beat a Dhuron in the Long Library, facing it both ways; each piece
 goes up in a clean flame. Let one call its lightning (stay over 80 px off): it comes down
 to the sword, and the glow rises off it.
-## Done 2026-12-30: enemies' names at the top right
+
 ## Done 2026-12-30: names of enemies and finds at the top right
 
 Branch `claude/enemy-name-top-right-9eynqj`, on top of `main` (759a866). Importer
@@ -80,7 +100,7 @@ old drawing fails it.
 To see on the phone, held sideways and upright: strike something new with the relic on,
 and pick up money and an item; the box's frame is whole over a room with a bar and one
 without.
-## Done 2026-12-30: no entrance trees in the librarian's room
+
 ## Done 2026-12-30: no entrance trees in the librarian's room, and its own pieces
 
 Branch `claude/librarian-room-trees-6mp3y2`, on top of `main` (759a866). **Importer 64: a
@@ -118,6 +138,7 @@ Clock Tower's blocks, in front of Alucard. The entrance's trees as before. Wrong
 missing pieces would mean an offset in `game_tables.json` (LIB.BIN 0x9FC and 0xA28,
 NZ1.BIN 0xCF0 and 0xD08), or set 2's page shift. State hashes of runs through either stage
 change, and `regression.sh` will report the importer's new files.
+
 ## Done 2026-12-30: the numbers of blows and cures, as in the original
 
 Branch `claude/damage-numbers-a1fya9`, on top of `main` (759a866). Importer unchanged

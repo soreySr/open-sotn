@@ -5223,6 +5223,13 @@ void Game::number_by_him(int amount, bool cure) {
 
 HitNumbers::Spot Game::display_corner() const { return {margins_.left + HUD_EDGE, margins_.top + HUD_EDGE}; }
 
+bool Game::numbers_show() const { return !dying_ || dying_ >= DEATH_FADE; }
+
+void Game::draw_his_numbers(Framebuffer& fb) const {
+  if (numbers_show())
+    draw_taken_numbers(fb, hit_numbers_, sprites_.get(), display_corner(), {view_x(), cam_y_}, {shake_.dx(), shake_.dy() + cam_dy_});
+}
+
 // The words by him, the death fade, the health display and the numbers.
 void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) const {
   draw_status_words(fb, words_, sprites_.get(), scenery_offset());
@@ -5254,9 +5261,9 @@ void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) con
   fb.fill_rect(0, 0, fb.width(), bar, rgb(0, 0, 0));
   // Under it, the numbers of what he lost or was given, on their way there;
   // over it, those of his own blows, which stay in the room.
-  const bool numbers = !dying_ || dying_ >= DEATH_FADE;
+  const bool numbers = numbers_show();
   const HitNumbers::Spot shaken{shake_.dx(), shake_.dy() + cam_dy_};
-  if (numbers) draw_taken_numbers(fb, hit_numbers_, sprites_.get(), display_corner(), {view_x(), cam_y_}, shaken);
+  draw_his_numbers(fb);
   const bool pictures = hud_layout_.loaded && sprites_ && sprites_->find("hud");
   if (pictures) {
     draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon, margins_);
@@ -5569,7 +5576,17 @@ void Game::render(Framebuffer& fb) const {
   for (size_t k = 0; k < on_bar.size(); ++k)
     if (!on_bar[k]) fb.data()[k] = rgb(0, 0, 0);
   fb.fill_rect(0, fb.height() - bars.bottom, fb.width(), bars.bottom, rgb(0, 0, 0));
-  if (!corner_taken()) draw_notice(fb);
+  if (!corner_taken()) {
+    const Rect box = draw_notice(fb);
+    // The numbers of what he lost or was given fly to the display over the box,
+    // not under it: once more, but only there (elsewhere they are under the display).
+    if (!box.empty() && !hit_numbers_.taken.empty()) {
+      Framebuffer over = fb;
+      draw_his_numbers(over);
+      for (int y = box.y; y < box.y + box.h; ++y)
+        for (int x = box.x; x < box.x + box.w; ++x) fb.put(x, y, over.get(x, y));
+    }
+  }
   if (debug_overlay()) {
     // The original's hurtbox for the current pose, when its data is loaded.
     const int hb = player_.anim.hitbox();
@@ -5641,8 +5658,9 @@ void Game::render(Framebuffer& fb) const {
 bool Game::corner_taken() const {
   return dialogue_.active || dialogue_.box || librarian_.menu || librarian_.shop.active() || librarian_.lists.active();
 }
-void Game::draw_notice(Framebuffer& fb) const {
-  if (notice_.text.empty() || !notice_.timer) return;
+// Returns where it is, its frame too (empty: there is none).
+Rect Game::draw_notice(Framebuffer& fb) const {
+  if (notice_.text.empty() || !notice_.timer) return {};
   int width = 4;
   for (char ch : notice_.text) width += ch == ' ' ? 4 : 8;
   const bool enemy = notice_.enemy;
@@ -5685,6 +5703,7 @@ void Game::draw_notice(Framebuffer& fb) const {
     }
     x += ch == ' ' ? 4 : 8;
   }
+  return {x0 - kOrnament, y0 - kRise, x1 - x0 + 2 * kOrnament, y1 - y0 + kRise + 5};
 }
 
 std::string Game::status_line() const {
