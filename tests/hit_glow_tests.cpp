@@ -2,15 +2,18 @@
 // something of his own, with made-up tables: the sounds of fire, lightning,
 // ice and blades, his MP coming back full, the backdash, the bat's sonar, the
 // lights of his moves and spells, the rising heart, his white shape as time
-// stops; and his double struck, turned to stone and beaten.
+// stops; his double struck, turned to stone and beaten; and none of it left on
+// him in the ending.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "requiem/doppelganger.h"
+#include "requiem/ending.h"
 #include "requiem/enemy.h"
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
@@ -590,7 +593,57 @@ static void test_double_stone() {
   tables(false);
 }
 
+// ---- none of it on the cliff ----
+
+// He stands on the cliff of the ending as he is, whatever was on him in the
+// last picture of the play: a light, the ripple of a change, or a spell that
+// hides him. Nor does what was on him in a game closed since show there.
+static void test_ending() {
+  tables(true);
+  const auto cliff = [](Game& g) {
+    g.start_ending(Ending::Kind::Worst);
+    const auto there = [&g] { return g.ending() && g.ending()->phase == Ending::Phase::Cliff && g.ending()->dark < 5; };
+    for (int k = 0; k < 1000 && !there(); ++k) g.step(InputFrame{});
+    CHECK(there(), "the cliff comes out of the dark");
+    Framebuffer fb;
+    g.render(fb);
+    return std::vector<uint32_t>(fb.data(), fb.data() + fb.width() * fb.height());
+  };
+  std::vector<uint32_t> alone;
+  {
+    Play p;  // (never drawn before the ending)
+    alone = cliff(p.g);
+  }
+  struct Case { const char* what; void (*comes)(Play&); bool (*on_him)(const Play&); };
+  static const Case kCases[] = {
+      {"a light", [](Play& p) { p.strike(ELEMENT_CURSE); p.run(5); }, [](const Play& p) { return p.lit(hero_light::CURSE); }},
+      {"a ripple", [](Play& p) { p.g.set_relics(Relics::for_testing()); p.run(1, BTN_BAT); p.run(8); },
+       [](const Play& p) { return p.g.transform_fx().rippling(); }},
+      {"a spell that hides him", [](Play& p) { p.g.mutable_player().vanished = true; }, [](const Play& p) { return p.g.player().vanished; }}};
+  Framebuffer fb;
+  for (const Case& c : kCases) {
+    Play p, other;
+    c.comes(p);
+    CHECK(c.on_him(p), "%s is on him", c.what);
+    p.g.render(fb);
+    CHECK(cliff(other.g) == alone, "%s stays out of another game's ending", c.what);
+    p.g.render(fb);
+    CHECK(cliff(p.g) == alone, "%s stays out of its own", c.what);
+  }
+  if (!g_failures)  // (else what follows may read what is gone, and never end)
+    for (const Case& c : kCases) {
+      auto closed = std::make_unique<Play>();
+      c.comes(*closed);
+      closed->g.render(fb);
+      closed.reset();
+      Play p;
+      CHECK(cliff(p.g) == alone, "%s goes with the game it was in", c.what);
+    }
+  tables(false);
+}
+
 int main() {
+  test_ending();  // (first: before anything has been drawn)
   test_blows();
   test_magic();
   test_backdash();

@@ -5261,6 +5261,7 @@ void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) con
 
 void Game::render(Framebuffer& fb) const {
   const FirstLookShown shown(*this);
+  const LentForOnePicture lent;
   if (front_) {
     // The front end's screens are wider than the game's (512 and 384 px for
     // the game's 256): drawn at that scale across the view's width.
@@ -5279,6 +5280,7 @@ void Game::render(Framebuffer& fb) const {
     const int w = view_w_ * ending_->canvas_width() / ORIGINAL_SCREEN_W;
     if (fb.width() != w || fb.height() != SCREEN_H) fb.resize(w, SCREEN_H);
     if (sprites_) sprites_->select_stage("sel");
+    set_enemy_sprites(sprites_.get(), "sel", &items_);  // (his colours are looked up there)
     draw_ending(fb, *ending_, sprites_.get(), player_anims_.get());
     return;
   }

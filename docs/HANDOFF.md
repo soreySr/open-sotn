@@ -3,6 +3,33 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the ending never reads a closed game's lights
+
+Branch `claude/fix-ending-lights-loop-663yrj`, on top of `main` (32a0406). Importer
+unchanged (63): no new import. Asked for by the owner, whose Mac ran `core_tests`
+without end in `test_ending`. Written and tested without a disc or a Mac.
+
+- `render.cpp` keeps pointers to parts of the Game being drawn (the `set_` functions of
+  `render.h`), set by `Game::render` as it draws the world. The ending draws Alucard
+  without setting them, so he was drawn with those of the last world drawn, even from a
+  Game destroyed since: a ring of light with a size read from freed memory is the
+  endless loop. An AddressSanitizer build shows the read (`TransformFx::active` first,
+  then the lights) with the closed Game on the heap; on the stack, as in `core_tests`,
+  it can't see it, and there it was luck whether the test ended.
+- Now `Game::render` holds a `LentForOnePicture`, which takes all of them back when the
+  picture is done. **A new `set_` function that is given a pointer into the Game goes in
+  its destructor too.** The ending sets the one thing it needs, the sprite bank his
+  cloak's colours are looked up in.
+- Seen in play: a light, a change's ripple or his being hidden in the last picture
+  before the ending no longer stays on him, frozen, on the cliff.
+
+Tests: `test_ending` in `tests/hit_glow_tests.cpp` (the old code fails it in any build),
+`test_ending_colours` in `tests/hero_drawing_tests.cpp`.
+
+To do on the Mac: `ctest` in the Debug build; `core_tests` should end within seconds.
+With the disc: `tools/regression.sh` unchanged, and the ending after Richter's death
+shows Alucard in his cloak's colours.
+
 ## Done 2026-12-30: an icon for the iPhone app
 
 Branch `claude/ios-bat-icon-jo964d`, on top of `main` (24272e6). Importer unchanged

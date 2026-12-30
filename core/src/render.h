@@ -367,6 +367,15 @@ void set_chapel_meeting(const ChapelMeeting* m);
 void draw_chapel_meeting(Framebuffer& fb, const ChapelMeeting& m, const SpriteBank* bank, int cam_x, int cam_y);
 // The save coffin's picture this frame (save_coffin.h), or null.
 void set_save_coffin(const SaveCoffin::Picture* pic, const SaveCoffinData* data);
+// What the set_ functions above are given belongs to the Game being drawn, for
+// that picture only: Game::render holds one of these, so that nothing of it is
+// left for the next picture (the ending's) or the next Game to read.
+struct LentForOnePicture {
+  LentForOnePicture() = default;
+  LentForOnePicture(const LentForOnePicture&) = delete;
+  LentForOnePicture& operator=(const LentForOnePicture&) = delete;
+  ~LentForOnePicture();
+};
 // The sword swing's arc while it can hit: a generic streak of light along
 // the attack box (the weapon's own graphics come later, from your disc).
 void draw_swing(Framebuffer& fb, const Player& pl, int cam_x, int cam_y);

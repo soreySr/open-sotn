@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "requiem/ending.h"
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
@@ -333,11 +334,47 @@ static void test_mist() {
   }
 }
 
+// On the cliff of the ending he is in the colours he plays in (his cloak's),
+// not those his pictures come with.
+static void test_ending_colours() {
+  constexpr int kHisBack = 0x8E, kFirst = 0xF0;  // (a pixel's top byte: 0xF0 + which of his colours)
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / "requiem_ending_colours_test";
+  std::filesystem::create_directories(dir);
+  {
+    std::ofstream(dir / "p.anim") << "anim 4 8:0 0:0\nframe " << kHisBack << " -12 -24 " << kWide << " " << kTall << "\n";
+    std::ofstream f(dir / "p.sprites", std::ios::binary);
+    const auto u32 = [&f](uint32_t v) { for (int k = 0; k < 4; ++k) f.put(char(v >> 8 * k & 0xFF)); };
+    f.write("RQSP", 4);
+    u32(kHisBack + 1);
+    for (int k = 0; k < kHisBack; ++k) u32(0);
+    u32(uint32_t(kWide) | uint32_t(kTall) << 16);
+    for (int k = 0; k < kWide * kTall; ++k) u32(uint32_t(kFirst + 1) << 24 | 0x808080u);
+  }
+  Game g;
+  std::string err;
+  CHECK(g.load_player_anims((dir / "p.anim").string(), err), "%s", err.c_str());
+  dress(g);
+  g.start_ending(Ending::Kind::Worst);
+  const auto there = [&g] { return g.ending() && g.ending()->phase == Ending::Phase::Cliff && g.ending()->dark < 5; };
+  for (int k = 0; k < 1000 && !there(); ++k) g.step(InputFrame{});
+  Framebuffer fb;
+  g.render(fb);
+  int blue_ones = 0;
+  for (int y = 0; y < fb.height(); ++y)
+    for (int x = 0; x < fb.width(); ++x) {
+      const uint32_t c = fb.get(x, y);  // (a trace of the dark is still over it)
+      blue_ones += blue(c) > 200 && !red(c) && !green(c);
+    }
+  CHECK(there() && blue_ones == kWide * kTall, "his cloak's blue (%d)", blue_ones);
+  std::filesystem::remove_all(dir);
+}
+
 int main() {
   test_rim();
   test_death();
   test_after_images();
   test_mist();
+  test_ending_colours();
   if (g_failures) std::printf("%d failures\n", g_failures);
   else std::printf("all hero drawing tests passed\n");
   return g_failures != 0;

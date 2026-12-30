@@ -4213,6 +4213,42 @@ void set_room_foregrounds(const std::vector<RoomForeground>* pieces, const std::
   g_shared_sets = sets;
 }
 
+LentForOnePicture::~LentForOnePicture() {
+  // Him.
+  set_player_hidden(false);
+  set_player_shadow(nullptr);
+  set_transform_fx(nullptr);
+  set_hero_lights(nullptr);
+  set_after_images(nullptr);
+  set_hero_effects(nullptr);
+  set_weapon_picture(nullptr);
+  set_shield_picture(nullptr, false);
+  set_hand_fx(nullptr, 0);
+  // The room and what stands in it.
+  set_enemy_sprites(nullptr, "", nullptr);
+  set_room_foregrounds(nullptr, nullptr);
+  set_mechanisms(nullptr, nullptr, nullptr, 0);
+  set_stage_colours(nullptr, nullptr);
+  set_break_pieces(nullptr);
+  set_water_effects(nullptr);
+  set_cavern_scenery(nullptr, 0, 0);
+  set_catacombs(nullptr, nullptr, nullptr, nullptr, nullptr);
+  set_marble_sky(nullptr);
+  set_chapel_sky(nullptr);
+  set_warp_room(nullptr);
+  set_red_doors(nullptr);
+  set_save_coffin(nullptr, nullptr);
+  g_falls = nullptr;
+  // Fights and meetings.
+  set_twin_fight(nullptr);
+  set_dop_fight(nullptr, 0, 0);
+  set_richter_fight(nullptr, nullptr, 0);
+  set_arena_scene(nullptr);
+  set_clock_meeting(nullptr, 0);
+  set_hip_meeting(nullptr);
+  set_chapel_meeting(nullptr);
+}
+
 // TODO(verify): the original's BLEND_TRANSP mode for these; pixels with the
 // blend bit are mixed half and half here, the rest drawn solid.
 void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {
