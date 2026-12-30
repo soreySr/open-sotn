@@ -3754,7 +3754,8 @@ void start_frames(Enemy& e, int which) {
 
 // ---------------------------------------------------------------------------
 // Ectoplasm (decomp: src/st/lib/e_ectoplasm.c). A ghostly blob that circles
-// a point held fixed on the screen, so it keeps pace with the camera: an
+// the spot in the room where it was placed, whatever the camera does (kept to
+// a spot on the screen, it went along with Alucard, out of his reach): an
 // ellipse 56 by 32 px across and up (params 1: 64 by 24, the other way
 // round and faster), bobbing 2 px as it goes and shedding a wisp every 8
 // frames. When Alucard swings, it doubles its speed and its circle swells
@@ -3785,7 +3786,7 @@ void pop_near(Enemy& e, EnemyContext& c) {
   x.z = e.z + 2;
   spawn(c, x);
 }
-// Its state, in path.
+// Its state, in path. Its home is in room px.
 enum Slot { HOME_X, HOME_Y, TURN, BOB, SWELL_AT, AGE, RADIUS_X, RADIUS_Y, ANGLE, SPEED, TOP_SPEED, SHRINK, SLOT_COUNT };
 
 void shed_wisp(Enemy& e, EnemyContext& c) {
@@ -3796,15 +3797,14 @@ void shed_wisp(Enemy& e, EnemyContext& c) {
   spawn(c, w);
 }
 
-// The spot on its circle: its home on screen, plus the ellipse at its
-// turn and the bob, back in room px.
-void place(Enemy& e, const EnemyContext& c) {
+// The spot on its circle: its home, plus the ellipse at its turn and the bob.
+void place(Enemy& e) {
   const int* s = e.path.data();
   const int across = ((icos(s[TURN]) * s[RADIUS_X]) >> 8) << 4;
   int up = -(((isin(s[TURN]) * s[RADIUS_Y]) >> 8) << 4);
   up -= (isin(s[BOB]) << 1) << 4;
-  set_px(e, c.cam_x + s[HOME_X] + (across >> 16));
-  set_py(e, c.cam_y + s[HOME_Y] + (up >> 16));
+  set_px(e, s[HOME_X] + (across >> 16));
+  set_py(e, s[HOME_Y] + (up >> 16));
 }
 
 void ease_speed(int* s) {
@@ -3863,8 +3863,8 @@ void update_ectoplasm(Enemy& e, EnemyContext& c) {
       e.scale_x = e.scale_y = 0x100;
       e.path.assign(SLOT_COUNT, 0);
       s = e.path.data();
-      s[HOME_X] = px(e) - c.cam_x;
-      s[HOME_Y] = py(e) - c.cam_y;
+      s[HOME_X] = px(e);
+      s[HOME_Y] = py(e);
       const bool wide = e.params != 0;  // the demon's (0x10) too
       s[RADIUS_X] = wide ? 0x4000 : 0x3800;
       s[RADIUS_Y] = wide ? 0x1800 : 0x2000;
@@ -3924,7 +3924,7 @@ void update_ectoplasm(Enemy& e, EnemyContext& c) {
   }
   play_frames(e, e.params ? kEctoCircleWide : kEctoCircle);
   if ((++s[AGE] & 7) == 0) shed_wisp(e, c);
-  if (e.step != FALL) place(e, c);
+  if (e.step != FALL) place(e);
 }
 
 // A wisp it sheds: set off up to 12 px from it, above, it rises a pixel a
@@ -9827,6 +9827,17 @@ void update_test_enemy(Enemy& e, const Room& room) {
 }
 
 }  // namespace
+
+// What must leave the view for an enemy to be let go: itself, but for an
+// Ectoplasm on its circle the spot it keeps to, which is what brings it back.
+// Going by the blob, one whose circle dips out of the window would be gone
+// for as long as its spot stays inside.
+std::array<int, 2> leaving_point(const Enemy& e) {
+  const bool circles = e.kind == EnemyKind::Ectoplasm && e.step != ecto::SETUP && e.step != ecto::FALL &&
+                       e.path.size() == ecto::SLOT_COUNT;
+  if (circles) return {e.path[ecto::HOME_X], e.path[ecto::HOME_Y]};
+  return {px(e), py(e)};
+}
 
 // ---------------------------------------------------------------------------
 

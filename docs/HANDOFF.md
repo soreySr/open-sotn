@@ -3,6 +3,31 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Ectoplasm keeps to its spot in the room
+
+Branch `claude/ectoplasm-movement-9vq3iy`, on top of `main` (759a866). Importer
+unchanged (63): no new import. Asked for by the owner, who could never get near one.
+Written and tested without a disc or the decomp at hand.
+
+- It held the middle of its circle as a spot on the screen and added the camera back
+  every frame, so it went wherever the camera took Alucard. The middle is now in room
+  px (`ecto::place` in `enemy.cpp`), where the room placed it, or where the Lesser
+  Demon called it up. The circle, bob, speeds and its swelling when he swings are as
+  they were.
+- **It was written that way as the original's behaviour.** The owner's word goes over
+  it here; don't put it back on the screen.
+- A circle in the room can dip out of the window that enemies live in while its middle
+  is still inside, and one let go there wouldn't come back until its spot had left and
+  re-entered. So it is let go by its middle, not by the blob (`leaving_point`).
+- No other enemy keeps a spot on the screen this way (looked for `cam_x`/`cam_y` added
+  to a place across `core/src`; the rest only appear or are aimed there once).
+
+Tests: `tests/ectoplasm_tests.cpp`, which the old code fails.
+
+To see with the disc: in the Long Library, walk past one: it stays circling where it
+is, and can be reached and struck. The one the Lesser Demon calls up stays where it
+came out.
+
 ## Done 2026-12-30: the ending never reads a closed game's lights
 
 Branch `claude/fix-ending-lights-loop-663yrj`, on top of `main` (32a0406). Importer

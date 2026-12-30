@@ -182,7 +182,7 @@ enum class EnemyKind : uint16_t {
   Thornweed,       // a weed: wakes as Alucard comes near and sways (params 1: a Corpseweed grows out of it)
   Corpseweed,      // the Corpseweed: leaves and a stalk grow, its head sways atop it and spits at him
   CorpseweedSpit,  // its spit: lobbed at him, splashing where it lands
-  Ectoplasm,       // a blob circling a spot on the screen; swells away when he swings
+  Ectoplasm,       // a blob circling its spot in the room; swells away when he swings
   EctoplasmWisp,   // a wisp it sheds, rising as it fades
   // The Lesser Demon's fight (lesser_demon.h).
   LesserDemon,     // walks, hops, flies; punches, blasts, spits poison and calls up minions (its punch is its bite box)
@@ -716,6 +716,9 @@ struct Enemy {
   // Back-compat for tests: update with just the room and the player.
   void update(const Room& room, int player_x = 0, int player_y = 0, uint32_t random = 0);
 };
+
+// The point that must be out of the view (room px) for an enemy to be let go.
+std::array<int, 2> leaving_point(const Enemy& e);
 
 // The original's UnkCollisionFunc3 (for behaviours outside enemy.cpp):
 // moves and falls, then four chained sensors look for a floor and it snaps

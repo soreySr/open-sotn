@@ -1613,8 +1613,9 @@ void Game::update_entities() {
     if (e.gone) continue;
     if (all_held && !e.is_drop() && !e.is_effect()) continue;
     if (e.step) {
-      const int sx = fx_floor(e.x) - cam_x_, sy = fx_floor(e.y) - cam_y_;
       if (e.flags & eflag::DESTROY_OFF) {
+        const auto [at_x, at_y] = leaving_point(e);
+        const int sx = at_x - cam_x_, sy = at_y - cam_y_;
         // The original's limits around its screen, wider by the picture's
         // extra width like the spawn window (spawn_objects): otherwise an
         // enemy placed in the wider view's edge is removed the frame it
