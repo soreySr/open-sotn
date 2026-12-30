@@ -247,8 +247,8 @@ void Mixer::mix(int16_t* out, int frames) {
         if (!music_loop_.pcm.empty()) { music_ = std::move(music_loop_); music_loop_ = MusicTrack{}; music_first_loops_ = true; }
         else if (!music_first_loops_) music_.pcm.clear();
         else depth_.song_loops();
-        music_pos_ = 0;
-        k = 0;
+        k = music_.back_to < music_.pcm.size() / 2 ? music_.back_to : 0;  // (0 for a loop of its own)
+        music_pos_ = double(k);
       }
       if (!music_.pcm.empty() && music_.pcm.size() >= 4) {
         const float f = float(music_pos_ - double(k));

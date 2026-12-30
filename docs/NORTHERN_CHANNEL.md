@@ -99,7 +99,10 @@ passage and the vault do.
 "Dripping Motif", the owner's own song (Dec 30 2026), in place of the original's
 0x301: `music/dripping_motif.wav`, music number 0x700, volume 70 in
 `music/music.txt` (the one number to change if it is too loud or too soft beside
-the castle's songs). It plays to its end and starts over. Made from the owner's
+the castle's songs). It plays from its start to 183.405 s, then goes round from
+58.91 s (the last two numbers of that line; 3:03.5 and 0:59 of the owner's MP3, whose
+0.14 s of silence is cut). The owner chose this loop by ear out of three; the ending
+after it is in the file but isn't heard. Made from the owner's
 MP3 (kept out of git), cut to where its sound starts and has faded out, 1 dB down:
 
 ```

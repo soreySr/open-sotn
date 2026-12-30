@@ -1,6 +1,7 @@
 // Reading the converted sound files (kept apart from the mixer so the core
 // can be built without a file system, as for rooms).
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -154,6 +155,32 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
   return true;
 }
 
+namespace {
+
+// Ends a song at `until` seconds and has it go round from `from`. Its last
+// moments fade into the ones before `from`, so nothing clicks where it turns
+// back. Times that can't be are passed over: it goes round whole.
+void set_loop(MusicTrack& t, double from, double until) {
+  constexpr double kBlend = 0.045;  // seconds
+  const size_t frames = t.pcm.size() / 2, blend = size_t(kBlend * t.rate);
+  if (!(from >= 0) || !(until > from) || until * t.rate > double(frames)) return;
+  const size_t back = size_t(std::lround(from * t.rate)), end = std::min(frames, size_t(std::lround(until * t.rate)));
+  if (end < back + 2 * blend) return;
+  t.pcm.resize(2 * end);
+  t.back_to = back;
+  if (back < blend) return;  // nothing before it to fade into
+  for (size_t i = 0; i < blend; ++i) {
+    const double turn = double(i) / double(blend) * 1.5707963267948966;
+    for (size_t side = 0; side < 2; ++side) {
+      int16_t& out = t.pcm[2 * (end - blend + i) + side];
+      const double v = out * std::cos(turn) + t.pcm[2 * (back - blend + i) + side] * std::sin(turn);
+      out = int16_t(std::clamp(std::lround(v), -32768L, 32767L));
+    }
+  }
+}
+
+}  // namespace
+
 bool load_music_library(const std::string& music_dir, MusicLibrary& out, std::string& error) {
   std::ifstream f(std::filesystem::path(music_dir) / "music.txt");
   if (!f) { error = "no music.txt in " + music_dir; return false; }
@@ -165,6 +192,7 @@ bool load_music_library(const std::string& music_dir, MusicLibrary& out, std::st
     int entry;
     MusicLibrary::Entry e;
     if (!(in >> entry >> e.file >> e.volume >> e.then)) continue;
+    if (!(in >> e.loop_from >> e.loop_until)) e.loop_from = e.loop_until = 0;
     e.file = (std::filesystem::path(music_dir) / e.file).string();
     lib.entries[entry] = e;
   }
@@ -212,6 +240,7 @@ bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicT
     return read_wav(path, t.pcm, &t.rate);
   };
   if (!read(it->second, first)) return false;
+  if (it->second.then == 0 && it->second.loop_until > 0) set_loop(first, it->second.loop_from, it->second.loop_until);
   loop = MusicTrack{};
   if (it->second.then == 1) {
     const auto next = lib.entries.find(entry + 1);

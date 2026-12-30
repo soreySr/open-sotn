@@ -80,9 +80,12 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
 // music.txt and xa_NNN.wav). Music ID n (the decomp's MU_ values) is table
 // entry n - 0x300; an entry either plays once and hands over to the next
 // entry, which loops (then = 1), loops itself (0), or plays once (2).
-// The game's own numbers end below 0x700; a pack's own songs go from there up.
+// An entry that loops may name the seconds of its file where it goes back to
+// and from (`loop_from`, `loop_until`): it plays from its start up to the
+// second, then round between the two. The game's songs with an opening are two
+// files instead. The game's own numbers end below 0x700; a pack's own songs go from there up.
 struct MusicLibrary {
-  struct Entry { std::string file; int volume = 64, then = 0; };  // file: its whole path
+  struct Entry { std::string file; int volume = 64, then = 0; double loop_from = 0, loop_until = 0; };  // file: its whole path
   std::map<int, Entry> entries;  // by table entry
   bool empty() const { return entries.empty(); }
 };
@@ -93,7 +96,8 @@ bool load_music_library(const std::string& music_dir, MusicLibrary& out, std::st
 bool load_music_library(const std::vector<std::string>& music_dirs, MusicLibrary& out, std::string& error);
 
 // A song's audio, stereo interleaved, at its own rate.
-struct MusicTrack { std::vector<int16_t> pcm; int rate = 37800; float volume = 0.5f; };
+// `back_to`: the frame it goes back to when it goes round.
+struct MusicTrack { std::vector<int16_t> pcm; int rate = 37800; float volume = 0.5f; size_t back_to = 0; };
 // Reads the song for a music ID: its first part, and the part that loops
 // after it (empty if none). False if the library doesn't have it.
 bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicTrack& loop);

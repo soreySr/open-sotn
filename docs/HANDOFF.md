@@ -12,6 +12,9 @@ Written and tested in the cloud, without a disc or a Mac.
 - **A pack's songs now add to the disc's.** A later pack's `"music"` folder used to
   replace the earlier one whole, which would have silenced the castle
   (`PackMedia::music` is a list; `load_music_library` lays them over each other).
+- **One file, with a loop point**: `music.txt` may say where a song goes back to and from
+  (`set_loop` in `sound_io.cpp`), as the castle's songs do with two files. This one goes round
+  from 0:59 to 3:03, as the owner chose.
 - WAV songs may be IMA ADPCM (`ima_adpcm.cpp`), a quarter of the size.
 - `tools/check_clean.py` lets the one file through by name (`OWN_SONGS`).
 
