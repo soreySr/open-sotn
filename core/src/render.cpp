@@ -2338,10 +2338,12 @@ class KeptRows {
 std::function<void()> g_hero_deep;  // draws him (and a door's leaf) behind the tiles, when that is where he is
 const std::vector<Enemy>* g_falls = nullptr;  // the room's entities, for the falls behind its tiles
 
-// Granfaloon comes up from under its room's floor: what is deeper than the
+// Granfaloon comes up from under its room's floor, and the Hippogryph's gates
+// slide into the stone over and under the doorways: what is deeper than the
 // tiles is drawn before them there (elsewhere enemies go over the tiles).
 bool behind_tiles(const Room& room, const Enemy& e) {
-  return e.kind >= EnemyKind::Granfaloon && e.kind <= EnemyKind::CryptDust && e.z < fg_layer_z(room);
+  const bool of_the_crypt = e.kind >= EnemyKind::Granfaloon && e.kind <= EnemyKind::CryptDust;
+  return (of_the_crypt || e.kind == EnemyKind::HipGate) && e.z < fg_layer_z(room);
 }
 void draw_behind_tiles(Framebuffer& fb, const Room& room, int cam_x, int cam_y) {
   if (!g_falls) return;

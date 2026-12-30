@@ -3,6 +3,25 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Hippogryph's gates slide behind the stone
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for
+by the owner, with a picture. Written and tested without a disc.
+
+- The gates (e_rbo3door.c) are at priority 0x5C, deeper than the room's tiles, so the
+  stone over and under each doorway hides them as they slide into it. We drew them with
+  the enemies, over the tiles. `behind_tiles` (render.cpp) has them now, at both ends,
+  before, during and after the fight. The chapel's own gallery was right already.
+- The upper piece is taller than the stone over the doorway. Its top still shows above the
+  wall, in front of the open sky, where the statue holds it. INFERRED to be the original's
+  look: its picture holds the statue's arm, and the gallery has the same piece as decoration.
+- No other boss room has this fault: Granfaloon's gates (0x5F) went behind the tiles
+  already, the others' are in front of them (0x69 and up).
+
+Test: `tests/hippogryph_gate_tests.cpp`, the old code fails it.
+
+To see with the disc: the gates shut in the doorways during the fight, no piece on the stone.
+
 ## Done 2026-12-30: the sky round the Royal Chapel's towers
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
