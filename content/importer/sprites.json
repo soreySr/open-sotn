@@ -34,7 +34,7 @@
      "vortex": [[26, 0, 0, 32, 32, "0x170"]], "plate_limbs": [[19, 0, 0, 144, 96, "0x226"]],
      "girl_spirit": [[21, 48, 0, 31, 79, "0x21C"], [21, 80, 0, 31, 79, "0x21C"], [21, 0, 0, 47, 55, "0x21C"], [21, 0, 56, 47, 71, "0x21C"], [21, 48, 80, 55, 47, "0x21C"]],
      "lord_flame": [[20, 224, 208, 16, 48, "0x21A"]], "lord_light": [[21, 216, 0, 40, 56, "0x160"]]},
-   "rect_banks": {"girl_spirit": "object 58", "lord_flame": "set 9", "lord_light": "set 9", "vortex": 1, "plate_limbs": 8, "stage_name": 1, "chain": 1, "rubble": 6, "fountain": 9},
+   "rect_banks": {"girl_spirit": "object 58", "lord_flame": "object 54", "lord_light": "object 54", "vortex": 1, "plate_limbs": 8, "stage_name": 1, "chain": 1, "rubble": 6, "fountain": 9},
    "sets": {"1": [1, "0x0"], "2": [null, "0x53"], "3": [null, "0x48"], "4": [null, "0x4B"], "5": [null, "0x4C"], "6": [null, "0x49"], "7": [null, "0x4C"], "8": [null, "0x50"], "9": [null, "0x52"], "10": [null, "0x54"], "11": [null, "0x48"], "13": [null, "0x4D"], "14": [null, "0x4C"], "24": [null, "0x4D"]}
   },
   "bo0": {
@@ -164,7 +164,7 @@
              "scope": [[14, 1, 128, 126, 111, "0x206"], [14, 1, 65, 126, 16, "0x205"], [14, 1, 90, 126, 31, "0x205"], [14, 208, 0, 40, 21, "0x44"], [14, 208, 24, 40, 21, "0x44"], [26, 0, 192, 64, 64, "0x15F"], [26, 0, 192, 64, 64, "0x19F"]],
              "fog": [[15, 2, 57, 124, 63, "0x40"]], "rope": [[14, 248, 192, 8, 16, "0x2F"]], "lift_grate": [[18, 112, 204, 13, 48, "0x209"]], "stone": [[14, 112, 246, 8, 7, "0x2"]],
              "notice": [[17, 0, 0, 128, 24, "0x19C"], [17, 0, 0, 128, 24, "0x19F"]]},
-   "rect_banks": {"candelabrum_pieces": "set 24", "stage_name": 5, "lord_flame": "set 11", "lord_light": "set 11"},
+   "rect_banks": {"candelabrum_pieces": "set 24", "stage_name": 5, "lord_flame": "object 74", "lord_light": "object 74"},
    "sets": {"1": [2, "0x0"], "3": [2, "0x48"], "4": [2, "0x4A"], "5": [2, "0x4D"], "6": [2, "0x4E"], "7": [2, "0x4B"], "8": [2, "0x48"], "9": [2, "0x4C"], "10": [2, "0x50"], "11": [3, "0x52"], "12": [2, "0x53"], "13": [2, "0x50"], "14": [2, "0x4F"], "15": [2, "0x56"], "24": [null, "0x5B"]}
   },
   "cen": {

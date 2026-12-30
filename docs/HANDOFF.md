@@ -3,6 +3,30 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Armor Lord's fire is no longer green squares
+
+On top of `main` (2f221a2). **Importer 67: a new disc import is needed.** Asked for by the
+owner ("the great armor"). Written and tested without a disc.
+
+- His wave's and his end's flame (`lord_flame`) and the light he ends in (`lord_light`) were
+  cut from the graphics bank of his set. `find_bank` takes the first bank that loads any
+  one of a set's blocks when the rest lie over F_GAME's, and in the Colosseum the shutter door
+  (0x53) and the Hunting Girl (0x54) share his. So squares of something else came
+  out, in colours his palette leaves as the placeholder green.
+- They are cut from the bank of the room he stands in now ("object 54", and "object 74" in
+  the Outer Wall, which named its bank and should come out the same). His own pictures were
+  right: each room's bank has a set of its own (`_b<bank>`).
+- The rest of his fire was held against `st/e_armor_lord.h` (palettes, places, light, blend,
+  order, times): the same, left alone. There too a column's green wraps round to full for its last 17
+  frames as it sinks.
+- INFERRED: that this is what the owner saw, from the code; which bank was taken isn't known here.
+- Same way of picking, not looked at with a disc: `lossoth_fire`, `disc_flash`, `ark_side`,
+  `weed`, `venus_plant`, `spike_ring`, `curtain`, `skull_eye`, `girl_spirit`. If one shows wrong
+  squares, name its object in `rect_banks` instead of its set.
+
+Test: `tests/lord_fire_tests.cpp`; with the old list the Colosseum's fire is green there.
+To see with the disc: the import should name a bank for each of the four, none "(a guess)".
+
 ## Done 2026-12-30: the chapel's forest goes on behind its walls
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by

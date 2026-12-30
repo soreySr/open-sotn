@@ -452,7 +452,8 @@ the core tests guard the importer's output. A developer cache:
     nothing gets through. Its sword and fireballs are a hitbox of their
     own. It never steps past x 144 of its room and, once beaten, stays
     beaten until a restart. Its fire, shield and final burn are drawn in
-    `render_armor_lord.cpp`.
+    `render_armor_lord.cpp`. The flame and the final light are cut with the graphics
+    bank of the room he stands in (since version 67).
   - The Skeleton already works here (it is the same bone thrower as in
     the entrance).
   - The Wereskeleton's code is in NO1.BIN, but no Outer Wall room on the
