@@ -265,7 +265,7 @@ static void test_two() {
 
 // --- on others -------------------------------------------------------------
 
-enum class Skin { Soft, Immune, Drinks, Kept };
+enum class Skin { Soft, Immune, Drinks, Kept, NoHp };
 
 // He strikes something beside him; the frames since are the caller's.
 static void strike(Play& t, Skin skin, bool lucky) {
@@ -280,13 +280,14 @@ static void strike(Play& t, Skin skin, bool lucky) {
   else t.g.status_mut().stats_total[stat::LCK] = 0;
   const bool left = t.g.player().facing_left;
   Enemy& e = t.put(fx_floor(t.g.player().x) + (left ? -30 : 30), fx_floor(t.g.player().y), 16, 400);
+  if (skin == Skin::NoHp) e.hp = e.max_hp = 0;  // a shield, a weapon in a hand
   e.def_name = "dummy";
   e.flags = d.flags;
   e.hitbox_state = 2;
   for (int k = 0; k < 40 && t.g.hit_numbers().dealt.empty(); ++k) {
     e.x = fx_from_int(fx_floor(t.g.player().x) + (left ? -30 : 30));
     t.g.step(InputFrame{uint16_t(k < 2 ? BTN_ATTACK : 0)});
-    if (e.hp != 400 && t.g.hit_numbers().dealt.empty()) break;
+    if (e.hp != 400 && skin != Skin::NoHp && t.g.hit_numbers().dealt.empty()) break;
   }
   for (Enemy& all : const_cast<std::vector<Enemy>&>(t.g.enemies())) all.gone = true;
 }
@@ -303,8 +304,16 @@ static void test_dealt() {
     strike(t, Skin::Kept, false);
     CHECK(t.g.hit_numbers().dealt.empty(), "nor on what never leaves");
   }
+  // Only what a blow takes shows: nothing on what can't be harmed by it.
+  for (const Skin skin : {Skin::Immune, Skin::Drinks, Skin::NoHp}) {
+    Play t;
+    t.g.mutable_relics().spirit_orb = true;
+    const int before = t.g.hits_landed();
+    strike(t, skin, false);
+    CHECK(t.g.hits_landed() > before && t.g.hit_numbers().dealt.empty(), "struck, not harmed: no number (skin %d)", int(skin));
+  }
   const struct { Skin skin; bool lucky; int colours, ink; } kinds[] = {
-      {Skin::Soft, false, kRed, 0}, {Skin::Soft, true, kViolet, CRITICAL}, {Skin::Drinks, false, kBlue, 0}, {Skin::Immune, false, kGuardColours, GUARD}};
+      {Skin::Soft, false, kRed, 0}, {Skin::Soft, true, kViolet, CRITICAL}};
   for (const auto& kind : kinds) {
     Play t;
     t.g.mutable_relics().spirit_orb = true;

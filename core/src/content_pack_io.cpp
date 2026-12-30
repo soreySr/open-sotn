@@ -15,6 +15,27 @@ namespace rq {
 namespace {
 namespace fs = std::filesystem;
 
+// Makes `r` look like `like`, a room of any stage and of the same size: its
+// tiles, what they are to stand on, and the tiles its objects change. What the
+// room is and what stands in it stay its own.
+bool take_looks(Room& r, const Room& like) {
+  if (r.width != like.width || r.height != like.height || &r == &like) return false;
+  r.codes = like.codes;
+  r.fg = like.fg;
+  r.bg = like.bg;
+  r.bg_width = like.bg_width;
+  r.bg_height = like.bg_height;
+  r.bg_scroll_mode = like.bg_scroll_mode;
+  r.fg_flags = like.fg_flags;
+  r.bg_flags = like.bg_flags;
+  r.fg_z = like.fg_z;
+  r.bg_z = like.bg_z;
+  r.swaps = like.swaps;
+  r.backdrop = like.backdrop;
+  r.art_stage = like.art_stage.empty() ? like.stage : like.art_stage;
+  return true;
+}
+
 bool read_json_file(const fs::path& path, Json& out, std::string& error) {
   std::ifstream f(path, std::ios::binary);
   if (!f) { error = "cannot open " + path.string(); return false; }
@@ -253,13 +274,17 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       };
       for (const Json& e : j["room_edits"].a) {
         const bool tiles = e.has("x") && e.has("y");
-        if (!e.is_object() || !e.has("room") || !(tiles || e.has("add_objects") || e.has("objects_from"))) {
-          error = p.id + ": a room edit needs \"room\" and either \"x\" and \"y\", \"add_objects\" or \"objects_from\"";
+        if (!e.is_object() || !e.has("room") || !(tiles || e.has("add_objects") || e.has("objects_from") || e.has("look_from"))) {
+          error = p.id + ": a room edit needs \"room\" and either \"x\" and \"y\", \"add_objects\", \"objects_from\" or \"look_from\"";
           return 0;
         }
         const int k = find(e["room"].as_string());
         if (k < 0) continue;
         Room& r = rooms[size_t(k)];
+        if (e.has("look_from")) {  // another room's tiles instead of its own, with their pictures
+          if (!valid_content_id(e["look_from"].as_string())) { error = p.id + ": \"look_from\" must be a room id"; return 0; }
+          if (const int from = find(e["look_from"].as_string()); from >= 0) take_looks(r, rooms[size_t(from)]);
+        }
         if (e.has("objects_from")) {  // another room's objects instead of its own
           if (!valid_content_id(e["objects_from"].as_string())) { error = p.id + ": \"objects_from\" must be a room id"; return 0; }
           if (const int from = find(e["objects_from"].as_string()); from >= 0) r.objects = std::vector<Room::Object>(rooms[size_t(from)].objects);

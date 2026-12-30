@@ -2,6 +2,7 @@
 #include "requiem/room_edges.h"
 
 #include <algorithm>
+#include <map>
 
 #include "requiem/collision.h"
 #include "requiem/framebuffer.h"
@@ -50,6 +51,24 @@ bool rows_filled(const Room& r, int from, int to) {
   return true;
 }
 
+// A flat strip at the room's very edge, a coat of one colour under the last
+// real stones (the library's halls): put there to be covered, not looked at.
+// It is one tile deep: what goes on into the room belongs to it. Stone that goes dark to its last tile is as flat but near black, and does no harm.
+bool painted_over(const Room& r, int ty, int inward) {
+  constexpr int NEAR_BLACK = 0x20, MOST = 9, OF = 10;  // (a pillar may break the strip)
+  if (!r.has_art() || r.height < 2) return false;
+  std::map<uint32_t, int> cells;  // by colour
+  for (int tx = 0; tx < r.width; ++tx) {
+    const uint16_t id = r.fg[size_t(ty) * size_t(r.width) + size_t(tx)];
+    const uint32_t* t = r.tiles->tile(id);
+    if (id == r.fg[size_t(ty + inward) * size_t(r.width) + size_t(tx)]) continue;
+    if (t && (t[0] >> 24) && std::all_of(t, t + TILE_SIZE * TILE_SIZE, [&](uint32_t c) { return c == t[0]; })) ++cells[t[0]];
+  }
+  return std::any_of(cells.begin(), cells.end(), [&](const auto& c) {
+    return std::max({red(c.first), green(c.first), blue(c.first)}) > NEAR_BLACK && c.second * OF >= r.width * MOST;
+  });
+}
+
 }  // namespace
 
 RoomEnds filled_ends(const Room& r) {
@@ -57,8 +76,8 @@ RoomEnds filled_ends(const Room& r) {
   if (h < SCREEN_H || r.width <= 0) return {};
   // Only the rows the camera can bring into the picture count.
   const bool camera_stops = h >= 256;
-  return {rows_filled(r, camera_stops ? kCameraTop : 0, ROOM_TOP_UNSEEN),
-          rows_filled(r, h - ROOM_BOTTOM_UNSEEN, camera_stops ? h - kCameraBottom : h)};
+  return {!painted_over(r, 0, 1) && rows_filled(r, camera_stops ? kCameraTop : 0, ROOM_TOP_UNSEEN),
+          !painted_over(r, r.height - 1, -1) && rows_filled(r, h - ROOM_BOTTOM_UNSEEN, camera_stops ? h - kCameraBottom : h)};
 }
 
 Bars bars_at(const Room& r, const RoomEnds& ends, int cam_y) {

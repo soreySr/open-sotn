@@ -12,6 +12,8 @@ stone: check() refuses a water tile with an open tile beside or below it.
 SQ = 16  # tiles to a map square
 WATER_ROW = 47 * SQ + 13
 
+DOOR_ROWS = (6, 9)          # where the castle's red doors and loading rooms have their doorways
+
 
 class Room:
     def __init__(self, rid, name, map_xy, size, theme):
@@ -90,15 +92,19 @@ def build():
 
     # 0. The sluice gate: in from the loading room on the right (rows 8-11),
     # along a short hall, down a hole at its left end. Not mirrored.
+    # Its door stands two tiles higher than the stage's own doorways: the
+    # height of the castle's red doors and of the loading room behind it.
     r = Room("nch_00", "Northern Channel: Sluice Gate", (1, 42), (1, 1), "aqueduct")
     r.mirrored = False
     r.box(1, 4, 14, 11)
-    r.door("right", 0)
+    r.box(11, 10, 14, 11, "#")    # the landing before the door
+    r.ramp(9, 12, 2)
+    r.door("right", 0, DOOR_ROWS)
     r.door("bottom", 0, (2, 4), 5)
     r.box(4, 3, 11, 3)            # a vault in the ceiling
     r.box(6, 2, 9, 2)
     r.add("wheel", 7.5, 8, 26)
-    r.spawn = (12, 11)
+    r.spawn = (12, 9)
     rooms.append(r)
 
     # 1. The overflow shaft: three squares straight down, ledges from side to
@@ -342,12 +348,13 @@ def build():
     rooms.append(r)
 
     # 12. The passage between the shaft and the stage: a loading room, at its
-    # true place, not mirrored.
+    # true place, not mirrored. In play it has the looks of the castle's own
+    # loading rooms (pack.json, "look_from"), so its rows are theirs.
     r = Room("nch_12", "Northern Channel: Water Door", (2, 42), (1, 1), "loading")
     r.mirrored, r.kind = False, "loading_room"
-    r.box(0, 8, 15, 11)
-    r.doors += [("left", 8, 11), ("right", 8, 11)]
-    r.spawn = (8, 11)
+    r.box(0, DOOR_ROWS[0], 15, DOOR_ROWS[1])
+    r.doors += [("left", *DOOR_ROWS), ("right", *DOOR_ROWS)]
+    r.spawn = (8, 9)
     rooms.append(r)
 
     # 13. A save room off the tower.
@@ -581,7 +588,7 @@ def place(rooms):
             r.objects.append(("relic_orb", x, y, number))
         # Red doors (red_door.cpp): params 0x100 stands at the room's right edge.
         if r.id == "nch_00":
-            r.objects.append(("red_door", 248, 129, 0x100))
+            r.objects.append(("red_door", 248, DOOR_ROWS[0] * 16 + 1, 0x100))
             r.objects.append(("stage_name_popup", 128, 128, 0))
 
 

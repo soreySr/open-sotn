@@ -497,6 +497,7 @@ void whip(Enemy& e, EnemyContext& c) {
 }
 
 void piece(Enemy& e, EnemyContext& c) {
+  e.step = 1;  // begun: from now on it is removed once off the screen
   drift(e);
   e.vy += FX(0.25);
   e.rotate += e.spin;

@@ -924,14 +924,15 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   bool critical = false;
   const int result = deal_damage(status_, def, attack, element, crit,
                                  [](void* p) { return static_cast<Rng*>(p)->g->rand8(); }, &rng, &critical);
-  // The Spirit Orb shows what the blow does. The original shows none on what its flags keep
+  // The Spirit Orb shows what the blow takes, and only that (the owner's
+  // rule): nothing on one that is immune or drinks the blow, where the
+  // original has "GUARD" and a blue number, nor on a shield, a weapon or a
+  // limb that has no HP to lose. The original shows none on what its flags keep
   // alive off the screen; we set that flag on some things ourselves, so it
   // only counts where the enemy's own entry in the table has it as well.
-  if (relics_.spirit_orb && attack > 0 && !(e.flags & def.flags & eflag::KEEP_ALIVE)) {
-    using Blow = HitNumbers::Blow;
-    hit_numbers_.strike(result == 0xC000 ? Blow::Guarded : result & 0x8000 ? Blow::Absorbed : critical ? Blow::Critical : Blow::Plain,
-                        result & 0x3FFF, met);
-  }
+  const bool harmed = !(result & 0x8000) && e.max_hp > 0 && e.hp > 0;
+  if (relics_.spirit_orb && attack > 0 && harmed && !(e.flags & def.flags & eflag::KEEP_ALIVE))
+    hit_numbers_.strike(critical ? HitNumbers::Blow::Critical : HitNumbers::Blow::Plain, result & 0x3FFF, met);
   int flash_kind = 0;
   if (result == 0xC000) {  // immune: a clang, no damage
     if (e.flags & eflag::BLOOD) play_sfx(SFX_METAL_CLANG);

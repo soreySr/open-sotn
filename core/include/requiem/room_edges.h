@@ -17,7 +17,8 @@ namespace rq {
 // high room it slides in as the view nears the end.
 //
 // And where the room's own tiles fill those rows from wall to wall (a ceiling
-// of rock that goes on), there is no bar at that end at all.
+// of rock that goes on), there is no bar at that end at all. Unless what fills
+// them is a coat of one flat colour, there only to be hidden.
 constexpr int ROOM_TOP_UNSEEN = 24, ROOM_BOTTOM_UNSEEN = 25;
 
 // Which of a room's two ends its tiles fill.

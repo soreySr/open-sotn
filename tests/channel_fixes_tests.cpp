@@ -153,6 +153,42 @@ static void test_objects_from() {
   fs::remove_all(dir);
 }
 
+// A room that looks like one of another stage is drawn with that stage's
+// pictures, whatever its own are, and stays what it was otherwise.
+static void test_look_from() {
+  const fs::path dir = fs::temp_directory_path() / ("requiem_look_from_" + std::to_string(std::rand()));
+  fs::create_directories(dir / "a" / "rooms");
+  const auto tiles = [&](const char* stage, uint32_t colour) {
+    std::ofstream f(dir / "a" / (std::string(stage) + ".tiles"), std::ios::binary);
+    const uint32_t count = 1;
+    f.write("RQTS", 4).write(reinterpret_cast<const char*>(&count), 4);
+    for (int k = 0; k < 256; ++k) f.write(reinterpret_cast<const char*>(&colour), 4);
+  };
+  tiles("aa", 0xFF112233u);
+  tiles("bb", 0xFF445566u);
+  const auto room = [&](const char* stage, const char* codes, const char* fg, const char* size) {
+    std::ofstream(dir / "a" / "rooms" / (std::string(stage) + "_00.json"))
+        << "{\"id\": \"" << stage << "_00\", \"stage\": \"" << stage << "\", \"map\": [3, 4], \"size\": " << size << ", \"spawn\": [0, 0], \"codes\": [\"" << codes
+        << "\"], \"fg\": {\"flags\": 0, \"rows\": [\"" << fg << "\"]}}";
+  };
+  room("aa", "0300", "00010000", "[2, 1]");
+  room("bb", "0003", "00000001", "[2, 1]");
+  room("cc", "000303", "000000010001", "[3, 1]");
+  std::ofstream(dir / "a" / "pack.json") << R"({"format": 1, "id": "a", "stages": {"aa": {"tiles": "aa.tiles"}, "bb": {"tiles": "bb.tiles"}},
+    "room_edits": [{"room": "aa_00", "look_from": "bb_00"}, {"room": "bb_00", "look_from": "zz_00"}, {"room": "cc_00", "look_from": "bb_00"}]})";
+  Game g;
+  std::string err;
+  CHECK(g.load_packs({dir.string()}, err) == 3, "%s", err.c_str());
+  const Room *a = room_called(g, "aa_00"), *b = room_called(g, "bb_00"), *c = room_called(g, "cc_00");
+  CHECK(a && b && c, "loaded");
+  if (a && b && c) {
+    CHECK(a->codes == b->codes && a->fg == b->fg && a->tiles && a->tiles == b->tiles && a->tiles->tile(1)[0] == 0xFF445566u, "the other's tiles and pictures");
+    CHECK(a->stage == "aa" && a->map_x == 3, "still of its own stage");
+    CHECK(b->codes[1] == 3 && c->width == 3 && c->codes.size() == 3, "as they were: no such room, another size");
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
   Game g;
   std::string err;
@@ -162,6 +198,7 @@ int main() {
   test_roof(g);
   test_jet_heard(g);
   test_objects_from();
+  test_look_from();
   if (g_failures) { std::printf("%d failures\n", g_failures); return 1; }
   std::printf("channel fixes tests passed\n");
   return 0;

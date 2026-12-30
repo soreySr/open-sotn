@@ -152,6 +152,32 @@ static void test_what_fills() {
   CHECK(filled_ends(plain).top && filled_ends(plain).bottom, "rock");
 }
 
+// One flat colour along the very edge is there to be hidden, a pillar in it or
+// not; stone gone dark is not.
+static void test_flat_coat() {
+  Tileset t = tiles();
+  t.pixels.insert(t.pixels.end(), 256, rgb(0x39, 0x39, 0x10));  // 6: a coat of paint
+  t.pixels.insert(t.pixels.end(), 256, rgb(0x10, 0x08, 0x08));  // 7: the dark
+  for (int x = 0; x < 16; ++x)
+    for (int y = 0; y < 16; ++y) t.pixels.push_back(y & 1 ? kGreen : kBlue);  // 8: a pillar, drawn
+  const auto edges = [&](int top, int bottom, int pillar) {
+    Room r = room(2, 1, 8, 8);
+    r.tiles = &t;
+    for (int x = 0; x < r.width; ++x) {
+      if (x >= r.width - pillar) continue;
+      r.fg[size_t(x)] = uint16_t(top);
+      r.fg[size_t((r.height - 1) * r.width + x)] = uint16_t(bottom);
+    }
+    return filled_ends(r);
+  };
+  CHECK(!edges(6, 6, 0).top && !edges(6, 6, 0).bottom, "painted over at both ends: bars");
+  CHECK(!edges(6, 7, 2).top && edges(6, 7, 2).bottom, "with a pillar at the top, dark at the bottom: one bar");
+  CHECK(edges(6, 6, 12).top, "mostly drawn: none");
+  Room deep = room(2, 1, 6, 6);  // two rows of it: a wall of one colour
+  deep.tiles = &t;
+  CHECK(filled_ends(deep).top && filled_ends(deep).bottom, "goes on into the room: none");
+}
+
 // A high room: bars at its two ends only, that move with the room.
 static void test_high() {
   Room r = room(2, 4, 0, 0);
@@ -311,6 +337,7 @@ static void test_skies() {
 int main() {
   test_one_screen();
   test_what_fills();
+  test_flat_coat();
   test_high();
   test_background_ends();
   test_skies();
