@@ -10,7 +10,8 @@
 //   next. Events are MIDI's (running status too): 9n note and velocity (0
 //   lets go), Bn controller and value, Cn program, En bend, FF 51 a new
 //   tempo, FF 2F the end. Controllers 99 = 20 and 99 = 30 are the ends of a
-//   passage to repeat, the 98 after the first how often (127 for ever).
+//   passage to repeat, the 6 after the first how often (127 for ever). With
+//   other values of 99, 98 and 6 set up an instrument: not heard here.
 //
 // The reader steps in 60ths of a second, as the console's library does (its
 // rules: decomp, main/psxsdk/libsnd/seqread.c, seqinit.c). Playing the notes
@@ -48,8 +49,9 @@ class SequenceReader {
   int status_ = 0;              // the running status byte
   bool once_ = false;
   bool close_after_ = false;    // the tune is over, or its file makes no sense
-  bool repeating_ = false, counted_ = false;  // inside a passage; its count is read
-  int again_ = 0;
+  bool count_next_ = false;     // a passage has begun, its count not read yet
+  bool marked_ = false;         // the last 99 was one of a passage's ends
+  int again_ = 0;               // times left to play the passage; 0 outside one
   std::array<int, 16> program_{};
 
   int byte();

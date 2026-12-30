@@ -1,5 +1,5 @@
 // Checks of the Royal Chapel's halls of stained glass and of its
-// confessional's bells (sequenced music). Every number, picture and tune here
+// confessional's bells and the librarian's tune (sequenced music). Every number, picture and tune here
 // is made up for the test.
 #include <algorithm>
 #include <cstdio>
@@ -207,10 +207,17 @@ static void test_reader() {
   CHECK(struck(tune({4, 0x90, 60, 9, 4, 60, 9, 0, 0xFF, 0x51, 0x0F, 0x42, 0x40, 5, 0x90, 60, 9, 50, 0xFF, 0x2F, 0}, 60, 500'000), 12, true) ==
             (V{2, 4, 10}), "tempo");
   // A passage played three times, then on.
-  CHECK(struck(tune({1, 0xB0, 99, 20, 0, 98, 3, 0, 0x90, 60, 9, 2, 0xB0, 99, 30, 0, 0x90, 72, 9, 9, 0xFF, 0x2F, 0}), 12, true) ==
+  CHECK(struck(tune({1, 0xB0, 99, 20, 0, 6, 3, 0, 0x90, 60, 9, 2, 0xB0, 99, 30, 0, 0x90, 72, 9, 9, 0xFF, 0x2F, 0}), 12, true) ==
             (V{1, 3, 5, 7}), "a passage repeated");
-  CHECK(struck(tune({1, 0xB0, 99, 20, 0, 98, 127, 0, 0x90, 60, 9, 2, 0xB0, 99, 30, 0, 0xFF, 0x2F, 0}), 9, true) ==
+  CHECK(struck(tune({1, 0xB0, 99, 20, 0, 6, 127, 0, 0x90, 60, 9, 2, 0xB0, 99, 30, 0, 0xFF, 0x2F, 0}), 9, true) ==
             (V{1, 3, 5, 7, 9}), "or for ever");
+  // An instrument's settings (98 and 6 after another 99) inside a passage, and
+  // a 98 after its mark, leave its count alone.
+  CHECK(struck(tune({1, 0xB0, 99, 20, 0, 98, 1, 0, 6, 3, 0, 0x90, 60, 9, 1, 0xB0, 99, 1, 0, 98, 5, 0, 6, 127, 1, 99, 30, 0, 0x90, 72, 9, 9, 0xFF, 0x2F, 0}), 12, true) ==
+            (V{1, 3, 5, 7}), "a passage's count is its own");
+  // Two passages, each with its own count; round again, both once more.
+  CHECK(struck(tune({1, 0xB0, 99, 20, 0, 6, 2, 0, 0x90, 60, 9, 2, 0xB0, 99, 30, 0, 99, 20, 0, 6, 3, 0, 0x90, 72, 9, 1, 0xB0, 99, 30, 0, 0xFF, 0x2F, 0}), 12) ==
+            (V{1, 3, 5, 6, 7, 8, 10, 12}), "one after the other");
   // The instrument a channel has; a reset gives it its own back.
   ev.clear();
   const auto programs = tune({0, 0xC2, 9, 0, 0x92, 60, 9, 0, 0xB2, 121, 0, 0, 0x92, 60, 9, 1, 0xFF, 0x2F, 0});
@@ -220,7 +227,7 @@ static void test_reader() {
   // Files that make no sense end quietly.
   CHECK(!r.open({}) && !r.open(std::vector<uint8_t>(64, 0)) && !r.playing(), "not a sequence");
   for (const std::vector<uint8_t>& bad : {std::vector<uint8_t>{0, 0x90}, {0, 0x80, 1, 2, 3}, {0, 60, 60}, {0xFF, 0xFF, 0xFF},
-                                          {0, 0xFF, 0x2F, 0}, {0, 0xB0, 99, 20, 0, 98, 127, 0, 99, 30, 0}}) {
+                                          {0, 0xFF, 0x2F, 0}, {0, 0xB0, 99, 20, 0, 6, 127, 0, 99, 30, 0}}) {
     ev.clear();
     const auto bytes = tune(bad);
     if (r.open(bytes))
@@ -262,6 +269,34 @@ static int loudest(Mixer& m, int frames, int side = 0) {
   int top = 0;
   for (size_t k = size_t(side); k < out.size(); k += 2) top = std::max(top, std::abs(int(out[k])));
   return top;
+}
+
+// How many times a note is struck in `seconds` of the librarian's tune, which
+// the original's list has end: a voice sounds for a third of each second.
+static int notes_heard(const std::vector<uint8_t>& notes, int seconds) {
+  SoundLibrary lib = bells();
+  lib.sequences[0x202] = {notes, "SD_TEST", 98, 48, true};
+  Mixer m;
+  int heard = 0;
+  bool on = false;
+  for (int f = 0; f < 60 * seconds; ++f) {
+    m.play_sequence(lib, 0x202);  // (asked for every frame, as the game does)
+    loudest(m, 1);
+    const bool now = m.voices() > 0;
+    heard += now && !on;
+    on = now;
+  }
+  return heard;
+}
+
+static void test_librarian() {
+  // A note in, then two that repeat for ever, a second each, then the end.
+  const int marked = notes_heard(tune({0, 0xC0, 1, 0, 0x90, 60, 127, 20, 60, 0, 40, 0xB0, 99, 20, 0, 6, 127, 0, 0x90, 62, 127, 20, 62, 0, 40,
+                                       64, 127, 20, 64, 0, 40, 0xB0, 99, 30, 0, 0xFF, 0x2F, 0}), 120);
+  CHECK(marked >= 119 && marked <= 121, "his tune goes back to its repeat (%d notes in 120 s)", marked);
+  // The same without the marks: round from its top.
+  const int plain = notes_heard(tune({0, 0xC0, 1, 0, 0x90, 60, 127, 20, 60, 0, 40, 62, 127, 20, 62, 0, 40, 0xFF, 0x2F, 0}), 120);
+  CHECK(plain >= 119 && plain <= 121, "or to its top (%d notes in 120 s)", plain);
 }
 
 static void test_playing() {
@@ -378,6 +413,7 @@ int main() {
   test_halls();
   test_reader();
   test_playing();
+  test_librarian();
   test_files();
   test_confession();
   if (g_failures) { std::printf("%d check(s) failed\n", g_failures); return 1; }

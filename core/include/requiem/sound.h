@@ -63,7 +63,7 @@ struct SoundLibrary {
   std::map<std::string, SoundBank> banks;  // by name (SD_COMMON, SD_ZKNO3, ...)
   // Tunes kept as notes (sequence.h), by music id (0x200 + n): the bank they
   // are played on, how loud, how deep an echo they bring (`reverb`, 0-127),
-  // and whether they end.
+  // and whether the original's list has them end (the Mixer goes round anyway).
   struct Sequence { std::vector<uint8_t> bytes; std::string bank; int volume = 127, reverb = 0; bool once = false; };
   std::map<int, Sequence> sequences;
   ReverbRegisters echo{};  // the echo's setting (all zeros: none)

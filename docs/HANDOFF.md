@@ -3,6 +3,27 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the librarian's tune goes round
+
+On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for
+by the owner: the music in his room ended when the song was over. Written and tested
+without a disc.
+
+- His tune is kept as notes (0x202), and the disc's list has it end; what makes it go on
+  is a passage marked to repeat in the notes. `SequenceReader` took the passage's count
+  from controller 98. It comes with controller 6 (98 only names an instrument's setting),
+  so no passage was ever repeated and the tune ran out.
+- The Mixer goes round any tune at its end as well, whatever the list's last number says
+  (`Mixer::play_sequence`): it is a room's music, should its notes hold no repeat.
+- The only other tune, the confessional's bells, went round already. The recorded songs
+  don't go through this: those played once still are.
+
+Tests: `test_reader` and `test_librarian` in `tests/chapel_tests.cpp`, which the old code
+fails (3 notes in two minutes); `test_his_tune` in `tests/librarian_door_tests.cpp`.
+
+To hear with the disc: stay with him past the tune's end, at the desk and in the shop. It
+goes on, and stops as he walks out. Not run: `tools/similarity_check.py` (no decomp here).
+
 ## Done 2026-12-30: the librarian's table, lamp and ladder where they belong
 
 On top of `main` (f4c95d1). **Importer 65: a new disc import is needed.** Asked for by the
@@ -2077,8 +2098,8 @@ disc is imported again. Written and tested without a disc: nobody has heard it.
   sound test stops it, and it starts over as that shuts (`LibrarianScene::tune`,
   `Game::tune_id`; decomp: st/lib/e_shop.c).
 - It plays on the shared effects bank (SD_COMMON), by the tune table's own row.
-  That row also says it ends rather than going round; the notes themselves may
-  hold a repeat, which the player follows. Unheard, so to check.
+  That row also says it ends rather than going round; see "the librarian's tune
+  goes round" above.
 - **The echo**: it brings depth 48, which stays after it. So from the first
   visit to him on, marked effects echo wherever an area's song has gone round
   once, as in the original (the echo's section).

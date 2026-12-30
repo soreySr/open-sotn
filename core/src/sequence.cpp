@@ -117,24 +117,27 @@ int SequenceReader::controller(int channel, std::vector<Event>& out) {
       tell(Kind::Reset);
       program_[size_t(channel)] = channel;
       break;
-    case 98:
-      if (repeating_ && !counted_) {
+    case 6:  // read again each time round, but it counts only the first
+      if (count_next_ && !again_) {
         again_ = value;
-        counted_ = true;
+        count_next_ = false;
       }
+      break;
+    case 98:
+      if (!marked_) count_next_ = false;  // the 6 to come is an instrument's
       break;
     case 99: {
       const int next = ticks();
+      marked_ = value == kRepeatFrom || value == kRepeatTo;
       if (value == kRepeatFrom) {
-        repeating_ = true;
+        count_next_ = true;
         repeat_ = at_;
-      } else if (value == kRepeatTo && counted_) {
+      } else if (value == kRepeatTo && again_) {
         if (again_ >= kForEver) {
           at_ = repeat_;
           return 0;
         }
-        if (again_ > 0 && --again_ > 0) at_ = repeat_;
-        else counted_ = false;
+        if (--again_) at_ = repeat_;
       }
       return next;
     }
@@ -157,7 +160,7 @@ int SequenceReader::meta() {
     return 0;
   }
   at_ = top_;  // round again
-  repeating_ = false;
+  count_next_ = false;
   return 0;
 }
 
@@ -194,7 +197,9 @@ bool Mixer::play_sequence(const SoundLibrary& lib, int id) {
   const auto s = lib.sequences.find(id);
   if (s == lib.sequences.end()) return false;
   const auto b = lib.banks.find(s->second.bank);
-  if (b == lib.banks.end() || !tune_.open(s->second.bytes, s->second.once)) return false;
+  // Round again at its end, even one listed as ending there: it is a room's
+  // music, and the room lets go of it by asking for another or none.
+  if (b == lib.banks.end() || !tune_.open(s->second.bytes)) return false;
   lib_ = &lib;
   echo_.set(lib.echo);
   depth_.tune(s->second.reverb);

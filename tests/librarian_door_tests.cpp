@@ -153,6 +153,19 @@ static void test_his_own_door() {
   }
 }
 
+// His tune is asked for as long as he is stayed with, and not once outside.
+static void test_his_tune() {
+  Visit v(UPPER_HALL, 256);
+  CHECK(v.g.tune_id() == 0 && v.go_in(), "no tune in the hall, then in");
+  for (int f = 0; f < 900 && v.g.librarian().m_step != 4; ++f) v.step(v.g.librarian().locked ? 0 : BTN_LEFT);
+  int without = 0;
+  for (int f = 0; f < 5 * 60 * 60; ++f) v.step(0), without += v.g.tune_id() != Game::MU_LIBRARIAN;
+  CHECK(without == 0, "five minutes at the desk: %d frames without it", without);
+  v.step(BTN_BACKDASH);
+  for (int f = 0; f < 900 && v.g.room_index() == HIS_ROOM; ++f) v.step(v.g.librarian().locked ? 0 : BTN_RIGHT);
+  CHECK(v.g.room_index() == UPPER_HALL && v.g.tune_id() == 0, "it ends as he leaves");
+}
+
 // The very edges of where it starts: room y 0x60 up to 0xA0, past screen x 0xE0.
 static void test_where_it_starts() {
   for (int y = 0; y < 512; ++y)
@@ -174,6 +187,7 @@ static void test_where_it_starts() {
 int main() {
   test_nothing_from_below();
   test_his_own_door();
+  test_his_tune();
   test_where_it_starts();
   if (g_failures) std::printf("%d failures\n", g_failures);
   else std::printf("librarian door tests ok\n");
