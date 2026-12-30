@@ -3532,6 +3532,16 @@ void draw_shade_melt(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
 }
 
+// The red of the Skull Lord's eye, 6 px square (the `skull_eye` picture; a red
+// square without it). It lies over the eye's own picture, the black of the
+// socket, and under the skull (decomp: e_skull_lord.h, one depth above the eye's).
+void draw_skull_pupil(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.step == 0 || e.frame <= 0) return;
+  const int l = e.death_x - 3, r = e.death_x + 3, t = e.death_y - 3, b = e.death_y + 3;
+  draw_pic_quad(fb, stage_picture("skull_eye", 0x16D), {l, r, l, r}, {t, t, b, b}, {0, 7, 0, 7}, {0, 0, 7, 7}, 0x80,
+                false, rgb(0xD0, 0x20, 0x20), cam_x, cam_y);
+}
+
 void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   const bool lib_fight_entity = e.kind >= EnemyKind::LesserDemon && e.kind <= EnemyKind::MudmanPiece;
   if (lib_fight_entity && !e.gone) draw_lib_fight_extras(fb, e, cam_x, cam_y, false);
@@ -3629,18 +3639,6 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
                            {double(lx), ly + 3.0, 0, 32, DARK, DARK, DARK}, {lx + 3.0, ly + 3.0, 32, 32, DARK, DARK, DARK}};
       if (link) shade_quad(fb, link, q, QUAD_OVER);
       else fb.fill_rect(lx, ly, 3, 3, rgb(0x50, 0x50, 0x58));
-    }
-  }
-  if (e.kind == EnemyKind::SkullLordEye && e.step == 1 && e.frame > 0) {
-    // The red spot it looks with (page 0x13 in the red effect palette;
-    // a red square without it), drawn over the socket.
-    const SpriteSet* spot = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_skull_eye") : nullptr;
-    const int x = e.death_x - 3 - cam_x, y = e.death_y - 3 - cam_y;
-    if (spot && spot->has_frame(1)) {
-      SpriteDraw d;
-      draw_sprite(fb, g_sprite_bank->palettes, *spot, 1, x, y, d);
-    } else {
-      fb.fill_rect(x, y, 6, 6, rgb(0xD0, 0x20, 0x20));
     }
   }
   if (e.kind == EnemyKind::MusketShot && e.aux_state) {  // the shot's grey line, (0x68, 0x68, 0x70)
@@ -3765,6 +3763,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     // weapon already drawn in its owner's hand.
     const bool unseen = g_sprite_bank && !g_sprite_bank->empty() && e.frame <= 0 && e.kind != EnemyKind::Dummy && e.kind != EnemyKind::Walker;
     if (e.age > 0 && !unseen) draw_enemy_placeholder(fb, e, cam_x, cam_y);
+    if (e.kind == EnemyKind::SkullLordEye) draw_skull_pupil(fb, e, cam_x, cam_y);
     return;
   }
   SpriteDraw d;
@@ -3806,6 +3805,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
   }
   draw_sprite(fb, g_sprite_bank->palettes, *set, frame, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, d);
+  if (e.kind == EnemyKind::SkullLordEye) draw_skull_pupil(fb, e, cam_x, cam_y);
 }
 
 // A stand-in streak over the swing's hitbox. TODO: the weapon's own

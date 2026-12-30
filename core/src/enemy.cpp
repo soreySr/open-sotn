@@ -13421,8 +13421,8 @@ void update_skull_outline(Enemy& e, EnemyContext& c) {
 }
 
 // Its eye: in the socket (lower when the jaw is shut), looking toward
-// Alucard; a red spot drawn from death_x, death_y (room px). It bursts
-// when the skull is beaten.
+// Alucard; its red pupil is drawn over it at death_x, death_y (room px). It
+// bursts when the skull is beaten.
 void update_skull_eye(Enemy& e, EnemyContext& c) {
   if (e.step == 2) {
     ct::boom(c, e, 2, 0, 0, e.z);

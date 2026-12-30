@@ -3,6 +3,23 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Skull Lord's red pupil
+
+On top of `main` (f4c95d1). **Importer 65: a new disc import is needed.** Asked for by
+the owner, who saw the black of his eye in front and no red. Written without a disc.
+
+- The pupil was drawn before the eye's own picture, whose black hid it. As in the
+  original (decomp: `st/e_skull_lord.h`) it now goes over that and under the skull, and
+  is 6 px square, not 8 (`draw_skull_pupil` in `render.cpp`).
+- Its picture had no graphics bank named, so it was cut from bank 2, a guess that may
+  hold other things on that page. It is now cut from his own pictures' bank.
+- No state changes; pictures change only where he shows.
+
+Test: `tests/skull_lord_tests.cpp`, the old code fails it.
+
+To see with the disc: a Skull Lord in the Clock Tower. The red moves in the black toward
+Alucard, jaw open or shut.
+
 ## Done 2026-12-30: the light of the Jewel Knuckles, and the burst of a blow
 
 On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for
