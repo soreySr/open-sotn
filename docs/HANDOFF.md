@@ -3,6 +3,30 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the librarian's talk starts only at his own door
+
+On top of `main` (6599891). Importer unchanged (64): no new import for this. Asked for
+by the owner, whose Alucard set the talk off from the room below him. Written and tested
+without a disc.
+
+- His room and the one below are one room in the game's data, two floors high with a
+  door on each. The trigger by his door (`LibrarianScene::update`) went by how high
+  Alucard was on the screen, which is the same on both floors. Coming in below, the chair
+  is out of view and nothing starts, but a jump brings it near, and from then on
+  standing by the door down there began the talk.
+- It goes by his height in the room now, 0x60 up to 0xA0, as the original's does.
+  `View::y` (screen) had no other use and is gone.
+- The other scenes that start by where he stands were looked through: none takes a
+  height off the screen.
+
+Tests: `tests/librarian_door_tests.cpp`, the old code fails it: all about the floor below
+in four picture widths; his own door on foot and jumping, three visits each, to his menu
+and out again.
+
+To see with the disc: in the Long Library, go into the room below him and jump by the
+door and under his chair: no talk, and his chair can still be struck from there. Then in
+by his own door: the talk the first time, his greeting later, and the shop.
+
 ## Done 2026-12-30: the five fixes below in one version
 
 The next five entries were each written alone on top of `main` (759a866) and joined here.

@@ -55,6 +55,7 @@ enum Menu { M_SETUP, M_LABELS, M_WAIT, M_OPEN, M_CHOOSE, M_SCREEN, M_FAREWELL, M
 constexpr int kFoldFrames = 24;
 
 constexpr int kDoorX = 0xE8, kDeskX = 0x74, kGoneX = 0xFF;
+constexpr int kInsideX = 0xE0, kDoorTop = 0x60, kDoorBottom = 0xA0;  // the talk's trigger: screen x; room y
 constexpr int kChairReachX = 0x38, kChairHitY = 201, kChairSeatY = 172;  // screen x; room y
 constexpr int kFarewellFrames = 0x20, kOpenFrames = 0x40, kNodFrames = 0x30, kLeaveFrames = 32;
 constexpr int kAxeLordHits = 64, kArcanaHits = 16, kTunicHits = 24;
@@ -115,8 +116,10 @@ LibrarianScene::Asks LibrarianScene::update(const View& p, uint32_t& flags, uint
   Asks a;
   if (!here) return a;
   voice.update();
-  // The door's trigger: the talk starts once he is well inside, at desk height.
-  if (trigger_step == 0 && p.x > 0xE0 && p.y >= 0x60 && p.y < 0xA0) {
+  // The door's trigger: the talk starts as he comes in at his door. The room is
+  // two floors high with a way in below too, so the height is the room's: on the
+  // screen he stands as high in either.
+  if (trigger_step == 0 && p.x > kInsideX && p.room_y >= kDoorTop && p.room_y < kDoorBottom) {
     trigger_step = 1;
     a.start_script = true;
   }

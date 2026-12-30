@@ -4341,7 +4341,6 @@ void Game::update_librarian() {
   if (!librarian_.here) return;
   LibrarianScene::View v;
   v.x = fx_floor(player_.x) - cam_x_;
-  v.y = fx_floor(player_.y) - cam_y_;
   v.room_y = fx_floor(player_.y);
   v.vy = player_.vy;
   v.ground = player_.contact.ground;

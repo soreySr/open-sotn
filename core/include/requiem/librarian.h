@@ -16,6 +16,9 @@
 //   0x800 a nod (0x30 frames), 0x1000 sit still, 0x2000 the script lets
 //   Alucard go.
 //
+// The trigger: past screen x 0xE0 with room y 0x60 up to 0xA0, which is his door.
+// The same room goes on below him, with a door of its own; nothing starts there.
+//
 // The guide pins Alucard: at x 0xE8 while the box opens, at 0x74 (screen)
 // in front of the desk while the shop is up; leaving, it walks him right
 // for 32 frames. It puts itself away once he is past x 0xFF.
@@ -102,8 +105,8 @@ struct LibrarianScene {
 
   // What the room tells the scene about Alucard each frame.
   struct View {
-    int x = 0, y = 0;        // screen px
-    int room_y = 0;          // room px
+    int x = 0;               // screen px
+    int room_y = 0;          // room px: his room has another floor below it
     fx vy = 0;
     bool ground = false;
     bool high_jump = false, high_jump_rising = false;
