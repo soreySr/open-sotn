@@ -7,6 +7,16 @@
  ],
  "trapdoor_open": "soul_of_bat",
  "enemy_defs": "enemies.json",
+ "relics": [
+  {
+   "number": 30,
+   "name": "Twin Emblem",
+   "description": "Carry two sub-weapons at once.",
+   "sprites": "twin_emblem",
+   "frame": 1,
+   "palette": 24583
+  }
+ ],
  "room_edits": [
   {
    "room": "no3_01",

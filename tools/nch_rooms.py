@@ -535,6 +535,13 @@ ITEMS = {  # (prize, tile x, floor row)
     "nch_15": [("Coral circlet", 4, 5)],
 }
 
+# --- relics -------------------------------------------------------------------------
+#
+# The Twin Emblem (relic 30, the owner's own: pack.json's "relics"), floating
+# past the great gate, by the stone of its arch (its gold is lost against the
+# gate itself), where he walks into it.
+RELICS = {"nch_11": [(30, 136, 120)]}  # (number, x, y in the room's pixels)
+
 
 def place(rooms):
     """Enemies, falls, torches and items, into the turned rooms."""
@@ -568,6 +575,9 @@ def place(rooms):
         for name, x, y in ITEMS.get(r.id, []):
             assert r.g[y][x] in "#-" and r.g[y - 1][x] != "#", f"{r.id}: {name} at ({x}, {y}) has no floor"
             r.objects.append(("persistent_item_drop", x * 16 + 8, y * 16 - 8, prize[name]))
+        for number, x, y in RELICS.get(r.id, []):  # after the rest: a save knows what he has taken by its place in the list
+            assert r.g[y // 16][x // 16] == ".", f"{r.id}: relic at ({x}, {y}) is not in the open"
+            r.objects.append(("relic_orb", x, y, number))
         # Red doors (red_door.cpp): params 0x100 stands at the room's right edge.
         if r.id == "nch_00":
             r.objects.append(("red_door", 248, 129, 0x100))

@@ -67,6 +67,7 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   std::string palette_fx_file;  // the shared palette effects (import_extras.cpp)
   std::string book_file, book_pictures_file;  // the librarian's enemy list (enemy_book.h)
   std::vector<std::string> more_sprite_sets;
+  std::map<int, ItemDb::Relic> relics;  // by number
   bool trapdoor_open = false, trapdoor_for_bat = false;
   PackMedia media;
   std::vector<std::string> names;
@@ -148,6 +149,19 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       if (!pack_path(p, j["sprite_sets"], "sprite_sets", dir, error)) return 0;
       if (sprite_sets.empty()) sprite_sets = dir;
       else more_sprite_sets.push_back(dir);
+    }
+    // Relics of a pack's own (or another name for one of the game's): what the
+    // disc's list doesn't have.
+    if (j.has("relics")) {
+      if (!j["relics"].is_array()) { error = p.id + ": \"relics\" must be a list"; return 0; }
+      for (const Json& r : j["relics"].a) {
+        const int n = r.is_object() ? r["number"].as_int(-1) : -1;
+        if (n < 0 || n >= 32 || !r["name"].is_string() || r["name"].s.empty() || (r.has("sprites") && !valid_content_id(r["sprites"].as_string()))) {
+          error = p.id + ": each relic needs a \"number\" (0 to 31) and a \"name\"";
+          return 0;
+        }
+        relics[n] = {r["name"].as_string(), r["description"].as_string(), r["frame"].as_int(1), r["palette"].as_int(0), r["sprites"].as_string()};
+      }
     }
     if (j.has("items") && !pack_path(p, j["items"], "items", items_file, error)) return 0;
     if (j.has("castle_map") && !pack_path(p, j["castle_map"], "castle_map", map_file, error)) return 0;
@@ -266,6 +280,12 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
   more_sprite_dirs_ = more_sprite_sets;
   install_stage_files(rooms, stages, rooms[size_t(start_index)].stage, candle_file, anim_file, sprite_sets,
                       items_file);
+  for (auto& [n, relic] : relics) {
+    if (items_.relics.size() <= size_t(n)) items_.relics.resize(size_t(n) + 1);
+    ItemDb::Relic& of = items_.relics[size_t(n)];
+    if (relic.set.empty()) relic.icon = of.icon, relic.icon_palette = of.icon_palette;  // (no picture of its own)
+    of = std::move(relic);
+  }
   enemy_defs_ = std::move(defs);
   mechanisms_.trapdoor_open = trapdoor_open;
   mechanisms_.trapdoor_for_bat = trapdoor_for_bat;

@@ -24,7 +24,7 @@ constexpr Rgba kCrimson{0x5C, 0x0A, 0x14, 0xC0}, kCrimsonLit{0xB0, 0x1C, 0x28, 0
 constexpr Rgba kBone{0xEC, 0xE2, 0xC8, 0xF0}, kShadow{0x00, 0x00, 0x00, 0x70};
 constexpr Rgba kPanelTop{0x1A, 0x0C, 0x1C, 0xFF}, kPanelBottom{0x07, 0x03, 0x0A, 0xFF};
 
-enum Mark { M_NONE, M_JUMP, M_SWORD, M_BACK, M_SHIELD, M_BAT, M_MIST, M_WOLF };
+enum Mark { M_NONE, M_JUMP, M_SWORD, M_BACK, M_SHIELD, M_BAT, M_MIST, M_WOLF, M_SWAP };
 
 // One colour laid over a pixel with `cover` (0-1) of its own alpha.
 void over(Framebuffer& fb, int x, int y, Rgba c, float cover) {
@@ -149,6 +149,11 @@ void draw_mark(Framebuffer& fb, int mark, float cx, float cy, float s, Rgba c) {
                             {0.22f, 0.9f}, {-0.22f, 0.9f}, {-0.45f, 0.3f}, {-0.75f, -0.15f}}, cx, cy, s), c);
       for (float side : {-1.0f, 1.0f})
         fill_poly(fb, placed({{side * 0.18f, -0.12f}, {side * 0.48f, -0.2f}, {side * 0.36f, 0.02f}}, cx, cy, s), kCrimson);
+      break;
+    case M_SWAP:  // two arrows, one each way: the two change places
+      for (float way : {-1.0f, 1.0f})
+        fill_poly(fb, placed({{way * 0.95f, way * 0.42f}, {way * 0.3f, way * 0.95f}, {way * 0.3f, way * 0.58f}, {way * -0.85f, way * 0.58f},
+                              {way * -0.85f, way * 0.26f}, {way * 0.3f, way * 0.26f}, {way * 0.3f, way * -0.1f}}, cx, cy, s), c);
       break;
     default:
       break;
@@ -342,6 +347,7 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     add_round(BTN_WOLF, M_WOLF, area.x + area.w - edge - shape_r * 3.4f, wings_y, shape_r);
     add_pill(BTN_SELECT, 0, "MAP", area.x + area.w / 2 - kPillHalfW * u * 1.2f, area.y + area.h - 22 * u * k);
     add_pill(BTN_START, 0, "START", area.x + area.w / 2 + kPillHalfW * u * 1.2f, area.y + area.h - 22 * u * k);
+    if (swap_) add_round(BTN_L2, M_SWAP, area.x + edge + shape_r * 3.4f, mist_y, shape_r);  // (the last, so that the others keep their numbers)
   } else {
     mode_ = Mode::Wide;
     panel_ = {};
@@ -362,6 +368,7 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     add_round(BTN_WOLF, M_WOLF, safe.x + safe.w - edge - shape_r * 3.4f, wings_y, shape_r);
     add_pill(BTN_SELECT, 0, "MAP", safe.x + safe.w / 2 - kPillHalfW * u * 1.2f, low - kPillH * u);
     add_pill(BTN_START, 0, "START", safe.x + safe.w / 2 + kPillHalfW * u * 1.2f, low - kPillH * u);
+    if (swap_) add_round(BTN_L2, M_SWAP, safe.x + edge + shape_r * 3.4f, mist_y, shape_r);
   }
   // Only the picture moved (its width changed): the controls stand, and so
   // do the fingers on them.
@@ -369,14 +376,21 @@ void TouchControls::layout(int w, int h, float unit, TouchRect safe, TouchRect f
     return a.kind == b.kind && a.button == b.button && a.mark == b.mark && a.x == b.x && a.y == b.y && a.r == b.r &&
            a.half_w == b.half_w;
   };
-  if (same_screen && old_controls.size() == controls_.size() && old_panel.x == panel_.x && old_panel.y == panel_.y &&
-      old_panel.w == panel_.w && old_panel.h == panel_.h &&
-      std::equal(old_controls.begin(), old_controls.end(), controls_.begin(), same))
-    return;
+  if (same_screen && old_panel.x == panel_.x && old_panel.y == panel_.y && old_panel.w == panel_.w && old_panel.h == panel_.h &&
+      std::equal(old_controls.begin(), old_controls.begin() + long(std::min(old_controls.size(), controls_.size())),
+                 controls_.begin(), same)) {
+    if (old_controls.size() == controls_.size()) return;
+    if (!old_controls.empty()) {
+      // The swap button has come or gone, last of all: he goes on running.
+      if (!swap_) std::erase_if(fingers_, [](const auto& f) { return f.second == BTN_L2; });
+      ++generation_;
+      return;
+    }
+  }
   // A new layout: the fingers down start again (their next move presses
   // what is now under them).
   fingers_.clear();
-  ++generation_;
+  fits_since_ = ++generation_;
 }
 
 uint16_t TouchControls::press_of(float x, float y) const {

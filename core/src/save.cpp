@@ -1,5 +1,6 @@
 // Save files; see save.h.
 #include "requiem/save.h"
+#include "requiem/subweapons.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -55,6 +56,7 @@ std::string save_to_text(const SaveData& s) {
   o << "hand_count " << join(st.hand_count) << "\nhand_order " << join(st.hand_order) << "\n";
   o << "body_count " << join(st.body_count) << "\nbody_order " << join(st.body_order) << "\n";
   o << "subweapon " << st.subweapon << "\nkills " << st.kills << "\nrooms " << st.rooms << "\n";
+  if (st.second_subweapon) o << "second_subweapon " << st.second_subweapon << "\n";
   o << "frames " << st.frames << "\n";
   o << "spells " << st.spells;
   for (int id : st.spell_order) o << " " << id;  // in the order they were learnt
@@ -180,6 +182,9 @@ bool save_from_text(const std::string& text, SaveData& out, std::string& error) 
     else if (key == "body_count") ok = split(val, st.body_count);
     else if (key == "body_order") ok = split(val, st.body_order);
     else if (key == "subweapon") ok = bool(v >> st.subweapon);
+    else if (key == "second_subweapon") {
+      if (!(v >> st.second_subweapon) || st.second_subweapon < 0 || st.second_subweapon > subweapon::AGUNEA) st.second_subweapon = 0;
+    }
     else if (key == "kills") ok = bool(v >> st.kills);
     else if (key == "rooms") ok = bool(v >> st.rooms);
     else if (key == "frames") ok = bool(v >> st.frames);

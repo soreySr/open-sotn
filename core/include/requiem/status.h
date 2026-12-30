@@ -32,7 +32,9 @@ struct ItemDb {
     int weak = 0, resist = 0, immune = 0, absorb = 0;
     int icon = 0, icon_palette = 0, equip_type = 0;  // 0 head, 1 body, 2 cloak, 3 other
   };
-  struct Relic { std::string name, description; int icon = 0, icon_palette = 0; };
+  // A pack's own relic (pack.json's "relics") has its picture in a set of its
+  // own: `set`'s frame `icon`, in palette `icon_palette`.
+  struct Relic { std::string name, description; int icon = 0, icon_palette = 0; std::string set; };
   struct Spell { std::string name, description; int mp = 0; std::vector<int> input; };  // input: menu font codes
   std::vector<Spell> spells;
   std::vector<Hand> hand;
@@ -107,6 +109,9 @@ struct Status {
   std::array<uint8_t, item::NUM_HAND> hand_count{}, hand_order{};
   std::array<uint8_t, item::NUM_BODY> body_count{}, body_order{};
   int subweapon = 0;
+  // The one in reserve, with the Twin Emblem (0: none). It stays his while the
+  // relic is switched off, out of reach.
+  int second_subweapon = 0;
   uint32_t spells = 0;  // the spells learnt (bit n: the original's spell n; spellsLearnt)
   std::vector<int> spell_order;  // the same, first learnt first (the Spells page's lines)
   void learn_spell(int id) {

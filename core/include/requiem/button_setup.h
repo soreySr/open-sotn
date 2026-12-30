@@ -37,17 +37,29 @@ struct ButtonSetup {
     }
     return true;
   }
+  // The button left over: seven deeds have one each of the eight, so there is
+  // always one (L2 as the game starts). With the Twin Emblem it swaps the
+  // sub-weapons: once the page has a row for that too, all eight are given out,
+  // and this one is that row's. So a save needs only the seven.
+  int spare() const {
+    for (int b = PADS - 1; b > 0; --b)
+      if (std::find(button.begin(), button.end(), b) == button.end()) return b;
+    return 0;
+  }
+  bool spare_held(uint16_t pad) const { return (pad & kBit[size_t(spare())]) != 0; }
   // The buttons held on the controller, as the deeds they are for. Directions,
   // Start and Select pass through.
   uint16_t apply(uint16_t pad) const {
-    constexpr std::array<uint16_t, PADS> kBit{
-        {BTN_ATTACK, BTN_ATTACK2, BTN_JUMP, BTN_BACKDASH, BTN_WOLF, BTN_MIST, BTN_BAT, BTN_L2}};
     uint16_t out = pad;
     for (const uint16_t bit : kBit) out &= uint16_t(~bit);
     for (size_t deed = 0; deed < button.size(); ++deed)
       if (pad & kBit[size_t(std::clamp(button[deed], 0, PADS - 1))]) out |= kBit[deed];  // (deed n's own bit is button n's)
     return out;
   }
+
+ private:
+  static constexpr std::array<uint16_t, PADS> kBit{
+      {BTN_ATTACK, BTN_ATTACK2, BTN_JUMP, BTN_BACKDASH, BTN_WOLF, BTN_MIST, BTN_BAT, BTN_L2}};
 };
 
 }  // namespace rq

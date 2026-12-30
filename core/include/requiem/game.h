@@ -510,6 +510,8 @@ class Game {
   int hall_shade() const { return hall_shade_; }  // the first hallway's palette state; -1 lit
 
   const Relics& relics() const { return relics_; }
+  // The sub-weapon in reserve, within reach: 0 for none, or without the Twin Emblem switched on.
+  int reserve() const { return relics_.twin_emblem ? status_.second_subweapon : 0; }
   Relics& mutable_relics() { return relics_; }
   const MistCloud& mist_cloud() const { return mist_; }
   void set_relics(const Relics& r) { relics_ = r; }
@@ -772,6 +774,7 @@ private:
   int choose_attack(int hand);
   bool cast_spell(uint16_t pressed);
   bool decide_attack(uint16_t held, uint16_t pressed);
+  void swap_subweapons();
   void launch_attack(uint16_t held, uint16_t pressed);
   void update_hands(uint16_t held, uint16_t pressed);
   void hands_hit();

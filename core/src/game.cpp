@@ -1121,17 +1121,37 @@ void Game::collect_drop(Enemy& d) {
     // reach a while (a big heart if it was the same one).
     play_sfx(SFX_ITEM_PICKUP);
     const int had = status_.subweapon, now = kSubweapons[item - prize::SUBWEAPON_FIRST];
-    status_.subweapon = now;
-    int out = had && had == now ? prize::BIG_HEART : 0;
+    int& second = status_.second_subweapon;
+    // With the Twin Emblem the new one comes to his hand and the one there
+    // goes into the reserve, if that is empty. Switched off, the reserve is
+    // out of the way; but should he pick up the one in it, the two change
+    // places, so that he still has both.
+    const bool twin = relics_.twin_emblem;
+    if (had && had != now && second == (twin ? 0 : now)) {
+      second = had;
+      status_.subweapon = now;
+      return;
+    }
+    const bool same = had && (had == now || (twin && second == now));
+    if (!same) status_.subweapon = now;
+    int out = same ? prize::BIG_HEART : 0;
     for (int k = 0; !out && had && k < int(kSubweapons.size()); ++k)
       if (kSubweapons[size_t(k)] == had) out = prize::SUBWEAPON_FIRST + k;
     if (out) {
       d.gone = false;
       d.object = -1;  // no longer the room's own item
       throw_back_drop(d, out, fx_floor(player_.y) + 12, player_.facing_left);
-      d.immune_for[2] = had == now ? 0x10 : 0x60;
+      d.immune_for[2] = same ? 0x10 : 0x60;
     }
   }
+}
+
+// The Twin Emblem: the sub-weapon in his hand and the one in reserve change
+// places. Without the relic, or with nothing in reserve, nothing happens.
+void Game::swap_subweapons() {
+  if (!reserve()) return;
+  std::swap(status_.subweapon, status_.second_subweapon);
+  play_sfx(sfx::UI_MOVE);
 }
 
 int Game::prize_of(const std::string& stage, const Room::Object& o) const {
@@ -1506,8 +1526,8 @@ void Game::resolve_combat() {
         // The US release plays no sound of its own here: the pick-up is
         // counted and announced with the level-up fanfare (func_800FE044).
         ++status_.pending_relics;
-        const std::string name = e.params < int(items_.relics.size()) ? items_.relics[size_t(e.params)].name : "relic";
-        relic_msg_ = RelicMessage{"Obtained " + name, 7, 0};
+        const std::string name = e.params < int(items_.relics.size()) ? items_.relics[size_t(e.params)].name : "";
+        relic_msg_ = RelicMessage{"Obtained " + (name.empty() ? "relic" : name), 7, 0};
         e.gone = true;
         if (e.object >= 0) beaten_[size_t(e.object)] = 1;
       }
@@ -1659,9 +1679,10 @@ void Game::update_entities() {
     }
     if (watch && !stopped.moves(e, enemies_)) continue;
     if (e.kind == EnemyKind::PrizeDrop && e.step == 0 && status_.subweapon) {
-      // A sub-weapon he already carries comes out as a big heart.
+      // A sub-weapon he already carries comes out as a big heart (either of the two, with the Twin Emblem).
       const int sub = (e.item & 0x7FFF) - prize::SUBWEAPON_FIRST;
-      if (sub >= 0 && sub <= prize::SUBWEAPON_LAST - prize::SUBWEAPON_FIRST && kSubweapons[size_t(sub)] == status_.subweapon)
+      if (sub >= 0 && sub <= prize::SUBWEAPON_LAST - prize::SUBWEAPON_FIRST &&
+          (kSubweapons[size_t(sub)] == status_.subweapon || kSubweapons[size_t(sub)] == reserve()))
         e.item = prize::BIG_HEART;
     }
     const size_t made = spawned.size();
@@ -3556,7 +3577,11 @@ void Game::step(const InputFrame& pads) {
   const InputFrame input{uint16_t(pads.held | pads.direct)};
   // What the buttons make him do, after the button settings (button_setup.h).
   // Menus, the map, talks and doors go by the buttons themselves.
-  const auto deeds = [&] { return uint16_t(menu_.settings.buttons.apply(pads.held) | pads.direct); };
+  // The button left over is the Twin Emblem's: BTN_L2 here, whichever it is.
+  const auto deeds = [&] {
+    const ButtonSetup& set = menu_.settings.buttons;
+    return uint16_t(set.apply(pads.held) | (set.spare_held(pads.held) ? BTN_L2 : 0) | pads.direct);
+  };
   // The title screen and the file menu, before a game starts.
   if (front_) {
     step_front_end(input.held);
@@ -3699,7 +3724,7 @@ void Game::step(const InputFrame& pads) {
   // door opens (the original's demo_timer: counted down as it's used).
   const bool dop_hold = dop_.active && dop_.hold > 0;
   if (dop_hold) --dop_.hold;
-  const uint16_t held = dying_ || familiar_holds_ ? 0
+  const uint16_t buttons = dying_ || familiar_holds_ ? 0
                         : warp_.holds_player() || card_.active() ? 0
                         : dop_hold       ? dop_.pad
                         : run_.active    ? run_.pad
@@ -3717,7 +3742,8 @@ void Game::step(const InputFrame& pads) {
                         : coffin_frame_.hold_pad ? coffin_frame_.pad
                         : mechanisms_.pad_active ? mechanisms_.pad
                                          : deeds();
-  const uint16_t pressed = held & ~prev_held_;
+  const uint16_t held = buttons & ~BTN_L2, pressed = held & ~prev_held_;
+  if (buttons & ~prev_held_ & BTN_L2) swap_subweapons();
   pad_tapped_ = pressed;
   const uint32_t swings_before = player_.swing_count;
   watch_magic();
@@ -3820,13 +3846,13 @@ void Game::step(const InputFrame& pads) {
   step_words();
   for (int which : hero_effects_.words) words_.say(which);
   {
-    const uint16_t changed = (held ^ prev_held_) & ~(BTN_START | BTN_SELECT);
+    const uint16_t changed = (held ^ prev_held_) & ~(BTN_START | BTN_SELECT | BTN_L2);
     const bool can = leaves_after_images(player_) && !status_.poison && !status_.curse && !player_.water_depth &&
                      !subs_.time_stop && !dying_ && !run_.hide_player && !mechanisms_.hide_player && !card_.hides_him() &&
                      hero_effects_.ghosts.empty();
     after_images_.update(player_, changed != 0, can, run_.active);
   }
-  prev_held_ = held;
+  prev_held_ = buttons;
   if (player_.crash_shake) shake_.start(player_.crash_shake == 1 ? CameraShake::Small : CameraShake::Sideways);
   if (player_.crash_hurts && !dying_) crash_hurts_him();
   if (player_.stone_thud) shake_.start(CameraShake::Small);
@@ -5300,7 +5326,7 @@ void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) con
   draw_his_numbers(fb);
   const bool pictures = hud_layout_.loaded && sprites_ && sprites_->find("hud");
   if (pictures) {
-    draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon, margins_);
+    draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon, reserve(), margins_);
   } else {
     // Without the pictures: an HP bar and number, an MP bar, hearts.
     const int x0 = margins_.left + HUD_EDGE, y0 = margins_.top + HUD_EDGE;
@@ -5313,6 +5339,7 @@ void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) con
     gauge(y0 + 7, status_.mp, status_.mp_max, rgb(60, 110, 220));
     draw_text_shadowed(fb, x0 + 66, y0, "HP " + std::to_string(hp), rgb(235, 225, 225));
     draw_text_shadowed(fb, x0 + 66, y0 + 7, "HEARTS " + std::to_string(status_.hearts), rgb(235, 200, 120));
+    if (reserve()) draw_text_shadowed(fb, x0 + 66, y0 + 14, "SUB " + std::to_string(status_.subweapon) + " / " + std::to_string(reserve()), rgb(200, 220, 235));
     const std::string gold = "$" + std::to_string(status_.gold);
     draw_text_shadowed(fb, fb.width() - 6 - text_width(gold), PLAY_BOTTOM - 9, gold, rgb(235, 215, 140));
   }
@@ -5857,6 +5884,7 @@ uint64_t Game::state_hash(std::vector<std::pair<const char*, uint64_t>>* parts) 
   if (status_.shield_power) mix(uint32_t(status_.shield_power) | 0xE5000000u);
   if (status_.blood_drunk) mix(uint32_t(status_.blood_drunk) | 0xE8000000u);
   if (castle_flags_.dream_name || castle_flags_.succubus_talk) mix(uint32_t(castle_flags_.dream_name) | uint32_t(castle_flags_.succubus_talk) << 1 | 0xD0000000u);
+  if (status_.second_subweapon) mix(uint32_t(status_.second_subweapon) | 0xEC000000u);
   if (armor_lord_beaten_) mix(0xA4u);  // (left out while false, so older hashes hold)
   mark("scenes, hands, familiar");
   mix(uint32_t(zombie_spawner_.object) ^ uint32_t(zombie_spawner_.delay) << 8 ^ uint32_t(zombie_spawner_.side) << 20);

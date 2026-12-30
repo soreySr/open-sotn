@@ -18,6 +18,8 @@
 //   Full, it glows (palette 0x162).
 // - The HP digits stand out when full and turn yellow at a quarter or less;
 //   the hearts flicker while there are enough for the sub-weapon.
+// - With the Twin Emblem (our own), the sub-weapon in reserve shows in a small
+//   dark frame under the box's icon, at less than full light.
 // - The sparkle runs through fourteen pictures at random moments, a few
 //   times in a row.
 // - An announcement is fourteen 8 px strips of its text picture, bent along
@@ -105,7 +107,7 @@ struct HudState {
 };
 
 void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, const HudState& state,
-              const Status& s, int subweapon, const SafeMargins& margins = {});
+              const Status& s, int subweapon, int reserve = 0, const SafeMargins& margins = {});
 
 // One announcement (the original's level-up text object).
 struct Announcement {

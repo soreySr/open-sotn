@@ -88,7 +88,7 @@ and checks the final state hash against the native build's.
 | Bat form | V                     | R1 (right shoulder)  |
 | Mist form | B                    | L1 (left shoulder)   |
 | Wolf form | N                    | R2 (right trigger)   |
-| (free)   | G                     | L2 (left trigger)    |
+| Swap sub-weapons (with the Twin Emblem) | G | L2 (left trigger) |
 | Attack / bat fireball | X        | West (X / Square)    |
 | Attack  | X                      | West (X / Square)    |
 | Debug info (also in the pause menu: System, "Debug Info") / restart the room (progress kept) / fullscreen / quit | F1 / F5 / F11 / Esc | |
@@ -98,7 +98,8 @@ and checks the final state hash against the native build's.
 
 The pause menu (Enter / Start), System, "Button settings" says what each
 button of the controller does in play: Left and Right move an action to another
-button, the free L2 among them. The keys above stand for the controller's
+button, L2 among them. Its last row, "Swap Subweapon", shows "???" until the
+Twin Emblem is found; whichever button is left over swaps the sub-weapons. The keys above stand for the controller's
 buttons and never change, so a key does whatever its button has been given. The
 menus and the map keep their own buttons, the touch screen's buttons always do
 what they show, and each save file has its own settings.

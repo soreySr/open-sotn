@@ -101,7 +101,7 @@ bool item_db_from_json(const Json& j, ItemDb& out, std::string& error) {
   }
   if (j.has("relics") && j["relics"].is_array())
     for (const Json& o : j["relics"].a)
-      db.relics.push_back({str(o, "name"), str(o, "description"), num(o, "icon"), num(o, "icon_palette")});
+      db.relics.push_back({str(o, "name"), str(o, "description"), num(o, "icon"), num(o, "icon_palette"), {}});
   if (j.has("spells") && j["spells"].is_array())
     for (const Json& o : j["spells"].a) {
       db.spells.push_back({str(o, "name"), str(o, "description"), num(o, "mp"), {}});

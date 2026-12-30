@@ -16,11 +16,12 @@
 // The look is our own, after the game's gothic style: a stone plus-shaped pad with a
 // gold edge and a pointed mark on each arm, crimson buttons ringed in gold with pale bone
 // marks (a rising arrow for jump, a sword, a turning arrow for backdash, a
-// shield for the other hand, wings, mist and a wolf's head), and a dark
+// shield for the other hand, wings, mist, a wolf's head and two arrows turning), and a dark
 // panel with a gold rule and a row of pointed arches.
 //
 // Buttons map to the game's (input.h) as a gamepad's do: south jump, west
-// attack, north backdash, east the other hand, L1 mist, R1 bat, R2 wolf.
+// attack, north backdash, east the other hand, L1 mist, R1 bat, R2 wolf, and
+// L2, beside the mist, swaps the sub-weapons once he has the Twin Emblem.
 #include <cstdint>
 #include <map>
 #include <string>
@@ -43,6 +44,10 @@ class TouchControls {
   // and rounded corners), a fold's band (w or h 0: none) and the picture's
   // shape (width over height).
   void layout(int w, int h, float unit, TouchRect safe, TouchRect fold, double picture_aspect);
+  // Whether there is a button to swap the sub-weapons (only while he has the
+  // Twin Emblem switched on); it counts from the next layout.
+  void set_swap(bool on) { swap_ = on; }
+  bool swap() const { return swap_; }
   Mode mode() const { return mode_; }
   TouchRect picture() const { return picture_; }  // where to draw the game
   // The shape (width over height) of the space the picture may fill, for
@@ -79,6 +84,9 @@ class TouchControls {
   Pictures pictures();
   // Bumped whenever the layout changes (the pictures kept go stale).
   int generation() const { return generation_; }
+  // Whether the pictures of an earlier layout still do while new ones are
+  // made: nothing has changed since but the swap button coming or going.
+  bool still_fits(int generation) const { return generation >= fits_since_ && generation <= generation_; }
 
   struct Control {
     enum Kind { Cross, Round, Pill } kind = Round;
@@ -102,8 +110,9 @@ class TouchControls {
   std::map<int64_t, uint16_t> fingers_;
   uint16_t drawn_held_ = 0xFFFF;
   bool changed_ = true;
-  int generation_ = 0;
+  int generation_ = 0, fits_since_ = 0;
   double area_shape_ = 16.0 / 9;
+  bool swap_ = false;
 };
 
 }  // namespace rq

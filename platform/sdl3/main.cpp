@@ -11,8 +11,9 @@
 //           F11 fullscreen, Esc quit.
 // Gamepad:  d-pad/left stick move, South (A/Cross) jump, West (X/Square) attack,
 //           North (Y/Triangle) backdash, R1 bat, L1 mist, R2 wolf.
-//           L2 (G on the keyboard) is free; the pause menu's button settings
-//           say what each button does (core button_setup.h).
+//           L2 (G on the keyboard) swaps the sub-weapons, with the Twin
+//           Emblem; the pause menu's button settings say what each button
+//           does (core button_setup.h).
 // Touch:    on iPhone and iPad (or --touch on a computer, the mouse as a
 //           finger), on-screen controls (touch_controls.h); they hide while
 //           a gamepad is connected. On a foldable held part way open, the
@@ -173,7 +174,7 @@ uint16_t read_input(SDL_Gamepad* pad, bool typing = false) {
   if (k[SDL_SCANCODE_V]) held |= BTN_BAT;
   if (k[SDL_SCANCODE_B]) held |= BTN_MIST;
   if (k[SDL_SCANCODE_N]) held |= BTN_WOLF;
-  if (k[SDL_SCANCODE_G]) held |= BTN_L2;  // free, for the pause menu's button settings
+  if (k[SDL_SCANCODE_G]) held |= BTN_L2;  // the Twin Emblem's, or what the pause menu's button settings say
   if (k[SDL_SCANCODE_RETURN]) held |= BTN_START;
   if (k[SDL_SCANCODE_TAB] || k[SDL_SCANCODE_M]) held |= BTN_SELECT;
 
@@ -431,7 +432,8 @@ int main(int argc, char** argv) {
 #endif
 
   // The touch controls: laid out again whenever the window, its safe area,
-  // the picture's width or a foldable's fold changes.
+  // the picture's width or a foldable's fold changes, and as the button to swap
+  // the sub-weapons comes and goes with the Twin Emblem.
   TouchControls touch;
   int touch_w = 0, touch_h = 0;      // the screen they were laid out for
   SDL_Texture* touch_tex = nullptr;  // the controls, all released
@@ -1010,10 +1012,14 @@ int main(int argc, char** argv) {
 #if defined(SDL_PLATFORM_IOS)
       if (!(ios::fold(window) == last_fold)) touch_dirty = true;
 #endif
-      if (touch_dirty || view_w != touch_view_w) layout_touch(view_w);
+      const bool swap = game && !importer && !game->front_end_active() && game->relics().twin_emblem;
+      if (touch_dirty || view_w != touch_view_w || swap != touch.swap()) {
+        touch.set_swap(swap);
+        layout_touch(view_w);
+      }
     }
     auto draw_controls = [&] {
-      if (!touch_pictures() || pad || !touch_tex || title) return;
+      if (!(touch_pictures() || touch.still_fits(touch_drawn)) || pad || !touch_tex || title) return;
       SDL_RenderTexture(renderer, touch_tex, nullptr, nullptr);
       for (const TouchControls::Press& pr : touch.pressed())
         if (const auto sp = touch_sprites.find(uint32_t(pr.control) << 16 | pr.state); sp != touch_sprites.end() && sp->second.tex)
@@ -1039,7 +1045,7 @@ int main(int argc, char** argv) {
       PhoneFace face;
       face.w = out_w;
       face.h = out_h;
-      face.controls = touch_pictures() && !pad && !title ? touch.generation() : -1;
+      face.controls = (touch_pictures() || touch.still_fits(touch_drawn)) && !pad && !title ? touch_drawn : -1;
       face.note = note;
       face.at = {std::round(tp.x + (tp.w - tw * k) / 2), std::round(tp.y + tp.h * 0.4f), tw * k, th * k};
       if (face.controls >= 0)

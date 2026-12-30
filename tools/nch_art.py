@@ -16,6 +16,8 @@ import struct
 import sys
 import zlib
 
+import twin_emblem
+
 TILE = 16
 
 
@@ -1057,9 +1059,23 @@ def sheet(pics, cols=16, gap=1):
 
 
 WATER_PAL = 0x6006
+EMBLEM_PAL = 0x6007
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACK = os.path.join(HERE, "..", "content", "packs", "northern-channel")
+
+
+def emblem_frame(pals):
+    """The Twin Emblem's icon (twin_emblem.py), about its centre as the disc's item icons are."""
+    rows = twin_emblem.pixels()
+    colours = sorted({c for row in rows for c in row if c})
+    pals.add(EMBLEM_PAL, [tuple(v << 3 for v in c) for c in colours])
+    f = Frame(twin_emblem.SIZE, twin_emblem.SIZE, -twin_emblem.SIZE // 2, -twin_emblem.SIZE // 2, EMBLEM_PAL)
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c:
+                f.put(x, y, colours.index(c) + 1)
+    return f
 
 
 def build_sprites():
@@ -1078,6 +1094,7 @@ def build_sprites():
     torch_palette(pals)
     write_sprites(os.path.join(out, "nch_ovl%d.isprites" % TORCH_SET), torch_frames())
     write_sprites(os.path.join(out, "nch_stage_name.isprites"), title_frames())
+    write_sprites(os.path.join(out, "twin_emblem.isprites"), [emblem_frame(pals)])
     # The see-through water (render_channel.cpp): shallow, deep, its light, the crest's body and edge.
     pals.add(WATER_PAL, [(46, 104, 116), (10, 34, 58), (150, 220, 208), (112, 172, 182), (226, 248, 240)])
     pals.write(os.path.join(out, "northern_channel.palettes"))

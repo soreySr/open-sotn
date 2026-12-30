@@ -17,7 +17,7 @@ namespace {
 // The original's windows (g_MenuInit, US): x, y, w, h.
 constexpr int kWindows[PauseMenu::NUM_WINDOWS][4] = {
     {158, 100, 76, 80},  {0, 24, 360, 200},  {0, 24, 360, 97},  {0, 120, 360, 74}, {0, 193, 360, 31},
-    {0, 24, 360, 170},   {0, 24, 360, 170},  {0, 24, 360, 170}, {168, 120, 144, 64}, {148, 44, 200, 112},
+    {0, 24, 360, 170},   {0, 24, 360, 170},  {0, 24, 360, 170}, {168, 120, 144, 64}, {148, 44, 212, 128},
     {172, 44, 65, 32},   {172, 112, 57, 32}, {172, 76, 124, 40}, {12, 32, 340, 153}, {276, 32, 77, 183},
     {0, 24, 360, 200},
     {172, 144, 57, 32}};  // ours: Debug Info, beside its row
@@ -34,8 +34,17 @@ constexpr int FONT_PALETTE = 0x196, FONT_GREY = 0x15E, FONT_RED = 0x15D;
 constexpr struct { int code; const char* plain; } kPads[ButtonSetup::PADS] = {
     {0xEA, "SQ"}, {0xE8, "CI"}, {0xE9, "X"}, {0xEB, "TR"}, {0, "R2"}, {0, "L1"}, {0, "R1"}, {0, "L2"}};
 // The Relics page: 14 lines of 19 px, scrolled 120 px in all as the cursor
-// goes down (the US version's; 140 over 15 in the Japanese).
-constexpr int relic_scroll(int cursor) { return cursor / 2 * -120 / 14; }
+// goes down (the US version's; 140 over 15 in the Japanese). The Twin Emblem
+// (our own) has a line under them once it is found, and not before: then the
+// page is 15 lines long and scrolls as the Japanese.
+constexpr int RELIC_PLACES = 28;
+int relic_places(const Relics& r) { return RELIC_PLACES + r.has(Relics::TWIN_EMBLEM); }
+int relic_scroll(int cursor, int places) { return places > RELIC_PLACES ? cursor / 2 * -140 / 15 : cursor / 2 * -120 / 14; }
+// The button settings' rows: the seven deeds, and the swap of the sub-weapons
+// once he has found the Twin Emblem.
+int button_rows(const Relics& r) { return ButtonSetup::DEEDS + r.has(Relics::TWIN_EMBLEM); }
+// The relic in a place: the US version skips two Japan-only cards.
+constexpr int relic_at(int place) { return place >= 23 ? place + 2 : place; }
 // The lamps ON and OFF in the "menu" pictures, after the portrait, and the
 // colours they pulse through: up in six steps of six frames, and down again.
 constexpr int LAMP_ON = 258, LAMP_OFF = 259, LAMP_PALETTE = 0x1C8, LAMP_PULSE = 72;
@@ -129,7 +138,7 @@ void PauseMenu::init_windows() {
     win_[size_t(i)].w = kWindows[i][2];
     win_[size_t(i)].h = kWindows[i][3];
   }
-  win_[RELICS].scroll = win_[RELICS].scroll_target = relic_scroll(cursor_relic);
+  win_[RELICS].scroll = win_[RELICS].scroll_target = relic_scroll(cursor_relic, RELIC_PLACES);  // (set again as the page opens)
 }
 
 void PauseMenu::show(int w) { win_[size_t(w)].state = 3; win_[size_t(w)].t = 0; }
@@ -319,8 +328,9 @@ int PauseMenu::pick(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& 
 }
 
 // Whether the button settings can be left as they are; else says why not.
-bool PauseMenu::buttons_settled(std::vector<int>& sounds) {
-  if (settings.buttons.complete()) return true;
+bool PauseMenu::buttons_settled(const Relics& relics, std::vector<int>& sounds) {
+  const bool swap_too = relics.has(Relics::TWIN_EMBLEM);
+  if (settings.buttons.complete() && (!swap_too || swap_button == settings.buttons.spare())) return true;
   info_ = "Give each one a button of its own.";
   sounds.push_back(SFX_UI_ERROR);
   return false;
@@ -332,7 +342,7 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
   tick_windows();
   if (win_[RELICS].state == 0) relic_pulse_ = (relic_pulse_ + 1) % LAMP_PULSE;
   if (step_ != FADE_OUT_GAME && step_ != EXIT_FADE && step_ != EXIT_RETURN && (pressed & BTN_START)) {
-    if (step_ == SYSTEM_BUTTONS && !buttons_settled(sounds)) return false;
+    if (step_ == SYSTEM_BUTTONS && !buttons_settled(relics, sounds)) return false;
     step_ = EXIT_FADE;
     fade_ = 0;
     return false;
@@ -396,8 +406,10 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
         }
         if (step_ == RELIC) {
           const auto& r = db.relics;
-          info_ = (cursor_relic < int(r.size()) && relics.has(cursor_relic))
-                      ? r[size_t(cursor_relic)].description : "";
+          cursor_relic = std::min(cursor_relic, relic_places(relics) - 1);  // (another file may have had more)
+          win_[RELICS].scroll = win_[RELICS].scroll_target = relic_scroll(cursor_relic, relic_places(relics));
+          const int id = relic_at(cursor_relic);
+          info_ = id < int(r.size()) && relics.has(id) ? r[size_t(id)].description : "";
         }
       }
       break;
@@ -462,9 +474,9 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
     }
     case RELIC: {
       const int before = cursor_relic;
-      cursor_input(cursor_relic, 28, 1, repeat, sounds);
-      win_[RELICS].scroll_target = relic_scroll(cursor_relic);
-      const int id = cursor_relic >= 23 ? cursor_relic + 2 : cursor_relic;  // the US skips two Japan-only cards
+      cursor_input(cursor_relic, relic_places(relics), 1, repeat, sounds);
+      win_[RELICS].scroll_target = relic_scroll(cursor_relic, relic_places(relics));
+      const int id = relic_at(cursor_relic);
       bool* r = relics.has(id) ? relics.by_number(id) : nullptr;
       if ((pressed & BTN_JUMP) && r) {
         // Only relics that are found can be switched.
@@ -512,7 +524,12 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       } else if (pressed & BTN_JUMP) {
         Step next = SYSTEM;
         switch (cursor_settings) {
-          case 0: show(CFG_BUTTONS); next = SYSTEM_BUTTONS; break;
+          case 0:
+            show(CFG_BUTTONS);
+            next = SYSTEM_BUTTONS;
+            swap_button = settings.buttons.spare();
+            cursor_buttons = std::min(cursor_buttons, button_rows(relics) - 1);  // (another file may have had more)
+            break;
           case 3: show(WINDOW_COLORS); next = SYSTEM_WINDOW_COLOR; break;
           case 4: show(CFG_SOUND); next = SYSTEM_SOUND; break;
           case 1: if (lining) { show(CLOAK_LINING); next = SYSTEM_LINING; } break;
@@ -526,9 +543,10 @@ bool PauseMenu::update(uint16_t pressed, uint16_t repeat, Status& s, const ItemD
       break;
     }
     case SYSTEM_BUTTONS:
-      cursor_input(cursor_buttons, ButtonSetup::DEEDS, 0, repeat, sounds);
-      cursor_input(settings.buttons.button[size_t(cursor_buttons)], ButtonSetup::PADS, 5, repeat, sounds);
-      if ((pressed & (BTN_BACKDASH | BTN_JUMP)) && buttons_settled(sounds)) {
+      cursor_input(cursor_buttons, button_rows(relics), 0, repeat, sounds);
+      cursor_input(cursor_buttons < ButtonSetup::DEEDS ? settings.buttons.button[size_t(cursor_buttons)] : swap_button, ButtonSetup::PADS, 5,
+                   repeat, sounds);
+      if ((pressed & (BTN_BACKDASH | BTN_JUMP)) && buttons_settled(relics, sounds)) {
         sounds.push_back(SFX_UI_CONFIRM);
         hide(CFG_BUTTONS);
         step_ = SYSTEM;
@@ -999,9 +1017,8 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
         break;
       case RELICS: {
         // Each place's lamp, and the name of what is found (DrawRelicsMenu).
-        for (int k = 0, slot = 0; k < 30; ++k, ++slot) {
-          if (k == 23) k += 2;  // the Japan-only cards
-          if (k >= 30) break;
+        for (int slot = 0; slot < relic_places(relics); ++slot) {
+          const int k = relic_at(slot);
           const int x = cx + (slot & 1) * 0xB0, y = cy + (slot / 2) * 0x13 + 0x22 - 24 + w.scroll;
           const bool* r = relics.has(k) ? relics.by_number(k) : nullptr;
           if (slot == cursor_relic) P.rect(x + 8, y - 1, 0xA8, 0x12, rgb(0xC0, 0, 0));
@@ -1087,11 +1104,21 @@ void PauseMenu::draw(Framebuffer& fb, const SpriteBank* sprites, const Status& s
       case CFG_BUTTONS: {
         static const char* kDef[7] = {"Right hand", "Left hand", "Jump", "Special", "Wolf", "Mist", "Bat"};
         // A row for each, its button in that button's own column.
-        P.rect(cx + 2, cy + 2 + cursor_buttons * 16, 84, 12, rgb(uint8_t(pulse(0x60, 0x20) * 2), 0, 0));
+        constexpr int kColumns = 116;
+        P.rect(cx + 2, cy + 2 + cursor_buttons * 16, 110, 12, rgb(uint8_t(pulse(0x60, 0x20) * 2), 0, 0));
         for (int k = 0; k < ButtonSetup::DEEDS; ++k) {
           const int b = settings.buttons.button[size_t(k)];
           P.str(db.menu(kNames[k], kDef[k]), cx + 4, cy + 4 + k * 16);
-          P.pad(b, cx + 92 + b * 12, cy + 4 + k * 16);
+          P.pad(b, cx + kColumns + b * 11, cy + 4 + k * 16);
+        }
+        // Ours, under them: the Twin Emblem's, and nobody knows what until it is found.
+        const int y = cy + 4 + ButtonSetup::DEEDS * 16;
+        if (relics.has(Relics::TWIN_EMBLEM)) {
+          P.str("Swap", cx + 4, y);
+          P.str("Subweapon", cx + 4 + 36, y);  // (half a space between, to fit)
+          P.pad(swap_button, cx + kColumns + swap_button * 11, y);
+        } else {
+          P.str("???", cx + 4, y);
         }
         break;
       }

@@ -18,7 +18,8 @@
 //   place has its lamp, lit or not, and the one under the cursor pulses.
 // - System: button settings (button_setup.h: left and right give the deed on
 //   the row another button; the page, and the menu, can't be left while two
-//   share one), cloak lining and colour (when those cloaks are
+//   share one; under the seven a row of our own, "Swap Subweapon", which is
+//   "???" and out of reach until the Twin Emblem is found), cloak lining and colour (when those cloaks are
 //   owned), window colour (changes every window's colour), sound (stereo or
 //   mono), time attack (once the game has been finished): the 27 bosses and
 //   meetings in the order he came to them, each with the play time it was at,
@@ -104,6 +105,7 @@ class PauseMenu {
   bool finished = false;                // the file is marked as finished (save.h): the time attack opens
   int cursor_cloak = 0;
   int cursor_main = 0, cursor_equip = 0, cursor_relic = 0, cursor_spell = 0, cursor_settings = 0, cursor_buttons = 0;
+  int swap_button = 0;                  // on the button settings: the Twin Emblem's (left alone, it is the one left over)
   int cursor_window_color = 0, cursor_sort = 0;
   int cursor_time = 0;                  // the time attack's first line shown
   std::array<int, 5> cursor_list{};  // per list kind (hand, head, body, cloak, other)
@@ -152,7 +154,7 @@ class PauseMenu {
   void describe_item(const Status& s, const ItemDb& db, int item);
   int pick(uint16_t pressed, uint16_t repeat, Status& s, const ItemDb& db, std::vector<int>& sounds);
   void sort_hand_items(Status& s, const ItemDb& db);
-  bool buttons_settled(std::vector<int>& sounds);
+  bool buttons_settled(const Relics& relics, std::vector<int>& sounds);
 };
 
 }  // namespace rq

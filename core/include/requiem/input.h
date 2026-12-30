@@ -19,7 +19,7 @@ enum Button : uint16_t {
   BTN_WOLF   = 1 << 10,   // R2: wolf form
   BTN_ATTACK2 = 1 << 11,  // Circle: the left hand's item
   BTN_SELECT = 1 << 12,   // the castle map
-  BTN_L2     = 1 << 13,   // L2: free, until the button settings give it something
+  BTN_L2     = 1 << 13,   // L2: swaps the sub-weapons with the Twin Emblem, unless the button settings give it something
 };
 
 struct InputFrame {

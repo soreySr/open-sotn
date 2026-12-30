@@ -116,10 +116,12 @@ struct Relics {
   std::array<bool, 5> vlad{}; // heart, tooth, rib, ring, eye: STR, CON, INT, LCK, and no curses
   bool jewel_of_open = false;
   bool merman_statue = false;
+  bool twin_emblem = false;   // our own: a second sub-weapon, kept in reserve (Status::second_subweapon)
   // The familiars' cards (relics 18-22, in the familiars' own order: bat,
   // ghost, faerie, demon, sword). Found switched off; one on at a time, and
   // the one switched on is the familiar that is out.
   static constexpr int FIRST_CARD = 18;
+  static constexpr int TWIN_EMBLEM = 30;  // (after the original's thirty)
   std::array<bool, 5> cards{};
   int familiar() const {  // 0-4, -1 none
     for (int i = 0; i < 5; ++i) if (cards[size_t(i)]) return i;
@@ -135,7 +137,7 @@ struct Relics {
   bool has(int n) const { return n >= 0 && n < 32 && ((found >> n) & 1); }
   void obtain(int n) { if (bool* r = by_number(n)) { *r = n < FIRST_CARD || n >= FIRST_CARD + 5; found |= 1u << n; } }
   // A relic by the original's number (RELIC_SOUL_OF_BAT = 0 ... RELIC_EYE_OF_VLAD
-  // = 29); null for a number that has none.
+  // = 29), and the Twin Emblem; null for a number that has none.
   bool* by_number(int n);
   const bool* by_number(int n) const { return const_cast<Relics*>(this)->by_number(n); }
   // Those that move him about, for the tests and the test runs: the bat, its
@@ -158,6 +160,7 @@ inline bool* Relics::by_number(int n) {
     case 16: return &jewel_of_open; case 17: return &merman_statue;
     case 18: case 19: case 20: case 21: case 22: return &cards[size_t(n - FIRST_CARD)];
     case 25: case 26: case 27: case 28: case 29: return &vlad[size_t(n - 25)];
+    case Relics::TWIN_EMBLEM: return &twin_emblem;
     default: return nullptr;
   }
 }

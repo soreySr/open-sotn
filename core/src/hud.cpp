@@ -122,12 +122,13 @@ namespace {
 
 const SpriteSet* hud_set(const SpriteBank& bank) { return bank.find("hud"); }
 
-void draw_frame(Framebuffer& fb, const SpriteBank& bank, int frame, int x, int y, int palette = 0, int blend = 0) {
+void draw_frame(Framebuffer& fb, const SpriteBank& bank, int frame, int x, int y, int palette = 0, int blend = 0, int shade = -1) {
   const SpriteSet* set = hud_set(bank);
   if (!set) return;
   SpriteDraw d;
   d.palette = palette;
   d.blend = blend;
+  d.opacity = shade;
   draw_sprite(fb, bank.palettes, *set, frame, x, y, d);
 }
 
@@ -151,7 +152,7 @@ void draw_mp_gauge(Framebuffer& fb, const SpriteBank& bank, const HudLayout::Spr
 }  // namespace
 
 void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, const HudState& state,
-              const Status& s, int subweapon, const SafeMargins& margins) {
+              const Status& s, int subweapon, int reserve, const SafeMargins& margins) {
   if (!layout.loaded || !hud_set(bank)) return;
   const auto& sp = layout.sprites;
   const HudShift at = hud_shift(layout, margins);
@@ -171,6 +172,16 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
     if (state.sparkle > 0)
       draw_frame(fb, bank, hud_frame::SPARKLE + state.sparkle - 1, at.x + sp[1].x, at.y + sp[1].y);
     draw_frame(fb, bank, hud_frame::SPRITE + 2, at.x, at.y);
+  }
+
+  // The one in reserve: under the box, in a frame of its own as dark as the
+  // box is, so that the icon added in reads over a bright room.
+  if (reserve > 0 && reserve < 10) {
+    const int w = std::max(sp[0].w, 1), h = std::max(sp[0].h, 1);
+    const int x = at.x + sp[0].x, y = at.y + sp[3].y + sp[3].h + 2;
+    fb.fill_rect(x - 2, y - 2, w + 4, h + 4, rgb(0x68, 0x58, 0x38));
+    fb.fill_rect(x - 1, y - 1, w + 2, h + 2, rgb(0x10, 0x0C, 0x18));
+    draw_frame(fb, bank, hud_frame::ICON + reserve, x, y, 0x8000 | sp[0].palette, blend_mode::ADD, 0x58);
   }
 
   // HP: up to four digits, leading zeros hidden; spread out below 100.

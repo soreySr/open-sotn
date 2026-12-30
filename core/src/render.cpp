@@ -3727,14 +3727,14 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     return;
   }
   if (e.def_name == "relic_orb") {
-    // The relic's own icon (the equipment icons' picture and palette), its
-    // brightness flickering between full and half every 4 frames.
-    const SpriteSet* icons = g_sprite_bank ? g_sprite_bank->find("items") : nullptr;
-    if (icons && g_item_db && e.params >= 0 && e.params < int(g_item_db->relics.size())) {
+    // The relic's own icon (the equipment icons' picture and palette, or the
+    // set a pack gives for a relic of its own), its brightness flickering between full and half every 4 frames.
+    if (g_sprite_bank && g_item_db && e.params >= 0 && e.params < int(g_item_db->relics.size())) {
       const ItemDb::Relic& rl = g_item_db->relics[size_t(e.params)];
-      if (icons->has_frame(rl.icon)) {
+      const SpriteSet* icons = g_sprite_bank->find(rl.set.empty() ? "items" : rl.set);
+      if (icons && icons->has_frame(rl.icon)) {
         SpriteDraw d;
-        d.palette = 0x8000 | (0x1000 + rl.icon_palette);
+        d.palette = 0x8000 | (rl.set.empty() ? 0x1000 + rl.icon_palette : rl.icon_palette);
         d.opacity = (e.timer & 4) ? 0x80 : 0xFF;
         draw_sprite(fb, g_sprite_bank->palettes, *icons, rl.icon, fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, d);
         return;

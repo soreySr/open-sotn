@@ -3,21 +3,38 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
-## Started 2026-12-30: the Twin Emblem, a relic of our own (the icon only)
+## Done 2026-12-30: the Twin Emblem, a relic of our own
 
-The owner's own addition: a relic at the end of the Northern Channel to hold two
-sub-weapons at once. Only its picture is made, by `tools/twin_emblem.py` (original art,
-three looks; the owner chose
-`gold`, the script's default). The game doesn't know it yet.
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. The owner's own
+addition, not the original's. Written and tested without a disc. **Run
+`python3 tools/northern_channel.py` before building**: it draws the relic's icon (git-ignored,
+as all the channel's pictures); without it a plain glow floats there.
 
-- It is as the disc's item icons are: 16 x 16, up to 15 colours and one see-through, drawn
-  about its centre. The one picture serves the relic floating in its room and the
-  librarian's shop. The Relics page and the "Obtained" box show no icon, only its name.
-- To show it: a set of its own in the pack's `sprites` (not `items`, which would replace the
-  disc's whole set), a palette from 0x6000 on (0x6007 is free), and `relic_orb` in
-  `render.cpp` reading them for this relic, where it now reads only the `items` set.
-- The relic itself also needs a number (30 and 31 are free in `Relics::found`), a name and a
-  description outside the disc's list of 30, a line on the Relics page, and the save.
+- Relic 30, at the end of the Northern Channel (nch_11, past the great gate). Its icon is
+  `tools/twin_emblem.py`'s, the owner's choice of three; name, words and picture are in the
+  pack (`"relics"`, new: `docs/CONTENT_PACKS.md`).
+- With it he holds two sub-weapons: `Status::subweapon` in his hand, `second_subweapon` in
+  reserve. A new one comes to his hand and the old one goes to the reserve; both full, the one
+  in his hand is thrown out as ever. Either of the two again is a big heart.
+- L2 changes them over (`Game::swap_subweapons`). It goes by `ButtonSetup::spare()`, the one
+  button the seven deeds leave over, so the save needs no more than those seven. The settings
+  page has a row for it, "Swap Subweapon", "???" and out of reach until the relic is found; the
+  window is wider and a row taller for that.
+- The touch screen gets a button beside the mist's, only while the relic is on.
+- Listed on the Relics page once found, as a 15th line. Switched off, the second stays his,
+  out of reach. Should he then pick up that very one, the two change places.
+- The reserve shows in a small frame under the health display's sub-weapon box, dimmer.
+- Without the relic nothing changes: play, state hashes and saves (`second_subweapon` is a line
+  of its own, only when there is one).
+- Mended on the way: the Relics page, opened again on one of its last five places (Vlad's
+  relics), showed the words of another relic.
+
+Test: `tests/twin_emblem_tests.cpp`. `platform/sdl3/main.cpp` was only checked for syntax
+(against SDL's headers, as for iOS too), never built or run.
+
+To see with the disc: the reserve's place under the box and how bright it is, the swap's
+sound (the menu cursor's), the icon beside the disc's own, "Swap Subweapon" and "???" in the
+menu's font, and the new button under the thumb.
 
 ## Done 2026-12-30: "A passage opened at the castle entrance."
 
