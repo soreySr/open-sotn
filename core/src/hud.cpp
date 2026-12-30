@@ -178,7 +178,7 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   // The one in reserve, beside it: the box's round end and all that is in it
   // drawn again further right, then let through what was there before.
   if (reserve > 0 && reserve < 10) {
-    const int left = std::clamp(at.x + sp[0].x - 2 + HUD_RESERVE, 0, fb.width());
+    const int left = std::clamp(at.x + sp[0].x + HUD_RESERVE, 0, fb.width());
     const int right = std::clamp(at.x + std::max(sp[3].x + sp[3].w, sp[0].x + sp[0].w) + HUD_RESERVE, 0, fb.width());
     const int foot = std::clamp(at.y + sp[3].y + sp[3].h + 8, 0, fb.height());
     std::vector<uint32_t> before(size_t(right) * size_t(foot));

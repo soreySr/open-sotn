@@ -83,8 +83,37 @@ static void test_script_ends() {
     CHECK(m.play(lib, sfx::RAPID_SCRAPE_3X, "nch"), "it plays");
     CHECK(loudest(m, 7350) > 0, "and is heard");
   }
+  m.play(lib, sfx::RAPID_SCRAPE_3X, "nch");
+  loudest(m, 735);
+  m.play(lib, Mixer::HUSH_WATER, "nch");
+  loudest(m, 2205);
+  CHECK(loudest(m, 7350) == 0, "out of the water, the rest of it isn't heard");
+  m.play(lib, sfx::RAPID_SCRAPE_3X, "nch");
   loudest(m, 44100);
   CHECK(loudest(m, 44100) == 0 && m.voices() == 0, "nothing goes on once it is over (%d voices)", m.voices());
+}
+
+// In the flooded passage, then out of it: told to stop, once.
+static void test_water_let_go(Game& g) {
+  int in = -1, out = -1;
+  CHECK(room_called(g, "nch_06", &in) && room_called(g, "nch_12", &out), "the rooms");
+  if (in < 0 || out < 0) return;
+  g.enter_room(in);
+  g.mutable_player().x = fx_from_int(20 * 16);
+  g.mutable_player().y = fx_from_int(100);
+  int hurt = 0, hushed = 0;
+  const auto run = [&](int n) {
+    hurt = hushed = 0;
+    for (int k = 0; k < n; ++k) {
+      g.step({});
+      for (int e : g.take_sound_events()) hurt += e == sfx::RAPID_SCRAPE_3X, hushed += e == Mixer::HUSH_WATER;
+    }
+  };
+  run(30);
+  CHECK(hurt > 0 && !hushed, "it hurts (%d, %d)", hurt, hushed);
+  g.enter_room(out);
+  run(60);
+  CHECK(!hurt && hushed == 1, "and its sounds stop as he leaves (%d, %d)", hurt, hushed);
 }
 
 static void test_jet_heard(Game& g) {
@@ -160,6 +189,7 @@ int main() {
   test_names(g);
   test_script_ends();
   test_roof(g);
+  test_water_let_go(g);
   test_jet_heard(g);
   test_objects_from();
   if (g_failures) { std::printf("%d failures\n", g_failures); return 1; }

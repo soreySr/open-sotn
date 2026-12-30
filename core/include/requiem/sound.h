@@ -125,6 +125,8 @@ class Mixer {
   enum Command { FADE_OUT = 0x80, FADE_OUT_SLOW = 0x81, RELEASE_RAIN = 0xA1, HOLD_LOOPS = 0xA3, RESUME_LOOPS = 0xA4,
                  RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0,
                  HUSH_OWN = 0xFFF1 };  // (ours) packs' own sounds die away at once
+  // (Ours too:) he is out of the deep water: its scrape and his cry stop with it.
+  static constexpr int HUSH_WATER = 0xFFF2;
   // Play a song: `first` once, then `loop` over and over (or `first` again
   // if `loop` is empty and `first_loops`). An empty `first` stops the music.
   void set_music(MusicTrack first, MusicTrack loop, bool first_loops);

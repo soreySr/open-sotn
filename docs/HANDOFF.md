@@ -9,9 +9,12 @@ Importer unchanged: no new import. Run `python3 tools/northern_channel.py` and C
 
 - **Names**: the channel's enemies have titles (`enemies.json`); a definition without one gets
   its id as words with capitals (`title_of` in `enemy.cpp`).
-- **The hurt sound in deep water** could go on for ever: a script's note left the voices of the
-  note before it sounding, and a looping one never ended. Each group has two channels, as on the
-  console, so `Mixer::key_on` ends what is on them first.
+- **The hurt sound in deep water** going on after he has left it was never reproduced, with the
+  disc's sounds either (1,400 dips; the game stops asking for it at once, and its samples don't loop).
+  Its last scrape and cry did run on for up to 0.7 s: now `Mixer::HUSH_WATER` stops both as he
+  leaves the deep, whatever holds them. Also, each group has two channels, as on the console, so
+  `Mixer::key_on` ends what is on them first. **Open**: in the channel, standing on the bottom counts as dry
+  (`Game::water_round` measures from the floor tile), so deep water only hurts him while he swims or jumps.
 - **The spout's jet** has its own pictures and sound (`docs/NORTHERN_CHANNEL.md`). Packs can now
   bring sound effects (`"effects"`, `docs/CONTENT_PACKS.md`).
 - **The second sub-weapon** shows to the right of the first in the same holder, all of it

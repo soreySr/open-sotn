@@ -78,7 +78,7 @@ constexpr int SPRITE = 0, HP_DIGIT = 20, HEART_DIGIT = 30, SPARKLE = 40, ICON = 
 constexpr int HUD_EDGE = 2, HUD_W = 104, HUD_H = 32;
 // How far to the right of the sub-weapon the one in reserve shows, and how
 // much of it does (of 256).
-constexpr int HUD_RESERVE = 20, HUD_RESERVE_SHOWS = 0x70;
+constexpr int HUD_RESERVE = 20, HUD_RESERVE_SHOWS = 0x90;
 // How far the layout's places move to put it in the picture's corner: its orb,
 // the piece furthest up and left, HUD_EDGE px inside the margins.
 struct HudShift { int x = 0, y = 0; };

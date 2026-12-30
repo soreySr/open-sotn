@@ -3501,12 +3501,17 @@ void Game::update_water() {
   player_.x += water_fx_.update(at, w);
   for (const WaterEffects::Heard& h : water_fx_.sounds) play_sfx(h.id, 0x7F, water_pan(h.x - cam_x_));
   wet(player_, at);
+  if (water_hurts_ && !player_.deep_water) {
+    water_hurts_ = false;
+    play_sfx(Mixer::HUSH_WATER);
+  }
   if (!player_.deep_water || relics_.holy_symbol || dying_ || player_.invincible_timer > 0 ||
       player_.state == PlayerState::Hit)
     return;
   hero_lights_.shimmer(hero_light::DROWNING);
   if (!water_pain_) play_sfx(VO_PAIN_E);
   water_pain_ = 0x20;
+  water_hurts_ = true;
   if (frame_ % 10 == 0) {
     play_sfx(SFX_SCRAPE);
     if (status_.hp <= 1) {

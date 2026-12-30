@@ -973,6 +973,7 @@ private:
   void update_scenery_sounds();
   const PaletteTable& stage_palettes() const;
   int water_pain_ = 0;        // deep water: frames before the next pain voice
+  bool water_hurts_ = false;  // its sounds play: they stop as he leaves it (sound only)
   bool bat_screech_ = false;
   int pending_damage_ = -1;   // damage of an enemy's hit about to land; -1: none queued
   int pending_element_ = 0;

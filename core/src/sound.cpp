@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "requiem/sfx_ids.h"
+
 namespace rq {
 
 std::string SoundLibrary::bank_name(int bank, const std::string& stage) {
@@ -179,6 +181,15 @@ bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, 
     level_loop(kGroup22, volume, pan_);
     loops_[1].volume = volume;
     loops_[1].pan = pan_;
+    return true;
+  }
+  if (effect == HUSH_WATER) {
+    for (int g = 0; g < kGroup20; ++g) {
+      const int plays = groups_[size_t(g)].effect;
+      if (plays != sfx::RAPID_SCRAPE_3X && plays != sfx::VO_ALU_PAIN_E) continue;
+      if (g >= kScriptGroup) scripts_[size_t(g - kScriptGroup)] = {};
+      key_off(g);
+    }
     return true;
   }
   if (effect == HUSH_OWN) { key_off(kOwnGroup); return true; }
