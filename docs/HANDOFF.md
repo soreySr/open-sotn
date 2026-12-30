@@ -58,26 +58,28 @@ To see with the disc: beat a Dhuron in the Long Library, facing it both ways; ea
 goes up in a clean flame. Let one call its lightning (stay over 80 px off): it comes down
 to the sword, and the glow rises off it.
 ## Done 2026-12-30: enemies' names at the top right
+## Done 2026-12-30: names of enemies and finds at the top right
 
 Branch `claude/enemy-name-top-right-9eynqj`, on top of `main` (759a866). Importer
 unchanged (63): no new import. Asked for by the owner: the names the Faerie Scroll gives
-were at the bottom right, as in the original, under the phone's buttons. Written and
-tested without a disc or a phone.
+were at the bottom right and those of money and items at the bottom left, as in the
+original, under the phone's controls. Written and tested without a disc or a phone.
 
-- `Game::draw_notice` puts a name in the picture's top right corner, `HUD_EDGE` in like
+- `Game::draw_notice` puts the box in the picture's top right corner, `HUD_EDGE` in like
   the health display on the left; in a picture too narrow for both (about 270 px for the
-  longest names) it goes under that display.
+  longest names) it goes under that display. Enemies' names are green, all else blue
+  ("Magically sealed." too). There is one box: a new line takes the last one's place.
 - `SafeMargins` has a `right` now (rounded corners, a camera on that side).
-- A name is drawn after the room's black bars, which would else cover it, and not while
-  someone talks: the talk's box is up there too.
-- Money and items picked up are still named at the bottom left, as in the original. Held
-  sideways, the phone's cross lies over that corner.
+- It is drawn after the room's black bars, which would else cover it, and not while
+  someone talks or the librarian's card, shop or lists are up: those are up there too.
+  Its frames wait meanwhile, so the glasses Maria gives are named after her talk.
 
 Tests: `tests/enemy_name_tests.cpp`, on eleven screens with the buttons' real places; the
 old drawing fails it.
 
-To see on the phone, with the relic on: strike something new, held sideways and upright;
-the name's frame is whole over a room with a bar and one without.
+To see on the phone, held sideways and upright: strike something new with the relic on,
+and pick up money and an item; the box's frame is whole over a room with a bar and one
+without.
 
 ## Done 2026-12-30: the ending never reads a closed game's lights
 

@@ -271,7 +271,7 @@ class Game {
   // whenever it changes.
   void set_screen_shape(double width_over_height);
   // What of the picture's left, top and right a phone hides (hud.h): the
-  // health display and the enemies' names keep clear of it. Platforms tell it
+  // health display and the names of what he finds and strikes keep clear of it. Platforms tell it
   // whenever it changes.
   void set_safe_margins(SafeMargins m) {
     margins_ = {std::clamp(m.left, 0, view_w_ / 4), std::clamp(m.top, 0, SCREEN_H / 4), std::clamp(m.right, 0, view_w_ / 4)};
@@ -279,9 +279,8 @@ class Game {
   int view_width() const { return view_w_; }
   int view_height() const { return SCREEN_H; }
   int screen_width() const { return view_w_; }  // older name for view_width()
-  // The text box in the bottom corner (money and items picked up), with the
-  // frames it has left.
-  // `enemy`: a name the Faerie Scroll gives, in the top right corner.
+  // The text box in the top right corner (money and items picked up, and
+  // `enemy`: a name the Faerie Scroll gives), with the frames it has left.
   struct Notice { std::string text; int timer = 0; bool enemy = false; };
   const Notice& notice() const { return notice_; }
   int room_index() const { return room_index_; }
@@ -1021,6 +1020,7 @@ private:
   void step_menu(uint16_t held);
   void show_notice(const std::string& text, bool enemy = false) { notice_ = {text, 0x130, enemy}; }
   int rand8() { return int(next_random() >> 8) & 0xFF; }  // the original's rand() & 0xFF
+  bool corner_taken() const;  // the box named above waits (game.cpp)
   void draw_notice(Framebuffer& fb) const;
   bool weapon_picture(struct WeaponPicture& out) const;
   struct BladeGlow { uint32_t swing = 0; int up = 0, down = 0; } blade_glow_;  // a two-handed sword's light

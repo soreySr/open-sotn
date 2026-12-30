@@ -3540,7 +3540,7 @@ void Game::step(const InputFrame& pads) {
     return;
   }
   leave_first_look();  // the room's own objects take over (game_first_look.cpp)
-  if (notice_.timer && !--notice_.timer) notice_.text.clear();
+  if (notice_.timer && !corner_taken() && !--notice_.timer) notice_.text.clear();
   // The HUD's own animation and the announcements on show.
   hud_.update(status_, status_.subweapon != 0);
   hud_.enough_hearts = status_.subweapon && status_.hearts >= heart_cost(status_.subweapon);
@@ -5509,7 +5509,6 @@ void Game::render(Framebuffer& fb) const {
                          {x - half, bottom, 0, 16, g, g, g}, {x + half, bottom, 16, 16, g, g, g}};
     shade_quad(fb, pic, q, QUAD_ADD);
   }
-  if (!notice_.enemy) draw_notice(fb);
   draw_relic_message(fb);
   draw_message_box(fb);
   draw_save_box(fb);
@@ -5544,12 +5543,11 @@ void Game::render(Framebuffer& fb) const {
     }
   }
   // The room's rows that the original never shows: black (room_edges.h).
-  // Only the health display and an enemy's name stand on them.
+  // Only the health display and the box in the other corner stand on them.
   for (size_t k = 0; k < on_bar.size(); ++k)
     if (!on_bar[k]) fb.data()[k] = rgb(0, 0, 0);
   fb.fill_rect(0, fb.height() - bars.bottom, fb.width(), bars.bottom, rgb(0, 0, 0));
-  // (Someone talking has the top of the picture to themselves.)
-  if (notice_.enemy && !dialogue_.active && !dialogue_.box) draw_notice(fb);
+  if (!corner_taken()) draw_notice(fb);
   if (debug_overlay()) {
     // The original's hurtbox for the current pose, when its data is loaded.
     const int hb = player_.anim.hitbox();
@@ -5605,14 +5603,22 @@ void Game::render(Framebuffer& fb) const {
   if (over_) over_->draw(fb, &menu_gfx_, front_settings_.shape == FrontSettings::Fit);  // over the last picture of it
 }
 
-// The bottom-corner box (BottomCornerText): money and items picked up. A
-// translucent box from x 7, blue at the top fading to black, the text in the
-// menu font (8 px a letter, 4 a space) from 16 px in; 304 frames.
+// The corner box (BottomCornerText): money and items picked up, a sealed
+// door's words, and in green the name of an enemy. A translucent box, blue (or
+// green) at the top fading to black, the text in the menu font (8 px a letter,
+// 4 a space) from 16 px in; 304 frames. A new one takes the last one's place.
 //
-// An enemy's name is in the same box, in green. The original has it at the
-// bottom right, where a phone's buttons lie; here it goes to the picture's top
-// right corner by the owner's wish, as far in as the health display is on the
-// left, and under that display where the picture is too narrow for both.
+// The original has it in the bottom corners, an enemy's name on the right and
+// all else on the left, where a phone's controls lie. Here it goes to the
+// picture's top right corner by the owner's wish, as far in as the health
+// display is on the left, and under that display where the picture is too
+// narrow for both.
+//
+// Someone talking and the librarian's screens have the top of the picture to
+// themselves: the box waits, its frames too, and shows after them.
+bool Game::corner_taken() const {
+  return dialogue_.active || dialogue_.box || librarian_.menu || librarian_.shop.active() || librarian_.lists.active();
+}
 void Game::draw_notice(Framebuffer& fb) const {
   if (notice_.text.empty() || !notice_.timer) return;
   int width = 4;
@@ -5620,12 +5626,9 @@ void Game::draw_notice(Framebuffer& fb) const {
   const bool enemy = notice_.enemy;
   if (enemy) width -= 4;
   constexpr int kOrnament = 6, kRise = 5;  // the frame's ends stand out this far beyond the box, sideways and up
-  int x0 = 7, y0 = 0xD0;
-  if (enemy) {
-    x0 = fb.width() - margins_.right - HUD_EDGE - kOrnament - 0x20 - width;
-    y0 = margins_.top + HUD_EDGE + kRise;
-    if (x0 - kOrnament < margins_.left + HUD_EDGE + HUD_W + HUD_EDGE) y0 += HUD_H + HUD_EDGE;
-  }
+  const int x0 = fb.width() - margins_.right - HUD_EDGE - kOrnament - 0x20 - width;
+  int y0 = margins_.top + HUD_EDGE + kRise;
+  if (x0 - kOrnament < margins_.left + HUD_EDGE + HUD_W + HUD_EDGE) y0 += HUD_H + HUD_EDGE;
   const int x1 = x0 + width + 0x20, y1 = y0 + 15;
   for (int y = y0; y <= y1; ++y) {
     const int top = (enemy ? 0x5F : 0xAF) * (y1 - y) / (y1 - y0);

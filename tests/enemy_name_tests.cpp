@@ -1,7 +1,7 @@
-// Checks of the names the Faerie Scroll gives: in the picture's top right
-// corner at every shape of picture and screen, clear of a phone's buttons, its
-// corners and camera, and the health display; over a bar as over a room; and
-// money and items named in the bottom left corner as before.
+// Checks of the names the Faerie Scroll gives, and of the money and items he
+// picks up: in the picture's top right corner at every shape of picture and
+// screen, clear of a phone's buttons, its corners and camera, and the health
+// display; over a bar as over a room.
 // Rooms, pictures, names and screens are made up for the tests.
 #include <algorithm>
 #include <cstdio>
@@ -169,22 +169,65 @@ static void test_place() {
   CHECK(plain.any() && plain.y1 < 30 && plain.x0 > 213, "plain: %d,%d to %d,%d", plain.x0, plain.y0, plain.x1, plain.y1);
 }
 
-// Money and items keep the bottom left corner.
-static void test_other_notices() {
-  Fight f(426, {36, 9, 36}, kShort, false);
-  const Framebuffer before = f.picture();
-  const_cast<Game::Notice&>(f.g.notice()) = {"$100", 200, false};
-  const Box b = changed(before, f.picture());
-  CHECK(b.x0 == 1 && b.y0 == 0xCB && b.x1 < 100, "at %d,%d to %d,%d", b.x0, b.y0, b.x1, b.y1);
+// He picks something up. What money gives and what things are called is the
+// disc's, so it is always a sword, called `name`.
+static void find_something(Game& g, const std::string& name) {
+  const_cast<Game::Notice&>(g.notice()).timer = 0;
+  g.add_entity(make_drop(0x80 + item::SHORT_SWORD, 500, 180));
+  for (int k = 0; k < 120 && !g.notice().timer; ++k) g.step(InputFrame{0});
+  CHECK(g.notice().timer > 0 && !g.notice().enemy, "picked up");
+  const_cast<Game::Notice&>(g.notice()).text = name;
 }
 
-// While someone talks, the picture's top is theirs.
+// Money and items he picks up are named in the same place, in blue.
+static void test_finds() {
+  for (const char* what : {"$100", "Made up sword"})
+    for (const bool open : {true, false})
+      for (const int w : {256, 426, 560}) {
+        const SafeMargins m{36, 9, 36};
+        Fight f(w, m, kShort, false, open);
+        find_something(f.g, what);
+        const Game::Notice said = f.g.notice();
+        const Framebuffer with = f.picture();
+        const_cast<Game::Notice&>(f.g.notice()) = {};
+        const Framebuffer without = f.picture();
+        const_cast<Game::Notice&>(f.g.notice()) = said;
+        const Box b = changed(with, without);
+        CHECK(b.x1 == w - 1 - m.right - HUD_EDGE, "%s, %d wide: its right end at %d", said.text.c_str(), w, b.x1);
+        const bool beside = b.x0 > m.left + HUD_EDGE + HUD_W;
+        CHECK(b.y0 == m.top + HUD_EDGE + (beside ? 0 : HUD_H + HUD_EDGE) && b.y1 - b.y0 == 23, "%s, %d wide: rows %d to %d",
+              said.text.c_str(), w, b.y0, b.y1);
+      }
+  // Its box is blue, an enemy's green (with no frame drawn over it).
+  for (const bool enemy : {true, false}) {
+    Fight f(426, {}, kShort, true, true, false);
+    if (!enemy) find_something(f.g, "$100");
+    const uint32_t c = f.picture().get(426 - HUD_EDGE - 6 - 4, HUD_EDGE + 5);
+    CHECK(enemy ? green(c) > 0x28 && blue(c) == 0 : blue(c) > 0x50 && green(c) == 0, "%s: %06x", enemy ? "an enemy" : "a find", c & 0xFFFFFF);
+  }
+  // The last thing named is the one that shows.
+  Fight f(426, {}, kShort, true);
+  find_something(f.g, "$100");
+  CHECK(!f.g.notice().enemy && !f.g.notice().text.empty(), "the money takes the name's place");
+}
+
+// While someone talks or the librarian's card is up, the picture's top is theirs.
 static void test_talk() {
   Fight with(426, {}, kLong, true), without(426, {}, kLong, false);
   for (Fight* f : {&with, &without}) const_cast<Dialogue&>(f->g.dialogue()).active = true;
   CHECK(!changed(with.picture(), without.picture()).any(), "no name over the talk");
   for (Fight* f : {&with, &without}) const_cast<Dialogue&>(f->g.dialogue()).active = false;
   CHECK(changed(with.picture(), without.picture()).any(), "and back after it");
+  // It waits its time out: what is given during a talk is named after it.
+  const int left = with.g.notice().timer;
+  const_cast<Dialogue&>(with.g.dialogue()).box = 2;
+  with.g.step(InputFrame{0});
+  CHECK(with.g.notice().timer == left, "it waits (%d of %d)", with.g.notice().timer, left);
+  const_cast<Dialogue&>(with.g.dialogue()).box = 0;
+  with.g.step(InputFrame{0});
+  CHECK(with.g.notice().timer == left - 1, "and goes on (%d of %d)", with.g.notice().timer, left);
+  for (Fight* f : {&with, &without}) const_cast<LibrarianScene&>(f->g.librarian()).menu = true;
+  CHECK(!changed(with.picture(), without.picture()).any(), "nor over the librarian's card");
 }
 
 // Real phones' and tablets' screens: points, and what their corners and
@@ -226,7 +269,7 @@ static void test_screens() {
 
 int main() {
   test_place();
-  test_other_notices();
+  test_finds();
   test_talk();
   test_screens();
   if (g_failures) { std::printf("%d failure(s)\n", g_failures); return 1; }
