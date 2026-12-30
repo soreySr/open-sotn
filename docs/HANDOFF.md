@@ -3,6 +3,23 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Agunea's shot is purple, with no white line
+
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by the
+owner. Written without a disc; the original's drawing read in the decomp (`dra/84B88.c`).
+
+- **The shot** is one thread from where it left him to its tip. His end should be black
+  (nothing, as it is added in); it was `{}`, which is `FxColour`'s middle grey, and stayed
+  lit after the tip had faded. Its tip is purple, its red going out first, and all of it
+  after 31 frames. **`{}` is never black in an `FxColour`: write `grey(0)`.** The sparks
+  of the Rebound Stone and of a thrown weapon ended in the same grey.
+- **The strokes on a foe** are solid, as the original's; they were added in. Still three
+  with each blow, white for one frame, then darkening.
+- The whole screen no longer lights up for a frame with each blow: the original's doesn't.
+- No state changes.
+
+Test: `tests/agunea_tests.cpp`, the old code fails it. To see with the disc: the strokes' look.
+
 ## Done 2026-12-30: the Armor Lord's fire is no longer green squares
 
 On top of `main` (2f221a2). **Importer 67: a new disc import is needed.** Asked for by the

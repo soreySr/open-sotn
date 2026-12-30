@@ -191,7 +191,7 @@ void step_common(HandShot& s, HandShots& all, HandContext& c) {
       const FxColour k = s.image.c[0];
       auto dim = [&](int v) { return v * s.t / std::max(1, s.n); };
       const FxColour now{dim(k.r), dim(k.g), dim(k.b)};
-      all.fx.line(px(s), py(s), px(s) - fx_floor(s.vx * 2), py(s) - fx_floor(s.vy * 2), now, {}, blend_mode::ADD);
+      all.fx.line(px(s), py(s), px(s) - fx_floor(s.vx * 2), py(s) - fx_floor(s.vy * 2), now, grey(0), blend_mode::ADD);
       break;
     }
     default: break;
@@ -558,8 +558,6 @@ void step_agunea(HandShot& s, HandShots& all, HandContext& c) {
         box(strike, 8, 8);
         c.sound(sfx::THUNDER_B);
         c.outlines.push_back(hero_outline::AGUNEA_STRIKES);
-        c.flash = std::max(c.flash, 2);
-        c.flash_colour = {0x40, 0x30, 0x60};
       }
       ++s.t;
       break;
@@ -568,14 +566,16 @@ void step_agunea(HandShot& s, HandShots& all, HandContext& c) {
       if (s.shade < 5) { s.alive = false; return; }
       break;
   }
+  // One thread of light from where it left him: nothing at his end, purple at
+  // its tip, whose red goes out before its blue (decomp: EntitySubwpnAgunea).
   if (s.shade >= 4) s.shade -= 4;
-  const FxColour far{0x60 * s.shade / 0x80, 0, s.shade};
-  all.fx.line(s.a, s.b, px(s), py(s), {}, far, blend_mode::ADD, 2);
+  if (s.shade < 5) return;
+  all.fx.line(s.a, s.b, px(s), py(s), grey(0), {std::max(0, s.shade - 0x20), 0, s.shade}, blend_mode::ADD, 2);
 }
 
 void step_bolt(HandShot& s, HandShots& all, HandContext& c) {
   // A lightning stroke feeling its way from him to the enemy, two pieces of
-  // 12 px a frame, then fading.
+  // 12 px a frame, white for a frame, then darkening. Its pictures are solid.
   if (s.grains.empty()) {
     const Player& p = *c.player;
     HandShot::Grain g;
@@ -617,7 +617,7 @@ void step_bolt(HandShot& s, HandShots& all, HandContext& c) {
     const HandShot::Grain &f = s.grains[i - 1], &t = s.grains[i];
     const int palette = s.step == 1 ? 0x15F : 0x194;
     all.fx.quad(page(0x1A, 0x90 + int(i % 6) * 16, 0xC0, 16, 16, palette), {f.vx, t.vx, f.x, t.x}, {f.vy, t.vy, f.y, t.y},
-                grey(s.shade), blend_mode::ADD, 2);
+                grey(s.shade), blend_mode::NONE, 2);
   }
 }
 
