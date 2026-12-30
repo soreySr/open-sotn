@@ -20,12 +20,13 @@ owner ("the great armor"). Written and tested without a disc.
   order, times): the same, left alone. There too a column's green wraps round to full for its last 17
   frames as it sinks.
 - INFERRED: that this is what the owner saw, from the code; which bank was taken isn't known here.
-- Same way of picking, not looked at with a disc: `lossoth_fire`, `disc_flash`, `ark_side`,
-  `weed`, `venus_plant`, `spike_ring`, `curtain`, `skull_eye`, `girl_spirit`. If one shows wrong
-  squares, name its object in `rect_banks` instead of its set.
+- **Others cut the same way**, by the owner's word: `lossoth_fire`, `disc_flash`, `ark_side`, both
+  `weed`s, `venus_plant`, `spike_ring`, `curtain`, `skull_eye`, `beam` and `laser` name their object
+  too. Not known to have been wrong; where they were right they come out the same. "object 34 &
+  0xFF00": only a chair whose parameter brings a ghost (`bank_with_object`).
 
-Test: `tests/lord_fire_tests.cpp`; with the old list the Colosseum's fire is green there.
-To see with the disc: the import should name a bank for each of the four, none "(a guess)".
+Test: `tests/lord_fire_tests.cpp`; the old list fails it for every effect but the Outer Wall's.
+To see with the disc: the import should name a graphics bank for each of these, none with "(a guess".
 
 ## Done 2026-12-30: the chapel's forest goes on behind its walls
 

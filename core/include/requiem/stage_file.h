@@ -64,8 +64,9 @@ struct StageFile {
   bool parse(const std::vector<uint8_t>& bin, std::string& error);
 
   // The graphics bank loaded in the first room where an object of this type
-  // stands (rooms that load none aside), or -1.
-  int bank_with_object(int type) const;
+  // stands (rooms that load none aside), or -1. With `asked`: only objects whose
+  // parameter has any of those bits.
+  int bank_with_object(int type, int asked = 0) const;
 };
 
 }  // namespace rq

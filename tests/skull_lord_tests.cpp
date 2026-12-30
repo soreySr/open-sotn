@@ -169,8 +169,8 @@ static void test_stand_in() {
   CHECK(reds == 36, "%d dots of the pupil", reds);
 }
 
-// The pupil is cut from the page as his own pictures' bank leaves it: another
-// bank may hold something else there.
+// The pupil is cut from the page as his own room (object 50) leaves it:
+// another bank may hold something else there.
 static void test_same_bank() {
   std::ifstream f(fs::path(REQUIEM_CONTENT_DIR) / "importer" / "sprites.json", std::ios::binary);
   const std::string text((std::istreambuf_iterator<char>(f)), {});
@@ -178,7 +178,7 @@ static void test_same_bank() {
   std::string err;
   CHECK(parse_json(text, sprites, err), "%s", err.c_str());
   const Json& bank = sprites["stages"]["nz1"]["rect_banks"]["skull_eye"];
-  CHECK(bank.as_string() == "set 3", "the pupil's bank");
+  CHECK(bank.as_string() == "object 50", "the pupil's bank");
 }
 
 int main() {

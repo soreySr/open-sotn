@@ -300,7 +300,7 @@ the core tests guard the importer's output. A developer cache:
     Lord (outline, eye, shards) and Cloaked Knight (cloak, aura, sword).
     Their tables are `nz1.*` entries in game_tables.json.
     The Skull Lord's pupil is the `skull_eye` rect (page 0x13), cut with the
-    graphics bank of his own set 3 (since version 65).
+    graphics bank of the room he stands in (since version 67).
   - Karasuman (`karasuman.cpp`): the boss door trigger in room 0 starts the
     fight (KarasumanFight: doors slide in and fill the `ct_boss_door_N`
     tiles, boss music 0x31D), his flights, feather fans, homing orbs and

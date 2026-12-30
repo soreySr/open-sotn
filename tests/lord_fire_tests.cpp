@@ -1,7 +1,8 @@
-// The Armor Lord's fire: its two pictures are cut from the page as his own
-// room leaves it. Rooms that come before his load other creatures over part
-// of the same page, and one of those was taken for his. The disc, its
-// pictures and colours are made up; what the importer is told is the real list.
+// The Armor Lord's fire, and other creatures' effects brought the same way:
+// their pictures are cut from the page as their own room leaves it. Rooms that
+// come before may load another creature over part of the same page, and the
+// Lord's was taken from one of those. The disc, its pictures and colours are
+// made up; what the importer is told is the real list.
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -19,6 +20,7 @@
 #include "requiem/import_gfx.h"
 #include "requiem/importer.h"
 #include "requiem/json.h"
+#include "requiem/sprites.h"
 
 using namespace rq;
 namespace fs = std::filesystem;
@@ -40,21 +42,43 @@ constexpr int kRooms = 4, kHis = 3;    // his is the last
 constexpr int kFire = 2, kOther = 15;  // his fire's colour, and one its palettes leave unused: green, as on the disc
 constexpr int kLight = 0x160;
 
+// Whose effects: where, off which set, what object of the room is theirs (with
+// which parameter, if it takes one), and the pictures cut from the page.
 struct Home {
   const char* stage;
-  int set, object, flame_palette;
+  int set, object, params;
+  std::vector<const char*> pictures;
+  int flame_palette = 0;  // the lords'
 };
-static const Home kHomes[] = {{"are", 9, 54, 0x21A}, {"no1", 11, 74, 0x220}};
+static const Home kLords[] = {{"are", 9, 54, 0, {"lord_flame", "lord_light"}, 0x21A}, {"no1", 11, 74, 0, {"lord_flame", "lord_light"}, 0x220}};
+static const Home kOthers[] = {
+    {"chi", 8, 41, 0, {"venus_plant"}},  {"chi", 7, 38, 0, {"weed"}},        {"cat", 11, 81, 0, {"weed"}},
+    {"cat", 3, 62, 0, {"lossoth_fire"}}, {"cat", 4, 46, 0, {"disc_flash"}},  {"cat", 5, 55, 0, {"ark_side"}},
+    {"bo1", 3, 24, 0, {"beam", "laser"}}, {"dai", 5, 41, 0, {"spike_ring"}}, {"nz1", 3, 50, 0, {"skull_eye"}},
+    {"dai", 2, 34, 0x200, {"curtain"}},  // a chair whose parameter brings a ghost
+};
 
 static void put(Bytes& b, size_t at, uint32_t v, int n = 4) {
   if (b.size() < at + size_t(n)) b.resize(at + size_t(n), 0);
   for (int k = 0; k < n; ++k) b[at + size_t(k)] = uint8_t(v >> (8 * k));
 }
 
-// Rooms with a bank each: nothing of his pages, their second quarter (a door),
-// their third (another creature), and all four, his.
-static Bytes stage_program(const Home& home) {
-  constexpr uint32_t kPlaces[4] = {0x100u << 16 | 0x180, 0x120u << 16 | 0x180, 0x140u << 16 | 0x100, 0x160u << 16 | 0x100};
+static int number(const Json& v) { return v.is_number() ? v.as_int() : int(std::stoul(v.as_string("0"), nullptr, 0)); }
+
+// Rooms with a bank each: nothing of his pages, another creature over the parts
+// his effects are cut from (twice), and all of them, his.
+static Bytes stage_program(const Home& home, const Json& stage) {
+  constexpr uint32_t kAreas = 12;
+  const uint32_t shift = uint32_t(number(stage["sets"][std::to_string(home.set)].a[1]));
+  // An area is a quarter of a page, by its place in video memory.
+  const auto place = [](uint32_t area) {
+    const uint32_t page = area >> 2;
+    return (page % 16 * 64 + (area & 1) * 32) << 16 | (page / 16 * 256 + (area >> 1 & 1) * 128);
+  };
+  std::vector<uint32_t> cut;
+  for (const char* name : home.pictures)
+    for (const Json& rect : stage["rects"][name].a)
+      cut.push_back(uint32_t(rect.a[0].as_int() * 4 + rect.a[1].as_int() / 128 + rect.a[2].as_int() / 128 * 2));
   Bytes b;
   put(b, 0x10, kBase + 0x100), put(b, 0x14, kBase + 0x200), put(b, 0x1C, kBase + 0x180);
   put(b, 0x20, kBase + 0x1C0), put(b, 0x24, kBase + 0x300);
@@ -63,24 +87,30 @@ static Bytes stage_program(const Home& home) {
     put(b, 0x106 + k * 8, k + 1, 1), put(b, 0x107 + k * 8, k, 1);
     size_t at = 0x700 + k * 0x40;
     put(b, 0x180 + k * 4, kBase + uint32_t(at));
-    for (const int v : {-2, -2, 0, 0, 0, 100, 100, k == kHis ? home.object : 27, 0, 0, -1, -1, 0, 0, 0}) put(b, at, uint32_t(v) & 0xFFFF, 2), at += 2;
+    // Where the parameter counts, one without it stands in the room before.
+    const int type = k == kHis || (home.params && k == kHis - 1) ? home.object : 27;
+    for (const int v : {-2, -2, 0, 0, 0, 100, 100, type, 0, k == kHis ? home.params : 0, -1, -1, 0, 0, 0}) put(b, at, uint32_t(v) & 0xFFFF, 2), at += 2;
   }
   put(b, 0x100 + kRooms * 8, 0x40);
-  // His set: a picture off each quarter.
+  // His set: a picture off each area.
   put(b, 0x200 + uint32_t(home.set) * 4, kBase + 0x400);
-  for (uint32_t n = 1; n <= 4; ++n) {
+  for (uint32_t n = 1; n <= kAreas; ++n) {
     size_t at = 0x500 + n * 0x20;
     put(b, 0x400 + n * 4, kBase + uint32_t(at));
     for (const int w : {1, 0, -8, -8, 16, 16, 0, int(n) - 1, 0, 0, 16, 16}) put(b, at, uint32_t(w) & 0xFFFF, 2), at += 2;
   }
-  put(b, 0x414, 1);  // the list's end
+  put(b, 0x404 + kAreas * 4, 1);  // the list's end
   for (uint32_t g = 0; g < kRooms; ++g) {
-    size_t at = 0x1000 + g * 0x40;
+    size_t at = 0x1000 + g * 0x100;
     put(b, 0x300 + g * 4, kBase + uint32_t(at));
     put(b, at, 1), at += 4;  // raw, 4 bits a pixel
-    for (uint32_t q = 0; q < 4; ++q) {
-      if (g != kHis && (g != q || !g)) continue;
-      put(b, at, kPlaces[q]), put(b, at + 4, 128 << 16 | 128), put(b, at + 8, kBase + (g == kHis ? 0x2000 : 0x4000)), at += 12;
+    const auto load = [&](uint32_t area, uint32_t data) {
+      put(b, at, place(area)), put(b, at + 4, 128 << 16 | 128), put(b, at + 8, kBase + data), at += 12;
+    };
+    if (g == kHis) {
+      for (uint32_t k = 0; k < kAreas; ++k) load(shift + k, 0x2000);
+    } else if (g) {
+      for (const uint32_t area : cut) load(area, 0x4000);
     }
     put(b, at, 0xFFFFFFFF);
   }
@@ -110,22 +140,23 @@ static void make_pack(const fs::path& dir, const Home& home) {
   const std::string set = std::to_string(home.set);
   std::ofstream(dir / "content" / "importer" / "rooms.json")
       << R"({"palette_table": "0x90", "dra": {"game_block_x": "0x800A0000", "gfx_lists": "0x800A0000"}})";
+  std::string rects, banks;
+  for (const std::string name : home.pictures) {
+    rects += (rects.empty() ? "\"" : ", \"") + name + "\": " + list(s["rects"][name]);
+    banks += (banks.empty() ? "\"" : ", \"") + name + "\": " + list(s["rect_banks"][name]);
+  }
   std::ofstream(dir / "content" / "importer" / "sprites.json") << R"({"header": {"sprite_banks": "0x14", "gfx_banks": "0x24"},
       "dra_sprite_banks": "0x800A0000", "dra_sets_with": "none", "dra_sets": {}, "object_sets": {"dra": {}, "stages": {}, "stage_max_frames": 8},
-      "stages": {")" << home.stage << R"(": {"sets": {")" << set << "\": " << list(s["sets"][set])
-      << "}, \"rects\": {\"lord_flame\": " << list(s["rects"]["lord_flame"]) << ", \"lord_light\": " << list(s["rects"]["lord_light"])
-      << "}, \"rect_banks\": {\"lord_flame\": " << list(s["rect_banks"]["lord_flame"]) << ", \"lord_light\": " << list(s["rect_banks"]["lord_light"])
-      << "}}}}";
+      "stages": {")" << home.stage << R"(": {"sets": {")" << set << "\": " << list(s["sets"][set]) << "}, \"rects\": {" << rects
+      << "}, \"rect_banks\": {" << banks << "}}}}";
   std::string up(home.stage);
   for (char& c : up) c = char(std::toupper(static_cast<unsigned char>(c)));
-  // The game's own graphics, under it all, are of the unused colour too.
-  Bytes dra(0x100, 0);
-  for (size_t k = 0; k < 32; ++k) put(dra, k * 2, 0x160, 2);
   DiscImage disc;
-  CHECK(disc.open(make_disc(dir / "disc", {{"DRA.BIN", dra}, {"BIN/F_GAME.BIN", Bytes(0x42000, kOther * 0x11)},
-                                           {"ST/" + up + "/" + up + ".BIN", stage_program(home)},
-                                           {"ST/" + up + "/F_" + up + ".BIN", Bytes(0x40000, 0)}}), err), "%s", err.c_str());
+  CHECK(disc.open(make_disc(dir / "disc", {{"DRA.BIN", Bytes(0x100, 0)}, {"BIN/F_GAME.BIN", Bytes(0x42000, 0)},
+                                           {stage_folder(up) + up + ".BIN", stage_program(home, s)},
+                                           {stage_folder(up) + "F_" + up + ".BIN", Bytes(0x40000, 0)}}), err), "%s", err.c_str());
   CHECK(import_sprite_sets(disc, (dir / "content").string(), (dir / "pack").string(), err), "%s", err.c_str());
+  if (!home.flame_palette) return;
   std::vector<uint16_t> fire(16, 0);
   fire[kFire] = 0x8000 | 31 | 8 << 5, fire[kOther] = 0x03E0;
   CHECK(write_palettes((dir / "pack" / "sprites" / (std::string(home.stage) + ".palettes")).string(), {{home.flame_palette, fire}, {kLight, fire}}), "palettes");
@@ -215,8 +246,29 @@ static void test_fire(const Home& home) {
   fs::remove_all(dir);
 }
 
+// The other creatures' effects cut the same way: every texel is off their own
+// room's page.
+static void test_others() {
+  const fs::path dir = fs::temp_directory_path() / "requiem_lord_fire_test";
+  for (const Home& home : kOthers) {
+    make_pack(dir, home);
+    for (const std::string name : home.pictures) {
+      SpriteSet set;
+      std::string err;
+      CHECK(load_sprite_set((dir / "pack" / "sprites" / (home.stage + ("_" + name) + ".isprites")).string(), set, err), "%s", err.c_str());
+      int own = 0, wrong = 0;
+      for (const auto& frame : set.frames)
+        for (const SpriteSet::Part& part : frame)
+          for (const uint8_t ix : part.index) (ix == kFire ? own : wrong) += 1;
+      CHECK(own > 0 && wrong == 0, "%s %s: %d of his texels, %d not", home.stage, name.c_str(), own, wrong);
+    }
+  }
+  fs::remove_all(dir);
+}
+
 int main() {
-  for (const Home& home : kHomes) test_fire(home);
+  for (const Home& home : kLords) test_fire(home);
+  test_others();
   if (g_failures) std::printf("%d failures\n", g_failures);
   else std::printf("all lord fire tests passed\n");
   return g_failures != 0;

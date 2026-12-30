@@ -432,11 +432,12 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
         return false;
       }
     }
-    // The bank of the room objects of type `type` stand in, or -1.
-    auto bank_of_object = [&](int type) {
+    // The bank of the room objects of type `type` stand in, or -1 (`asked`:
+    // with any of these bits in their parameter).
+    auto bank_of_object = [&](int type, int asked = 0) {
       StageFile layout;
       std::string why;
-      return layout.parse(program, why) ? layout.bank_with_object(type) : -1;
+      return layout.parse(program, why) ? layout.bank_with_object(type, asked) : -1;
     };
     // Sets whose pictures are only stretched over shapes: [texture page, the
     // type of the object whose room's bank has them, how far right on the page
@@ -457,7 +458,8 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
     // rectangle a frame.
     for (const auto& [name, rects] : scfg["rects"].o) {
       // A bank by number; "set N": whichever bank set N's pictures came from;
-      // or "object N": the bank of the room objects of type N stand in.
+      // or "object N": the bank of the room objects of type N stand in ("object
+      // N & bits": those with any of these bits in their parameter).
       const Json& which = scfg["rect_banks"][name];
       int bank = which.is_number() ? which.as_int() : 2;
       if (which.is_string() && which.s.rfind("set ", 0) == 0) {
@@ -465,7 +467,8 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
         if (it != set_banks.end()) bank = it->second;
       }
       if (which.is_string() && which.s.rfind("object ", 0) == 0) {
-        const int found = bank_of_object(std::stoi(which.s.substr(7)));
+        const size_t mask = which.s.find('&');
+        const int found = bank_of_object(std::stoi(which.s.substr(7)), mask == std::string::npos ? 0 : std::stoi(which.s.substr(mask + 1), nullptr, 0));
         if (found >= 0) bank = found;
         std::printf("sprites: %s %s from graphics bank %d%s\n", stage.c_str(), name.c_str(), bank, found >= 0 ? "" : " (a guess: no room has the object)");
       }

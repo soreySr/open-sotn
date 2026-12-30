@@ -59,7 +59,7 @@
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]],
              "wall": [[15, 148, 132, 32, 64, "0x7"], [15, 188, 132, 16, 64, "0x8"], [15, 148, 132, 16, 64, "0x7"]],
              "venus_plant": [[20, 0, 0, 128, 82, "0x21A"]], "weed": [[19, 0, 0, 128, 128, "0x206"]]},
-   "rect_banks": {"stage_name": 1, "wall": 1, "venus_plant": "set 8", "weed": "set 7"},
+   "rect_banks": {"stage_name": 1, "wall": 1, "venus_plant": "object 41", "weed": "object 38"},
    "sets": {"1": [1, "0x0"], "2": [null, "0x48"], "3": [null, "0x48"], "4": [null, "0x5C"], "5": [null, "0x4A"], "6": [null, "0x4B"], "7": [null, "0x4C"], "8": [null, "0x50"]}
   },
   "cat": {
@@ -67,7 +67,7 @@
    "rects": {"stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "lava": [[21, 8, 24, 32, 48, "0x20A"]], "slime": [[19, 0, 0, 64, 32, "0x204"], [19, 64, 0, 64, 32, "0x168"]], "cavern": [[15, 133, 129, 63, 126, "0x214"]], "weed": [[20, 0, 0, 128, 128, "0x252"]], "spike_room": [[15, 1, 129, 62, 94, "0x8F"]], "bricks": [[11, 0, 96, 16, 16, "0x5C"], [11, 32, 96, 16, 16, "0x5C"], [11, 64, 96, 16, 16, "0x5C"], [11, 0, 16, 16, 16, "0x5C"]],
              "glow": [[26, 0, 192, 64, 64, "0x19F"], [26, 64, 192, 64, 64, "0x19F"]], "ark_side": [[18, 48, 0, 80, 24, "0x200"]], "lossoth_fire": [[20, 212, 80, 2, 45, "0x21F"], [20, 128, 88, 16, 37, "0x21A"]],
              "disc_flash": [[18, 106, 208, 22, 16, "0x22D"]], "beast_hand": [[18, 160, 192, 32, 24, "0x230"]], "beast_bolt": [[19, 0, 16, 112, 17, "0x24A"]]},
-   "rect_banks": {"weed": "set 11", "glow": 1, "ark_side": "set 5", "lossoth_fire": "set 3", "disc_flash": "set 4", "beast_hand": 3, "beast_bolt": 3, "stage_name": 4, "slime": 6, "lava": 1, "cavern": 1, "spike_room": 1, "bricks": 1},
+   "rect_banks": {"weed": "object 81", "glow": 1, "ark_side": "object 55", "lossoth_fire": "object 62", "disc_flash": "object 46", "beast_hand": 3, "beast_bolt": 3, "stage_name": 4, "slime": 6, "lava": 1, "cavern": 1, "spike_room": 1, "bricks": 1},
    "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x50"], "4": [null, "0x49"], "5": [null, "0x48"], "6": [null, "0x49"], "9": [null, "0x4D"], "10": [null, "0x4F"], "11": [null, "0x50"], "12": [null, "0x5B"], "13": [null, "0x4C"]}
   },
   "bo7": {
@@ -79,13 +79,13 @@
   "bo1": {
    "_about": "Granfaloon's room: overlay sets 1 the stage's own objects (the gates), 2 the wall lamps, 3 Granfaloon, 4 and 5 the flames; beam, a tentacle's beam, and laser, the core's (its body, 16 px down its lit head's strip).",
    "rects": {"beam": [[18, 184, 66, 24, 4, "0x200"]], "laser": [[20, 56, 40, 8, 48, "0x200"]]},
-   "rect_banks": {"beam": "set 3", "laser": "set 3"},
+   "rect_banks": {"beam": "object 24", "laser": "object 24"},
    "sets": {"1": [1, "0x0"], "2": [1, "0x0"], "3": [null, "0x48"], "4": [null, "0x58"], "5": [null, "0x59"]}
   },
   "dai": {
    "_about": "Royal Chapel: overlay sets 1 the stage's own objects, 2 the confessional's ghosts and blades, 3 the chairs (shift 0x20), 4 Corner Guard, 5 Bone Pillar, 6 its breath (stretched_sets: only stretched over a shape, off page 19; the bank is that of the rooms with object 41, the pillar), 7 Bone Halberd, 8 Winged Guard, 9 Bat, 10 the crows, 11 Skelerang, 12 Hunting Girl, 13 Spectral Sword, 14 the breakables, 15 Maria in the chapel's scene; the stage-name banner from page 17 (its room's bank, 5); the halls of stained glass from page 15: a window (glass, also drawn in palette 0x204 as its light on the floor), half an arch and half the end wall. Page shifts from the stage's set-up table (EInit), the chair, the breakable table and the scene's actors; banks left to the first that fills every block.",
    "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x24D"], [22, 152, 148, 15, 15, "0x24D"], [22, 152, 164, 15, 15, "0x24D"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]], "sky_land": [[15, 65, 169, 62, 29, "0xC5"]], "sky_clouds": [[15, 129, 129, 62, 29, "0xC0"], [15, 193, 129, 62, 29, "0xC0"], [15, 129, 161, 62, 29, "0xC0"], [15, 193, 161, 62, 29, "0xC0"], [15, 129, 193, 62, 29, "0xC0"], [15, 129, 225, 62, 29, "0xC0"]], "spike_ring": [[18, 208, 48, 32, 32, "0x218"]], "curtain": [[18, 0, 0, 40, 65, "0xCC"]], "glass": [[15, 4, 1, 25, 174, "0xE"]], "glass_arch": [[15, 35, 1, 58, 62, "0xF"]], "glass_end": [[15, 129, 1, 46, 126, "0x5"]], "bell_cap": [[15, 96, 0, 32, 24, "0x76"]], "bell_rope": [[15, 120, 65, 8, 30, "0x76"]], "bell_knob": [[15, 96, 36, 32, 26, "0x76"]], "bell": [[15, 177, 1, 47, 96, "0x75"]], "castle_wall_1": [[15, 34, 67, 82, 96, "0x74"]], "castle_wall_2": [[15, 193, 193, 61, 61, "0xC8"]], "sealed_door": [[21, 0, 0, 80, 72, "0x244"], [21, 64, 0, 16, 72, "0x245"]], "girl_spirit": [[21, 48, 0, 31, 79, "0x231"], [21, 80, 0, 31, 79, "0x231"], [21, 0, 0, 47, 55, "0x231"], [21, 0, 56, 47, 71, "0x231"], [21, 48, 80, 55, 47, "0x231"]]},
-   "rect_banks": {"candelabrum_pieces": "set 14", "stage_name": 5, "sky_land": 3, "sky_clouds": 3, "spike_ring": "set 5", "sealed_door": "object 67", "girl_spirit": "object 61", "curtain": "set 2", "bell_cap": 3, "bell_rope": 3, "bell_knob": 3, "bell": 3, "castle_wall_1": 3, "castle_wall_2": 3, "glass": 3, "glass_arch": 3, "glass_end": 3},
+   "rect_banks": {"candelabrum_pieces": "set 14", "stage_name": 5, "sky_land": 3, "sky_clouds": 3, "spike_ring": "object 41", "sealed_door": "object 67", "girl_spirit": "object 61", "curtain": "object 34 & 0xFF00", "bell_cap": 3, "bell_rope": 3, "bell_knob": 3, "bell": 3, "castle_wall_1": 3, "castle_wall_2": 3, "glass": 3, "glass_arch": 3, "glass_end": 3},
    "stretched_sets": {"6": [19, 41]},
    "sets": {"1": [null, "0x0"], "2": [null, "0x48"], "3": [null, "0x20"], "4": [null, "0x48"], "5": [null, "0x49"], "7": [null, "0x48"], "8": [null, "0x4B"], "9": [null, "0x4A"], "10": [null, "0x4F"], "11": [null, "0x48"], "12": [null, "0x54"], "13": [null, "0x51"], "14": [null, "0x5B"], "15": [null, "0x48"]}
   },
@@ -142,7 +142,7 @@
   "nz1": {
    "_about": "Clock Tower: the sky's clouds from texture page 0x15 (room 10's bank, 3). Overlay sets 2 the background blocks (page shift from nz1.bg_blocks), 3 Skull Lord, 4 Harpy, 5 Cloaked Knight, 6 Sword Lord and Vandal Sword, 7 Phantom Skull and Flail Guard, 8 Flea Armor and Flea Man, 9 the wall sconce, 10 the candelabras, urns, jug and bust (breakables), 11 Karasuman, 12 Medusa Head; 1 the stage's own objects. Page shifts from the stage's set-up table (EInit) and its breakable table; banks left to the first that fills every block.",
    "rects": {"candelabrum_pieces": [[22, 152, 132, 15, 15, "0x22E"], [22, 152, 148, 15, 15, "0x22E"], [22, 152, 164, 15, 15, "0x22E"]], "bg_gears": [[15, 0, 0, 128, 128, "0x8"], [15, 128, 0, 128, 128, "0x8"], [15, 0, 128, 128, 128, "0x8"]], "clouds": [[21, 0, 0, 128, 128, "0x3"]], "skull_eye": [[19, 64, 112, 8, 8, "0x16D"]], "stage_name": [[17, 4, 0, 116, 40, "0x19F"], [17, 8, 64, 116, 40, "0x19F"]]},
-   "rect_banks": {"candelabrum_pieces": "set 10", "clouds": 3, "skull_eye": "set 3", "stage_name": 5},
+   "rect_banks": {"candelabrum_pieces": "set 10", "clouds": 3, "skull_eye": "object 50", "stage_name": 5},
    "sets": {"1": [null, "0x0"], "2": [null, "0x54"], "3": [null, "0x4C"], "4": [null, "0x4C"], "5": [null, "0x48"], "6": [null, "0x50"], "7": [null, "0x4A"], "8": [null, "0x48"], "9": [null, "0x57"], "10": [null, "0x5B"], "11": [null, "0x48"], "12": [null, "0x56"]}
   },
   "lib": {
