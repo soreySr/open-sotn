@@ -1,0 +1,3 @@
+# entry file volume then  (music ID = entry + 0x300; then: 1 next entry loops, 0 loops, 2 once)
+# "Dripping Motif", the owner's own song for the Northern Channel (music ID 0x700).
+1024 dripping_motif.wav 70 0

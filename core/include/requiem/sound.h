@@ -80,13 +80,17 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
 // music.txt and xa_NNN.wav). Music ID n (the decomp's MU_ values) is table
 // entry n - 0x300; an entry either plays once and hands over to the next
 // entry, which loops (then = 1), loops itself (0), or plays once (2).
+// The game's own numbers end below 0x700; a pack's own songs go from there up.
 struct MusicLibrary {
-  struct Entry { std::string file; int volume = 64, then = 0; };
-  std::string dir;
+  struct Entry { std::string file; int volume = 64, then = 0; };  // file: its whole path
   std::map<int, Entry> entries;  // by table entry
   bool empty() const { return entries.empty(); }
 };
 bool load_music_library(const std::string& music_dir, MusicLibrary& out, std::string& error);
+// The songs of several folders, a later one's entries laid over the earlier
+// ones'. A folder without a list is passed over (`error` says which); false
+// if none has one.
+bool load_music_library(const std::vector<std::string>& music_dirs, MusicLibrary& out, std::string& error);
 
 // A song's audio, stereo interleaved, at its own rate.
 struct MusicTrack { std::vector<int16_t> pcm; int rate = 37800; float volume = 0.5f; };

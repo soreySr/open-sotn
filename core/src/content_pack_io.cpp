@@ -170,7 +170,11 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
     if (j.has("enemy_book") && !pack_path(p, j["enemy_book"], "enemy_book", book_file, error)) return 0;
     if (j.has("enemy_pictures") && !pack_path(p, j["enemy_pictures"], "enemy_pictures", book_pictures_file, error)) return 0;
     if (j.has("sounds") && !pack_path(p, j["sounds"], "sounds", media.sounds, error)) return 0;
-    if (j.has("music") && !pack_path(p, j["music"], "music", media.music, error)) return 0;
+    if (j.has("music")) {  // laid over the earlier packs' songs, entry by entry
+      std::string dir;
+      if (!pack_path(p, j["music"], "music", dir, error)) return 0;
+      media.music.push_back(dir);
+    }
     if (j.has("menu") && !pack_path(p, j["menu"], "menu", media.menu, error)) return 0;
     // The game's number tables (importer.cpp): each one named
     // replaces what earlier packs set.
