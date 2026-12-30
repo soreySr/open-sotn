@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: under the Royal Chapel's long staircase
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
+the owner, with two pictures. Written and tested without a disc.
+
+- The room's tiles end in 16 px steps some way under the stairs. The original covers the
+  rest with a flat brown wedge fixed on its 256 px screen (e_staircase.h). A wider picture
+  saw past the wedge's right edge, and its last rows past the wedge's foot (the original
+  showed no row below 227). `draw_stair_shade` goes on from it: right, as steep as the
+  stairs and never over the ground, and down to the picture's bottom.
+- It stands where the original's camera is (`view_offset`), not in the picture's middle,
+  which differs at the room's two ends.
+- Its brown is the tiles' (65 57 49); it was one step darker, so its edges showed.
+- The night sky and longer trees of the porch's fix play no part; they only showed there.
+
+Test: `tests/stair_shade_tests.cpp`, the old code fails it.
+
+To see with the disc: up and down the staircase, brown to the right edge and the bottom,
+with no sky and no squares in it; at its foot and its top, no brown over the walls or sky.
+
 ## Done 2026-12-30: the outsides of the halls beside the chapel's towers
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by

@@ -5388,6 +5388,7 @@ void Game::render(Framebuffer& fb) const {
   set_stage_colours(&stage_colours_, room_.tiles);
   set_marble_sky(&marble_sky_);
   set_chapel_sky(&chapel_sky_);
+  set_stair_shade(&room_, view_offset());
   set_twin_fight(&twin_);
   set_dop_fight(&dop_, vx, cam_y_);
   set_red_doors(&red_doors_);

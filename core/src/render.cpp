@@ -4289,6 +4289,7 @@ LentForOnePicture::~LentForOnePicture() {
   set_catacombs(nullptr, nullptr, nullptr, nullptr, nullptr);
   set_marble_sky(nullptr);
   set_chapel_sky(nullptr);
+  set_stair_shade(nullptr, 0);
   set_warp_room(nullptr);
   set_red_doors(nullptr);
   set_save_coffin(nullptr, nullptr);

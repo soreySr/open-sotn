@@ -14,6 +14,7 @@
 #include "render_quad.h"
 #include "requiem/castle_mechanisms.h"
 #include "requiem/chapel_sky.h"
+#include "requiem/collision.h"
 #include "requiem/trig.h"
 #include "requiem/enemy.h"
 #include "requiem/sprites.h"
@@ -47,10 +48,17 @@ constexpr int kWallPalette = 0x74, kFarWallPalette = 0xC8;
 constexpr int kDrift[3][2] = {{1, 5}, {2, 3}, {0, 5}};
 
 const ChapelSky* g_sky = nullptr;
+const Room* g_stair_room = nullptr;
+int g_stair_screen = 0;
 
 }  // namespace
 
 void set_chapel_sky(const ChapelSky* s) { g_sky = s; }
+
+void set_stair_shade(const Room* room, int screen_x) {
+  g_stair_room = room;
+  g_stair_screen = screen_x;
+}
 
 uint32_t room_sky_ticks() { return g_sky ? g_sky->ticks : 0; }
 
@@ -309,6 +317,40 @@ int hall_end(const Room* room, const HallRun& h, bool near_wall, int cam_x) {
   return h.way > 0 ? std::max(stop, h.end) : std::min(stop, h.end);
 }
 
+// Where the ground starts in the room's column x, looking down from y: he can
+// stand there. The room's bottom when there is none.
+int ground_below(const Room& room, int x, int y) {
+  for (int at = std::max(0, y >> 4) * 16 + 8; at < room.pixel_height(); at += 16) {
+    const Collider c = classify(room, x, at);
+    if (c.effects & (fx_bits::SOLID | fx_bits::FROM_ABOVE)) return at + c.top;
+  }
+  return room.pixel_height();
+}
+
+// The dark under the long staircase, behind the room's tiles, which end in
+// steps some way below the stairs. The original lays a flat brown wedge on
+// its screen: from a point near the bottom, up to the right edge, higher by
+// `high` while Alucard is in the screen's top half. What a larger picture
+// sees past that screen goes on from it: to the right as steep as the stairs
+// (1 px up for each px across), but never above the ground there; and down
+// to the picture's bottom, short of which the wedge ended.
+void draw_stair_shade(Framebuffer& fb, int high, int cam_x, int cam_y) {
+  constexpr int kPoint = 104, kPointY = 232, kEdgeY = 112;
+  constexpr int kThick = 160;  // the stairs can be this far over the wedge
+  const uint32_t brown = psx_rgb(uint16_t(64 >> 3 | 56 >> 3 << 5 | 48 >> 3 << 10));  // (the tiles' own brown)
+  for (int sx = 0; sx < fb.width(); ++sx) {
+    const int x = sx - g_stair_screen;  // on the original's screen
+    int top = kPointY + kPoint - x;
+    if (x >= ORIGINAL_SCREEN_W) {
+      top = kEdgeY - high - (x - ORIGINAL_SCREEN_W);
+      if (g_stair_room) top = std::max(top, ground_below(*g_stair_room, cam_x + sx, cam_y + top - kThick) - cam_y);
+    } else if (x >= kPoint) {
+      top = kPointY - (x - kPoint) * (kPointY - kEdgeY + high) / (ORIGINAL_SCREEN_W - kPoint);
+    }
+    fb.fill_rect(sx, top, 1, fb.height() - top, brown);
+  }
+}
+
 }  // namespace
 
 // The chapel's pictures only. The near castle wall: panels running out from x
@@ -316,9 +358,8 @@ int hall_end(const Room* room, const HallRun& h, bool near_wall, int cam_x) {
 // stage's page whose picture comes again every 64 px; either way its columns
 // 1 to 80, the last one outermost first. The far wall: rows (the low nibble)
 // of 61 px squares running right, or left for 0x100. The original has two
-// panels of the one and three squares a row of the other; see hall_end. The
-// staircase's shade: a flat brown wedge fixed on the screen whose top follows
-// Alucard while he is high up. room: the one drawn.
+// panels of the one and three squares a row of the other; see hall_end. And
+// the staircase's shade. room: the one drawn.
 void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, const Room* room, int cam_x, int cam_y) {
   const int x = fx_floor(m.x), y = fx_floor(m.y);
   const uint32_t stone = rgb(90, 90, 110);
@@ -341,19 +382,7 @@ void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, const Room* room, 
     }
     return;
   }
-  // The shade, in the original's screen px (centred in a wider view).
-  const int ox = (fb.width() - 256) / 2;
-  const int high = m.count;
-  const int px[4] = {ox + 104, ox + 256, ox + 256, ox + 256}, py[4] = {232, 112 - high, 240, 240};
-  Corner q[4];
-  for (int k = 0; k < 4; ++k) {
-    q[k].x = px[k];
-    q[k].y = py[k];
-    q[k].r = 64;
-    q[k].g = 56;
-    q[k].b = 48;
-  }
-  shade_quad(fb, nullptr, q, QUAD_OVER);
+  draw_stair_shade(fb, m.count, cam_x, cam_y);
 }
 
 namespace {

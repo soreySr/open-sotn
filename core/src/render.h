@@ -109,6 +109,9 @@ class MarbleSky;
 void set_marble_sky(const MarbleSky* sky);
 struct ChapelSky;
 void set_chapel_sky(const ChapelSky* sky);  // render_chapel.cpp
+// For the shade under the chapel's long staircase: the room, and where the
+// original's own screen (its camera) sits in the picture.
+void set_stair_shade(const Room* room, int screen_x);  // render_chapel.cpp
 uint32_t room_sky_ticks();                  // frames since the room began (ChapelSky::ticks)
 // What stands behind the Castle Keep's open side (render_keep_sky.cpp): the
 // colour behind a room that has it, and its moon, clouds and clock tower, by
