@@ -1319,6 +1319,7 @@ void update(Enemy& e, EnemyContext& c) {
         e.vx = he_is_left(e, c) ? FX(1.5) : FX(-1.5);
         e.vy = FX(-3);
         e.turn = 0;
+        e.path.clear();  // her streaks go out, a half-drawn one too
         noise(c, e, sfx::HUNTING_GIRL_PAIN);
         e.step_s = 1;
       }
@@ -1340,6 +1341,7 @@ void update(Enemy& e, EnemyContext& c) {
         spirit_show(e, SPIRIT_HURT + (c.rnd() & 1));
         e.vx = 0;
         e.vy = FX(-3);
+        e.path.clear();
         noise(c, e, sfx::HUNTING_GIRL_DEATH);
         e.step_s = 1;
       }

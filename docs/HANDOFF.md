@@ -3,6 +3,28 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Hunting Girl's spirit
+
+On top of `main` (2f221a2). **Importer 67: a new disc import is needed.** Asked for by the
+owner: her glow and her hit picture were broken. Written without a disc. Both are one
+thing: her spirit, five pictures added in over her (decomp: `st/e_hunting_girl.h`).
+
+- **Where from.** It was cut from the bank her set was read from, which is the first that
+  fills her quarter of page 21. The chapel's sealed door and the Colosseum's Armor Lord
+  use that quarter too. Her body has a copy for each room's bank, a rect hasn't. The rects
+  go by her object now (`"object 61"` in `dai`, `"object 58"` in `are`).
+- **Colours.** For the 15 frames of a blow's flash the spirit took the flash's palette less
+  one. It keeps its own now, as in the original; only her body flashes. It is drawn as a
+  sprite, so a colour without the blend bit covers, as on the console.
+- **Streaks.** A blow in the middle of a cut left that cut's streak in the air for good.
+  A blow or her death puts them all out now.
+- INFERRED: that the first bank isn't hers. The import should say "dai girl_spirit from
+  graphics bank N" and the same for `are`, neither with "a guess". Other rects that go by
+  "set N" could have the same fault.
+
+Test: `tests/girl_spirit_tests.cpp`, the old code fails it for each of the three. To see
+with the disc: her glow as she waits, both hit pictures, and a hit in the middle of her cuts.
+
 ## Done 2026-12-30: the Lesser Demon's light stays where he hangs
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by

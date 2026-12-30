@@ -218,17 +218,27 @@ void add_line(Framebuffer& fb, int x0, int y0, int x1, int y1, const int (&c0)[3
 const GameTable<int16_t> kGirlSpirits("dai.girl_spirits", 30);
 
 // The Hunting Girl's spirit, a picture added in at its brightness, mirrored
-// with her; and her sword's streaks.
+// with her; and her sword's streaks. The spirit has colours of its own, just
+// before hers, and keeps them while a blow makes her flash.
 void draw_girl(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.alpha > 0 && e.pal2 > 0 && kGirlSpirits.loaded()) {
     const size_t k = size_t(std::clamp(e.alpha - 1, 0, 4)) * 6;
     const int w = kGirlSpirits[k + 2], h = kGirlSpirits[k + 3];
-    const int near_x = fx_floor(e.x) + (e.flip ? -kGirlSpirits[k + 4] : kGirlSpirits[k + 4]);
-    const int far_x = near_x + (e.flip ? -w : w);
-    const int top = fx_floor(e.y) + kGirlSpirits[k + 5];
-    const Framebuffer* pic = stage_picture_piece("girl_spirit", e.palette - 1, e.alpha);
-    draw_picture_quad(fb, pic, {near_x, far_x, near_x, far_x}, {top, top, top + h, top + h}, {0, w, 0, w},
-                      {0, 0, h, h}, rgb(e.pal2 / 2, e.pal2 / 2, e.pal2), cam_x, cam_y, e.pal2, true);
+    const int near_x = fx_floor(e.x) - cam_x + (e.flip ? -kGirlSpirits[k + 4] : kGirlSpirits[k + 4]);
+    const int top = fx_floor(e.y) - cam_y + kGirlSpirits[k + 5];
+    const SpriteSet* set = g_sprite_bank ? g_sprite_bank->find(g_sprite_stage + "_girl_spirit") : nullptr;
+    if (set && set->has_frame(e.alpha)) {
+      SpriteDraw d;
+      d.palette = 0x8000 | ((e.hit_effect ? e.hit_effect : e.palette) - 1);
+      d.flip = e.flip;
+      d.blend = blend_mode::ADD;
+      d.opacity = e.pal2;
+      draw_sprite(fb, g_sprite_bank->palettes, *set, e.alpha, e.flip ? near_x - 1 : near_x, top, d);
+    } else {
+      const int l = e.flip ? near_x - w : near_x;
+      draw_picture_quad(fb, nullptr, {l, l + w, l, l + w}, {top, top, top + h, top + h}, {0, w, 0, w}, {0, 0, h, h},
+                        rgb(e.pal2 / 2, e.pal2 / 2, e.pal2), 0, 0, e.pal2, true);
+    }
   }
   for (size_t i = 0; i + 8 <= e.path.size(); i += 8) {
     const int* l = &e.path[i];
