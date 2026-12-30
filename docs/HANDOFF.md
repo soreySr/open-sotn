@@ -23,14 +23,15 @@ owner, with a picture of the pillar's: a solid wedge of coloured blocks. Written
 - INFERRED: the sets' numbers. The decomp names each list by its place among the stage's
   sets, one after the creature's own. The import should say "dai set 6, stretched: 11
   pictures" and "no4 set 5, stretched: 11 pictures"; with 0 the flame is a plain orange wedge.
-- Seen, not changed: the Fishhead's bubbles are solid dots too, where the original adds
-  them in.
+- **The Fishhead's bubbles** were solid dots too, dark ones as they faded. They are added
+  in now, and lose as much of each colour a frame as the original's.
 
 Test: `tests/fire_breath_tests.cpp`, the old code fails it for both.
 
 To see with the disc: a pillar on the chapel's stairs, both skulls, and a Fishhead from
 close by (within 72 px), facing each way: the flame grows and dies away in eleven
-pictures, with ragged edges, then a few sparks rise.
+pictures, with ragged edges, then a few sparks rise. Idle, blue bubbles drift up from
+its mouth and fade.
 
 ## Done 2026-12-30: spikes strike as in the original, and are heard
 

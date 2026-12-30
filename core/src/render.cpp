@@ -3508,12 +3508,15 @@ void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
 }
 
-// A Fishhead's bubble (a stand-in; the original draws it as a primitive): one
-// blue pixel fading with its alpha.
+// A Fishhead's bubble: one dot of blue light added in. Its red, green and blue
+// lose the same amount each frame, so that only the blue (alpha) is left at the end.
 void draw_fishhead_bubble(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
-  if (e.step != 1) return;
-  const int a = std::clamp(e.alpha, 0, 255);
-  fb.fill_rect(fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, 1, 1, rgb(0x60 * a / 255, 0x40 * a / 255, 0xC0 * a / 255));
+  constexpr int kRed = 0x60, kGreen = 0x40, kBlue = 0xC0;
+  const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y, lost = kBlue - e.alpha;
+  if (e.step != 1 || x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) return;
+  const uint32_t was = fb.get(x, y);
+  const auto lit = [lost](int under, int light) { return uint8_t(std::min(255, under + std::max(0, light - lost))); };
+  fb.put(x, y, rgb(lit(red(was), kRed), lit(green(was), kGreen), lit(blue(was), kBlue)));
 }
 
 // A Fishhead's breath: a picture stretched out from the mouth, wide at its far

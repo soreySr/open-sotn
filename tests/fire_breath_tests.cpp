@@ -2,7 +2,7 @@
 // its own, which the importer cuts from its page and which are stretched over
 // a shape. The pillar's were taken from its own set, where the frames of the
 // same numbers are its skulls; the Fishhead's was a plain box, and stayed so
-// while its embers rose. The disc, its pictures and colours are made up.
+// while its embers rose; its bubbles were solid dots. The disc, its pictures and colours are made up.
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -247,6 +247,40 @@ static void test_breath(const Breath& who) {
   fs::remove_all(dir);
 }
 
+// A Fishhead's bubble over a wall that isn't black: one dot, lighter than the
+// wall in each colour by what that has left, and then gone.
+static void test_bubble() {
+  Game g;
+  g.set_view_width(256);
+  g.set_debug_overlay(false);
+  g.set_room(hall("no4"));
+  for (int f = 0; f < 3; ++f) g.step(InputFrame{0});
+  Framebuffer before;
+  g.render(before);
+  g.spawn_enemy(EnemyKind::FishheadBubble, 110, 120);
+  for (Enemy& e : const_cast<std::vector<Enemy>&>(g.enemies())) e.half_w = e.half_h = 0, e.vx = e.vy = 0;  // as a head makes one
+  int frames = 0;
+  for (int f = 1; f <= 60; ++f) {
+    g.step(InputFrame{0});
+    if (g.enemies().empty()) break;
+    Framebuffer fb;
+    g.render(fb);
+    int dots = 0, wrong = 0;
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const uint32_t c = fb.get(x, y), was = before.get(x, y);
+        if (c == was) continue;
+        ++dots;
+        const auto left = [f](int from) { return std::max(0, from - 4 * f); };
+        wrong += red(c) != std::min(255, red(was) + left(0x60)) || green(c) != std::min(255, green(was) + left(0x40)) ||
+                 blue(c) != std::min(255, blue(was) + left(0xC0));
+      }
+    ++frames;
+    CHECK(dots == 1 && wrong == 0, "frame %d: %d dots, %d not the bubble's light", f, dots, wrong);
+  }
+  CHECK(frames == 47, "a bubble for %d frames", frames);
+}
+
 // What the importer is told of each.
 static void test_named() {
   std::ifstream f(fs::path(REQUIEM_CONTENT_DIR) / "importer" / "sprites.json", std::ios::binary);
@@ -263,6 +297,7 @@ static void test_named() {
 
 int main() {
   for (const Breath& who : kBreaths) test_breath(who);
+  test_bubble();
   test_named();
   if (g_failures) std::printf("%d failures\n", g_failures);
   else std::printf("all fire breath tests passed\n");
