@@ -133,7 +133,7 @@ void Game::settle_hands(HandContext& c) {
   if (c.stretch_metamorphosis) status_.metamorphosis = std::max(status_.metamorphosis, c.stretch_metamorphosis);
   if (c.heal > 0) {
     if (status_.hp < status_.hp_max)
-      damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, c.heal, 0, false, true});
+      number_by_him(c.heal, true);
     status_.hp = std::min(status_.hp_max, status_.hp + c.heal);
     hud_.hold();
     // The Muramasa in both hands remembers the blood it drank.
@@ -475,7 +475,7 @@ void Game::hands_hit() {
       const bool gives_soul = effect == 2 || (effect == 6 && (e.hitbox_state & 0x20));
       const bool bleeds = (s.stats.element & 0x40) && (e.flags & eflag::BLOOD);
       const int struck = hit_enemy(e, slot, s.stats.attack, s.stats.element, s.stats.crit, s.stats.stun,
-                                   s.stats.invincible, s.stats.hit_effect, fx_floor(s.x) > ex);
+                                   s.stats.invincible, s.stats.hit_effect, fx_floor(s.x) > ex, everywhere ? Rect{} : box);
       if (!struck) continue;
       if (s.hit != 1) s.hit = struck;
       if (!e.serial) e.serial = ++enemy_serials_;

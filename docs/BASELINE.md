@@ -160,3 +160,6 @@ hall: hash ef278c158e382c8b frames:718bc542120f1172 n=22
 packs_repo: hash c912051ca8c7ce5a frames:6b0b9190f39e963b n=22
 no_disc: hash ef278c158e382c8b frames:718bc542120f1172 n=22
 ```
+
+The numbers of blows and cures (Dec 30 2026, importer 63): pictures change wherever one
+shows (`packs_repo`, and the disc's scenarios), no state does. `hall` and `no_disc` are the same.

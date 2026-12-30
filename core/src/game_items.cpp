@@ -20,7 +20,7 @@ void Game::untouchable(int frames) {
 }
 
 void Game::heal_shown(int amount) {
-  damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, amount, 0, false, true});
+  number_by_him(amount, true);
   if (player_.state == PlayerState::Stone) return;
   hero_lights_.shimmer(hero_light::HEAL_A);
   hero_lights_.shimmer(hero_light::HEAL_B);
@@ -34,7 +34,7 @@ void Game::heal(int amount, bool loud) {
     heal_shown(amount);
     return;
   }
-  damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, amount, 0, false, true});
+  number_by_him(amount, true);
   hero_lights_.shimmer(hero_light::HEAL_B);
 }
 
@@ -191,7 +191,7 @@ void Game::armor_hits() {
   for (Enemy& e : enemies_)
     if (!e.gone && !e.defeated && e.can_be_hit() && !e.immune_for[kSlot] && overlaps(axe, e.body()))
       hit_enemy(e, kSlot, armor_axe_.attack, armor_axe_.element, armor_axe_.crit, armor_axe_.stun, armor_axe_.invincible,
-                armor_axe_.hit_effect, player_.x > e.x);
+                armor_axe_.hit_effect, player_.x > e.x, axe);
   for (Prop& p : props_)
     if (const Rect there = p.hitbox(); !there.empty() && overlaps(axe, there)) break_prop(p);
   mechanisms_.attack(axe, armor_axe_.attack, armor_axe_.invincible);
@@ -233,10 +233,11 @@ void Game::gas_hits() {
   } else {
     boxes.push_back(around(fx_floor(player_.x), fx_floor(player_.y), kMiddle));
   }
-  const auto touches = [&](const Rect& r) { return std::any_of(boxes.begin(), boxes.end(), [&](const Rect& b) { return overlaps(b, r); }); };
+  const auto touching = [&](const Rect& r) { return std::find_if(boxes.begin(), boxes.end(), [&](const Rect& b) { return overlaps(b, r); }); };
+  const auto touches = [&](const Rect& r) { return touching(r) != boxes.end(); };
   for (Enemy& e : enemies_)
     if (!e.gone && !e.defeated && e.can_be_hit() && !e.immune_for[kSlot] && touches(e.body()))
-      hit_enemy(e, kSlot, gas_.attack, gas_.element, gas_.crit, gas_.stun, gas_.invincible, gas_.hit_effect, player_.x > e.x);
+      hit_enemy(e, kSlot, gas_.attack, gas_.element, gas_.crit, gas_.stun, gas_.invincible, gas_.hit_effect, player_.x > e.x, *touching(e.body()));
   for (Prop& p : props_)
     if (const Rect there = p.hitbox(); !there.empty() && touches(there)) break_prop(p);
   for (const Rect& b : boxes) mechanisms_.attack(b, gas_.attack, gas_.invincible);

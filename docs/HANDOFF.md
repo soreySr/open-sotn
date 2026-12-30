@@ -118,6 +118,41 @@ Clock Tower's blocks, in front of Alucard. The entrance's trees as before. Wrong
 missing pieces would mean an offset in `game_tables.json` (LIB.BIN 0x9FC and 0xA28,
 NZ1.BIN 0xCF0 and 0xD08), or set 2's page shift. State hashes of runs through either stage
 change, and `regression.sh` will report the importer's new files.
+## Done 2026-12-30: the numbers of blows and cures, as in the original
+
+Branch `claude/damage-numbers-a1fya9`, on top of `main` (759a866). Importer unchanged
+(63): no new import; the figures and their colours were in the cache already (`fxpages`
+page 1, palettes 0x1B0-0x1B8). Asked for by the owner. Written and tested without a disc.
+
+They were the debug font, rising for 40 frames. Now `hit_numbers.h` has the original's two:
+
+- **What he loses or is given** swells twice as it rises from him, waits, and at its 44th
+  frame flies to the health display in 16, small, with a loop and dropping specks. It lands
+  at the 60th, right under the HP; the HP shown starts to count at the 64th (`HudState::hold`,
+  which was there already). It swells twice there, rests, and is pulled apart: 107 frames.
+  Red; a cure green; a blow that takes nothing a blue 0. It stands on the screen.
+- **What his blows do** (Spirit Orb) shows half way between the two boxes that met, rises
+  half a pixel a frame for 63 frames and flickers between two colours. A plain number falls
+  together out of a flat smear; a critical one swells under "CRITICAL!!"; new: "GUARD" on
+  what is immune, and in blue what an enemy drinks.
+- **Drawing only.** His HP, death, saves and cures go by `status_.hp`, which changes at
+  once as before; state hashes are unchanged.
+- While "LEVEL UP" shows, his own go on and the others wait. A new room has none (they
+  used to keep the last room's place).
+
+From the decomp's code: the figures' places, every size, time and way, the palettes' numbers,
+who gets which. Ours or worked out: that the numbers on others move with the room (their
+flags are the disc's); that the landing place moved along with the display, which stands
+higher here (`kPlaceX`, `kPlaceY`: its distance is the original's); the way there by straight
+fractions, within a pixel of the original's. The original has a fourth, violet kind for him
+that we found nothing making.
+
+Tests: `tests/hit_numbers_tests.cpp`, which the old code fails.
+
+To see with the disc: be hit (number to the display, then the count), drink a potion, and
+with the Spirit Orb strike something plainly and critically. The original shows no number on
+enemies whose table flags have 0x04000000; ours goes by the disc's flags too, so if some
+boss shows none, that is where to look (`Game::hit_enemy`).
 
 ## Done 2026-12-30: the ending never reads a closed game's lights
 
@@ -893,7 +928,7 @@ To run on the Mac:
 Seen, not done:
 - Death's first bob turns after 63 frames and the later ones after 127; the
   original's take 64 and 128. A pixel or two of height by the end.
-- A damage number on show as he changes rooms keeps the last room's place.
+- A damage number on show as he changes rooms keeps the last room's place. (Done Dec 30.)
 
 ## Done 2026-12-29: the clouds in a wide picture, widened anew
 

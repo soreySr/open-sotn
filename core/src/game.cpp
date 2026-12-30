@@ -338,6 +338,7 @@ void Game::leave_followers() {
 // the teleport says; the camera starts over around him.
 void Game::enter_teleport(int next, int x, int y) {
   words_.clear();  // (nothing of his is carried into another stage)
+  hit_numbers_.clear();
   room_ = world_[size_t(next)];
   room_index_ = next;
   ++room_changes_;
@@ -372,6 +373,7 @@ void Game::enter_linked_room(int next, int dx, int dy, int dir_y) {
   bring_followers(fx_from_int(-dx), fx_from_int(extra_y - dy));
   cam_x_ -= dx;
   cam_y_ -= dy - extra_y;
+  hit_numbers_.clear();  // (nor in the original does a number go along)
   room_ = world_[size_t(next)];
   room_index_ = next;
   ++room_changes_;
@@ -851,7 +853,7 @@ bool Game::shield_picture(WeaponPicture& out) const {
 // HitDetection: the damage (DealDamage), its sound, the flash, the stun and
 // how long this attacker can't hit again; at 0 HP the enemy is beaten.
 int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int crit, int stun, int invincible,
-                     int hit_effect, bool from_right) {
+                     int hit_effect, bool from_right, const Rect& by) {
   // A giant brother's limb passes the hit to him (the original's parent).
   Enemy* owner = &struck;
   if (struck.kind == EnemyKind::GiantPart) {
@@ -913,6 +915,19 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   bool critical = false;
   const int result = deal_damage(status_, def, attack, element, crit,
                                  [](void* p) { return static_cast<Rng*>(p)->g->rand8(); }, &rng, &critical);
+  // The Spirit Orb shows what the blow does, half way between the middles of
+  // the two boxes that met. The original shows none on what its flags keep
+  // alive off the screen; we set that flag on some things ourselves, so it
+  // only counts where the enemy's own entry in the table has it as well.
+  if (relics_.spirit_orb && attack > 0 && !(e.flags & def.flags & eflag::KEEP_ALIVE)) {
+    using Blow = HitNumbers::Blow;
+    const auto middle = [](const Rect& r) { return HitNumbers::Spot{r.x + r.w / 2, r.y + r.h / 2}; };
+    const Rect body = struck.body();
+    const HitNumbers::Spot on = body.empty() ? HitNumbers::Spot{fx_floor(struck.x), fx_floor(struck.y)} : middle(body);
+    const HitNumbers::Spot from = by.empty() ? on : middle(by);
+    hit_numbers_.strike(result == 0xC000 ? Blow::Guarded : result & 0x8000 ? Blow::Absorbed : critical ? Blow::Critical : Blow::Plain,
+                        result & 0x3FFF, {(on.x + from.x) / 2, (on.y + from.y) / 2});
+  }
   int flash_kind = 0;
   if (result == 0xC000) {  // immune: a clang, no damage
     if (e.flags & eflag::BLOOD) play_sfx(SFX_METAL_CLANG);
@@ -927,7 +942,6 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
     if (e.flags & eflag::BLOOD) play_sfx(hit_effect & 0x80 ? SFX_WEAPON_STAB : SFX_WEAPON_HIT);
     e.hit_flags |= e.hp < dmg * 2 ? 3 : e.hp < dmg * 4 ? 2 : 1;
     e.hp -= dmg;
-    if (relics_.spirit_orb) damage_numbers_.push_back({fx_floor(e.x), fx_floor(e.y) - e.half_h, dmg, 0, false});
     for (int i = 0; i < 10; ++i)
       if (element & kFlashElements[i]) { flash_kind = kFlashKinds[i]; break; }
   }
@@ -1230,7 +1244,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   if (d.immune) {
     hero_lights_.shimmer(hero_light::GUARD_A);
     hero_lights_.shimmer(hero_light::GUARD_B);
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 0, 0, true});
+    number_by_him(0);
     hero_effects_.cue(player_, maker::WORD, status_word::GUARD);
     untouchable(12);
     return;
@@ -1247,7 +1261,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   // In the Axe Lord armor everything that hurts knocks him over.
   const bool knocked = player_.armored() && !d.dead;
   if (!knocked && (d.stone || d.struck_stone)) {
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    number_by_him(d.taken);
     if (d.struck_stone) {
       if (d.dead) { strike_down(Player::DeathBy::Stone, from_right); return; }
       player_.stone_struck = true;  // counts as a wriggle
@@ -1265,7 +1279,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
     struck_colours_ = kRedColours;
     untouchable(12);
     play_sfx(VO_PAIN_A);
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    number_by_him(d.taken);
     return;
   }
   if ((element & (ELEMENT_CURSE | ELEMENT_POISON)) && !d.dead) {
@@ -1288,7 +1302,7 @@ void Game::player_takes_hit(int amount, int element, bool from_right, bool) {
   show_struck(element, d.dead);
   // The original: a hit while guarding knocks the shield out of his hand.
   if (shield_.up()) shield_.knock_away(player_);
-  damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+  number_by_him(d.taken);
   // g_SfxPainGrunts: yell, silence, pain E ... pain A.
   static constexpr int kGrunts[] = {VO_PAIN_YELL, VO_SILENCE, VO_PAIN_E, VO_PAIN_D, VO_PAIN_C, VO_PAIN_B, VO_PAIN_A};
   // Which pair by damage kind (PlayerStepHit): 4 the first, 3, 7 and 16-18
@@ -1321,7 +1335,7 @@ void Game::crash_hurts_him() {
                                               status_.worn(item::TALISMAN) ? (rand8() & 1) << 8 | rand8() : 0x7FFFFFFF);
   hud_.hold();  // (whatever came of it, even death: func_80113D7C)
   if (d.heart) heart_rises();
-  damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+  number_by_him(d.taken);
   if (d.dead) { strike_down(Player::DeathBy::Blow, player_.hit_from_right); return; }
   red_tint_ = 4;
   struck_colours_ = kRedColours;
@@ -1370,7 +1384,7 @@ void Game::resolve_combat() {
     for (Enemy& e : enemies_) {
       if (e.gone || e.defeated || !e.can_be_hit() || e.immune_for[size_t(s.slot)] || !overlaps(s.box, e.body())) continue;
       hit_enemy(e, s.slot, sub_stats(s.weapon).attack, d.element ? d.element : 0x20, 0, d.stun,
-                d.invincible ? d.invincible : 16, d.hit_effect, fx_floor(s.x) > fx_floor(e.x));
+                d.invincible ? d.invincible : 16, d.hit_effect, fx_floor(s.x) > fx_floor(e.x), s.box);
       s.hit_something = true;
     }
     mechanisms_.attack(s.box, d.attack, d.invincible ? d.invincible : 16);
@@ -1438,10 +1452,10 @@ void Game::resolve_combat() {
       const int wait = guard_equip && guard_equip->invincibility ? guard_equip->invincibility : 6;
       if (shield_strikes()) {
         const HitStats power = item_stats(kAlucardSpell, player_.guard_hand);
-        if (hit_enemy(e, 4, power.attack, power.element, 0, guard_equip ? guard_equip->stun : 0, wait, 0, px > fx_floor(e.x)))
+        if (hit_enemy(e, 4, power.attack, power.element, 0, guard_equip ? guard_equip->stun : 0, wait, 0, px > fx_floor(e.x), guard))
           shield_struck();
       } else if (breaks_on_shield(e.kind)) {
-        hit_enemy(e, 4, 1, 0, 0, guard_equip ? guard_equip->stun : 0, wait, 0, px > fx_floor(e.x));
+        hit_enemy(e, 4, 1, 0, 0, guard_equip ? guard_equip->stun : 0, wait, 0, px > fx_floor(e.x), guard);
       } else {
         e.immune_for[4] = wait;  // an enemy, or what it holds: nothing happens to it
       }
@@ -1457,7 +1471,7 @@ void Game::resolve_combat() {
       if (overlaps(attack, body) && !e.immune_for[size_t(swing_slot)]) {
         const bool bleeds = (element & 0x40) && (e.flags & eflag::BLOOD);
         const int ex = fx_floor(e.x), ey = fx_floor(e.y);
-        const int struck = hit_enemy(e, swing_slot, atk, element, crit, stun, invincible, hit_effect, px > ex);
+        const int struck = hit_enemy(e, swing_slot, atk, element, crit, stun, invincible, hit_effect, px > ex, attack);
         if (struck == 1 && status_.metamorphosis > 0 && bleeds) {
           HandContext hc = hand_context(0, 0);
           hands_.blood(ex, ey, hc);
@@ -1467,7 +1481,7 @@ void Game::resolve_combat() {
       for (Effect& f : effects_) {
         if (touched || f.kind != Effect::Fireball || f.age > 1000 || e.immune_for[1]) continue;
         if (overlaps(f.box(), body)) {
-          hit_enemy(e, 1, f.attack, f.element, 0, f.stun, f.invincible, 0, f.fx_vx < 0);
+          hit_enemy(e, 1, f.attack, f.element, 0, f.stun, f.invincible, 0, f.fx_vx < 0, f.box());
           f.age = 1001;
           touched = true;
         }
@@ -2759,6 +2773,7 @@ void Game::update_lightning() {
 // starts there afresh, and the camera jumps to it.
 void Game::link_to_room(int index) {
   words_.clear();  // (nothing of his is carried into another stage)
+  hit_numbers_.clear();
   room_ = world_[size_t(index)];
   room_index_ = index;
   ++room_changes_;
@@ -3219,7 +3234,7 @@ void Game::reset() {
   hall_fade_ = 0;
   hall_shade_ = -1;
   dying_ = 0;
-  damage_numbers_.clear();
+  hit_numbers_.clear();
   if (!world_.empty() && room_index_ >= 0) room_ = world_[size_t(room_index_)];
   opening_done_ = false;
   coffin_.reset();
@@ -3552,6 +3567,7 @@ void Game::step(const InputFrame& pads) {
   announcements_.erase(std::remove_if(announcements_.begin(), announcements_.end(),
                                       [](const Announcement& a) { return a.done; }),
                        announcements_.end());
+  hit_numbers_.update(display_corner(), {view_x(), cam_y_}, !announcements_.empty());
   // While one is on show ("LEVEL UP", "MAX HP UP" ...) the game stands
   // still, as in the original: its text object sets the graphics struct's
   // unk28 to 3 while it plays and back to 0 as it ends (EntityLevelUpAnimation,
@@ -3559,7 +3575,7 @@ void Game::step(const InputFrame& pads) {
   // frame after it has gone. Presses made meanwhile are lost.
   // TODO(verify): the original sets unk28 partway into its first step
   // (when D_80138090 reaches 2), so its freeze may start a few frames later.
-  // The words by him and the light on him go on meanwhile, as in the original.
+  // The words by him, his own numbers and the light on him go on meanwhile, as in the original.
   if (!announcements_.empty()) {
     step_words();
     step_lights();
@@ -3803,11 +3819,9 @@ void Game::step(const InputFrame& pads) {
     const PlayerDamage d = handle_player_damage(status_, damage::SPIKES, 0);
     if (d.counted) hud_.hold();
     if (d.heart) heart_rises();
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    number_by_him(d.taken);
     if (d.dead) strike_down(Player::DeathBy::Blow, player_.hit_from_right);
   }
-  for (DamageNumber& d : damage_numbers_) ++d.age;
-  std::erase_if(damage_numbers_, [](const DamageNumber& d) { return d.age > 40; });
 
   // Visual effects.
   const int px = fx_floor(player_.x), py = fx_floor(player_.y);
@@ -5063,7 +5077,7 @@ void Game::step_dream_hold() {
     if (d.counted) hud_.hold();
     if (d.heart) heart_rises();
     if (d.immune) return;
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, d.taken, 0, true});
+    number_by_him(d.taken);
     if (d.dead) strike_down(Player::DeathBy::Blow, !player_.facing_left);
     else play_sfx(VO_PAIN_A);
   } else {
@@ -5202,14 +5216,16 @@ void draw_sonar(Framebuffer& fb, const Effect& e, int cx, int cy) {
 // (EntityPlayerBlinkWhite) also makes the level-up blink (mode 0x4A & 0x3F)
 // and others, not modelled yet.
 
-// The words by him, the damage numbers, the death fade and the health display.
+// A number for what he has just lost or been given; it flies to the display.
+void Game::number_by_him(int amount, bool cure) {
+  hit_numbers_.take(amount, cure, {fx_floor(player_.x) - view_x(), fx_floor(player_.y) - cam_y_});
+}
+
+HitNumbers::Spot Game::display_corner() const { return {margins_.left + HUD_EDGE, margins_.top + HUD_EDGE}; }
+
+// The words by him, the death fade, the health display and the numbers.
 void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) const {
   draw_status_words(fb, words_, sprites_.get(), scenery_offset());
-  for (const DamageNumber& d : damage_numbers_) {
-    const std::string n = std::to_string(d.amount);
-    const int x = d.x - view_x() - text_width(n) / 2, y = d.y - cam_y_ - d.age / 2;
-    draw_text_shadowed(fb, x, y, n, d.heal ? rgb(90, 255, 120) : d.to_player ? rgb(255, 90, 90) : rgb(255, 255, 255));
-  }
   if (dying_ && dying_ < DEATH_FADE) {  // he is gone: fade towards black
     const int k = 255 * (DEATH_FADE - dying_) / DEATH_FADE;
     for (int y = 0; y < fb.height(); ++y)
@@ -5236,6 +5252,11 @@ void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) con
   draw_stage_name(fb);
   // The display, on black where a bar will be.
   fb.fill_rect(0, 0, fb.width(), bar, rgb(0, 0, 0));
+  // Under it, the numbers of what he lost or was given, on their way there;
+  // over it, those of his own blows, which stay in the room.
+  const bool numbers = !dying_ || dying_ >= DEATH_FADE;
+  const HitNumbers::Spot shaken{shake_.dx(), shake_.dy() + cam_dy_};
+  if (numbers) draw_taken_numbers(fb, hit_numbers_, sprites_.get(), display_corner(), {view_x(), cam_y_}, shaken);
   const bool pictures = hud_layout_.loaded && sprites_ && sprites_->find("hud");
   if (pictures) {
     draw_hud(fb, *sprites_, hud_layout_, hud_, status_, status_.subweapon, margins_);
@@ -5256,6 +5277,7 @@ void Game::draw_health(Framebuffer& fb, int bar, std::vector<uint8_t>& over) con
   }
   over.assign(size_t(bar) * size_t(fb.width()), 0);
   for (size_t k = 0; k < over.size(); ++k) over[k] = fb.data()[k] != rgb(0, 0, 0);
+  if (numbers) draw_dealt_numbers(fb, hit_numbers_, sprites_.get(), {view_x() + shaken.x, cam_y_ + shaken.y});
   if (pictures)
     for (const Announcement& a : announcements_) draw_announcement(fb, *sprites_, hud_layout_, a, view_x(), cam_y_);
 }

@@ -50,7 +50,7 @@ struct Game::FirstLookParts {
         std::tie(g.zombie_spawner_, g.merman_spawner_, g.ghost_spawners_, g.guard_spawners_, g.medusa_spawners_,
                  g.enemy_serials_, g.tags_, g.shot_ids_, g.hits_landed_, g.blocks_, g.armor_lord_beaten_,
                  g.beaten_guards_, g.subs_, g.hands_, g.hand_items_, g.shield_, g.shield_fx_, g.threw_timer_,
-                 g.pending_damage_, g.pending_element_, g.dying_, g.flung_damage_, g.damage_numbers_, g.effects_),
+                 g.pending_damage_, g.pending_element_, g.dying_, g.flung_damage_, g.hit_numbers_, g.effects_),
         std::tie(g.sound_events_, g.castle_music_, g.quiet_wind_, g.hall_fade_, g.was_scene_quiet_, g.last_music_,
                  g.fading_music_, g.music_fade_, g.roar_, g.hum_, g.rain_heard_, g.lift_seen_running_,
                  g.room_colours_on_, g.palette_fx_, g.stage_colours_, g.confession_bells_, g.loaded_quiet_, g.coffin_),

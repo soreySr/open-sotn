@@ -50,6 +50,7 @@ add_library(requiem_core STATIC
   src/hero_effects.cpp
   src/break_pieces.cpp
   src/breakable_list.cpp
+  src/hit_numbers.cpp
   src/status_words.cpp
   src/hero_lights.cpp
   src/library_card.cpp

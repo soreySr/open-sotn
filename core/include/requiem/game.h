@@ -33,6 +33,7 @@
 #include "requiem/cavern_scenery.h"
 #include "requiem/enemy_book.h"
 #include "requiem/save_coffin.h"
+#include "requiem/hit_numbers.h"
 #include "requiem/hud.h"
 #include "requiem/mist_cloud.h"
 #include "requiem/after_images.h"
@@ -409,9 +410,8 @@ class Game {
     status_.hearts = s.hearts; status_.hearts_max = s.max_hearts; status_.gold = s.gold;
   }
   bool dying() const { return dying_ > 0; }
-  // Floating damage numbers: room position, amount, age in frames.
-  struct DamageNumber { int x, y, amount, age; bool to_player; bool heal = false; };
-  const std::vector<DamageNumber>& damage_numbers() const { return damage_numbers_; }
+  // The numbers of blows and cures (hit_numbers.h).
+  const HitNumbers& hit_numbers() const { return hit_numbers_; }
   // Hearts, money and equipment lying about (candles' and enemies' drops,
   // and the items rooms place): the drop entities among enemies().
   int drops() const { int n = 0; for (const Enemy& e : enemies_) n += e.is_drop(); return n; }
@@ -977,7 +977,9 @@ private:
   void start_game_over();
   void step_game_over(uint16_t held);
   void crash_hurts_him();
-  std::vector<DamageNumber> damage_numbers_;
+  HitNumbers hit_numbers_;
+  void number_by_him(int amount, bool cure = false);
+  HitNumbers::Spot display_corner() const;  // the health display's, in the picture
   std::vector<int> sound_events_;
   bool castle_music_ = false;  // the original's CASTLE_TURNED_ON
   bool quiet_wind_ = false;    // the first hallway has turned the wind down
@@ -999,9 +1001,10 @@ private:
   void break_prop(Prop& p);
   // The original's HitDetection for one entity hit by one of the player's
   // attacks (attacker: 0 the weapon, 1 shots, 2 the body).
+  // `by`: the box that struck it (empty: it is struck wherever it is).
   // 1: struck, 2: bounced off, 0: nothing.
   int hit_enemy(Enemy& e, int attacker, int attack, int element, int crit, int stun, int invincible,
-                 int hit_effect, bool from_right);
+                 int hit_effect, bool from_right, const Rect& by = {});
   void defeat_enemy(Enemy& e);
   void keep_room_for_more();  // in enemies_, for a frame
   bool boss_prize_waiting() const;

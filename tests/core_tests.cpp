@@ -4193,7 +4193,7 @@ static void test_health() {
     while (g.player().state != PlayerState::Hit && guard++ < 200) g.step(InputFrame{BTN_RIGHT});
     const int expect = 75 - std::max(1, 5 - g.status().defense);
     CHECK(g.stats().hp == expect, "walker contact takes its attack less defence (now %d)", g.stats().hp);
-    CHECK(!g.damage_numbers().empty() && g.damage_numbers().back().to_player, "a damage number shows");
+    CHECK(!g.hit_numbers().taken.empty() && !g.hit_numbers().taken.back().cure, "a damage number shows");
     run(g, 20, BTN_RIGHT);
     CHECK(g.stats().hp == expect, "invincible right after (now %d)", g.stats().hp);
   }

@@ -28,7 +28,7 @@ void Game::shield_keeps_him_safe() {
 void Game::shield_struck() {
   shield_keeps_him_safe();
   if (status_.hp < status_.hp_max) {
-    damage_numbers_.push_back({fx_floor(player_.x), fx_floor(player_.y) - 24, 8, 0, false, true});
+    number_by_him(8, true);
     status_.hp = std::min(status_.hp_max, status_.hp + 8);
     hud_.hold();
   }

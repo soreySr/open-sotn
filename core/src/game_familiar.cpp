@@ -173,7 +173,7 @@ void Game::familiar_hits() {
       const int ex = fx_floor(e.x), ey = fx_floor(e.y), effect = b.stats.hit_effect & 0x7F;
       const bool soul = effect == 2 || (effect == 6 && (e.hitbox_state & 0x20));
       if (hit_enemy(e, slot, b.stats.attack, b.stats.element, b.stats.crit, b.stats.stun, b.stats.invincible,
-                    b.stats.hit_effect, b.from_x > ex) == 1 && soul)
+                    b.stats.hit_effect, b.from_x > ex, b.stats.hitbox_state & 0x80 ? Rect{} : b.box) == 1 && soul)
         souls.push_back({ex, ey});
     }
     if (b.stats.hitbox_state & 0x80) continue;
