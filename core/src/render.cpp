@@ -3599,7 +3599,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   draw_beast_after(fb, e, cam_x, cam_y);
   draw_quarters_after(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::LairGate) draw_lair_gate_top(fb, e, cam_x, cam_y);
-  if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::ConfessionalGhost || e.kind == EnemyKind::Hippogryph) draw_chapel_after(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::HuntingGirl || e.kind == EnemyKind::Hippogryph) draw_chapel_after(fb, e, cam_x, cam_y);
 }
 
 void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
@@ -4036,6 +4036,8 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     // A stand-in streak for the stand-in sword only: a swing from your disc's
     // weapon data with no picture (a punch) shows Alucard's own pose alone.
     if (!weapon && !player.swing.data) draw_swing(fb, player, cam_x, cam_y);
+    for (; i < order.size() && order[i]->z < CURTAIN_Z; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    draw_confessional_curtains(fb, order, cam_x, cam_y);
     for (; i < order.size(); ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
   };
   if (room.has_art() && !show_collision) {

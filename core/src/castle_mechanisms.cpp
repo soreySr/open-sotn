@@ -1369,23 +1369,24 @@ void Mechanisms::update(Room& room, Player& p, int cam_y, CastleFlags& f, uint32
           pad_active = true;
         }
         const int dx = sx - fx_floor(p.x), dy = fx_floor(m.y) - fx_floor(p.y);
+        const int way = m.params & 0xFF;  // (the chapel's chairs say above it which ghost they bring)
         const bool sitting = p.state == PlayerState::Stand && p.sub == sub::CHAIR_SIT;
         switch (m.step) {
           case 1:
             if (pressed == BTN_UP && std::abs(dx) <= 4 && std::abs(dy) <= 4) {
               m.count = 10;
-              p.chair = m.params;
+              p.chair = way;
               m.step = 2;
             }
             break;
           case 2:
-            p.chair = m.params;
+            p.chair = way;
             if (dx) p.x += fx_from_int(dx > 0 ? 1 : -1);
             else m.step = 3;
             break;
           case 3:
           case 4:
-            p.chair = m.params;
+            p.chair = way;
             if (m.step == 3 && p.anim.timer < 0) m.step = 4;
             if (!sitting) m.step = 1;
             break;

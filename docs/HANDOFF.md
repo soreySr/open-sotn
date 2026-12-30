@@ -3,6 +3,28 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the confessional's ghosts
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
+the owner. Written and tested without a disc.
+
+- **The ghost that came back**: got up from while it came in, it faded by 4 a frame past 0.
+  The original's shade is a byte and wraps round, which ends the fade; ours is an int, and
+  below 0 means "not shaded", so it stood there at full brightness for good. A wicked one
+  flashed up the same way as its curtain drew back (`faded_out` in `chapel_enemies.cpp`).
+- **The curtain** was drawn with its ghost, behind Alucard and the blades. It now hangs at
+  the original's priority, 159, one over the blades and splinters (`CURTAIN_Z`), so it is
+  in front of Alucard too where they meet.
+- Found on the way: he sat in both chairs the same way, upright and facing left. The
+  chairs' parameter has the ghost in its high byte; only the low one says how he sits.
+- As in the original, not changed: a wicked ghost that has reached its seat goes through
+  with its blades though he gets up, and each chair brings one ghost a visit.
+
+Test: `tests/confessional_tests.cpp`, the old code fails it.
+
+To see with the disc: both chairs, up at once, half way and while it prays; wait for a
+wicked one (half of them) and see the blades come from behind the curtain; which way he sits.
+
 ## Done 2026-12-30: under the Royal Chapel's long staircase
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by

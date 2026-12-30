@@ -1718,6 +1718,16 @@ const uint8_t* anim(int ghost, int which) {
 }
 int ghost_row(const Enemy& e, int k) { return kGhosts[size_t((e.params & PENITENT) * 8 + k)]; }
 
+// Fades it by `by`. True once it is out of sight, which it then stays: a shade
+// below 0 would mean "not shaded" to whatever draws it.
+bool faded_out(Enemy& e, int by) {
+  e.opacity -= by;
+  if (e.opacity >= 0) return false;
+  e.opacity = 0;
+  e.frame = 0;
+  return true;
+}
+
 // Its screen's offset: the original works in screen px, from where the
 // camera stood as it came (path[0], path[1]).
 int ox(const Enemy& e) { return e.path.size() > 1 ? e.path[0] : 0; }
@@ -1821,17 +1831,12 @@ void update(Enemy& e, EnemyContext& c) {
       }
       break;
     case WICKED_GO:
-      e.opacity -= 32;
-      if (e.opacity > 192) e.frame = 0;
+      faded_out(e, 32);
       e.aux_state -= ghost_row(e, 5);
       if (e.aux_state == ox(e) + ghost_row(e, 1)) go(e, DONE);
       break;
     case BREAK:
-      e.opacity -= 4;
-      if (e.opacity > 192) {
-        e.frame = 0;
-        go(e, DONE);
-      }
+      if (faded_out(e, 4)) go(e, DONE);
       break;
     default:
       e.frame = 0;

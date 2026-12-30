@@ -226,6 +226,8 @@ void draw_chapel_bell(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y)
 void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, const Room* room, int cam_x, int cam_y);
 void draw_chapel_shortcut(Framebuffer& fb, const Mechanism& m, int sx, int sy);
 void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y);
+constexpr int CURTAIN_Z = 0x9F;  // the confessional's curtains: one above its blades' (decomp: st/dai/e_confessional.c)
+void draw_confessional_curtains(Framebuffer& fb, const std::vector<const Enemy*>& order, int cam_x, int cam_y);
 // A quad (corners 0 1 / 2 3, room px) of one of the stage's cut pictures
 // (`<stage>_<name>`), see-through texels skipped; `flat` without it.
 void draw_stage_quad(Framebuffer& fb, const char* name, int palette, const int (&x)[4], const int (&y)[4],

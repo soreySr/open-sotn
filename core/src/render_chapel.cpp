@@ -441,11 +441,17 @@ void draw_chapel_shortcut(Framebuffer& fb, const Mechanism& m, int sx, int sy) {
 void draw_chapel_after(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   if (e.kind == EnemyKind::Hippogryph && e.step == 36) draw_hippogryph_death(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::HuntingGirl) draw_girl(fb, e, cam_x, cam_y);
-  // The confessional's curtain, gathered up to one side until a wicked
-  // ghost draws it; its foot shakes as the blades come.
-  if (e.kind == EnemyKind::ConfessionalGhost && e.step > 0) {
-    const int l = e.aux_y, r = e.aux_state, t = e.spin, sh = e.delay;
-    draw_stage_quad(fb, "curtain", e.palette - ((e.params & 0x100) ? 5 : 0) + 3, {l, r, l + sh, r + sh}, {t, t, t + 64, t + 64}, {0, 39, 0, 39},
+}
+
+// The confessional's curtains, gathered up to one side until a wicked ghost
+// draws its own; the foot shakes as the blades come. They hang in front of
+// Alucard, and of the blades and splinters that come out through the screen
+// (CURTAIN_Z), though the ghosts themselves are behind him.
+void draw_confessional_curtains(Framebuffer& fb, const std::vector<const Enemy*>& order, int cam_x, int cam_y) {
+  for (const Enemy* e : order) {
+    if (e->kind != EnemyKind::ConfessionalGhost || e->step <= 0 || e->gone) continue;
+    const int l = e->aux_y, r = e->aux_state, t = e->spin, sh = e->delay;
+    draw_stage_quad(fb, "curtain", e->palette - ((e->params & 0x100) ? 5 : 0) + 3, {l, r, l + sh, r + sh}, {t, t, t + 64, t + 64}, {0, 39, 0, 39},
                     {0, 0, 64, 64}, rgb(120, 40, 50), cam_x, cam_y);
   }
 }
