@@ -3,6 +3,22 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the lights before a boss's Life Max Up move as the original's
+
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by the
+owner: they began like the original's, then moved differently.
+
+- Our 367 frames were never the original's. It keeps a ring's part of a px in a signed half
+  word, so a place half a px or more past the last loses a whole px more (`RingPath`). A ring
+  lasts 96 frames, not 344, and the prize is there after 119: 2 seconds, the pace the owner knew.
+- The hurrying of Dec 29 (`pace`) is gone. It made up for that, and turned the rings up to five
+  times too fast, with their lights shrinking to nothing on the way.
+- Places and sizes are rounded down at each step as the console does. Against a model of its
+  arithmetic, all 18,432 squares are within 2 px, 98 in 100 exact. The glow's last frame is 16 px.
+
+Test: `test_boss_prize` in `tests/play_fault_tests.cpp`, the old code fails it. State hashes
+change after a boss. To see with the disc: any boss that leaves a Life Max Up, beside the original.
+
 ## Done 2026-12-30: the Twin Emblem, a relic of our own
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. The owner's own
@@ -1216,7 +1232,7 @@ owner's faults from playing on the iPhone. The importer's version is unchanged
   on him (healing, burning, a level gained...) and the outlines were added at a
   quarter and are now added whole, as in the original: **four times as strong**.
   Being turned to stone doesn't go this way.
-- **The lights before a boss's Life Max Up** matched the original, 367 frames (6.1
+- (Wrong, undone Dec 30: see the top.) **The lights before a boss's Life Max Up** matched the original, 367 frames (6.1
   seconds). **The owner finds that too slow, and that goes first**: ours takes
   125 (2.1 seconds). `boss_prize::pace` runs up to five frames in one while the
   rings only drift; the closing in and the glow keep the original's pace.
@@ -1547,7 +1563,7 @@ import. Written and tested without a disc (`tests/play_fault_tests.cpp`).
   is half dark on one side; the red doors' picture isn't).
 - **Before a boss's Life Max Up** (`boss_prize.h`, the original's
   EntityLifeUpSpawn): eight rings of lights close in, a glow grows and shrinks,
-  and the prize drops after 367 frames, with the sound BOSS_DEFEATED. All eight
+  and the prize drops after 119 frames (367 here until Dec 30), with the sound BOSS_DEFEATED. All eight
   places that give one go through `make_boss_prize`: Slogra and Gaibon, the
   Doppelganger, the Lesser Demon, Karasuman, the Hippogryph, Scylla, and the
   fights of `lair_fight.h` (Cerberus, Granfaloon, Olrox, the arena's two). The

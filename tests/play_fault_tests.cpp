@@ -177,19 +177,32 @@ static void test_sealed_door_is_solid() {
 
 static void test_boss_prize() {
   using namespace boss_prize;
-  CHECK(fx_floor(ring_radius(0)) == 123 && ring_radius(21) == FX(68.53125) && ring_radius(22) - ring_radius(23) == FX(0.1875),
-        "a ring comes in fast, then slowly");
-  CHECK(fx_floor(ring_radius(RING_LASTS - 1)) == 8 && fx_floor(ring_radius(RING_LASTS)) == 7, "and goes out under 8 px (%d, %d)",
-        fx_floor(ring_radius(RING_LASTS - 1)), fx_floor(ring_radius(RING_LASTS)));
-  CHECK(glow_size(344) == 0 && glow_size(345) == 8 && glow_size(357) == 248 && glow_size(358) == 216 && glow_size(366) > 0 && glow_size(367) == 0,
-        "the glow grows as they go, then closes (%d %d %d)", glow_size(345), glow_size(357), glow_size(358));
-  const auto lights = [](int frame) {
+  // The original's rule, worked through by hand: a ring's px from the centre.
+  // Drifting, it stands three frames, then comes in a px a frame.
+  const int path[] = {123, 118, 113, 108, 104, 100, 96, 92, 88, 84, 81, 78, 76, 73, 70, 68, 66, 64, 63, 62,
+                      60,  59,  58,  58,  57,  56,  55, 54, 54, 54, 53, 52, 51, 51, 51, 50, 49, 48, 47, 47};
+  int off = 0;
+  for (int age = 0; age < 40; ++age) off += fx_floor(ring_radius(age)) != path[age];
+  CHECK(off == 0, "a ring comes in fast, then by little steps (%d of 40 frames off)", off);
+  CHECK(RING_LASTS == 96 && fx_floor(ring_radius(95)) == 8 && fx_floor(ring_radius(96)) == 7, "and goes out under 8 px (%d frames)", RING_LASTS);
+  CHECK(glow_size(96) == 0 && glow_size(97) == 8 && glow_size(99) == 28 && glow_size(109) == 248 && glow_size(110) == 216 && glow_size(116) == 24 &&
+            glow_size(117) == 8 && glow_size(118) == 16 && glow_size(119) == 0,
+        "the glow grows as they go, then closes (%d %d %d)", glow_size(97), glow_size(109), glow_size(110));
+  const auto shown = [](int frame) {
     FxList l;
     show(l, 128, 128, frame, true);
-    return int(l.prims.size());
+    return l.prims;
   };
-  CHECK(lights(0) == 0 && lights(1) == 48 && lights(3) == 72 && lights(13) == 192 && lights(200) == 192, "eight rings of 24 (%d %d %d)", lights(1), lights(3), lights(13));
-  CHECK(lights(356) == 24 && lights(357) == 0, "then the glow alone (%d)", lights(356));
+  const auto lights = [&](int frame) { return int(shown(frame).size()); };
+  CHECK(lights(0) == 0 && lights(1) == 48 && lights(3) == 72 && lights(13) == 192 && lights(96) == 192, "eight rings of 24 (%d %d %d)", lights(1), lights(3), lights(13));
+  CHECK(lights(97) == 144 && lights(108) == 24 && lights(109) == 0, "then the glow alone (%d)", lights(108));
+  // Their size: 16 px, and still over half of that as they go out.
+  const auto width = [&](int frame) {
+    int widest = 0;
+    for (const FxPrim& p : shown(frame)) widest = std::max(widest, p.x[1] - p.x[0]);
+    return widest;
+  };
+  CHECK(width(1) >= 16 && width(108) >= 10 && width(108) <= 12, "the lights shrink, not to nothing (%d, %d px)", width(1), width(108));
 
   // In a game: its sound once, then the prize, 4 px higher; taken, it counts.
   Game g;
@@ -219,18 +232,8 @@ static void test_boss_prize() {
     seen += differ > 50;
   }
   CHECK(heard == 1, "its sound, once (%d)", heard);
-  // The original's 367 frames were too slow for the owner: a third of them.
-  CHECK(frames == LASTS + 1 && LASTS <= LENGTH / 3 + 3, "%d frames later", frames);
+  CHECK(LENGTH == 119 && frames == LENGTH + 1, "%d frames later, none of them hurried", frames);
   CHECK(seen >= 5, "the lights are seen (%d of %d pictures)", seen, frames / 20);
-  // Hurried only in the middle: every frame of the closing in and of the glow is shown.
-  int was = 1;
-  bool even = true, whole = true;
-  for (int frame = 0; frame < LENGTH; frame += pace(frame)) {
-    even = even && std::abs(pace(frame) - was) <= (frame < 340 ? 1 : 4);
-    whole = whole && (pace(frame) == 1 || (frame >= ring_starts(RINGS - 1) + 22 && frame < 1 + RING_LASTS));
-    was = pace(frame);
-  }
-  CHECK(even && whole, "it gathers speed bit by bit, and the glow keeps its pace (%d %d)", even, whole);
   const Enemy* p = find(EnemyKind::PrizeDrop);
   CHECK(p && !find(EnemyKind::BossPrize) && (p->item & 0x7FFF) == prize::LIFE_VESSEL && fx_floor(p->x) == 64 && fx_floor(p->y) == 96,
         "the Life Max Up in its place");
