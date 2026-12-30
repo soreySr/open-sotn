@@ -1,6 +1,7 @@
 #include <algorithm>
 #include "requiem/scenery.h"
 
+#include "requiem/collision.h"
 #include "requiem/room.h"
 
 namespace rq {
@@ -87,6 +88,20 @@ bool parse_stage_sprite_name(const std::string& name, const std::string& prefix,
   };
   if (!number('p', 16, palette) || !number('t', 10, shift)) return false;
   return rest.empty();
+}
+
+int standing_reach(const Room& room, const Prop& p, const std::string& what) {
+  // Each to its own top: the golden jug is 48 px tall, the bust 46. The red
+  // urn is only 32, and a blade held level passes 34 or 35 px over the floor,
+  // so it is struck a little over its rim too.
+  constexpr int JUG = 48, BUST = 46, URN = 40;
+  const int tall = what == "jug" ? JUG : what == "urn" ? URN : what == "bust" && room.stage == "lib" ? BUST : 0;
+  if (!tall) return 0;
+  // From the floor it stands on. On a table it is high enough as it is.
+  for (int down = 0; down < tall; ++down)
+    if (classify(room, p.x, p.y + down).effects & fx_bits::SOLID)
+      return std::max(0, p.hitbox_dy - p.hitbox_h - (down - tall));
+  return 0;
 }
 
 bool make_prop(const Room& room, int object, Prop& out) {

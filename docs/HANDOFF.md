@@ -3,6 +3,25 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the tall vases and the library's busts are struck standing
+
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. The owner's own
+rule, not the original's: don't take it out in a comparison. Written and tested without a disc.
+
+- In the original their hitboxes are 16 px (up to 32 in the Castle Keep) round their spot, and a
+  standing swing passes over: its low edge is 34 or 35 px over the floor.
+- `standing_reach` (scenery.h) raises the top only (`Prop::hitbox_up`): to 48 px over the floor
+  for the golden jug, 46 for the bust, 40 for the red urn, whose picture is 32 px tall. Bottom,
+  width, place, prizes, sounds and stumps are as they were.
+- Which: `urn` and `jug` in every area, `bust` in the Long Library alone, as he asked. The
+  Castle Keep's four busts are the same thing and are left as the original has them.
+- One on a table, or so high up that the original's box is above that already, is unchanged.
+- INFERRED: the pictures' heights, from a public map of the original; the spots' places on them
+  aren't known, so the height is counted from the floor under each.
+
+Test: `tests/standing_reach_tests.cpp`, the old code fails it. To see with the disc: the room past
+the library's demon (two busts, a red urn), and the golden jugs in the Castle Keep.
+
 ## Done 2026-12-30: the Hunting Girl's spirit
 
 On top of `main` (2f221a2). **Importer 67: a new disc import is needed.** Asked for by the

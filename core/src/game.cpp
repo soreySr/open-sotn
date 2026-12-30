@@ -2584,6 +2584,7 @@ void Game::spawn_object(int i) {
       p.blend = t.blend;
       p.hitbox_h = t.hitbox_h;
       p.hitbox_dy = t.hitbox_y;
+      p.hitbox_up = standing_reach(room_, p, t.name);  // (the owner's own, not the original's)
       p.explosion = t.explosion;
       p.remains = t.remains;
       p.drop = t.drop;

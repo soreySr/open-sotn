@@ -102,6 +102,7 @@ struct Prop {
   uint32_t ticks = 0;
   int explosion = 0, explosion_dy = 0;  // the explosion kind it breaks with, and how far below it
   int hitbox_dy = 0;   // its hitbox's middle below its spot
+  int hitbox_up = 0;   // and how much higher than the original's it reaches (standing_reach)
   int remains = 0;     // the picture left once broken (0: none)
   // The prize (index in the stage's PrizeDrops) it always drops (-1: the
   // one its parameters name; -2: none). It comes back whole when the room is
@@ -120,11 +121,20 @@ struct Prop {
   bool breakable() const { return kind == Kind::Candle || kind == Kind::Breakable; }
   Rect hitbox() const {
     if (broken || !breakable()) return Rect{};
-    return kind == Kind::Candle ? Rect{x - 4, y - 8, 8, 16} : Rect{x - 4, y + hitbox_dy - hitbox_h, 8, 2 * hitbox_h};
+    return kind == Kind::Candle ? Rect{x - 4, y - 8, 8, 16} : Rect{x - 4, y + hitbox_dy - hitbox_h - hitbox_up, 8, 2 * hitbox_h + hitbox_up};
   }
   void update();
   void smash() { if (!broken) { broken = true; puff = 16; } }
 };
+
+struct Room;
+// THE OWNER'S OWN RULE (Dec 30 2026), not the original's: the tall vases (an
+// "urn" or a "jug"), in every area, and the Long Library's busts are struck by
+// him standing. In the original a standing swing passes over all three. How
+// many px higher than the original's such a breakable's hitbox is to reach; 0
+// for any other, and where the original's is high enough. Don't take it out to
+// match the original.
+int standing_reach(const Room& room, const Prop& p, const std::string& what);
 
 // The area name banner (room object "stage_name_popup"), following the
 // original's US EntityStageNamePopup (sotn-decomp: src/st/e_stage_name_us.h,
@@ -179,7 +189,6 @@ struct RoomForeground {
 // The piece for a "room_foreground" object (false: a parameter beyond the table).
 bool make_room_foreground(int object, int x, int y, int params, RoomForeground& out);
 
-struct Room;
 // A prop for one of the room's objects, if the engine knows that kind.
 bool make_prop(const Room& room, int object, Prop& out);
 
