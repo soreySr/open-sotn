@@ -19,52 +19,70 @@ namespace rq {
 namespace {
 
 constexpr int kSet = 11, kPalette = 0x210;
-// The labels (LIB.BIN): a pointer per entry into the block of their text;
-// each label's first byte is how far in it starts (4 px steps).
+// The labels (LIB.BIN): a pointer per entry into the block of their text.
+// Each label's first byte is how far in it starts, in 4 px steps: what puts
+// it in the card's middle in the original's lettering, 8 px a letter. Ours is
+// closer set, so that byte is passed over and the label's own width goes by.
 const GameTable<uint32_t> kLabels("librarian.labels", 6);
 const GameTable<uint8_t> kLabelText("librarian.label_text", 68);
 
-std::string label(int entry, int& indent) {
-  indent = 0;
+std::string label(int entry) {
   if (!kLabels.loaded() || !kLabelText.loaded() || entry < 0 || entry >= int(kLabels.size())) return {};
   uint32_t base = kLabels[0];
   for (uint32_t p : kLabels) base = std::min(base, p);
   size_t at = kLabels[size_t(entry)] - base;
   if (at >= kLabelText.size()) return {};
-  indent = kLabelText[at++];
+  ++at;
   std::string s;
   while (at < kLabelText.size() && kLabelText[at]) s.push_back(char(kLabelText[at++]));
   return s;
 }
 
-// The card's face: the entries in rows 16 px apart, 0x54 px wide.
+// A label's letters set close: each one's inked columns and a pixel of space.
+struct LabelLetter {
+  int frame, x;    // its picture in the menu font, and where that goes
+  bool box;        // no font: a box in its place
+};
+struct LabelRow {
+  std::vector<LabelLetter> letters;
+  int width = 0;   // from the first letter's ink to the last one's
+};
+LabelRow set_label(const std::string& text, const SpriteSet* menu) {
+  LabelRow row;
+  int x = 0;
+  for (const char ch : text) {
+    const int frame = ch - 0x20;
+    if (frame <= 0) { x += 4; continue; }
+    if (!menu || !menu->has_frame(frame)) {
+      row.letters.push_back({frame, x, true});
+      row.width = x + 5;
+      x += 7;
+      continue;
+    }
+    const SpriteSet::Part& part = menu->frames[size_t(frame)].front();
+    int left = part.w, right = -1;
+    for (int i = 0; i < part.w * part.h; ++i)
+      if (part.index[size_t(i)]) { left = std::min(left, i % part.w); right = std::max(right, i % part.w); }
+    if (right < 0) { x += 4; continue; }
+    row.letters.push_back({frame, x - left - part.x, false});
+    row.width = x + right - left + 1;
+    x = row.width + 1;
+  }
+  return row;
+}
+
+// The card's face: the entries in rows 16 px apart, each in the middle of its 0x54 px.
 Framebuffer card_face(const LibrarianScene& l, const SpriteBank* bank) {
   const int w = 2 * LibrarianScene::kCardHalfW, h = 2 * l.rows_h;
   Framebuffer f(w, std::max(h, 1));
   f.clear(0);
   const SpriteSet* menu = bank ? bank->find("menu") : nullptr;
   for (size_t i = 0; i < l.entries.size(); ++i) {
-    int indent = 0;
-    const std::string text = label(l.entries[i], indent);
-    int x = indent * 4;
-    const int y = 8 + int(i) * 16;
-    for (char ch : text) {
-      if (ch <= ' ') { x += 4; continue; }
-      if (!menu || !menu->has_frame(ch - 0x20)) {  // no font: a box per letter
-        f.fill_rect(x + 1, y + 1, 5, 6, rgb(230, 230, 230));
-        x += 7;
-        continue;
-      }
-      // The letters set close, as the original's proportional font does:
-      // each one's inked columns and a pixel of space.
-      const SpriteSet::Part& part = menu->frames[size_t(ch - 0x20)].front();
-      int left = part.w, right = -1;
-      for (int yy = 0; yy < part.h; ++yy)
-        for (int xx = 0; xx < part.w; ++xx)
-          if (part.index[size_t(yy * part.w + xx)]) { left = std::min(left, xx); right = std::max(right, xx); }
-      if (right < 0) { x += 4; continue; }
-      draw_sprite(f, bank->palettes, *menu, ch - 0x20, x - left - part.x, y, SpriteDraw{});  // in its own palette
-      x += right - left + 2;
+    const LabelRow row = set_label(label(l.entries[i]), menu);
+    const int x0 = std::max(0, (w - row.width) / 2), y = 8 + int(i) * 16;
+    for (const LabelLetter& k : row.letters) {
+      if (k.box) f.fill_rect(x0 + k.x, y + 1, 5, 6, rgb(230, 230, 230));
+      else draw_sprite(f, bank->palettes, *menu, k.frame, x0 + k.x, y, SpriteDraw{});  // in its own palette
     }
   }
   return f;

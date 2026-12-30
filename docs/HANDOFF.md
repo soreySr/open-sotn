@@ -3,6 +3,19 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the librarian's menu stands in the middle of its card
+
+On top of `main` (f4c95d1). Importer unchanged: no new import for this. Asked for by the
+owner. Written and tested without a disc.
+
+- Each entry (Buy item, Sell gem, Enemy list, Sound test, Exit) started where the disc's
+  own indent says. That indent centres the original's lettering, 8 px a letter; ours is
+  set closer, so every entry sat to the left. `card_face` now goes by the label's own
+  width (`set_label`), which also centres it once the card folds to a screen's title.
+- The shop's lists of goods, songs and enemies are columns and stay as they were.
+
+Test: `tests/librarian_menu_tests.cpp`, the old code fails it.
+
 ## Done 2026-12-30: the librarian's tune goes round
 
 On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for
