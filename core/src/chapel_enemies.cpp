@@ -865,8 +865,10 @@ void update(Enemy& e, EnemyContext& c) {
   if (e.pose_timer == 0 && e.pose == 2) noise(c, e, sfx::WING_FLAP_A);
   e.x += e.vx;
   e.y += e.vy;
-  e.vy = isin(e.rotate) << 2;  // a quarter px either way at most
-  e.rotate = (e.rotate + 16) & 0xFFF;
+  // Where it is in its bob: a count of its own, not `rotate`, which would turn
+  // its picture round with it. It flies upright.
+  e.vy = isin(e.cycle) << 2;  // a quarter px either way at most
+  e.cycle = (e.cycle + 16) & 0xFFF;
 }
 
 void update_part(Enemy& e, EnemyContext& c) {

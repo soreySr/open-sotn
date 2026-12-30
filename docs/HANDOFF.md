@@ -3,6 +3,20 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Winged Guards fly right side up
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
+the owner, with pictures and a recording. Written and tested without a disc.
+
+- The guard kept its place in its bob in `rotate`, which is also the angle its picture is
+  drawn at, so it went head over heels once in 256 frames. It counts in `cycle` now. Its
+  flight is the same to the last fraction, and its skull still tumbles once it is beaten.
+- That the original doesn't turn it at all is the owner's word, not checked in the decomp.
+- Seen, not changed: a prize floating in its cloche (`update_prize_drop`, `held`) bobs by
+  `rotate` too, and so turns as it floats.
+
+Test: `tests/winged_guard_tests.cpp`, the old code fails it.
+
 ## Done 2026-12-30: the confessional's ghosts
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
