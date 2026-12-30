@@ -94,6 +94,22 @@ stone and land in water. The water is drawn see-through over whoever is in it
 Holy Symbol; the way to the end of the stage doesn't need it, the flooded
 passage and the vault do.
 
+## Music
+
+"Dripping Motif", the owner's own song (Dec 30 2026), in place of the original's
+0x301: `music/dripping_motif.wav`, music number 0x700, volume 70 in
+`music/music.txt` (the one number to change if it is too loud or too soft beside
+the castle's songs). It plays from its start to 183.405 s, then goes round from
+58.91 s (the last two numbers of that line; 3:03.5 and 0:59 of the owner's MP3, whose
+0.14 s of silence is cut). The owner chose this loop by ear out of three; the ending
+after it is in the file but isn't heard. Made from the owner's
+MP3 (kept out of git), cut to where its sound starts and has faded out, 1 dB down:
+
+```
+ffmpeg -i "Dripping Motif.mp3" -map 0:a -map_metadata -1 -af "atrim=0.14:205.9,asetpts=N/SR/TB,volume=-1dB,afade=t=out:st=205.26:d=0.5,aresample=37800" -c:a pcm_s16le cut.wav
+ffmpeg -i cut.wav -map_metadata -1 -c:a adpcm_ima_wav -trellis 8 -block_size 2048 dripping_motif.wav
+```
+
 ## Torches and items
 
 Three torches of the stage's own (`stage.json`, set `nch_ovl33`): a caged

@@ -42,6 +42,7 @@ add_library(requiem_core STATIC
   src/reverb.cpp
   src/sound_io.cpp
   src/xa_audio.cpp
+  src/ima_adpcm.cpp
   src/render.cpp
   src/sprites.cpp
   src/status.cpp

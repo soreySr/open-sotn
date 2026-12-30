@@ -66,10 +66,11 @@ struct PackInfo {
 
 // Files a pack names that the platform loads itself rather than the game:
 // sound effects, music and the title screen's pictures. Later packs replace
-// what earlier ones set. "" = no pack named one.
+// what earlier ones set ("" = no pack named one), but for the music: every
+// pack's songs are kept, a later pack's laid over the earlier ones'.
 struct PackMedia {
   std::string sounds;  // folder: sfx.txt, scripts.txt and the bank folders
-  std::string music;   // folder: music.txt and the songs
+  std::vector<std::string> music;  // folders, in load order: music.txt and the songs
   std::string menu;    // file: the front end's pictures (.rqmn)
 };
 

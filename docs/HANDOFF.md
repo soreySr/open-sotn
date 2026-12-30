@@ -3,6 +3,24 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Northern Channel has a song of its own
+
+Asked for by the owner, whose song it is. Importer unchanged: no new import for this.
+Written and tested in the cloud, without a disc or a Mac.
+
+- `docs/NORTHERN_CHANNEL.md`, "Music", has the file, its number (0x700) and its volume.
+- **A pack's songs now add to the disc's.** A later pack's `"music"` folder used to
+  replace the earlier one whole, which would have silenced the castle
+  (`PackMedia::music` is a list; `load_music_library` lays them over each other).
+- **One file, with a loop point**: `music.txt` may say where a song goes back to and from
+  (`set_loop` in `sound_io.cpp`), as the castle's songs do with two files. This one goes round
+  from 0:59 to 3:03, as the owner chose.
+- WAV songs may be IMA ADPCM (`ima_adpcm.cpp`), a quarter of the size.
+- `tools/check_clean.py` lets the one file through by name (`OWN_SONGS`).
+
+To do on the Mac: run CMake again (a new source file and test), build, and hear it: its
+loudness beside the castle's songs was set by measuring, not by ear.
+
 ## Done 2026-12-30: the Twin Emblem and eight fixes in one version
 
 The next nine entries were each written alone on top of `main` (2f221a2) and joined here.

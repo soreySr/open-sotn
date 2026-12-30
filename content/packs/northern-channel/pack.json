@@ -7,6 +7,7 @@
  ],
  "trapdoor_open": "soul_of_bat",
  "enemy_defs": "enemies.json",
+ "music": "music",
  "relics": [
   {
    "number": 30,
@@ -157,7 +158,7 @@
    "tiles": "art/nch.tiles",
    "sprites_like": "no3",
    "data": "stage.json",
-   "music": 769,
+   "music": 1792,
    "own_map": true,
    "map_shift": [
     -1,

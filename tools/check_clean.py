@@ -9,7 +9,8 @@ untracked files that aren't ignored) and fails if any of them:
   - is one of the formats the importer writes from the disc
     (.sprites, .isprites, .tiles, .pages, .anim, .links, .room from a stage)
   - is an image or sound outside the stand-in folders (the app's icon, which
-    we drew, is let through by name: OWN_PICTURES)
+    we drew, and the owner's songs are let through by name: OWN_PICTURES,
+    OWN_SONGS)
   - is larger than the size limit
   - starts with a PlayStation file signature (PS-X EXE, VAB, TIM, ISO9660)
   - is byte-identical to a file in the assets folder (with --assets)
@@ -37,6 +38,13 @@ OWN_PICTURES = {
     # drawn by tools/app_icon.py; Xcode wants it inside the asset catalog
     "platform/sdl3/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
 }
+
+# Songs of our own that a pack brings, each by its whole path, with a size limit
+# of their own (the owner's: see the pack's docs).
+OWN_SONGS = {
+    "content/packs/northern-channel/music/dripping_motif.wav",
+}
+MAX_SONG_BYTES = 10 * 1024 * 1024
 
 DISC_EXTS = {".bin", ".cue", ".iso", ".chd", ".img", ".vb", ".vh", ".seq",
              ".xa", ".str", ".tim", ".vab", ".dat"}
@@ -103,14 +111,15 @@ def check(rel, by_size):
     if ext in CONVERTED_EXTS:
         problems.append("imported game data (belongs in the disc cache)")
     if (ext in MEDIA_EXTS and not rel.startswith(STANDIN_DIRS)
-            and rel not in OWN_PICTURES):
+            and rel not in OWN_PICTURES and rel not in OWN_SONGS):
         problems.append("image or sound outside " + " / ".join(STANDIN_DIRS))
     try:
         size = path.stat().st_size
     except OSError:
         return problems
-    if size > MAX_BYTES:
-        problems.append(f"larger than {MAX_BYTES // (1024 * 1024)} MB")
+    limit = MAX_SONG_BYTES if rel in OWN_SONGS else MAX_BYTES
+    if size > limit:
+        problems.append(f"larger than {limit // (1024 * 1024)} MB")
     with open(path, "rb") as fh:
         head = fh.read(16)
     for sig, what in SIGNATURES.items():

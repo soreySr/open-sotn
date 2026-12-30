@@ -1,12 +1,14 @@
 // Reading the converted sound files (kept apart from the mixer so the core
 // can be built without a file system, as for rooms).
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 
 #include "requiem/sound.h"
 #include "requiem/xa_audio.h"
+#include "ima_adpcm.h"
 
 namespace rq {
 namespace {
@@ -23,15 +25,19 @@ bool read_wav(const std::filesystem::path& p, std::vector<int16_t>& out, int* ra
   if (!f.read(d.data(), size)) return false;
   if (std::string(d.data(), 4) != "RIFF") return false;
   if (rate) *rate = int(uint32_t(uint8_t(d[24])) | uint32_t(uint8_t(d[25])) << 8 | uint32_t(uint8_t(d[26])) << 16);
-  // Find the data chunk (our files: 16-bit PCM after a 16-byte fmt chunk).
+  // The fmt chunk's fields, where every file of ours has it.
+  auto field = [&](size_t at) { return int(uint8_t(d[at])) | int(uint8_t(d[at + 1])) << 8; };
+  const int coding = field(20), channels = field(22), block = field(32);
+  // Find the data chunk: 16-bit PCM, or IMA ADPCM at a quarter of the size.
   size_t o = 12;
   while (o + 8 <= d.size()) {
     const uint32_t len = uint32_t(uint8_t(d[o + 4])) | uint32_t(uint8_t(d[o + 5])) << 8 |
                          uint32_t(uint8_t(d[o + 6])) << 16 | uint32_t(uint8_t(d[o + 7])) << 24;
     if (std::string(d.data() + o, 4) == "data") {
-      const size_t n = std::min<size_t>(len, d.size() - o - 8) / 2;
-      out.resize(n);
+      const size_t bytes = std::min<size_t>(len, d.size() - o - 8), n = bytes / 2;
       const auto* b = reinterpret_cast<const uint8_t*>(d.data() + o + 8);
+      if (coding == kWavImaAdpcm) return decode_ima_adpcm(b, bytes, channels, block, out);
+      out.resize(n);
       for (size_t i = 0; i < n; ++i) out[i] = int16_t(uint16_t(b[2 * i]) | uint16_t(b[2 * i + 1]) << 8);
       return true;
     }
@@ -149,21 +155,62 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
   return true;
 }
 
+namespace {
+
+// Ends a song at `until` seconds and has it go round from `from`. Its last
+// moments fade into the ones before `from`, so nothing clicks where it turns
+// back. Times that can't be are passed over: it goes round whole.
+void set_loop(MusicTrack& t, double from, double until) {
+  constexpr double kBlend = 0.045;  // seconds
+  const size_t frames = t.pcm.size() / 2, blend = size_t(kBlend * t.rate);
+  if (!(from >= 0) || !(until > from) || until * t.rate > double(frames)) return;
+  const size_t back = size_t(std::lround(from * t.rate)), end = std::min(frames, size_t(std::lround(until * t.rate)));
+  if (end < back + 2 * blend) return;
+  t.pcm.resize(2 * end);
+  t.back_to = back;
+  if (back < blend) return;  // nothing before it to fade into
+  for (size_t i = 0; i < blend; ++i) {
+    const double turn = double(i) / double(blend) * 1.5707963267948966;
+    for (size_t side = 0; side < 2; ++side) {
+      int16_t& out = t.pcm[2 * (end - blend + i) + side];
+      const double v = out * std::cos(turn) + t.pcm[2 * (back - blend + i) + side] * std::sin(turn);
+      out = int16_t(std::clamp(std::lround(v), -32768L, 32767L));
+    }
+  }
+}
+
+}  // namespace
+
 bool load_music_library(const std::string& music_dir, MusicLibrary& out, std::string& error) {
   std::ifstream f(std::filesystem::path(music_dir) / "music.txt");
   if (!f) { error = "no music.txt in " + music_dir; return false; }
   MusicLibrary lib;
-  lib.dir = music_dir;
   std::string line;
   while (std::getline(f, line)) {
     if (line.empty() || line[0] == '#') continue;
     std::istringstream in(line);
     int entry;
     MusicLibrary::Entry e;
-    if (in >> entry >> e.file >> e.volume >> e.then) lib.entries[entry] = e;
+    if (!(in >> entry >> e.file >> e.volume >> e.then)) continue;
+    if (!(in >> e.loop_from >> e.loop_until)) e.loop_from = e.loop_until = 0;
+    e.file = (std::filesystem::path(music_dir) / e.file).string();
+    lib.entries[entry] = e;
   }
   out = std::move(lib);
   return true;
+}
+
+bool load_music_library(const std::vector<std::string>& music_dirs, MusicLibrary& out, std::string& error) {
+  MusicLibrary all;
+  bool any = false;
+  for (const std::string& dir : music_dirs) {
+    MusicLibrary one;
+    if (!load_music_library(dir, one, error)) continue;
+    any = true;
+    for (auto& [entry, song] : one.entries) all.entries[entry] = std::move(song);
+  }
+  if (any) out = std::move(all);
+  return any;
 }
 
 bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicTrack& loop) {
@@ -173,7 +220,7 @@ bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicT
   auto read = [&](const MusicLibrary::Entry& e, MusicTrack& t) {
     t = MusicTrack{};
     t.volume = std::min(127, std::max(0, e.volume)) / 127.f * 0.8f;
-    const std::filesystem::path path = std::filesystem::path(lib.dir) / e.file;
+    const std::filesystem::path path = e.file;
     if (path.extension() == ".rqxa") {  // kept compressed by the importer: decode it now
       std::ifstream f(path, std::ios::binary | std::ios::ate);
       if (!f) return false;
@@ -193,6 +240,7 @@ bool load_music(const MusicLibrary& lib, int music_id, MusicTrack& first, MusicT
     return read_wav(path, t.pcm, &t.rate);
   };
   if (!read(it->second, first)) return false;
+  if (it->second.then == 0 && it->second.loop_until > 0) set_loop(first, it->second.loop_from, it->second.loop_until);
   loop = MusicTrack{};
   if (it->second.then == 1) {
     const auto next = lib.entries.find(entry + 1);

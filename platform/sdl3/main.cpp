@@ -572,10 +572,9 @@ int main(int argc, char** argv) {
     if (!media.sounds.empty() || !media.music.empty()) {
       const std::string& audio_dir = media.sounds;
       std::string sound_err;
-      const std::string& music_dir = media.music;
       std::string music_err;
-      if (!music_dir.empty() && load_music_library(music_dir, audio->music, music_err))
-        SDL_Log("music: %zu songs and lines from %s", audio->music.entries.size(), music_dir.c_str());
+      if (load_music_library(media.music, audio->music, music_err))
+        SDL_Log("music: %zu songs and lines from %zu packs", audio->music.entries.size(), media.music.size());
       else
         SDL_Log("no music (%s)", music_err.c_str());
       if ((!audio_dir.empty() && load_sound_library(audio_dir, audio->library, sound_err)) || !audio->music.empty()) {
