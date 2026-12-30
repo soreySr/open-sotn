@@ -17,6 +17,26 @@ From the owner's list. Importer unchanged.
 - **nch_12 looks like the castle's loading rooms** (all 48 are one design) by a new `room_edits` field, `look_from`:
   another room's tiles, drawn with its stage's pictures (`Room::art_stage`). Nothing of the disc's is in the pack.
 
+## Done 2026-12-30: the owner's Northern Channel list
+
+Importer unchanged: no new import. Run `python3 tools/northern_channel.py` and CMake again.
+
+- **Names**: the channel's enemies have titles (`enemies.json`); a definition without one gets
+  its id as words with capitals (`title_of` in `enemy.cpp`).
+- **The hurt sound in deep water** could go on for ever: a script's note left the voices of the
+  note before it sounding, and a looping one never ended. Each group has two channels, as on the
+  console, so `Mixer::key_on` ends what is on them first.
+- **The spout's jet** has its own pictures and sound (`docs/NORTHERN_CHANNEL.md`). Packs can now
+  bring sound effects (`"effects"`, `docs/CONTENT_PACKS.md`).
+- **The second sub-weapon** shows to the right of the first in the same holder, all of it
+  faded (`HUD_RESERVE`, `HUD_RESERVE_SHOWS` in `hud.h`).
+- **nch_01** has a roof but for the hole; its lower lantern hangs clear of the ledge; chains under
+  a ledge reach it. **nch_11**'s great gate is gone.
+- **The save room under the grate** (np3_22): on later visits the disc puts the loading rooms'
+  statues in it. The pack's `"objects_from"` gives it its first-visit twin's arch and carpet.
+
+Tests: `tests/channel_fixes_tests.cpp`, `tests/twin_emblem_tests.cpp`.
+
 ## Done 2026-12-30: the Northern Channel has a song of its own
 
 Asked for by the owner, whose song it is. Importer unchanged: no new import for this.
