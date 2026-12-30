@@ -3,6 +3,27 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: Alucard gets up quickly after a blow
+
+On top of `main` (f4c95d1). Importer unchanged: no new import for this. Asked for by the
+owner, whose Alucard now and then stayed crouched far too long after a hit. Written and
+tested without a disc; which of these paths he met isn't known.
+
+- Down from a blow he was safe for 12 frames, and getting up takes 11. Anything that
+  delayed the rise (the shield raised, a weapon thrown, a stand-in swing) let a foe still on him
+  strike him crouching: 31 frames more on his knees, and so on. `Player::hit_landing` now
+  lasts until he is up, after a crouching stagger too, and not while Down is held.
+- A throw or a guard begun as he rose put him back down each time. They find him on his
+  feet now, as a swing did already (`Player::finish_rising`).
+- A swing begun as he landed left him in the landing, which waits for its animation to end:
+  with the button held it never did. It is an ordinary crouching swing now.
+- Left alone he takes as long as before: 31 frames down and about 12 to rise.
+
+Test: `tests/crouch_after_hit_tests.cpp`, the old code fails it.
+
+To see with the disc: be hit in the air, or crouching, with an enemy close, while
+attacking, throwing or raising the shield. He should be up within a second.
+
 ## Done 2026-12-30: the Skull Lord's red pupil
 
 On top of `main` (f4c95d1). **Importer 65: a new disc import is needed.** Asked for by

@@ -335,6 +335,17 @@ void Player::start_crouch(int sub_state, fx keep_vx) {
   }
 }
 
+// An attack, a throw or a guard begun as he rises from a crouch finds him on
+// his feet, unless a low ceiling keeps him down. (Begun crouching, it would
+// put him back down each time.) So does one begun in the frame before, with
+// Down let go. (`stays_down`: held; a data swing swaps to standing by itself.)
+bool Player::finish_rising(bool stays_down) {
+  if (state != PlayerState::Crouch || low_ceiling) return false;
+  if (sub != sub::CROUCH_STAND_UP && (sub != sub::CROUCH_HOLD || stays_down)) return false;
+  start_stand(vx);
+  return true;
+}
+
 void Player::start_backdash() {
   set_state(PlayerState::Stand, sub::BACKDASH);
   set_speed_x(-phys::BACKDASH_SPEED);
@@ -809,7 +820,7 @@ void Player::step_hit(uint16_t held, const Room& room) {
       if (!contact.ground) start_ledge_fall();
       if (anim.timer < 0) {
         if (sub == sub::HIT_GROUND) start_stand(0);
-        else start_crouch(sub::CROUCH_HOLD, vx);
+        else { start_crouch(sub::CROUCH_HOLD, vx); hit_landing = true; }
       }
       break;
   }
@@ -1804,6 +1815,7 @@ void Player::step_unmorph_wolf(const Room& room) {
 void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Relics& relics) {
   if (input_lock_timer > 0) { --input_lock_timer; held = locked_buttons; pressed = 0; }
   else locked_buttons = 0;
+  const bool stays_down = held & BTN_DOWN;  // by his own choice (a crouching swing holds Down for him below)
   sound = 0;
   land_sound = 0;
   nodded = false;
@@ -1845,7 +1857,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
       start_data_swing(held, *oe, *ow, order.item, order.hand);
       started = obeyed = true;
     } else if (order.kind == Order::Pose && !hit_pending && can_swing()) {
-      started = strike_pose(order);
+      started = strike_pose(order, stays_down);
       obeyed = true;
     } else if (order.kind == Order::Warp && !hit_pending && can_swing()) {
       swing.active = false;
@@ -1890,6 +1902,7 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   // swing runs (a crouching swing keeps the crouch).
   const bool plain = ordered ? order.kind == Order::Swing && !obeyed : !data_swing && (pressed & BTN_ATTACK);
   if (plain && !swing.active && !hit_pending && can_swing() && !shield_in_hand(0)) {
+    finish_rising(stays_down);
     swing = Swing{};
     swing.active = true;
     swing.id = ++swing_count;
@@ -1906,15 +1919,20 @@ void Player::update(uint16_t held, uint16_t pressed, const Room& room, const Rel
   if (ledge_jump_timer > 0) --ledge_jump_timer;
   if (drop_through_timer > 0) --drop_through_timer;
   if (invincible_timer > 0) --invincible_timer;
-  // Held while the reaction lasts, and through the landing crouch a knockback
-  // ends in; the countdown starts once he is up. Without this the stand-in's
-  // few frames run out mid-landing, and a foe still touching him lands a
-  // second hit on a crouching Alucard, whose stagger keeps him crouched again.
+  // Held while the reaction lasts, and through the crouch it ends in (a
+  // landing's, or a crouching stagger's), a swing begun down there included;
+  // the countdown starts as he begins to rise, and doesn't run out before he
+  // is up. Without this a foe still touching him lands a second hit on a
+  // crouching Alucard, whose stagger keeps him crouched, again and again.
+  // Down held keeps him there by choice, and unprotected.
   // TODO(verify): the original's own post-hit invincibility (ALU_T_INVINCIBLE)
   // isn't set in its damage handler; find where, and its length.
-  if (hit_landing && !(state == PlayerState::Crouch && sub == sub::CROUCH_DIVE_LAND)) hit_landing = false;
-  if ((state == PlayerState::Hit || state == PlayerState::ArmorHit || hit_landing) && invincible_timer < phys::INVINCIBLE_AFTER_HIT)
-    invincible_timer = phys::INVINCIBLE_AFTER_HIT;
+  const bool rising = state == PlayerState::Crouch && sub == sub::CROUCH_STAND_UP && !low_ceiling;
+  if (hit_landing && !(state == PlayerState::Crouch && (sub == sub::CROUCH_DIVE_LAND ||
+                                                        ((sub == sub::CROUCH_HOLD || rising) && !stays_down))))
+    hit_landing = false;
+  if (state == PlayerState::Hit || state == PlayerState::ArmorHit || hit_landing)
+    invincible_timer = std::max(invincible_timer, rising ? 1 : phys::INVINCIBLE_AFTER_HIT);
 
   switch (state) {
     case PlayerState::Stand: case PlayerState::Walk: case PlayerState::Crouch: case PlayerState::Fall:
@@ -2597,13 +2615,16 @@ void Player::raise_dash_dust() {
 
 // Throwing something lets the rest of him carry on: only standing still (or,
 // for hand weapons, crouching) does he strike a pose, and not over a swing.
-bool Player::strike_pose(const Order& o) {
+bool Player::strike_pose(const Order& o, bool stays_down) {
   threw = true;
   if (swing_locked() || !anim.data) return false;
   int pose = -1;
+  finish_rising(stays_down);
   if (state == PlayerState::Stand) pose = o.anim + (contact.at_ledge ? 1 : 0);
   else if (state == PlayerState::Crouch && o.crouch_pose) pose = o.anim + 2;
   if (pose < 0 || !anim.data->has(Anim(pose))) return false;
+  // Landing, he strikes it once and then gets up, however fast he throws.
+  if (landing_crouch() && anim.anim != Anim::DiveLand && anim.anim != Anim::HardLand) return false;
   anim.set(Anim(pose));
   swing = Swing{};
   swing.active = swing.data = true;
@@ -2716,7 +2737,12 @@ void Player::start_data_swing(uint16_t held, const WeaponData::Equip& e, const W
       variant = 2 + ((held & (BTN_LEFT | BTN_RIGHT)) ? 1 : 0);
       // Rising out of the crouch: the standing swing instead, unless a low
       // ceiling keeps him down.
-      if (sub == sub::CROUCH_STAND_UP && !low_ceiling) { start_stand(vx); variant = contact.at_ledge ? 1 : 0; }
+      if (finish_rising(true)) variant = contact.at_ledge ? 1 : 0;
+      // The swing takes the landing's place (the original gives it a sub-step
+      // of its own): he rises as soon as it lets him. Left as a landing, which
+      // waits for its animation to end, he stayed down for as long as the
+      // button was held or pressed again.
+      if (landing_crouch()) sub = sub::CROUCH_HOLD;
       break;
     case PlayerState::Jump:
     case PlayerState::Fall:
@@ -2798,6 +2824,7 @@ void Player::update_guard(uint16_t held, uint16_t pressed, bool swing_started) {
     guard_hand = h;
     guard_started = true;
     const auto pose = [&](Anim a) { if (!anim.data || anim.data->has(a)) anim.set(a); };
+    finish_rising(held & BTN_DOWN);
     if (state == PlayerState::Stand) {
       vx = 0;
       pose(contact.at_ledge ? kGuardAtLedge : kGuard);

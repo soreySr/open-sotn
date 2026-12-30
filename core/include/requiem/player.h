@@ -446,9 +446,12 @@ struct Player {
   uint16_t prev_held = 0;
   bool turned = false;  // turned around this frame
   int invincible_timer = 0;
-  // Landing from a knockback: the landing crouch that follows is part of the
-  // hit's recovery, and stays protected like the reaction itself.
+  // Down from a blow: the crouch it ends in, until he is up again, is part
+  // of the hit's recovery, and stays protected like the reaction itself.
   bool hit_landing = false;
+  bool landing_crouch() const {
+    return state == PlayerState::Crouch && (sub == sub::CROUCH_DIVE_LAND || sub == sub::CROUCH_HARD_LAND);
+  }
   bool hit_pending = false;
   // Flung by a heavy blow (sub::HIT_FLUNG ...): frames left at the wall or
   // the ceiling he met; the edge of the world met in flight (the game's word
@@ -618,7 +621,7 @@ struct Player {
   // What is seen of him meanwhile: his shadow, dashing out and back.
   struct Shadow { bool on = false, left = false, solid = false; fx x = 0, y = 0; } shadow;
   bool start_throw(int anim_id);
-  bool strike_pose(const Order& o);
+  bool strike_pose(const Order& o, bool stays_down);
   // Death takes the gear (the original's scripted input 0x10000, its
   // player step 48): he reels in animation 0x33, held still, and when it has
   // played out cries "What?!" and stands again.
@@ -717,6 +720,7 @@ struct Player {
   void start_jump(uint16_t held, PlayerState frame_start);
   void start_ledge_fall();
   void start_crouch(int sub_state, fx keep_vx);
+  bool finish_rising(bool stays_down);
   void start_backdash();
   void start_double_jump();
   void start_high_jump(uint16_t held);
