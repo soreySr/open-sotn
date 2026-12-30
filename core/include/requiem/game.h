@@ -284,6 +284,7 @@ class Game {
   // `enemy`: a name the Faerie Scroll gives), with the frames it has left.
   struct Notice { std::string text; int timer = 0; bool enemy = false; };
   const Notice& notice() const { return notice_; }
+  const std::string& message_text() const { return message_box_.text; }  // the message box's words, empty when there is none
   int room_index() const { return room_index_; }
   int room_count() const { return int(world_.size()); }
   const Room& world_room(int i) const { return world_[size_t(i)]; }
@@ -907,10 +908,12 @@ private:
   RelicMessage relic_msg_;
   // A message box (the original's E_MESSAGE_BOX): a dark box w+8 by h+8
   // about (x, y) on the original's screen, a blue and a green edge sweeping
-  // across it over 8 frames, then its text for `frames` frames.
-  struct MessageBox { std::string text; int w = 0, h = 0, x = 0, y = 0, frames = 0, step = 0, timer = 0; };
+  // across it over 8 frames, then its text for `frames` frames. `passage`:
+  // the news of the Castle Entrance's open trapdoor (Game::tell_of_passage).
+  struct MessageBox { std::string text; int w = 0, h = 0, x = 0, y = 0, frames = 0, step = 0, timer = 0; bool passage = false; };
   MessageBox message_box_;
   void open_message_box(int which);
+  void tell_of_passage();
   void update_message_box();
   void draw_message_box(Framebuffer& fb) const;
   void update_relic_orbs();

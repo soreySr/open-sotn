@@ -88,7 +88,7 @@ Each folder is scanned for subfolders that contain a `pack.json`.
 | `rooms` | Folder of room files. Default `rooms`. |
 | `remove` | Ids of rooms from earlier packs to take out. |
 | `room_edits` | Changes to rooms already loaded: `{"room", "x", "y", "w", "h", "code", "picture"}` gives a box of tiles (in tiles; `w`, `h` default 1) one collision code and foreground picture (both default 0, empty), for example to cut an opening in an old room's wall without copying the room. `"pictures"` gives a picture for each tile instead (one string a row, four hex digits a tile), `"bg_pictures"` the same for the background. `"add_objects": [{"name", "x", "y", "params"}]` puts objects in the room, with or without a box of tiles. Applied after this pack's rooms load; a room that isn't loaded is passed over. |
-| `trapdoor_open` | `"soul_of_bat"`: the Castle Entrance's trapdoor (no3_00, np3_00) is plain floor from above, as in the original, until Alucard has the Soul of Bat; from then on it is open, whichever way he comes. `true`: it is open from the start. The last pack that sets it wins. |
+| `trapdoor_open` | `"soul_of_bat"`: the Castle Entrance's trapdoor (no3_00, np3_00) is plain floor from above, as in the original, until Alucard has the Soul of Bat; from then on it is open, whichever way he comes, and he is told so once, when he is next in the Outer Wall. `true`: it is open from the start. The last pack that sets it wins. |
 
 All paths are relative to the pack folder and must stay inside it.
 

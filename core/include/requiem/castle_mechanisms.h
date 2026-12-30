@@ -145,6 +145,7 @@ enum class UpperFlag : uint8_t {
   ChapelShortcut,   // NO2_TO_DAI_SHORTCUT: the statue between Olrox's Quarters and the chapel is broken (chapel_shortcut.cpp)
   LaterEntrance,    // he has come back to the Castle Entrance (np3), so its earlier self (no3) is behind him (Game::entrance_now)
   LibraryName,      // LIB's STAGE_FLAG: the Long Library's name has been shown
+  PassageTold,      // he has been told that the Entrance's trapdoor is open (not the original's: Game::tell_of_passage)
 };
 
 struct CastleFlags {

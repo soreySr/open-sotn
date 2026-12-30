@@ -1813,7 +1813,7 @@ void Game::start_room_scenery() {
   else loaded_quiet_ = false;
   coffin_.reset();  // spent only until the room is entered again
   if (room_.id == dream::BEDROOM) start_bedroom_coffin();
-  message_box_ = MessageBox{};
+  if (!message_box_.passage) message_box_ = MessageBox{};  // (that news isn't about the room: it goes with him)
   relic_sparkles_.clear();  // a relic's sparkles stay in its room
   zombie_spawner_ = ZombieSpawner{};
   merman_spawner_ = -1;
@@ -2992,12 +2992,44 @@ void Game::open_message_box(int which) {
   message_box_ = b;
 }
 
+// The owner's own addition (Dec 30 2026): where a pack has the Castle
+// Entrance's trapdoor wait for the Soul of Bat, he is told that it is open,
+// once, when he is next in the Outer Wall with the relic: on his way back from
+// the Long Library, where it lies. It counts as told once it has been up for
+// its whole time, so what cuts it short only puts it off. It keeps off
+// whatever else has that part of the picture (the area's name, a relic's own
+// words, the mist door's) and waits for scenes, the boss and the coffin.
+void Game::tell_of_passage() {
+  if (message_box_.passage && (dying_ || stage_name_.active() || relic_msg_.step)) message_box_ = MessageBox{};
+  if (message_box_.step || castle_flags_.has(UpperFlag::PassageTold)) return;
+  if (!mechanisms_.trapdoor_for_bat || !relics_.has(kSoulOfBat)) return;
+  if (room_.stage != "no1" || room_.loading_room || room_.save_room) return;
+  if (dying_ || dop_.active || led_by_scene() || stage_name_.active() || relic_msg_.step) return;
+  if (stage_name_state() == 0 && std::any_of(room_.objects.begin(), room_.objects.end(),
+                                             [](const Room::Object& o) { return o.name == "stage_name_popup"; }))
+    return;  // the area's name is still to come in this room
+  MessageBox b;
+  b.text = "A passage opened\nat the castle entrance.";
+  b.w = 172;  // its longer line
+  b.h = 20;
+  b.x = 0x80;
+  b.y = 0xB0;
+  b.frames = 0x100;
+  b.step = 1;
+  b.passage = true;
+  message_box_ = b;
+}
+
 void Game::update_message_box() {
+  tell_of_passage();
   MessageBox& b = message_box_;
   if (!b.step) return;
   ++b.timer;
   if (b.step == 1 && b.timer == 8) { b.step = 2; b.timer = 0; }
-  else if (b.step == 2 && b.timer > b.frames) b = MessageBox{};
+  else if (b.step == 2 && b.timer > b.frames) {
+    if (b.passage) castle_flags_.set(UpperFlag::PassageTold);
+    b = MessageBox{};
+  }
 }
 
 // The box: its two edges start as lines at its top (blue) and bottom

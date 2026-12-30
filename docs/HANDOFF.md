@@ -3,6 +3,22 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: "A passage opened at the castle entrance."
+
+On top of `main` (a2a37b9). Importer unchanged (66): no new import for this. The owner's own
+addition, not the original's. Written and tested without a disc.
+
+- What opens: the Entrance's trapdoor, by the Northern Channel pack's `"trapdoor_open":
+  "soul_of_bat"`. Only with that rule and the relic is the message shown (`Game::tell_of_passage`).
+- When: he is in the Outer Wall (`no1`) with the relic, wherever he came from; not in its
+  corridors or save rooms. It waits for scenes, the Doppelganger, the area's name and other boxes.
+- The box is the cavern bridge's (`MessageBox`), the owner's choice over the relics' blue one; two
+  lines, 256 frames. It goes on into the next room.
+- Once a game: `UpperFlag::PassageTold`, set when it has been up for its whole time. Older
+  saves read as not told. State hashes change from there on in a game with the relic.
+
+Test: `tests/passage_told_tests.cpp`. To see with the disc: the two lines in the menu's font.
+
 ## Done 2026-12-30: the eight fixes below in one version
 
 The next eight entries were each written alone on top of `main` (79eb8e7) and joined here.
