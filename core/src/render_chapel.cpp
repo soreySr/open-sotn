@@ -43,7 +43,6 @@ constexpr int kNearest = 0x1C0;     // the first row's distance
 constexpr int kLandPalette = 0xC5, kCloudPalette = 0xC0;
 constexpr int kBellPalette = 0x75, kRopePalette = 0x76;
 constexpr int kWallPalette = 0x74, kFarWallPalette = 0xC8;
-constexpr int kWallStrip = 34;  // the near wall's strip starts this far across its page
 // Per plane, how far it slides each frame across and toward the viewer.
 constexpr int kDrift[3][2] = {{1, 5}, {2, 3}, {0, 5}};
 
@@ -259,35 +258,87 @@ void draw_chapel_bell(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y)
   piece("bell", kBellPalette, {50, 0, 50, 0}, {26, 26, 128, 128}, {0, 47, 0, 47}, {0, 0, 96, 96}, brass);
 }
 
-// The chapel's pictures only. The near castle wall: two panels running out
-// from x (left, or right for parameter 1), the second narrower, from one
-// strip of the stage's page (its columns read backward, shifted by the
-// parameter). The far wall: rows (the low nibble) of three 61 px squares
-// running right, or left for 0x100. The staircase's shade: a flat brown
-// wedge fixed on the screen whose top follows Alucard while he is high up.
-void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y) {
+namespace {
+
+// The outside of a hall beside a tower, a run of panels of one kind.
+struct HallRun {
+  int from, end, way;  // where it starts, where the original's panels end, and which way it runs (1 or -1)
+  int top, bottom;
+};
+HallRun hall_run(bool near_wall, int x, int y, int params) {
+  if (near_wall) return {x, params ? x + 144 : x - 144, params ? 1 : -1, y, y + 96};
+  const int way = (params & 0x100) ? -1 : 1;
+  return {x, x + way * 3 * 61, way, y, y + (params & 0xF) * 61};
+}
+
+// Whether the room's own tiles show anything in column tx of the run's rows.
+bool tiles_there(const Room& room, int tx, const HallRun& h) {
+  const auto shows = [&](const std::vector<uint16_t>& ids, int w, int rows) {
+    if (ids.empty() || tx >= w) return false;
+    for (int ty = std::max(h.top, 0) / 16; ty <= (h.bottom - 1) / 16 && ty < rows; ++ty)
+      if (const uint32_t* t = room.tiles->tile(ids[size_t(ty) * size_t(w) + size_t(tx)]); t && std::any_of(t, t + 256, [](uint32_t c) { return c >> 24; }))
+        return true;
+    return false;
+  };
+  if (!room.tiles) return false;
+  return shows(room.fg, room.width, room.height) || (room.bg_scroll_mode == 1 && shows(room.bg, room.bg_width, room.bg_height));
+}
+
+// How far such a run goes. The original's panels reach past its own screen's
+// side and no farther; a wider picture sees their end, in mid-air. There the
+// hall goes on, up to the room's next tiles (another tower), the panels that
+// come from there, or the room's end. An end well inside the original's
+// screen is one it shows, and stays.
+int hall_end(const Room* room, const HallRun& h, bool near_wall, int cam_x) {
+  constexpr int kShown = 32;  // he comes in past the tower's edge by less
+  const int screen = cam_x + g_screen_off;
+  if (!room || (h.way > 0 ? screen + ORIGINAL_SCREEN_W - h.end : h.end - screen) > kShown) return h.end;
+  int stop = h.way > 0 ? room->pixel_width() : 0;
+  for (const Room::Object& o : room->objects) {
+    if (o.name != (near_wall ? "castle_wall_1" : "castle_wall_2")) continue;
+    const HallRun other = hall_run(near_wall, o.x, o.y, o.params);
+    if (other.way == h.way || other.top >= h.bottom || other.bottom <= h.top || (other.from - h.from) * h.way <= 0) continue;
+    if (h.way < 0) return h.end;  // the one that runs right fills what is between
+    stop = std::min(stop, other.end);
+  }
+  for (int tx = (h.way > 0 ? h.end : h.end - 1) >> 4; tx >= 0 && tx < room->width; tx += h.way)
+    if (tiles_there(*room, tx, h)) {
+      stop = h.way > 0 ? std::min(stop, tx * 16) : std::max(stop, tx * 16 + 16);
+      break;
+    }
+  return h.way > 0 ? std::max(stop, h.end) : std::min(stop, h.end);
+}
+
+}  // namespace
+
+// The chapel's pictures only. The near castle wall: panels running out from x
+// (left, or right for parameter 1), 80 px and then 64, from one strip of the
+// stage's page whose picture comes again every 64 px; either way its columns
+// 1 to 80, the last one outermost first. The far wall: rows (the low nibble)
+// of 61 px squares running right, or left for 0x100. The original has two
+// panels of the one and three squares a row of the other; see hall_end. The
+// staircase's shade: a flat brown wedge fixed on the screen whose top follows
+// Alucard while he is high up. room: the one drawn.
+void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, const Room* room, int cam_x, int cam_y) {
   const int x = fx_floor(m.x), y = fx_floor(m.y);
   const uint32_t stone = rgb(90, 90, 110);
-  if (m.kind == Mechanism::Kind::ChWall1) {
-    const bool right = m.params != 0;
-    int from = x;
-    for (int k = 0; k < 2; ++k) {
-      const int width = 80 - 16 * k, u0 = 115 - 16 * k - m.params - kWallStrip, u1 = u0 - width;
-      const int to = right ? from + width : from - width;
-      draw_stage_quad(fb, "castle_wall_1", kWallPalette, {from, to, from, to}, {y, y, y + 96, y + 96}, {u0, u1, u0, u1},
-                      {0, 0, 96, 96}, stone, cam_x, cam_y);
+  if (m.kind == Mechanism::Kind::ChWall1 || m.kind == Mechanism::Kind::ChWall2) {
+    const bool near_wall = m.kind == Mechanism::Kind::ChWall1;
+    const HallRun h = hall_run(near_wall, x, y, m.params);
+    const int end = hall_end(room, h, near_wall, cam_x);
+    const int rows = near_wall ? 1 : m.params & 0xF, high = near_wall ? 96 : 61;
+    for (int from = h.from; (end - from) * h.way > 0;) {
+      const int whole = !near_wall ? 61 : from == h.from ? 80 : 64;
+      const int width = std::min(whole, (end - from) * h.way), to = from + h.way * width;
+      const int u0 = near_wall ? whole + 1 : 0, u1 = near_wall ? u0 - width : width;
+      if (std::max(from, to) > cam_x && std::min(from, to) < cam_x + fb.width())
+        for (int r = 0; r < rows; ++r) {
+          const int t = y + r * high, b = t + high;
+          draw_stage_quad(fb, near_wall ? "castle_wall_1" : "castle_wall_2", near_wall ? kWallPalette : kFarWallPalette,
+                          {from, to, from, to}, {t, t, b, b}, {u0, u1, u0, u1}, {0, 0, high, high}, stone, cam_x, cam_y);
+        }
       from = to;
     }
-    return;
-  }
-  if (m.kind == Mechanism::Kind::ChWall2) {
-    const int rows = m.params & 0xF, way = (m.params & 0x100) ? -1 : 1;
-    for (int r = 0; r < rows; ++r)
-      for (int k = 0; k < 3; ++k) {
-        const int a = x + way * k * 61, b = a + way * 61, t = y + r * 61;
-        draw_stage_quad(fb, "castle_wall_2", kFarWallPalette, {a, b, a, b}, {t, t, t + 61, t + 61}, {0, 61, 0, 61},
-                        {0, 0, 61, 61}, stone, cam_x, cam_y);
-      }
     return;
   }
   // The shade, in the original's screen px (centred in a wider view).

@@ -2008,6 +2008,7 @@ void draw_tiles_at_lever_foot(Framebuffer& fb, const Room& room, const Tileset& 
 }
 
 // The mechanisms with priority in [z0, z1).
+const Room* g_drawn_room = nullptr;  // while a room's picture is drawn
 void draw_twin_blocks(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1);
 void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
   draw_twin_blocks(fb, cam_x, cam_y, z0, z1);
@@ -2051,7 +2052,7 @@ void draw_mechanisms(Framebuffer& fb, int cam_x, int cam_y, int z0, int z1) {
       continue;
     }
     if (m.kind >= Mechanism::Kind::ChWall1 && m.kind <= Mechanism::Kind::ChStairShade) {
-      draw_chapel_scenery(fb, m, cam_x, cam_y);
+      draw_chapel_scenery(fb, m, g_drawn_room, cam_x, cam_y);
       continue;
     }
     if (m.kind == Mechanism::Kind::CtWater) {  // the Clock Tower's pools: blue, half see-through
@@ -4038,6 +4039,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     for (; i < order.size(); ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
   };
   if (room.has_art() && !show_collision) {
+    g_drawn_room = &room;
     g_sky_flashes = sky_flashes;
     draw_room_art(fb, room, cam_x, cam_y, lightning_lit, object_slots, props, blocks, stage_sprites);
     g_hero_deep = nullptr;
@@ -4062,6 +4064,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     draw_mechanisms(fb, cam_x, cam_y, 0x100, 0x10000);
     draw_quarters(fb, g_mechs, cam_x, cam_y, 0x100, 0x10000);
     draw_times().figures = since(began) - draw_times().room;
+    g_drawn_room = nullptr;
     return;
   }
   if (room.backdrop.empty()) draw_background(fb, cam_x, cam_y);

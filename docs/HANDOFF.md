@@ -3,6 +3,25 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the outsides of the halls beside the chapel's towers
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
+the owner, with two pictures. Written and tested without a disc.
+
+- The Royal Chapel's `castle_wall_1` and `castle_wall_2` objects are the outside of the hall
+  or building a tower's door leads to. The original's panels end 144 and 183 px out, past the
+  side of its own screen; a wider picture saw them end in mid-air. They go on now, in the same
+  picture, to the picture's side (`hall_end`, `render_chapel.cpp`), but not over the room's
+  own tiles or panels that come the other way. An end the original's screen shows stays.
+- The dark line down the wall right of a tower: its picture was read one column off there.
+- Not known without a disc: where `castle_wall_2` stands. The stepped stone under a hall is
+  the room's own tiles, alike on both sides of the tower, and is left as it is.
+
+Test: `tests/hall_outside_tests.cpp`, the old code fails it.
+
+To see with the disc: every tower door, left and right. The rooms:
+`grep -l castle_wall_ CACHE/packs/*/rooms/*.json`.
+
 ## Done 2026-12-30: the eleven fixes below in one version
 
 The next eleven entries were each written alone on top of `main` (f4c95d1) and joined here.
