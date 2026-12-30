@@ -165,9 +165,20 @@ void draw_mound(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 
 // See render_quad.h.
 void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], int blend, uint32_t flat) {
+  // Which side of the line from one corner to another a point lies on. The
+  // line is always taken the same way round, so whichever triangle or quad
+  // shares it gets the same number to the last bit: a pixel right on it can't
+  // round to the far side for both and be left out (a line of dots).
+  const auto side = [](const Corner& from, const Corner& to, double x, double y) {
+    const bool turned = to.x < from.x || (to.x == from.x && to.y < from.y);
+    const Corner &s = turned ? to : from, &e = turned ? from : to;
+    const double d = (e.x - s.x) * (y - s.y) - (e.y - s.y) * (x - s.x);
+    return turned ? -d : d;
+  };
   auto tri = [&](int a, int b, int c, bool seam) {  // seam: the edge a-c is another triangle's already
     const double area = (q[b].x - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (q[b].y - q[a].y);
     if (area == 0) return;
+    const double way = area < 0 ? -1 : 1;
     const int x0 = std::max(0, int(std::floor(std::min({q[a].x, q[b].x, q[c].x}))));
     const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({q[a].x, q[b].x, q[c].x}))));
     const int y0 = std::max(0, int(std::floor(std::min({q[a].y, q[b].y, q[c].y}))));
@@ -175,13 +186,15 @@ void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], i
     for (int y = y0; y <= y1; ++y)
       for (int x = x0; x <= x1; ++x) {
         const double cx = x + 0.5, cy = y + 0.5;
+        const double by_b = way * side(q[c], q[a], cx, cy);
+        if (by_b < 0 || (seam && by_b == 0) || way * side(q[b], q[c], cx, cy) < 0 || way * side(q[a], q[b], cx, cy) < 0) continue;
         const double wb = ((cx - q[a].x) * (q[c].y - q[a].y) - (q[c].x - q[a].x) * (cy - q[a].y)) / area;
         const double wc = ((q[b].x - q[a].x) * (cy - q[a].y) - (cx - q[a].x) * (q[b].y - q[a].y)) / area;
         const double wa = 1 - wb - wc;
-        if (wa < 0 || wb < 0 || wc < 0 || (seam && wb == 0)) continue;
-        const int sr = int(wa * q[a].r + wb * q[b].r + wc * q[c].r);
-        const int sg = int(wa * q[a].g + wb * q[b].g + wc * q[c].g);
-        const int sb = int(wa * q[a].b + wb * q[b].b + wc * q[c].b);
+        constexpr double kHair = 1e-6;  // an even shade stays itself all over, not one less here and there
+        const int sr = int(wa * q[a].r + wb * q[b].r + wc * q[c].r + kHair);
+        const int sg = int(wa * q[a].g + wb * q[b].g + wc * q[c].g + kHair);
+        const int sb = int(wa * q[a].b + wb * q[b].b + wc * q[c].b + kHair);
         int r = sr, g = sg, bl = sb;
         if (pic) {
           const int tu = std::clamp(int(wa * q[a].u + wb * q[b].u + wc * q[c].u), 0, pic->width() - 1);

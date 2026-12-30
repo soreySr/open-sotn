@@ -3,6 +3,23 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: no dotted line in the spyglass's view
+
+On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for by
+the owner, with a picture from the phone. Written and tested without a disc.
+
+- The line was the seam between the two triangles of the eyepiece's light. `shade_quad`
+  (`render_lesser_demon.cpp`) told the inside of a triangle by three shares that should
+  add up to one; right on the seam, rounding put every third pixel outside both halves.
+  It asks which side of each edge a pixel is on instead, the same way for all who share
+  that edge. Everything else drawn with `shade_quad` gains by it too.
+- An even shade came out a step darker at some pixels, faint specks: also rounding, gone.
+
+Test: `tests/spyglass_tests.cpp`, which the old code fails.
+
+To see with the disc: look through the spyglass at the foot of the Outer Wall, from the
+light coming up to the shutter closing.
+
 ## Done 2026-12-30: behind the floor on the Outer Wall's hidden lift
 
 On top of `main` (f4c95d1). Importer unchanged (64): no new import. Asked for by the
