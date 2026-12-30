@@ -852,10 +852,7 @@ void arc_segment(Enemy& e, EnemyContext& c, size_t k) {
       const int tx = px(e) + (e.flip ? along : -along);
       const int ty = py(e) + (c.rnd() & 3) * 8 - 12;
       const int want = iatan2(-(ty - (a[AY1] >> 16)), tx - (a[AX1] >> 16));
-      int d = int16_t(want - a[ATURN]);
-      if (d > 0x800) d = 0x1000 - d;
-      if (d < -0x800) d = 0x1000 + d;
-      a[ASTEER] = d / 5;
+      a[ASTEER] = turn_between(a[ATURN], want) / 5;
     }
     a[AWAIT] = 1;
     a[ASTATE] = 1;

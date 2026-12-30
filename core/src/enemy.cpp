@@ -1052,6 +1052,17 @@ void update_explosion(Enemy& e) {
   if (e.params > 4) e.params = 0;  // five kinds: small, fire, several, big, one frame of 0x43
   e.vy = kExplosionVy[e.params];
 }
+// A piece flung off a body bursts: from here on it is a small explosion, and
+// nothing of the piece is left on it. Its last picture above all: the
+// explosion's set has another under the same number, which showed for a frame.
+void burst_into_flame(Enemy& e) {
+  e.kind = EnemyKind::Explosion;
+  e.params = e.step = 0;
+  e.frame = e.pose = e.pose_timer = 0;
+  e.palette = 0;
+  e.rotate = 0;
+  update_explosion(e);
+}
 
 constexpr fx kVariantVy[] = {FX(4.0 / 128), FX(20.0 / 128), FX(36.0 / 128), FX(56.0 / 128), FX(112.0 / 128), FX(144.0 / 128)};
 const GameTable<int> kVariantSize("enemy.variant_size", 8);
@@ -2860,17 +2871,12 @@ void update_dhuron_piece(Enemy& e, EnemyContext& c) {
     e.step = 1;
     return;
   }
+  if (e.life <= 0) return burst_into_flame(e);
   move(e);
   e.vy += FX(2.5 / 16);
   e.rotate += kDhuronPieces[k + 4];
-  if (--e.life <= 0) {  // it bursts
+  if (--e.life <= 0) {  // it bursts: heard now, seen from the next frame on
     c.sfx_at(sfx::SMALL_FLAME_IGNITE, px(e) - c.cam_x, py(e) - c.cam_y);
-    e.kind = EnemyKind::Explosion;
-    e.params = 0;
-    e.step = 0;
-    e.palette = 0;
-    e.rotate = 0;
-    e.pose = e.pose_timer = 0;
     return;
   }
   if (e.params == 6) {  // the head bounces off the floor
@@ -2916,10 +2922,7 @@ void update_dhuron_bolt(Enemy& e, EnemyContext& c) {
       const bool near = std::abs(dx) < 0x40 && std::abs(dy) < 0x40;
       if (!e.timer) {
         e.timer = near ? 2 : 4;
-        int d = iatan2(-dy, dx) - e.turn;
-        if (d > 0x800) d = 0x1000 - d;
-        if (d < -0x800) d += 0x1000;
-        e.spin = near ? d / 2 : d / 4;
+        e.spin = turn_between(e.turn, iatan2(-dy, dx)) / (near ? 2 : 4);
       }
       int a = e.turn + e.spin;
       if (!near) a += 0x180 - ((c.rnd() & 3) << 8);
@@ -8588,14 +8591,7 @@ void update_bone_part(Enemy& e, EnemyContext& c) {
     move(e);
     return;
   }
-  // It becomes a small explosion.
-  e.kind = EnemyKind::Explosion;
-  e.params = 0;
-  e.step = 0;
-  e.palette = 0;
-  e.rotate = 0;
-  e.pose = e.pose_timer = 0;
-  update_explosion(e);
+  burst_into_flame(e);
 }
 
 // ---------------------------------------------------------------------------

@@ -2767,43 +2767,18 @@ void draw_dhuron_bolt(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     draw_sprite(pic, g_sprite_bank->palettes, *set, 1, 0, 0, d);
   }
   const size_t edges = e.path.size() / 4;
+  const int lit = have ? 0x50 : 0x80;
   for (size_t i = 1; i < edges; ++i) {
     const int* a = e.path.data() + (i - 1) * 4;
     const int* b = e.path.data() + i * 4;
-    // Corners: the last edge's two ends, then this edge's.
-    const double qx[4] = {double(a[0] - cam_x), double(a[2] - cam_x), double(b[0] - cam_x), double(b[2] - cam_x)};
-    const double qy[4] = {double(a[1] - cam_y), double(a[3] - cam_y), double(b[1] - cam_y), double(b[3] - cam_y)};
     const int u0 = int(i % 6) * 16;
-    const int qu[4] = {u0, u0, u0 + 16, u0 + 16}, qv[4] = {16, 0, 16, 0};
-    auto tri = [&](int p0, int p1, int p2) {
-      const double area = (qx[p1] - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (qy[p1] - qy[p0]);
-      if (area == 0) return;
-      const int x0 = std::max(0, int(std::floor(std::min({qx[p0], qx[p1], qx[p2]}))));
-      const int x1 = std::min(fb.width() - 1, int(std::ceil(std::max({qx[p0], qx[p1], qx[p2]}))));
-      const int y0 = std::max(0, int(std::floor(std::min({qy[p0], qy[p1], qy[p2]}))));
-      const int y1 = std::min(fb.height() - 1, int(std::ceil(std::max({qy[p0], qy[p1], qy[p2]}))));
-      for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x) {
-          const double cx = x + 0.5, cy = y + 0.5;
-          const double w1 = ((cx - qx[p0]) * (qy[p2] - qy[p0]) - (qx[p2] - qx[p0]) * (cy - qy[p0])) / area;
-          const double w2 = ((qx[p1] - qx[p0]) * (cy - qy[p0]) - (cx - qx[p0]) * (qy[p1] - qy[p0])) / area;
-          const double w0 = 1 - w1 - w2;
-          if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-          uint32_t c = rgb(70, 90, 160);
-          if (have) {
-            const int tu = std::clamp(int(w0 * qu[p0] + w1 * qu[p1] + w2 * qu[p2]), 0, pic.width() - 1);
-            const int tv = std::clamp(int(w0 * qv[p0] + w1 * qv[p1] + w2 * qv[p2]), 0, pic.height() - 1);
-            c = pic.get(tu, tv);
-            if (!(c >> 24)) continue;
-            c = rgb(uint8_t(red(c) * 0x50 / 0x80), uint8_t(green(c) * 0x50 / 0x80), uint8_t(blue(c) * 0x50 / 0x80));
-          }
-          const uint32_t was = fb.get(x, y);
-          fb.put(x, y, rgb(uint8_t(std::min(255, red(was) + red(c))), uint8_t(std::min(255, green(was) + green(c))),
-                           uint8_t(std::min(255, blue(was) + blue(c)))));
-        }
+    const auto corner = [&](int x, int y, int u, int v) {
+      return Corner{double(x - cam_x), double(y - cam_y), u, v, lit, lit, lit};
     };
-    tri(0, 1, 2);
-    tri(1, 3, 2);
+    // The last edge's two ends, then this edge's.
+    const Corner q[4] = {corner(a[0], a[1], u0, 16), corner(a[2], a[3], u0, 0), corner(b[0], b[1], u0 + 16, 16),
+                         corner(b[2], b[3], u0 + 16, 0)};
+    shade_quad(fb, have ? &pic : nullptr, q, QUAD_ADD, rgb(70, 90, 160));
   }
 }
 

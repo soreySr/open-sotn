@@ -1363,6 +1363,7 @@ void piece(Enemy& e, EnemyContext& c) {
       e.scale_y = --e.scale_x;
       if (--e.timer) break;
       e.anim_set = 5;
+      e.frame = 0;  // (the piece's own number is another picture there)
       e.palette = ALONE | 0x170;
       e.blend = blend_mode::ADD;
       e.opacity = 0x30;

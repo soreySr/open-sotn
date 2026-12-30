@@ -59,6 +59,11 @@ constexpr int iatan2(int y, int x) {
   return t & 0xFFF;
 }
 
+// How far to turn from one heading to another, the short way round: -0x800
+// to 0x7FF. (iatan2 counts from 0 to a full turn, the console's from half a
+// turn back to half a turn on, so a plain difference can be the long way.)
+constexpr int turn_between(int from, int to) { return ((to - from + 0x800) & 0xFFF) - 0x800; }
+
 constexpr int64_t isqrt(int64_t v) {
   if (v <= 0) return 0;
   int64_t r = 0, bit = int64_t(1) << 62;

@@ -27,6 +27,36 @@ Tests: `tests/ectoplasm_tests.cpp`, which the old code fails.
 To see with the disc: in the Long Library, walk past one: it stays circling where it
 is, and can be reached and struck. The one the Lesser Demon calls up stays where it
 came out.
+## Done 2026-12-30: the Dhuron's lightning and the flames it ends in
+
+Branch `claude/dhuron-flame-c209on`, on top of `main` (759a866). Importer unchanged
+(63): no new import. Asked for by the owner, who saw its flame and explosion glitch.
+Written and tested without a disc.
+
+- **The flames.** Beaten, it falls into seven pieces that each turn into a small
+  explosion. On the frame a piece turned, it was drawn upright in palette 0, and on the
+  next as whatever the explosion's set has under the piece's number: two wrong pictures
+  for each piece. Now a piece keeps its look to its last frame and `burst_into_flame`
+  (`enemy.cpp`) leaves nothing of it. Each flame starts on the same frame as before.
+- **The lightning** it calls into its sword. `iatan2` counts from 0 to a full turn, but
+  the turn toward the sword was worked out as if from half a turn back to half a turn on,
+  so a bolt that had passed its mark could turn away from it and curl about. It turns the
+  short way now (`turn_between`, `trig.h`; the agunea's bolt already did). The dots where
+  its triangles meet were added in twice, a bright line across each piece; it is drawn
+  with `shade_quad` now, which draws each once.
+- **Others with the same faults**: a beaten Bone Scimitar's bones
+  (`update_bone_part`) and the Discus's pieces as they flare (one wrong picture each), and
+  the threads of lightning about the Lesser Demon's blast when it flies right.
+- Not changed: `draw_pic_quad` (`render.cpp`) still adds the dots on its seam twice.
+
+Fewer random numbers are drawn by a bolt that doesn't curl, so the state hash of a run
+in which a Dhuron calls lightning, or the demon blasts to the right, changes.
+
+Tests: `tests/dhuron_tests.cpp`; the old code fails all four.
+
+To see with the disc: beat a Dhuron in the Long Library, facing it both ways; each piece
+goes up in a clean flame. Let one call its lightning (stay over 80 px off): it comes down
+to the sword, and the glow rises off it.
 
 ## Done 2026-12-30: the ending never reads a closed game's lights
 
