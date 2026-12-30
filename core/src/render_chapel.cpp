@@ -153,6 +153,32 @@ Framebuffer part_picture(const SpriteSet::Part& p, int palette) {
   return pic;
 }
 
+}  // namespace
+
+void draw_stretched_picture(Framebuffer& fb, int set_number, int frame, int palette, const int (&x)[4], const int (&y)[4],
+                            uint32_t flat, int cam_x, int cam_y) {
+  const SpriteSet* set = stage_overlay_set(set_number);
+  if (!set || !set->has_frame(frame)) {
+    draw_picture_quad(fb, nullptr, x, y, {0, 1, 0, 1}, {0, 0, 1, 1}, flat, cam_x, cam_y);
+    return;
+  }
+  const Framebuffer pic = part_picture(set->frames[size_t(frame)][0], palette);
+  const int w = pic.width(), h = pic.height();
+  draw_picture_quad(fb, &pic, x, y, {0, w, 0, w}, {0, 0, h, h}, flat, cam_x, cam_y);
+}
+
+void draw_embers(Framebuffer& fb, const std::vector<int>& at, int lost, int cam_x, int cam_y) {
+  const int r = std::max(0, 224 - lost), g = std::max(0, 160 - lost), b = std::max(0, 136 - lost);
+  for (size_t i = 0; i + 3 <= at.size(); i += 3) {
+    const int sx = at[i] - cam_x, sy = at[i + 1] - cam_y;
+    if (sx < 0 || sy < 0 || sx >= fb.width() || sy >= fb.height()) continue;
+    const uint32_t was = fb.get(sx, sy);
+    fb.put(sx, sy, rgb(std::min(255, red(was) + r), std::min(255, green(was) + g), std::min(255, blue(was) + b)));
+  }
+}
+
+namespace {
+
 // A Bone Pillar's breath: its picture stretched along a slant away from the
 // skull, up and right from the upper one, down and left from the lower. The
 // flame has a set to itself (the pillar's own, 5, has the skulls in the frames
@@ -166,26 +192,7 @@ void draw_breath(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     x[k] = fx_floor(e.x) + (e.flip ? kUpX[k] : kDownX[k]);
     y[k] = fx_floor(e.y) + (e.flip ? kUpY[k] : kDownY[k]);
   }
-  const SpriteSet* set = stage_overlay_set(kBreathSet);
-  if (!set || !set->has_frame(e.frame)) {
-    draw_picture_quad(fb, nullptr, x, y, {0, 1, 0, 1}, {0, 0, 1, 1}, rgb(230, 120, 40), cam_x, cam_y);
-    return;
-  }
-  const SpriteSet::Part& part = set->frames[size_t(e.frame)][0];
-  const Framebuffer pic = part_picture(part, e.pal2);
-  const int w = pic.width(), h = pic.height();
-  draw_picture_quad(fb, &pic, x, y, {0, w, 0, w}, {0, 0, h, h}, rgb(230, 120, 40), cam_x, cam_y);
-}
-
-// Its sparks: single points added in, dimming.
-void draw_sparks(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
-  const int r = std::max(0, 224 - e.life), g = std::max(0, 160 - e.life), b = std::max(0, 136 - e.life);
-  for (size_t i = 0; i + 3 <= e.path.size(); i += 3) {
-    const int sx = e.path[i] - cam_x, sy = e.path[i + 1] - cam_y;
-    if (sx < 0 || sy < 0 || sx >= fb.width() || sy >= fb.height()) continue;
-    const uint32_t was = fb.get(sx, sy);
-    fb.put(sx, sy, rgb(std::min(255, red(was) + r), std::min(255, green(was) + g), std::min(255, blue(was) + b)));
-  }
+  draw_stretched_picture(fb, kBreathSet, e.frame, e.pal2, x, y, rgb(230, 120, 40), cam_x, cam_y);
 }
 
 // The ring of spikes behind a pillar's ball, 32 px across.
@@ -456,7 +463,7 @@ void draw_confessional_curtains(Framebuffer& fb, const std::vector<const Enemy*>
 bool draw_chapel_special(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   switch (e.kind) {
     case EnemyKind::BonePillarFire:
-      if (e.step >= 2) draw_sparks(fb, e, cam_x, cam_y);
+      if (e.step >= 3) draw_embers(fb, e.path, e.life, cam_x, cam_y);  // (its last picture stays the frame between)
       else draw_breath(fb, e, cam_x, cam_y);
       return true;
     case EnemyKind::BonePillarBall:

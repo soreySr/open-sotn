@@ -3508,18 +3508,24 @@ void draw_knight_glow(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     }
 }
 
-// The Fishhead's leftovers (stand-ins; the original draws them as
-// primitives): a bubble is one blue pixel fading with its alpha, and the
-// embers a spent flame leaves are dimming orange pixels in its path.
-void draw_fishhead_extras(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
-  if (e.kind == EnemyKind::FishheadBubble && e.step == 1) {
-    const int a = std::clamp(e.alpha, 0, 255);
-    fb.fill_rect(fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, 1, 1, rgb(0x60 * a / 255, 0x40 * a / 255, 0xC0 * a / 255));
-  } else if (e.kind == EnemyKind::FishheadFlame && e.step == 2) {
-    const int a = std::clamp(e.timer2 * 255 / 0x30, 0, 255);
-    for (size_t i = 0; i + 2 < e.path.size(); i += 3)
-      fb.fill_rect(e.path[i] - cam_x, e.path[i + 1] - cam_y, 1, 1, rgb(0xE0 * a / 255, 0xA0 * a / 255, 0x88 * a / 255));
-  }
+// A Fishhead's bubble (a stand-in; the original draws it as a primitive): one
+// blue pixel fading with its alpha.
+void draw_fishhead_bubble(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  if (e.step != 1) return;
+  const int a = std::clamp(e.alpha, 0, 255);
+  fb.fill_rect(fx_floor(e.x) - cam_x, fx_floor(e.y) - cam_y, 1, 1, rgb(0x60 * a / 255, 0x40 * a / 255, 0xC0 * a / 255));
+}
+
+// A Fishhead's breath: a picture stretched out from the mouth, wide at its far
+// end, then embers. It stays at the height it was breathed at (death_y), though
+// its box follows a head that sinks.
+void draw_fishhead_flame(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
+  constexpr int kSet = 5, kPalette = 0x2E0, kEmbers = 0x30;  // set 4 is the heads'
+  if (e.step == 0) return;
+  if (e.step == 2 && e.timer2 < kEmbers) return draw_embers(fb, e.path, 2 * (kEmbers - e.timer2), cam_x, cam_y);
+  const int mouth = fx_floor(e.x), at = e.death_y, way = e.flip ? 1 : -1;
+  draw_stretched_picture(fb, kSet, e.frame, kPalette, {mouth + 52 * way, mouth, mouth + 64 * way, mouth},
+                         {at - 48, at - 16, at + 12, at + 8}, rgb(230, 120, 40), cam_x, cam_y);
 }
 
 // The Frozen Shade's polygons (frozen_shade.h): its crystal, the wind's
@@ -3590,7 +3596,7 @@ void draw_enemy(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   draw_enemy_body(fb, e, cam_x, cam_y);
   if (e.gone) return;
   if (e.kind == EnemyKind::DiploFireball) draw_fireball_trail(fb, e, cam_x, cam_y);
-  if (e.kind == EnemyKind::FishheadBubble || e.kind == EnemyKind::FishheadFlame) draw_fishhead_extras(fb, e, cam_x, cam_y);
+  if (e.kind == EnemyKind::FishheadBubble) draw_fishhead_bubble(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FrozenShade || e.kind == EnemyKind::FrozenShadeIcicle) draw_shade_polygons(fb, e, cam_x, cam_y);
   if (e.kind == EnemyKind::FrozenShade) draw_shade_melt(fb, e, cam_x, cam_y);
   if (lib_fight_entity) draw_lib_fight_extras(fb, e, cam_x, cam_y, true);
@@ -3625,6 +3631,7 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   }
   if (e.kind == EnemyKind::GiantWeapon && e.params == int(EnemyKind::Blade) && e.joint.lit) draw_sword_trail(fb, e);
   if (draw_enemy_shape(fb, e, cam_x, cam_y)) return;
+  if (e.kind == EnemyKind::FishheadFlame) return draw_fishhead_flame(fb, e, cam_x, cam_y);
   if (draw_scylla_special(fb, e, cam_x, cam_y)) return;
   if (draw_chapel_special(fb, e, cam_x, cam_y)) return;
   if (draw_mine_special(fb, e, cam_x, cam_y) || draw_catacombs_special(fb, e, cam_x, cam_y)) return;

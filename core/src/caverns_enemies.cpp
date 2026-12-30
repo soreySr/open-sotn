@@ -688,6 +688,7 @@ void update_fishhead_flame(Enemy& e, EnemyContext& c) {
     e.half_h = 0x10;
     e.off_back = -0x20;
     e.off_y = -8;
+    e.death_y = py(e);  // where the flame is drawn
     noise(c, e, sfx::FIREBALL_SHOT_B);
     e.step = 1;
   }

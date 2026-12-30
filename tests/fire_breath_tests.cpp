@@ -1,8 +1,10 @@
-// The Bone Pillar's breath: a flame with pictures of its own, which the
-// importer cuts from the pillar's room and which are stretched over a slant.
-// They were taken from the pillar's own set, where the frames of the same
-// numbers are its skulls. The disc, its pictures and colours are made up.
+// The breath of the Bone Pillar and of the Fishhead: a flame with pictures of
+// its own, which the importer cuts from its page and which are stretched over
+// a shape. The pillar's were taken from its own set, where the frames of the
+// same numbers are its skulls; the Fishhead's was a plain box, and stayed so
+// while its embers rose. The disc, its pictures and colours are made up.
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -38,7 +40,21 @@ using Bytes = std::vector<uint8_t>;
 constexpr uint32_t kBase = 0x80180000;
 constexpr int kPictures = 11, kFarEnd = 12, kOther = 13, kSkull = 14;  // colours 1 to 11: the flame's picture of that number
 constexpr int kW = 32, kH = 16;                                        // a flame's picture, four in a row on the page
-constexpr int kPillarPalette = 0x216, kFlamePalette = 0x221;
+
+// Who breathes: where, off which set, and the shape's corners as it looks left
+// (`up`: right), of which only some points are asked about here.
+struct Breath {
+  EnemyKind kind;
+  const char *stage, *table;
+  int own_set, flame_set, object, id, palette, flame_palette;
+  bool shared;  // its page is the game's own, 128 px to the right on it; else its room's bank has it
+  int middle[2][2];  // from its place to the middle of the picture, looking left and right
+  const char* config;
+};
+static const Breath kBreaths[] = {
+    {EnemyKind::BonePillarFire, "dai", "dai.pillar_flame", 5, 6, 41, 0x0B8, 0x216, 0x221, false, {{-26, 28}, {30, -20}}, "[19, 41]"},
+    {EnemyKind::FishheadFlame, "no4", "no4.fishhead_breath", 4, 5, 63, 0x117, 0x2D0, 0x2E0, true, {{-32, -2}, {32, -2}}, "[30, 63, 128]"},
+};
 
 static void put(Bytes& b, size_t at, uint32_t v, int n = 4) {
   if (b.size() < at + size_t(n)) b.resize(at + size_t(n), 0);
@@ -54,26 +70,29 @@ static int flame_texel(int u, int v) {
   return x >= 12 && x < 20 && y >= 6 && y < 10 ? 0 : n;
 }
 
+// The page's quarter with the flames, 4 bits a pixel.
+static uint8_t flame_byte(int i) { return uint8_t(flame_texel(i % 64 * 2, i / 64) | flame_texel(i % 64 * 2 + 1, i / 64) << 4); }
+
 // Two rooms, each with a bank of its own: the first has something else where
 // the second, the pillar's, has the flames; both have the skulls.
-static Bytes chapel_program() {
+static Bytes stage_program(const Breath& who) {
   Bytes b;
   put(b, 0x10, kBase + 0x100), put(b, 0x14, kBase + 0x200), put(b, 0x1C, kBase + 0x180);
   put(b, 0x20, kBase + 0x1C0), put(b, 0x24, kBase + 0x300);
   for (uint32_t k = 0; k < 2; ++k) put(b, 0x106 + k * 8, k + 1, 1), put(b, 0x107 + k * 8, k, 1);
   put(b, 0x110, 0x40);
   put(b, 0x1C4, 0);
-  // Where things stand: a bell in the first room, the pillar in the second.
+  // Where things stand: something else in the first room, who breathes in the second.
   for (uint32_t k = 0; k < 2; ++k) {
     size_t at = 0x700 + k * 0x40;
     put(b, 0x180 + k * 4, kBase + uint32_t(at));
-    for (const int v : {-2, -2, 0, 0, 0, 100, 100, k ? 41 : 27, 0, 0, -1, -1, 0, 0, 0}) put(b, at, uint32_t(v) & 0xFFFF, 2), at += 2;
+    for (const int v : {-2, -2, 0, 0, 0, 100, 100, k ? who.object : 27, 0, 0, -1, -1, 0, 0, 0}) put(b, at, uint32_t(v) & 0xFFFF, 2), at += 2;
   }
-  // Set 5, the skulls, and set 6, the flames, with pictures 1 to 11 each. A
+  // Its own set, the skulls, and the flames', with pictures 1 to 11 each. A
   // flame's part names a page of no meaning, every trim and both flips.
   for (uint32_t s = 0; s < 2; ++s) {
     const uint32_t list = 0x400 + s * 0x100;
-    put(b, 0x200 + (5 + s) * 4, kBase + list);
+    put(b, 0x200 + uint32_t(s ? who.flame_set : who.own_set) * 4, kBase + list);
     for (int n = 1; n <= kPictures; ++n) {
       size_t at = 0x2000 + s * 0x400 + size_t(n) * 0x20;
       put(b, list + uint32_t(n) * 4, kBase + uint32_t(at));
@@ -93,8 +112,7 @@ static Bytes chapel_program() {
       put(b, at, (k ? 0xC0u : 0xA0u) << 16 | 0x100), put(b, at + 4, 128 << 16 | 128), put(b, at + 8, kBase + data), at += 12;
       put(b, data + 0x1FFC, 0);
       for (int i = 0; i < 0x2000; ++i) {
-        const auto texel = [&](int u) { return k == 0 ? kSkull : g == 0 ? kOther : flame_texel(u, i / 64); };
-        b[data + size_t(i)] = uint8_t(texel(i % 64 * 2) | texel(i % 64 * 2 + 1) << 4);
+        b[data + size_t(i)] = k == 0 ? kSkull * 0x11 : g == 0 || who.shared ? kOther * 0x11 : flame_byte(i);
       }
     }
     put(b, at, 0xFFFFFFFF);
@@ -103,28 +121,35 @@ static Bytes chapel_program() {
 }
 
 // Everything the importer makes of it, with colours of our own: red full, the
-// colour's number in green; none of the pillar's own palette is like that.
-static void make_pack(const fs::path& dir) {
+// colour's number in green; none of the creature's own palette is like that.
+static void make_pack(const fs::path& dir, const Breath& who) {
   fs::remove_all(dir);
   fs::create_directories(dir / "content" / "importer");
   std::ofstream(dir / "content" / "importer" / "rooms.json")
       << R"({"palette_table": "0x90", "dra": {"game_block_x": "0x800A0000", "gfx_lists": "0x800A0000"}})";
   std::ofstream(dir / "content" / "importer" / "sprites.json") << R"({"header": {"sprite_banks": "0x14", "gfx_banks": "0x24"},
       "dra_sprite_banks": "0x800A0000", "dra_sets_with": "none", "dra_sets": {}, "object_sets": {"dra": {}, "stages": {}, "stage_max_frames": 8},
-      "stages": {"dai": {"sets": {"5": [null, "0x49"]}, "stretched_sets": {"6": [19, 41]}}}})";
+      "stages": {")" << who.stage << R"(": {"sets": {")" << who.own_set << R"(": [null, "0x49"]}, "stretched_sets": {")" << who.flame_set
+      << "\": " << who.config << "}}}}";
+  // The game's own graphics: its first block is the right half of page 30.
+  Bytes dra(0x100, 0), game(0x42000, 0);
+  put(dra, 0, 928, 2);
+  for (int i = 0; i < 0x2000; ++i) game[size_t(i)] = who.shared ? flame_byte(i) : uint8_t(kOther * 0x11);
+  std::string up(who.stage);
+  for (char& c : up) c = char(std::toupper(static_cast<unsigned char>(c)));
   DiscImage disc;
   std::string err;
-  CHECK(disc.open(make_disc(dir / "disc", {{"DRA.BIN", Bytes(0x100, 0)}, {"BIN/F_GAME.BIN", Bytes(0x42000, 0)},
-                                           {"ST/DAI/DAI.BIN", chapel_program()}, {"ST/DAI/F_DAI.BIN", Bytes(0x40000, 0)}}), err), "%s", err.c_str());
+  CHECK(disc.open(make_disc(dir / "disc", {{"DRA.BIN", dra}, {"BIN/F_GAME.BIN", game}, {"ST/" + up + "/" + up + ".BIN", stage_program(who)},
+                                           {"ST/" + up + "/F_" + up + ".BIN", Bytes(0x40000, 0)}}), err), "%s", err.c_str());
   CHECK(import_sprite_sets(disc, (dir / "content").string(), (dir / "pack").string(), err), "%s", err.c_str());
   std::vector<uint16_t> flame(16, 0);
   for (int k = 1; k < 16; ++k) flame[size_t(k)] = uint16_t(31 | k << 6);
-  std::vector<std::pair<int, std::vector<uint16_t>>> colours{{kFlamePalette, flame}};
-  for (int k = 0; k < 5; ++k) colours.push_back({kPillarPalette + k, std::vector<uint16_t>(16, 0x7C1F)});
-  CHECK(write_palettes((dir / "pack" / "sprites" / "dai.palettes").string(), colours), "palettes");
+  std::vector<std::pair<int, std::vector<uint16_t>>> colours{{who.flame_palette, flame}};
+  for (int k = 0; k < 5; ++k) colours.push_back({who.palette + k, std::vector<uint16_t>(16, 0x7C1F)});
+  CHECK(write_palettes((dir / "pack" / "sprites" / (std::string(who.stage) + ".palettes")).string(), colours), "palettes");
 }
 
-static Room hall() {
+static Room hall(const std::string& stage) {
   std::string text = "name t\n---\n";
   for (int y = 0; y < 16; ++y) {
     std::string row(16, y < 1 || y >= 14 ? '#' : '.');
@@ -135,8 +160,8 @@ static Room hall() {
   Room r;
   std::string err;
   CHECK(parse_room_text(text, r, err), "%s", err.c_str());
-  r.stage = "dai";
-  r.id = "dai_90";
+  r.stage = stage;
+  r.id = stage + "_90";
   return r;
 }
 
@@ -148,82 +173,98 @@ static int flame_colour(uint32_t c) {
 }
 
 // A breath from its first frame to its last: each picture in its turn, in the
-// flame's colours, its far end away from the skull and its holes left open.
-static void test_breath() {
-  const fs::path dir = fs::temp_directory_path() / "requiem_bone_pillar_test";
-  make_pack(dir);
+// flame's colours, its far end away from the mouth and its holes left open;
+// then its embers, nothing but dots of light. No frame between goes bare.
+static void test_breath(const Breath& who) {
+  const fs::path dir = fs::temp_directory_path() / "requiem_fire_breath_test";
+  make_pack(dir, who);
   for (GameTableBase* t : game_tables())
-    if (t->id() == "dai.pillar_flame") {
+    if (t->id() == who.table) {
       std::vector<long long> play;
       for (int n = 1; n <= kPictures; ++n) play.push_back(3), play.push_back(n);
+      play.push_back(0xFF);
       play.resize(t->ints(), 0);
       CHECK(t->set(play), "the flame's table");
     }
-  for (const bool up : {false, true}) {
+  for (const bool right : {false, true}) {
     Game g;
     g.set_view_width(256);
     g.set_debug_overlay(false);
     std::string err;
     CHECK(g.load_sprite_sets((dir / "pack" / "sprites").string(), err), "%s", err.c_str());
-    Game::StageData chapel;
-    chapel.einit = {{0x8005, 0, 0x49, kPillarPalette, 0x0B8}};
-    g.set_stage_data("dai", chapel);
-    g.set_room(hall());
+    Game::StageData data;
+    data.einit = {{0x8000 | who.own_set, 0, 0x49, who.palette, who.id}};
+    g.set_stage_data(who.stage, data);
+    g.set_room(hall(who.stage));
     for (int f = 0; f < 3; ++f) g.step(InputFrame{0});
     Framebuffer before;
     g.render(before);
-    const int x = 110, y = 120;
-    g.spawn_enemy(EnemyKind::BonePillarFire, x, y);
+    g.spawn_enemy(who.kind, 110, 120);
     std::vector<int> shown;
-    int bad = 0, frames = 0;
-    for (int f = 0; f < 60; ++f) {
-      auto& all = const_cast<std::vector<Enemy>&>(g.enemies());
-      for (Enemy& e : all) e.flip = up;
+    int frames = 0, ember_frames = 0, bare = 0;
+    bool good = true;
+    for (int f = 0; f < 120 && good; ++f) {
+      for (Enemy& e : const_cast<std::vector<Enemy>&>(g.enemies())) e.flip = right;
       g.step(InputFrame{0});
-      if (g.enemies().empty() || g.enemies().front().step != 1) break;
-      ++frames;
+      if (g.enemies().empty()) break;
       const Enemy& e = g.enemies().front();
       Framebuffer fb;
       g.render(fb);
       const int mouth = fx_floor(e.x) - g.view_x();
-      int own = 0, wrong = 0, far_end = 0, astray = 0;
+      int own = 0, wrong = 0, far_end = 0, astray = 0, changed = 0, darker = 0;
       for (int sy = 0; sy < fb.height(); ++sy)
         for (int sx = 0; sx < fb.width(); ++sx) {
-          if (fb.get(sx, sy) == before.get(sx, sy)) continue;
-          const int k = flame_colour(fb.get(sx, sy)), out = up ? sx - mouth : mouth - sx;
+          const uint32_t c = fb.get(sx, sy), was = before.get(sx, sy);
+          if (c == was) continue;
+          const int k = flame_colour(c), out = right ? sx - mouth : mouth - sx;
+          ++changed;
           own += k == e.frame;
           far_end += k == kFarEnd;
           wrong += k != e.frame && k != kFarEnd;
           astray += k == kFarEnd && out < 36;
+          darker += red(c) < red(was) || green(c) < green(was) || blue(c) < blue(was);
         }
-      // The picture's middle, a hole, lies on the line its two triangles share.
-      const int hx = mouth + (up ? 30 : -26), hy = fx_floor(e.y) - g.camera_y() + (up ? -20 : 28);
+      bare += changed == 0;
+      if (changed <= 16) {  // the embers
+        ++ember_frames;
+        good = darker == 0 && frames > 0;
+        if (!good) std::printf("%s, right %d, frame %d: %d embers, %d of them darker than what is behind\n", who.stage, right, f, changed, darker);
+        continue;
+      }
+      ++frames;
+      const int hx = mouth + who.middle[right][0], hy = fx_floor(e.y) - g.camera_y() + who.middle[right][1];
       const bool open = fb.get(hx, hy) == before.get(hx, hy);
-      bad += own < 800 || wrong || far_end < 100 || astray || !open;
+      good = own >= 800 && !wrong && far_end >= 100 && !astray && open && !ember_frames;
+      if (!good)
+        std::printf("%s, right %d, frame %d, picture %d: %d dots its own, %d not, far end %d (%d astray), hole %d\n", who.stage, right, f, e.frame,
+                    own, wrong, far_end, astray, open);
       if (shown.empty() || shown.back() != e.frame) shown.push_back(e.frame);
-      if (bad == 1) std::printf("up %d, picture %d: %d dots its own, %d not, far end %d (%d astray), hole %d\n", up, e.frame, own, wrong, far_end, astray, open);
-      if (bad) break;
     }
-    CHECK(bad == 0, "up %d: the flame isn't drawn from its picture", up);
-    CHECK(frames >= 30 && int(shown.size()) == kPictures, "up %d: %d pictures in %d frames", up, int(shown.size()), frames);
+    CHECK(good, "%s, right %d: the flame isn't drawn from its picture, or its embers aren't light", who.stage, right);
+    CHECK(frames >= 33 && frames <= 35 && int(shown.size()) == kPictures, "%s, right %d: %d pictures in %d frames", who.stage, right, int(shown.size()), frames);
+    CHECK(ember_frames >= 45 && ember_frames <= 48 && bare == 0, "%s, right %d: embers for %d frames, %d bare", who.stage, right, ember_frames, bare);
   }
   fs::remove_all(dir);
 }
 
-// What the importer is told of it: the page, and the pillar's own number.
+// What the importer is told of each.
 static void test_named() {
   std::ifstream f(fs::path(REQUIEM_CONTENT_DIR) / "importer" / "sprites.json", std::ios::binary);
   Json sprites;
   std::string err;
   CHECK(parse_json(std::string((std::istreambuf_iterator<char>(f)), {}), sprites, err), "%s", err.c_str());
-  const Json& set = sprites["stages"]["dai"]["stretched_sets"]["6"];
-  CHECK(set.a.size() == 2 && set.a[0].as_int() == 19 && set.a[1].as_int() == 41, "the flame's page and its room");
+  for (const Breath& who : kBreaths) {
+    const Json& set = sprites["stages"][who.stage]["stretched_sets"][std::to_string(who.flame_set)];
+    std::string got;
+    for (const Json& v : set.a) got += (got.empty() ? "[" : ", ") + std::to_string(v.as_int());
+    CHECK(got + "]" == who.config, "%s: %s]", who.stage, got.c_str());
+  }
 }
 
 int main() {
-  test_breath();
+  for (const Breath& who : kBreaths) test_breath(who);
   test_named();
   if (g_failures) std::printf("%d failures\n", g_failures);
-  else std::printf("all bone pillar tests passed\n");
+  else std::printf("all fire breath tests passed\n");
   return g_failures != 0;
 }

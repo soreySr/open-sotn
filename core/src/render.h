@@ -221,6 +221,13 @@ const SpriteSet* sprite_set_of(const Enemy& e);
 void draw_picture_quad(Framebuffer& fb, const Framebuffer* pic, const int (&x)[4], const int (&y)[4],
                        const int (&u)[4], const int (&v)[4], uint32_t flat, int cam_x, int cam_y, int shade = 0x80,
                        bool add = false);
+// A picture of one of the stage's own sets that is only ever stretched over a
+// shape (the importer's `stretched_sets`), in a palette; `flat` without it.
+void draw_stretched_picture(Framebuffer& fb, int set_number, int frame, int palette, const int (&x)[4], const int (&y)[4],
+                            uint32_t flat, int cam_x, int cam_y);
+// What a spent flame leaves: single dots added in, `lost` less bright than at
+// first. Three numbers each: x, y and one that isn't for drawing.
+void draw_embers(Framebuffer& fb, const std::vector<int>& at, int lost, int cam_x, int cam_y);
 // What the chapel's draw over their pictures (the Hunting Girl's spirit and streaks).
 void draw_chapel_bell(Framebuffer& fb, const Mechanism& m, int cam_x, int cam_y);
 void draw_chapel_scenery(Framebuffer& fb, const Mechanism& m, const Room* room, int cam_x, int cam_y);

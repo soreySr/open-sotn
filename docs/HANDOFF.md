@@ -3,28 +3,34 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
-## Done 2026-12-30: the Bone Pillar's flames
+## Done 2026-12-30: the flames of the Bone Pillar and of the Fishhead
 
 On top of `main` (79eb8e7). **Importer 66: a new disc import is needed.** Asked for by the
-owner, with a picture of a solid wedge of coloured blocks. Written without a disc.
+owner, with a picture of the pillar's: a solid wedge of coloured blocks. Written without a disc.
 
-- The flame has a list of pictures of its own, overlay set 6 of the chapel, which was never
-  imported. It was drawn from the pillar's set 5, whose frames 1 to 11 are the skulls: a
-  skull's picture stretched over the flame's shape, in the flame's colours.
-- The original takes only the corners of each picture there, off texture page 19, and
-  stretches it (decomp: `st/dai/e_bone_pillar.c`). The importer does so for any set named
-  in a stage's `stretched_sets` (`read_stretched_set` in `import_sprites.cpp`). Shape,
-  colours, timing and solid drawing were right already. No state changes.
-- INFERRED: that the list is set 6. The decomp names it by its place among the stage's
-  sets, one after the pillar's own. The import should say "dai set 6, stretched: 11
-  pictures"; with 0 the flame is a plain orange wedge.
-- Seen, not changed: the Fishhead's breath in the Underground Caverns has the same fault
-  (its flame is most likely the caverns' set 5, off page 30's right half).
+- Each flame has a list of pictures of its own, which was never imported: the original
+  takes only the corners of each picture there and stretches it over a shape (decomp:
+  `st/dai/e_bone_pillar.c`, `st/no4/e_fishhead.c`). The importer does so for any set named
+  in a stage's `stretched_sets` (`read_stretched_set` in `import_sprites.cpp`), and
+  `draw_stretched_picture` draws it.
+- **Bone Pillar:** the frames came from the pillar's set 5, where 1 to 11 are the skulls.
+  Its flame is set 6, off page 19. For one frame between flame and embers nothing showed;
+  the last picture stays now.
+- **Fishhead:** its breath wasn't drawn: a plain box stood over its hit box, and stayed
+  through the embers. Its flame is set 5, off the shared flames on page 30. The embers are
+  added in now, as the pillar's (`draw_embers`), not solid dots.
+- No state changes.
+- INFERRED: the sets' numbers. The decomp names each list by its place among the stage's
+  sets, one after the creature's own. The import should say "dai set 6, stretched: 11
+  pictures" and "no4 set 5, stretched: 11 pictures"; with 0 the flame is a plain orange wedge.
+- Seen, not changed: the Fishhead's bubbles are solid dots too, where the original adds
+  them in.
 
-Test: `tests/bone_pillar_tests.cpp`, the old code fails it.
+Test: `tests/fire_breath_tests.cpp`, the old code fails it for both.
 
-To see with the disc: a pillar on the chapel's stairs, both skulls: the flame grows and
-dies away in eleven pictures, with ragged edges.
+To see with the disc: a pillar on the chapel's stairs, both skulls, and a Fishhead from
+close by (within 72 px), facing each way: the flame grows and dies away in eleven
+pictures, with ragged edges, then a few sparks rise.
 
 ## Done 2026-12-30: spikes strike as in the original, and are heard
 
