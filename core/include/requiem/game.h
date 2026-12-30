@@ -270,15 +270,18 @@ class Game {
   // (a narrower room in its middle, black at its sides). Platforms tell it
   // whenever it changes.
   void set_screen_shape(double width_over_height);
-  // What of the picture's left and top a phone hides (hud.h): the health
-  // display keeps clear of it. Platforms tell it whenever it changes.
-  void set_safe_margins(SafeMargins m) { margins_ = {std::clamp(m.left, 0, view_w_ / 4), std::clamp(m.top, 0, SCREEN_H / 4)}; }
+  // What of the picture's left, top and right a phone hides (hud.h): the
+  // health display and the enemies' names keep clear of it. Platforms tell it
+  // whenever it changes.
+  void set_safe_margins(SafeMargins m) {
+    margins_ = {std::clamp(m.left, 0, view_w_ / 4), std::clamp(m.top, 0, SCREEN_H / 4), std::clamp(m.right, 0, view_w_ / 4)};
+  }
   int view_width() const { return view_w_; }
   int view_height() const { return SCREEN_H; }
   int screen_width() const { return view_w_; }  // older name for view_width()
   // The text box in the bottom corner (money and items picked up), with the
   // frames it has left.
-  // `enemy`: a name the Faerie Scroll gives, at the other side.
+  // `enemy`: a name the Faerie Scroll gives, in the top right corner.
   struct Notice { std::string text; int timer = 0; bool enemy = false; };
   const Notice& notice() const { return notice_; }
   int room_index() const { return room_index_; }

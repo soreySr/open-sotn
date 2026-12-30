@@ -984,7 +984,7 @@ int main(int argc, char** argv) {
     const double shape = (game && !importer && game->squeezed()) ? double(game->view_width()) / SCREEN_H
                                                                          : double(fb.width()) / fb.height();
     // What a phone's corners and camera (or a television's edges) hide of the
-    // game's picture, for the display in its corner. (Not while the menus'
+    // game's picture, for what is in its top corners. (Not while the menus'
     // other sizes show.)
     auto tell_margins = [&](const SDL_FRect& at, const TouchRect& safe) {
       if (!game || importer || game->squeezed() || fb.width() != game->view_width() || fb.height() != SCREEN_H) return;

@@ -66,7 +66,7 @@ SafeMargins safe_margins(const TouchRect& picture, const TouchRect& safe) {
   if (picture.h <= 0) return {};
   const float scale = picture.h / SCREEN_H;
   const auto px = [&](float hidden) { return hidden > 0 ? int(std::ceil(hidden / scale - 0.01f)) : 0; };
-  return {px(safe.x - picture.x), px(safe.y - picture.y)};
+  return {px(safe.x - picture.x), px(safe.y - picture.y), px(picture.x + picture.w - safe.x - safe.w)};
 }
 
 HudShift hud_shift(const HudLayout& layout, const SafeMargins& margins) {

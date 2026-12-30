@@ -36,10 +36,10 @@ namespace rq {
 struct Status;
 struct TouchRect;
 
-// How much of the picture's left and top lies under a phone's rounded corners
-// or its camera, in the picture's own pixels.
+// How much of the picture's left, top and right lies under a phone's rounded
+// corners or its camera, in the picture's own pixels.
 struct SafeMargins {
-  int left = 0, top = 0;
+  int left = 0, top = 0, right = 0;
   bool operator==(const SafeMargins&) const = default;
 };
 // `picture` is where the game's picture (SCREEN_H rows) shows and `safe` the

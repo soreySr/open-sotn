@@ -5509,7 +5509,7 @@ void Game::render(Framebuffer& fb) const {
                          {x - half, bottom, 0, 16, g, g, g}, {x + half, bottom, 16, 16, g, g, g}};
     shade_quad(fb, pic, q, QUAD_ADD);
   }
-  draw_notice(fb);
+  if (!notice_.enemy) draw_notice(fb);
   draw_relic_message(fb);
   draw_message_box(fb);
   draw_save_box(fb);
@@ -5544,10 +5544,12 @@ void Game::render(Framebuffer& fb) const {
     }
   }
   // The room's rows that the original never shows: black (room_edges.h).
-  // Only the health display stands on them.
+  // Only the health display and an enemy's name stand on them.
   for (size_t k = 0; k < on_bar.size(); ++k)
     if (!on_bar[k]) fb.data()[k] = rgb(0, 0, 0);
   fb.fill_rect(0, fb.height() - bars.bottom, fb.width(), bars.bottom, rgb(0, 0, 0));
+  // (Someone talking has the top of the picture to themselves.)
+  if (notice_.enemy && !dialogue_.active && !dialogue_.box) draw_notice(fb);
   if (debug_overlay()) {
     // The original's hurtbox for the current pose, when its data is loaded.
     const int hb = player_.anim.hitbox();
@@ -5606,14 +5608,25 @@ void Game::render(Framebuffer& fb) const {
 // The bottom-corner box (BottomCornerText): money and items picked up. A
 // translucent box from x 7, blue at the top fading to black, the text in the
 // menu font (8 px a letter, 4 a space) from 16 px in; 304 frames.
+//
+// An enemy's name is in the same box, in green. The original has it at the
+// bottom right, where a phone's buttons lie; here it goes to the picture's top
+// right corner by the owner's wish, as far in as the health display is on the
+// left, and under that display where the picture is too narrow for both.
 void Game::draw_notice(Framebuffer& fb) const {
   if (notice_.text.empty() || !notice_.timer) return;
   int width = 4;
   for (char ch : notice_.text) width += ch == ' ' ? 4 : 8;
-  // An enemy's name is green, and ends 12 px from the original screen's right edge.
   const bool enemy = notice_.enemy;
   if (enemy) width -= 4;
-  const int x0 = enemy ? fb.width() - ORIGINAL_SCREEN_W + 0xD4 - width : 7, x1 = x0 + width + 0x20, y0 = 0xD0, y1 = 0xDF;
+  constexpr int kOrnament = 6, kRise = 5;  // the frame's ends stand out this far beyond the box, sideways and up
+  int x0 = 7, y0 = 0xD0;
+  if (enemy) {
+    x0 = fb.width() - margins_.right - HUD_EDGE - kOrnament - 0x20 - width;
+    y0 = margins_.top + HUD_EDGE + kRise;
+    if (x0 - kOrnament < margins_.left + HUD_EDGE + HUD_W + HUD_EDGE) y0 += HUD_H + HUD_EDGE;
+  }
+  const int x1 = x0 + width + 0x20, y1 = y0 + 15;
   for (int y = y0; y <= y1; ++y) {
     const int top = (enemy ? 0x5F : 0xAF) * (y1 - y) / (y1 - y0);
     for (int x = x0; x < x1; ++x) {
@@ -5631,18 +5644,18 @@ void Game::draw_notice(Framebuffer& fb) const {
                          {double(left), double(bottom), 0, h}, {double(right), double(bottom), w, h}};
     shade_quad(fb, pic, q, QUAD_OVER);
   };
-  lay(40, x0 + 0xA, 0xCD, x1 - 8, 0xE1);
-  lay(38, x0 - 6, 0xCB, x0 + 10, 0xE3);
-  lay(39, x1 - 10, 0xCB, x1 + 6, 0xE3);
+  lay(40, x0 + 0xA, y0 - 3, x1 - 8, y1 + 2);
+  lay(38, x0 - kOrnament, y0 - kRise, x0 + 10, y1 + 4);
+  lay(39, x1 - 10, y0 - kRise, x1 + kOrnament, y1 + 4);
   const SpriteSet* font = sprites_ ? sprites_->find("menu") : nullptr;
   int x = x0 + 0x10;
   for (char ch : notice_.text) {
     if (ch != ' ') {
       if (font) {
         SpriteDraw d;
-        draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, 0xD4, d);
+        draw_sprite(fb, sprites_->palettes, *font, uint8_t(ch) - 0x20, x, y0 + 4, d);
       } else {
-        draw_text_shadowed(fb, x, 0xD4, std::string(1, ch), rgb(240, 240, 240));
+        draw_text_shadowed(fb, x, y0 + 4, std::string(1, ch), rgb(240, 240, 240));
       }
     }
     x += ch == ' ' ? 4 : 8;
