@@ -3,6 +3,33 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Long Library's name on the way in
+
+Branch `claude/library-area-name-1tmjut`, on top of `main` (ce7503d). **Importer 63: a
+new disc import is needed** (the app does it by itself where the manifest's .cue is
+still there; else choose the disc again). Asked for by the owner, who saw no name on
+first entering. Written and tested without a disc.
+
+- The library's rooms place the name's object (`stage_name_popup`, type 9) like the
+  other areas', but `Game::stage_name_state` knew no flag for stage lib, so it took the
+  stage for one without a name; and the importer never cut its letters. It now has
+  `UpperFlag::LibraryName` (saved in the `upper` line, last in the list, so older saves
+  read as before) and the `stage_name` rects, cut where every other stage's are, with the
+  bank of the room its object stands in (`"object 9"`).
+- Shown once, as elsewhere: a game saved before this shows it on the next way in.
+- Every other stage whose rooms place the object already had both. The new test goes
+  through `object_types.json`, so a stage added without its flag or letters fails it.
+- The name's rows draw random numbers as they drift apart, so the state hash of a run
+  into the library changes (`BASELINE.md`'s scenarios don't go there).
+
+Tests: `tests/area_name_tests.cpp`, which the old code fails for lib alone.
+
+To see with the disc: the import prints `sprites: lib stage_name from graphics bank N`
+without "(a guess ...)"; coming in from the Outer Wall, the box opens and the library's
+name is whole and in the other names' colours; it doesn't come again on a second visit.
+Wrong letters would mean the bank or the page 0x11 rects differ for this stage. Which
+rooms hold the object is the disc's: `grep -l stage_name_popup CACHE/packs/*/rooms/lib_*`.
+
 ## Done 2026-12-29: the Doppelganger's stones in line with the floor
 
 Branch `doppel-stones`, on top of `main-castle` (2a11a01). Importer unchanged (61):

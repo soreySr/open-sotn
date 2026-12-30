@@ -1681,7 +1681,7 @@ bool* Game::stage_name_flag() {
   if (in_dream()) return &castle_flags_.dream_name;
   return nullptr;
 }
-// The upper castle's stages keep theirs among CastleFlags::upper.
+// The upper castle's stages, and the Long Library, keep theirs among CastleFlags::upper.
 static bool upper_name_flag(const std::string& stage, UpperFlag& f) {
   if (stage == "dai") f = UpperFlag::ChapelName;
   else if (stage == "top") f = UpperFlag::KeepName;
@@ -1690,6 +1690,7 @@ static bool upper_name_flag(const std::string& stage, UpperFlag& f) {
   else if (stage == "no2") f = UpperFlag::OlroxName;
   else if (stage == "are") f = UpperFlag::ColosseumName;
   else if (stage == "nch") f = UpperFlag::ChannelName;
+  else if (stage == "lib") f = UpperFlag::LibraryName;
   else return false;
   return true;
 }

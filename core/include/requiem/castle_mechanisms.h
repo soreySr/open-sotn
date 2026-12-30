@@ -144,6 +144,7 @@ enum class UpperFlag : uint8_t {
   MetMariaDai,      // MET_MARIA_IN_DAI: Maria's talk in the Royal Chapel (chapel_meeting.h)
   ChapelShortcut,   // NO2_TO_DAI_SHORTCUT: the statue between Olrox's Quarters and the chapel is broken (chapel_shortcut.cpp)
   LaterEntrance,    // he has come back to the Castle Entrance (np3), so its earlier self (no3) is behind him (Game::entrance_now)
+  LibraryName,      // LIB's STAGE_FLAG: the Long Library's name has been shown
 };
 
 struct CastleFlags {

@@ -259,6 +259,9 @@ the core tests guard the importer's output. A developer cache:
     furniture and the columns' shadows, cut from texture page 0xF
     (`shelves`, `bookcase`, `furniture` rects) and set back by
     `lib.backdrop_depths`.
+  - The stage-name banner uses the `stage_name` rects (from the graphics bank
+    of the room its object, type 9, stands in) and castle flag
+    `UpperFlag::LibraryName`, saved.
 - **The Clock Tower (nz1)** is imported: its 15 rooms (room 0 Karasuman's
   room, room 10 the bridge, room 11 the way in from Marble Gallery), tiles,
   music, map squares and red door tiles, overlay sets 1, 3-12
