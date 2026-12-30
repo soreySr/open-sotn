@@ -24,6 +24,7 @@
 // object type these use; its flags come from the disc's enemy table,
 // enemy "common". Confirm against the disc).
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "requiem/fixed.h"
@@ -50,6 +51,16 @@ struct BlockStyle {
 };
 constexpr int kBlockStyles = 21;
 const BlockStyle* block_style(int params);  // nullptr when out of range
+
+// The table is the Castle Entrance's (no3, and np3, its second visit). Every
+// other stage of the game that places a "background_block" numbers its kinds
+// by a table of its own, so a kind that is a front tree at the entrance is
+// something else in the Long Library. True for those stages. Their blocks
+// aren't drawn from here; the Colosseum and the clock's chamber bring theirs to life
+// themselves (colosseum_works.cpp, castle_mechanisms.cpp).
+// TODO: read the Long Library's (st/lib) and the Clock Tower's (st/nz1) own
+// tables from the disc.
+bool has_own_block_kinds(const std::string& stage);
 
 struct BgBlock {
   int object = -1;     // the room object that is this block, or -1 when a maker placed it
@@ -92,7 +103,8 @@ class BgBlocks {
   void clear() { blocks_.clear(); makers_.clear(); finished_.clear(); }
 
   // Brings a room object to life if it is a block or a block maker; false
-  // if it is neither. `cam_x/cam_y`: the camera now (screen = room - camera).
+  // if it is neither, or a block of a stage with kinds of its own
+  // (has_own_block_kinds). `cam_x/cam_y`: the camera now (screen = room - camera).
   bool spawn(const Room& room, int object, int cam_x, int cam_y);
   // The room object has gone (out of the spawn window, or replaced in its slot).
   void remove_object(int object);

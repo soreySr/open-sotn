@@ -80,6 +80,34 @@ old drawing fails it.
 To see on the phone, held sideways and upright: strike something new with the relic on,
 and pick up money and an item; the box's frame is whole over a room with a bar and one
 without.
+## Done 2026-12-30: no entrance trees in the librarian's room
+
+Branch `claude/librarian-room-trees-6mp3y2`, on top of `main` (759a866). Importer
+unchanged (63): no new import. Asked for by the owner, whose screenshot shows two of the
+Castle Entrance's front trees over the librarian's room. Written without a disc.
+
+- Object 17, `background_block`, picks a kind from a table, and each stage has a table
+  of its own. `bg_blocks.cpp` has only the entrance's, and read every stage's numbers
+  with it. The library has no pictures of its own for blocks either (it isn't in
+  `object_sets` of `sprites.json`), so it fell back to the first room's stage's: the
+  entrance's trees, in the entrance's colours.
+- `has_own_block_kinds` now names the game's stages with other tables; their blocks are
+  left out. Of the stages imported so far that is the Long Library (lib) and the Clock
+  Tower (nz1), which had the same mix-up: its blocks were drawn as entrance kinds from
+  its own set 1, where the original uses its set 2. The Colosseum and the clock's
+  chamber place theirs in their own code, and the entrance (no3, np3) is as before. A
+  mod's own stage may still use the entrance's kinds.
+- **Open:** what the library's and the Clock Tower's blocks really show. It needs their
+  tables (`background_block_init` in st/lib and st/nz1) read from the disc and the
+  pictures checked by eye. The play check lists them under "objects" until then.
+
+Tests: `tests/block_kinds_tests.cpp`, which goes through `object_types.json`; the old
+code fails it for every such stage, and a stage added later without being named fails it.
+
+To see with the disc: the librarian's room without trees; the trees still in front at the
+castle's entrance; the Clock Tower's rooms, for anything missed. State hashes of runs
+through the library or the Clock Tower change (`BASELINE.md`'s scenarios: `regression.sh`
+tells).
 
 ## Done 2026-12-30: the ending never reads a closed game's lights
 

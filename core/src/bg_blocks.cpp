@@ -1,5 +1,6 @@
 #include "requiem/bg_blocks.h"
 
+#include <algorithm>
 #include <iterator>
 
 #include "requiem/anim_pairs.h"
@@ -78,6 +79,12 @@ const BlockStyle* block_style(int params) {
   return (params >= 0 && params < kBlockStyles) ? &kStyles[params] : nullptr;
 }
 
+bool has_own_block_kinds(const std::string& stage) {
+  static constexpr const char* kStages[] = {"are", "cen", "lib", "nz1",
+                                            "rare", "rcat", "rlib", "rno0", "rno1", "rno4", "rnz1"};
+  return std::find(std::begin(kStages), std::end(kStages), stage) != std::end(kStages);
+}
+
 void BgBlock::animate() {
   if (const BlockStyle* s = block_style(params)) play_pairs(pose, timer, frame, s->anim);
 }
@@ -105,7 +112,7 @@ bool BgBlocks::spawn(const Room& room, int object, int cam_x, int cam_y) {
     return true;
   }
   const Room::Object& o = room.objects[size_t(object)];
-  if (o.name != "background_block") return false;
+  if (o.name != "background_block" || has_own_block_kinds(room.stage)) return false;
   BgBlock b;
   b.object = object;
   b.params = o.params;
