@@ -261,7 +261,8 @@ the core tests guard the importer's output. A developer cache:
     `lib.backdrop_depths`.
   - The background blocks take their picture set, depth, palette, blend and
     animation from `lib.bg_blocks` and `lib.bg_block_anims`, as the Outer
-    Wall's do (since version 64). TODO(verify): not seen with a disc yet.
+    Wall's do (since version 64; the right pictures since 65).
+    TODO(verify): the pictures since 65, with a disc.
   - The stage-name banner uses the `stage_name` rects (from the graphics bank
     of the room its object, type 9, stands in) and castle flag
     `UpperFlag::LibraryName`, saved.

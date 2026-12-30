@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the librarian's table, lamp and ladder where they belong
+
+On top of `main` (f4c95d1). **Importer 65: a new disc import is needed.** Asked for by the
+owner, who saw no table, the ladder with the books on the left, and a candle too many.
+Written and tested without a disc.
+
+- `lib.bg_block_anims` was read from one animation too far on (0x9FC; it starts at
+  0x9F8, eight animations up to the rows at 0xA28), and `lib.bg_blocks` one row short
+  (eight, up to 0xAC8). A row finds its animation by how far its address lies from the
+  lowest, so each spot showed the next one's picture and the last spot none.
+- The Clock Tower's and the Outer Wall's lists were checked the same way: right as they are.
+- From the reference: the list's place and end, the animations' lengths. Which piece is
+  the table, the lamp or the ladder is worked out from what the owner saw.
+
+Test: `test_library_list_from_a_disc` in `tests/block_kinds_tests.cpp`, through the
+importer's own map from a made-up disc; the old map and tables fail it.
+
+To see with the disc: the librarian's room has his table with one lit lamp on it, the
+ladder with books right of the fireplace, and nothing else new.
+
 ## Done 2026-12-30: the librarian's talk starts only at his own door
 
 On top of `main` (6599891). Importer unchanged (64): no new import for this. Asked for

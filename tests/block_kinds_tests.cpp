@@ -15,9 +15,13 @@
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
 #include "requiem/game_tables.h"
+#include "requiem/disc_image.h"
 #include "requiem/import_gfx.h"
+#include "requiem/importer.h"
 #include "requiem/json.h"
 #include "requiem/sprites.h"
+
+#include "made_disc.h"
 
 using namespace rq;
 namespace fs = std::filesystem;
@@ -225,6 +229,95 @@ static void test_importer_lists() {
   CHECK(sprites["stages"]["lib"]["sets"].has("1") && sprites["stages"]["lib"]["sets"].has("11"), "the library's");
 }
 
+// The library's list from a disc to the screen. The disc is made up, with the
+// list lying as the real one's does: eight animations from 0x9F8 to 0xA28, then
+// eight rows, each naming the address of its own. A list read from one
+// animation too far on gives every spot the next one's picture and the last
+// spot none, which is how the librarian's ladder came to stand in for his table.
+static void test_library_list_from_a_disc() {
+  constexpr size_t kAnims = 0x9F8, kRows = 0xA28;
+  constexpr int kSet = 11, kPieces = 8;
+  std::vector<uint8_t> program(0x1000, 0);
+  size_t at = kAnims;
+  for (int r = 0; r < kPieces; ++r) {
+    // Pieces 3 and 4 move between two pictures, the rest hold one.
+    const uint8_t a = uint8_t(2 * r + 1), b = uint8_t(a + 1);
+    const bool moves = r == 3 || r == 4;
+    const std::vector<uint8_t> anim = moves ? std::vector<uint8_t>{4, a, 4, b, 4, a, 4, b, 0, 0, 0, 0} : std::vector<uint8_t>{0x40, a, 0xFF, 0};
+    const uint32_t address = 0x80180000u + uint32_t(at);
+    const uint32_t row[10] = {0x8000u | kSet, 0x6C, 0, 0, 0, 0, 0, 0, address & 0xFFFF, address >> 16};
+    for (size_t k = 0; k < 10; ++k) {
+      program[kRows + size_t(r) * 20 + k * 2] = uint8_t(row[k]);
+      program[kRows + size_t(r) * 20 + k * 2 + 1] = uint8_t(row[k] >> 8);
+    }
+    std::copy(anim.begin(), anim.end(), program.begin() + long(at));
+    at += anim.size();
+  }
+  CHECK(at == kRows, "the animations end where the rows start");
+
+  // Imported by the importer's own map, cut down to this list.
+  const fs::path dir = fs::temp_directory_path() / "requiem-block-kinds-disc";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const Json map = importer_list("game_tables.json");
+  std::ofstream m(dir / "map.json");
+  m << "{\"tables\": {";
+  for (const char* id : {"lib.bg_blocks", "lib.bg_block_anims"}) {
+    const Json& t = map["tables"][id];
+    m << (id == std::string("lib.bg_blocks") ? "" : ", ") << '"' << id << "\": {\"file\": \"" << t["file"].as_string() << "\", \"offset\": "
+      << t["offset"].as_int() << ", \"type\": \"" << t["type"].as_string() << "\", \"count\": " << t["count"].as_int() << "}";
+  }
+  m << "}}\n";
+  m.close();
+  DiscImage disc;
+  std::string error;
+  CHECK(disc.open(make_disc(dir / "disc", {{"ST/LIB/LIB.BIN", program}}), error), "%s", error.c_str());
+  CHECK(import_tables(disc, (dir / "map.json").string(), (dir / "tables.json").string(), error), "%s", error.c_str());
+  CHECK(load_game_tables((dir / "tables.json").string(), error), "%s", error.c_str());
+
+  // Picture n: a blue square n + 3 px wide.
+  const fs::path sprites = dir / "sprites";
+  fs::create_directories(sprites);
+  CHECK(write_index_set((sprites / "speck.isprites").string(), {{}, {{0, 0, 1, 1, 0, {1}}}}), "a pack has pictures");
+  const uint32_t blue = psx_rgb(0x7C00);
+  for (int r = 0; r < kPieces; ++r) {
+    Game g;
+    g.set_room(hall("lib", r));
+    CHECK(g.load_sprite_sets(sprites.string(), error) && g.sprite_bank(), "%s", error.c_str());
+    if (!g.sprite_bank()) return;
+    SpriteBank* bank = const_cast<SpriteBank*>(g.sprite_bank());
+    auto& colours = bank->palettes.palettes[0x3F0];
+    colours.fill(0);
+    colours[1] = 0x7C00;
+    bank->shared.palettes[0x3F0] = colours;
+    SpriteSet set;
+    set.frames.resize(2 * kPieces + 1);
+    for (int n = 1; n <= 2 * kPieces; ++n) {
+      SpriteSet::Part p;
+      p.w = p.h = n + 3;
+      p.palette = 0x3F0;
+      p.index.assign(size_t(p.w * p.h), 1);
+      set.frames[size_t(n)].push_back(p);
+    }
+    bank->sets["lib_ovl" + std::to_string(kSet)] = set;
+    g.set_debug_overlay(false);
+    for (int k = 0; k < 3; ++k) g.step(InputFrame{});
+    const int first = (2 * r + 4) * (2 * r + 4), second = (2 * r + 5) * (2 * r + 5);
+    bool one = false, two = false, other = false;
+    for (int k = 0; k < 16; ++k) {
+      g.step(InputFrame{});
+      const int n = dots(g, blue);
+      one |= n == first;
+      two |= n == second;
+      other |= n != first && n != second;
+    }
+    CHECK(one && !other && two == (r == 3 || r == 4), "piece %d shows its own picture (%d %d %d)", r, one, two, other);
+  }
+  empty_list({"lib", kPieces, 48, kSet, 0, 0});
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+}
+
 int main() {
   const std::vector<std::string> stages = stages_with_blocks();
   bool library = false, entrance = false;
@@ -244,7 +337,8 @@ int main() {
   // A mod's stage may use the entrance's kinds.
   CHECK(green_dots("mymod", 2) > 500, "a mod's stage");
   test_importer_lists();
-  test_own_list({"lib", 7, 44, 11, 2, 0x81});   // behind Alucard, in the librarian's set
+  test_library_list_from_a_disc();
+  test_own_list({"lib", 8, 48, 11, 2, 0x81});   // behind Alucard, in the librarian's set
   test_own_list({"nz1", 6, 24, 2, 3, 0x9F});    // in front of him
   std::printf(g_failures ? "%d failures\n" : "block kinds: all passed\n", g_failures);
   return g_failures ? 1 : 0;

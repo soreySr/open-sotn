@@ -37,8 +37,8 @@ constexpr int kSpecks = 64;              // each door's prims
 // point into.
 const GameTable<uint16_t> kOwBgRows("no1.bg_blocks", 120);
 const GameTable<uint8_t> kOwBgAnims("no1.bg_block_anims", 52);
-const GameTable<uint16_t> kLibBgRows("lib.bg_blocks", 70);
-const GameTable<uint8_t> kLibBgAnims("lib.bg_block_anims", 44);
+const GameTable<uint16_t> kLibBgRows("lib.bg_blocks", 80);
+const GameTable<uint8_t> kLibBgAnims("lib.bg_block_anims", 48);
 const GameTable<uint16_t> kCtBgRows("nz1.bg_blocks", 60);
 const GameTable<uint8_t> kCtBgAnims("nz1.bg_block_anims", 24);
 struct BlockList {
