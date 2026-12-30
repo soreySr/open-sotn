@@ -1,5 +1,6 @@
 #pragma once
-// The numbers of blows and cures. Two kinds, as in the original:
+// The numbers of blows and cures, and the burst of light where a blow lands.
+// Two kinds of number, as in the original:
 //
 // - What his blows do to others (with the Spirit Orb), where the blow met its
 //   mark (sotn-decomp: st/entity_damage_display.h, st/collision.h). They stand
@@ -12,6 +13,10 @@
 //   him, waits, then flies in 16 frames, small and with a loop, to his health
 //   display, dropping specks. There it swells twice more, rests, and is pulled
 //   apart sideways. It stands on the screen, not in the room.
+//
+// The burst (st/collision.h) comes with every blow that meets something with
+// HP left, whatever dealt it and with or without the Spirit Orb: three
+// pictures of two frames each, up to a few pixels off the spot.
 //
 // The health display (hud.h) lets its HP stand for 64 frames after a blow or a
 // cure; the number is there at the 60th, so it lands just before the count.
@@ -52,10 +57,17 @@ struct HitNumbers {
   static constexpr int LANDS = 60, TAKEN_FRAMES = 108;  // at the display; gone
   static constexpr size_t MOST_DEALT = 32, MOST_TAKEN = 8;  // at a time; more aren't shown
 
+  struct Burst { Spot corner; int age = 0; };  // its top left corner, room px
+  static constexpr int BURST_SIZE = 32, BURST_FRAMES = 6;
+  static constexpr size_t MOST_BURSTS = 16;
+
   std::vector<Dealt> dealt;
   std::vector<Taken> taken;
+  std::vector<Burst> bursts;
+  uint32_t scatter = 1;  // where the next burst falls; not the game's own chance, which play depends on
 
-  void clear() { dealt.clear(); taken.clear(); }
+  void clear() { dealt.clear(); taken.clear(); bursts.clear(); }
+  void burst(Spot room);
   void strike(Blow kind, int amount, Spot room);
   void take(int amount, bool cure, Spot picture);
   // One frame. `display`: the top left corner of the health display in the
@@ -68,12 +80,14 @@ struct HitNumbers {
   struct Pose { int x = 0, y = 0, half_w = 0, half_h = 0, pulled = 0; };
   static Pose pose(const Taken& n, Spot display);
 
+  void show_bursts(FxList& out) const;                         // room px
   void show_dealt(FxList& out) const;                          // room px
   void show_taken(FxList& out, Spot display, Spot view) const;  // px of the picture
 };
 
 // Draw them, `off` px further left and up (the camera's, and its shaking).
 // Without the pictures: the engine's own small figures.
+void draw_bursts(Framebuffer& fb, const HitNumbers& numbers, const SpriteBank* bank, HitNumbers::Spot off);
 void draw_dealt_numbers(Framebuffer& fb, const HitNumbers& numbers, const SpriteBank* bank, HitNumbers::Spot off);
 void draw_taken_numbers(Framebuffer& fb, const HitNumbers& numbers, const SpriteBank* bank, HitNumbers::Spot display,
                         HitNumbers::Spot view, HitNumbers::Spot off);

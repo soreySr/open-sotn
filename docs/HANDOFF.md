@@ -3,6 +3,31 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the light of the Jewel Knuckles, and the burst of a blow
+
+On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for
+by the owner, who remembered a sprite and a sparkle on the Jewel Knuckles' attack.
+Written and tested without a disc; what the original does was read in the decomp.
+
+- **What the original shows** (`src/weapon/w_001.c`): no picture of the knuckles, but a
+  streak of light at the fist while the arm is out, its tail a new length every frame.
+  Knuckle Duster, Iron Fist and Fist of Tulkas have it too, each in its own colours.
+- `light_strips` drew it already, but `Game::render` took the hands' pictures only while a
+  shot of theirs was out, and a punch makes none. It goes by the pictures now.
+- **The burst** (`HitDetection` in `st/collision.h`): every blow that meets something with
+  HP left, from any weapon, spell or familiar, shows a burst for six frames. It was
+  missing altogether: `HitNumbers::burst`, drawn by `draw_bursts`. Where it scatters
+  isn't taken from the game's own chance, so no state hash changes.
+- Not done: a burst on candles and other breakable things (not looked into).
+- Seen on the way, not changed: `step_flurry` (Iron Fist's move) blends its fists HALF,
+  where the original's flags say QUARTER.
+
+Tests: `tests/glove_tests.cpp`; the old code fails it.
+
+To see with the disc: punch with the Jewel Knuckles standing, crouching and falling, both
+ways: the streak at the fist, in its colours. Then strike an enemy with them and with a
+sword: a small burst where the blow lands.
+
 ## Done 2026-12-30: no dotted line in the spyglass's view
 
 On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for by

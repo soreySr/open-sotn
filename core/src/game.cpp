@@ -892,6 +892,14 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   }
   Enemy& e = *owner;
   ++hits_landed_;
+  // Where the blow met its mark: half way between the middles of the two
+  // boxes. A burst of light shows there, whatever comes of the blow.
+  const auto middle = [](const Rect& r) { return HitNumbers::Spot{r.x + r.w / 2, r.y + r.h / 2}; };
+  const Rect body = struck.body();
+  const HitNumbers::Spot on = body.empty() ? HitNumbers::Spot{fx_floor(struck.x), fx_floor(struck.y)} : middle(body);
+  const HitNumbers::Spot from = by.empty() ? on : middle(by);
+  const HitNumbers::Spot met{(on.x + from.x) / 2, (on.y + from.y) / 2};
+  if (attack > 0 && e.hp > 0) hit_numbers_.burst(met);
   // 0x7FFF HP (the furniture, a summon fading in): no damage and no flash,
   // only the touch and this attacker's wait (HitDetection's no-damage path).
   if (e.hp == 0x7FFF) {
@@ -915,18 +923,13 @@ int Game::hit_enemy(Enemy& struck, int attacker, int attack, int element, int cr
   bool critical = false;
   const int result = deal_damage(status_, def, attack, element, crit,
                                  [](void* p) { return static_cast<Rng*>(p)->g->rand8(); }, &rng, &critical);
-  // The Spirit Orb shows what the blow does, half way between the middles of
-  // the two boxes that met. The original shows none on what its flags keep
+  // The Spirit Orb shows what the blow does. The original shows none on what its flags keep
   // alive off the screen; we set that flag on some things ourselves, so it
   // only counts where the enemy's own entry in the table has it as well.
   if (relics_.spirit_orb && attack > 0 && !(e.flags & def.flags & eflag::KEEP_ALIVE)) {
     using Blow = HitNumbers::Blow;
-    const auto middle = [](const Rect& r) { return HitNumbers::Spot{r.x + r.w / 2, r.y + r.h / 2}; };
-    const Rect body = struck.body();
-    const HitNumbers::Spot on = body.empty() ? HitNumbers::Spot{fx_floor(struck.x), fx_floor(struck.y)} : middle(body);
-    const HitNumbers::Spot from = by.empty() ? on : middle(by);
     hit_numbers_.strike(result == 0xC000 ? Blow::Guarded : result & 0x8000 ? Blow::Absorbed : critical ? Blow::Critical : Blow::Plain,
-                        result & 0x3FFF, {(on.x + from.x) / 2, (on.y + from.y) / 2});
+                        result & 0x3FFF, met);
   }
   int flash_kind = 0;
   if (result == 0xC000) {  // immune: a clang, no damage
@@ -5398,7 +5401,8 @@ void Game::render(Framebuffer& fb) const {
   }
   // What flies about him: the familiar's pictures, then what his hands let go.
   FxList about = familiar_ ? familiar_->look : FxList{};
-  if (hands_.any()) about.prims.insert(about.prims.end(), hands_.fx.prims.begin(), hands_.fx.prims.end());
+  // (Not only while something of theirs is out: the gloves' light is drawn by the punch itself.)
+  if (!hands_.fx.prims.empty()) about.prims.insert(about.prims.end(), hands_.fx.prims.begin(), hands_.fx.prims.end());
   if (armor_drawn && !card_.hides_him()) draw_armor(about);
   if (!card_.hides_him()) draw_shield_fx(about);
   about.prims.insert(about.prims.end(), card_.fx.prims.begin(), card_.fx.prims.end());
@@ -5414,6 +5418,7 @@ void Game::render(Framebuffer& fb) const {
                candle_sprites_.get(), &object_slot_, &bg_blocks_.blocks(), stage_sprites(), &bridge_,
                run_.hide_player || mechanisms_.hide_player, &castle_door_, &wildlife_.critters(), &sky_flashes_.flashes());
   if (lights) lit->second[kGlowing] = unlit;
+  draw_bursts(fb, hit_numbers_, sprites_.get(), {vx, cam_y_});
   draw_room_foregrounds(fb, vx, cam_y_, true);  // the pieces in front of the player
   set_room_foregrounds(nullptr, nullptr);
   if (death_.active || death_.death_here)

@@ -24,6 +24,9 @@ FxList::Page figure(int digit, int width, int palette) {  // they run 1, 2 ... 9
 }
 constexpr FxList::Page kCritical{kPages, kPage, 32, 74, 34, 8, 0}, kGuard{kPages, kPage, 67, 74, 22, 8, 0};
 
+// The burst's three pictures, side by side on the same page.
+constexpr int kBurstU = 128, kBurstV = 96, kBurstColours = 0x199, kBurstBeat = 2;
+
 // Colours: each has a second one right after it, which the numbers on others
 // flicker with.
 constexpr int kGuardColours = 0x1B0, kRed = 0x1B2, kBlue = 0x1B4, kViolet = 0x1B6, kGreen = 0x1B8;
@@ -111,12 +114,22 @@ void HitNumbers::strike(Blow kind, int amount, Spot room) {
   if (dealt.size() < MOST_DEALT) dealt.push_back({kind, std::clamp(amount, 0, 9999), room, 0});
 }
 
+void HitNumbers::burst(Spot room) {
+  if (bursts.size() >= MOST_BURSTS) return;
+  const auto up_to_7 = [this] { return int((scatter = scatter * 1664525u + 1013904223u) >> 29); };
+  const int right = up_to_7(), down = up_to_7();
+  bursts.push_back({{room.x - BURST_SIZE / 2 + right, room.y - BURST_SIZE / 2 + 3 + down}, 0});
+}
+
 void HitNumbers::take(int amount, bool cure, Spot picture) {
   if (taken.size() < MOST_TAKEN) taken.push_back({std::clamp(amount, 0, 9999), cure, picture, 0, {}});
 }
 
 void HitNumbers::update(Spot display, Spot view, bool still) {
-  if (!still) std::erase_if(dealt, [](Dealt& n) { return ++n.age >= DEALT_FRAMES; });
+  if (!still) {
+    std::erase_if(dealt, [](Dealt& n) { return ++n.age >= DEALT_FRAMES; });
+    std::erase_if(bursts, [](Burst& b) { return ++b.age >= BURST_FRAMES; });
+  }
   std::erase_if(taken, [&](Taken& n) {
     if (++n.age >= TAKEN_FRAMES) return true;
     std::erase_if(n.specks, [](Speck& s) { ++s.y; return --s.left == 0; });
@@ -155,6 +168,15 @@ HitNumbers::Pose HitNumbers::pose(const Taken& n, Spot display) {
   p.pulled = left * kPull;
   p.half_h -= left / 4 * 2 + (left % 4 == 3);
   return p;
+}
+
+void HitNumbers::show_bursts(FxList& out) const {
+  for (const Burst& b : bursts) {
+    const auto [x, y] = b.corner;
+    const int cell = b.age / kBurstBeat;
+    out.quad({kPages, kPage, kBurstU + cell * BURST_SIZE, kBurstV, BURST_SIZE, BURST_SIZE, kBurstColours},
+             {x, x + BURST_SIZE, x, x + BURST_SIZE}, {y, y, y + BURST_SIZE, y + BURST_SIZE}, grey(0x80), blend_mode::NONE);
+  }
 }
 
 void HitNumbers::show_dealt(FxList& out) const {
@@ -202,6 +224,21 @@ void HitNumbers::show_taken(FxList& out, Spot display, Spot view) const {
                {p.y - p.half_h, p.y - p.half_h, p.y + p.half_h, p.y + p.half_h}, grey(0x80), blend_mode::NONE);
     }
   }
+}
+
+void draw_bursts(Framebuffer& fb, const HitNumbers& numbers, const SpriteBank* bank, HitNumbers::Spot off) {
+  if (numbers.bursts.empty()) return;
+  const SpriteSet* page = bank ? bank->find(kPages) : nullptr;
+  FxList list;
+  if (page && page->has_frame(kPage) && bank->palettes.find(kBurstColours)) {
+    numbers.show_bursts(list);
+  } else {  // stand-in: a small light, shrinking
+    for (const HitNumbers::Burst& b : numbers.bursts) {
+      const int size = HitNumbers::BURST_FRAMES + 2 - b.age, in = (HitNumbers::BURST_SIZE - size) / 2;
+      list.box(b.corner.x + in, b.corner.y + in, size, size, {200, 200, 160}, blend_mode::ADD);
+    }
+  }
+  draw_fx(fb, list, bank, 1, 1, off.x, off.y, 0);
 }
 
 void draw_dealt_numbers(Framebuffer& fb, const HitNumbers& numbers, const SpriteBank* bank, HitNumbers::Spot off) {
