@@ -48,6 +48,11 @@ const GameTable<int16_t> kChipFeet("no1.chip_feet", 2);
 constexpr int kWallFirst = 0x4B, kWallLast = 0x50;
 constexpr int kCracksMax = kWallFirst + 2;
 
+// The floor the lift goes through, in its two rooms: from the top of the
+// tiles "ow_lift_open" changes down, and to the foot of "ow_lift_hole_open"'s.
+constexpr int kFloorTop = 12 * 16, kCeilingFoot = 4 * 16;
+constexpr int kShaftHalf = 16;  // the way through is two tiles wide
+
 std::string wall_swap(int frame) { return "ow_wall_" + std::to_string(frame - kWallFirst); }
 
 bool in_form(const Player& p) {
@@ -69,6 +74,14 @@ void still(Mechanisms& ms) {
 }
 
 }  // namespace
+
+Mechanisms::Rows Mechanisms::rows_hiding(const Player& p) const {
+  constexpr int kFar = 0x4000;
+  for (const Mechanism& m : list)
+    if (m.kind == Kind::OwSecretLift && m.open && std::abs(fx_floor(p.x) - fx_floor(m.x)) <= kShaftHalf)
+      return m.params ? Rows{-kFar, kCeilingFoot} : Rows{kFloorTop, kFar};
+  return {};
+}
 
 void Mechanisms::spawn_outer_wall_secret(Mechanism& m, Room& room, const Player& p, const CastleFlags& f) {
   switch (m.kind) {
@@ -112,6 +125,7 @@ void Mechanisms::spawn_outer_wall_secret(Mechanism& m, Room& room, const Player&
       const bool on = arriving || (!in_form(p) && riding(p, m));
       if (m.params) {
         // The lower room's: carrying him on down if he came in on it.
+        m.open = on;
         room.apply_swap(on ? "ow_lift_hole_open" : "ow_lift_hole_shut");
         m.step = on ? 3 : 5;
       } else {
@@ -120,6 +134,7 @@ void Mechanisms::spawn_outer_wall_secret(Mechanism& m, Room& room, const Player&
           m.y = fx_from_int(0xEE);  // coming back up from below
           if (on) {
             room.apply_swap("ow_lift_open");
+            m.open = true;
             m.step = 6;
           }
         }
@@ -286,6 +301,7 @@ void Mechanisms::update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Pl
             room.apply_swap(wall_swap(kWallLast));
             room.apply_swap("ow_lift_open");
           }
+          m.open = true;
           still(*this);
           f.no1_rising = true;
           sounds.push_back(sfx::BAD_LUCK_JINGLE);
@@ -301,6 +317,7 @@ void Mechanisms::update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Pl
           break;
         case 4:  // down: the hole above shuts, and it waits for him to step off
           room.apply_swap("ow_lift_hole_shut");
+          m.open = false;
           if (!on) m.step = 5;
           break;
         case 5:  // stepping on carries him up
@@ -308,6 +325,7 @@ void Mechanisms::update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Pl
             still(*this);
             carry(-1);
             room.apply_swap("ow_lift_hole_open");
+            m.open = true;
           } else if (f.no1_rising) {
             m.y = fx_from_int(0xB4 + cam_y);
           }
@@ -319,12 +337,14 @@ void Mechanisms::update_outer_wall_secret(Mechanism& m, bool hit, Room& room, Pl
             m.y = fx_from_int(0xC7);
             f.no1_rising = false;
             room.apply_swap("ow_lift_shut");
+            m.open = false;
             m.step = 1;
           }
           break;
       }
       // TODO(verify): the original also nudges the camera with the lift
-      // (shoveY) and draws Alucard behind the wall while he rides it.
+      // (shoveY), and keeps the whole of Alucard behind the tiles while he
+      // rides it (ours only where he is in the floor: rows_hiding).
       break;
     }
     default:

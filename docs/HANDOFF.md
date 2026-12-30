@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: behind the floor on the Outer Wall's hidden lift
+
+On top of `main` (f4c95d1). Importer unchanged (64): no new import. Asked for by the
+owner, who saw Alucard ride the lift behind the cracked wall in front of the floor it
+goes through. Written and tested without a disc.
+
+- While the lift's way through is open and he is in line with it, the tiles hide him in
+  the floor's rows: from row 12 down in the upper room, down to row 3 in the lower
+  (`Mechanisms::rows_hiding`; `KeptRows` in `render.cpp`). Where a tile there is
+  see-through he shows. Above that floor and below that ceiling he is drawn as always.
+- The original keeps the whole of him behind the tiles while he rides. Ours goes by rows,
+  so that tiles drawn where there is only air can't hide him.
+- The lift's own picture is as it was: over the tiles (priority 0x6A).
+
+Test: `tests/hidden_lift_tests.cpp`, there and back in two picture widths; the old code
+fails it. State hashes don't change.
+
+To see with the disc: stand still on the lift for 17 seconds, ride down, then jump onto
+it below and ride up.
+
 ## Done 2026-12-30: the name box stays in the room it was shown in
 
 On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for by

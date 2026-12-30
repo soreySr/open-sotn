@@ -2280,6 +2280,26 @@ void draw_waterfall(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   for (int x = -8, k = 0; x < w * TILE_SIZE; x += 24, ++k)
     draw_sprite(fb, g_sprite_bank->palettes, *set, 9 + (t / 4 + k) % 4, x0 + x, y0 + h * TILE_SIZE - 10, d);
 }
+// A copy of the picture's rows [top, bottom), or of all but those, to put back
+// over what is drawn after it.
+class KeptRows {
+ public:
+  KeptRows(Framebuffer& fb, int top, int bottom, bool others = false)
+      : fb_(fb), top_(std::clamp(top, 0, fb.height())), bottom_(std::clamp(bottom, top_, fb.height())), others_(others) {
+    if (top_ < bottom_ || others_) was_.assign(fb.data(), fb.data() + size_t(fb.width()) * size_t(fb.height()));
+  }
+  void put_back() {
+    const size_t w = size_t(fb_.width());
+    for (int y = 0; y < fb_.height() && !was_.empty(); ++y)
+      if ((y >= top_ && y < bottom_) != others_) std::copy_n(was_.data() + size_t(y) * w, w, fb_.data() + size_t(y) * w);
+  }
+
+ private:
+  Framebuffer& fb_;
+  int top_, bottom_;
+  bool others_;
+  std::vector<uint32_t> was_;
+};
 std::function<void()> g_hero_deep;  // draws him (and a door's leaf) behind the tiles, when that is where he is
 const std::vector<Enemy>* g_falls = nullptr;  // the room's entities, for the falls behind its tiles
 
@@ -3899,13 +3919,23 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
       if (d.inner) { deep_door = true; hero_deep |= d.step == RedDoor::PassThrough || d.step == RedDoor::PushOut; }
   hero_deep = hero_deep && room.has_art() && !show_collision;
   hide_player |= hero_deep;
+  // Going through a floor on the Outer Wall's hidden lift, he is behind the
+  // tiles, in the floor's rows alone.
+  Mechanisms::Rows sunk;
+  if (g_mechs && !hide_player && room.has_art() && !show_collision) sunk = g_mechs->rows_hiding(player);
+  const bool hero_sunk = sunk.top < sunk.bottom;
   g_hero_deep = nullptr;
-  if (deep_door || hero_deep)
+  if (deep_door || hero_deep || hero_sunk)
     g_hero_deep = [&, show_hero, hero_deep] {
       if (g_red_doors)
         for (const RedDoor& d : *g_red_doors)
           if (d.inner) draw_red_door(fb, d, cam_x, cam_y);
       if (hero_deep && show_hero) draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
+      if (hero_sunk) {
+        KeptRows rest(fb, sunk.top - cam_y, sunk.bottom - cam_y, true);
+        draw_player(fb, player, fx_floor(player.x) - cam_x, fx_floor(player.y) - cam_y);
+        rest.put_back();
+      }
     };
   auto draw_actors = [&]() {
     if (props)
@@ -3935,6 +3965,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
     for (; i < order.size() && order[i]->z <= 0x88; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
     draw_break_pieces(fb, false, cam_x, cam_y);
     for (; i < order.size() && order[i]->z <= kPlayerZ; ++i) draw_enemy(fb, *order[i], cam_x, cam_y);
+    KeptRows floor(fb, sunk.top - cam_y, sunk.bottom - cam_y);  // he, and what goes with him, is not over it
     if (g_hero_effects && !hide_player) draw_hero_effects(fb, *g_hero_effects, player, false, cam_x, cam_y);
     if (g_after_images && !hide_player && !g_player_hidden) draw_after_images(fb, *g_after_images, player, 0x100, cam_x, cam_y);
     // The weapon's own picture (priority just below the player's).
@@ -3960,6 +3991,7 @@ void render_world(Framebuffer& fb, const Room& room, const Player& player, int c
                   g_weapon->y - cam_y, g_weapon->draw);
     if (shield && !g_shield_flying) draw_shield(g_shield->front);
     if (g_hand_fx) draw_fx(fb, *g_hand_fx, g_sprite_bank, 1, 1, cam_x, cam_y, g_hand_fx_x);
+    floor.put_back();
     draw_water_effects(fb, cam_x, cam_y);
     if (shield && g_shield_flying) { draw_shield(g_shield->set); draw_shield(g_shield->front); }
     // A stand-in streak for the stand-in sword only: a swing from your disc's

@@ -516,6 +516,12 @@ class Mechanisms {
   // The Outer Wall's hidden lift was carrying Alucard on the last frame (kept
   // across the room change, so the next room's lift picks him up).
   bool lift_rider = false;
+  // While that lift's way through the floor is open and Alucard is in line
+  // with it: the rows (room px, bottom not counted) in which the room's tiles
+  // hide him. Above the floor, or below the ceiling, he is in front of them
+  // as everywhere. top == bottom: none.
+  struct Rows { int top = 0, bottom = 0; };
+  Rows rows_hiding(const Player& p) const;
   // A message box asked for this frame (0: none; 1: the mist door's; 2: the caverns' bridge's).
   int message = 0;
   // The ferry (ferry.cpp). Set by the game: the cutscene's flags (bit 7:
