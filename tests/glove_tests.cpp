@@ -11,6 +11,7 @@
 
 #include "requiem/framebuffer.h"
 #include "requiem/game.h"
+#include "requiem/game_tables.h"
 #include "requiem/import_gfx.h"
 
 using namespace rq;
@@ -211,10 +212,98 @@ static void test_burst() {
   CHECK(frames == HitNumbers::BURST_FRAMES, "%d frames", frames);
 }
 
+// Struck down, he punches as he lands and as he rises, at every rhythm, now
+// and then ducking a while first: the streak is at the fist he shows, low
+// while he is down and high once he is up, with nothing left between the
+// punches, and he is up soon after he is let up.
+static void test_after_a_blow() {
+  constexpr int kLow = -7, kHigh = -40, kMiddle = -80;  // the fist crouching, standing and in the air
+  PlayerAnimData data = poses();
+  data.anims[size_t(Anim::DiveLand)] = {{31, 1}, {0xFFFF, 0}};  // as long as the landing is
+  const fs::path table = fs::temp_directory_path() / "requiem_gloves_tables.json";
+  std::ofstream(table) << "{\"weapon.fist_at\": [18, " << kHigh << ", 18, " << kHigh << ", 18, " << kLow << ", 18, " << kLow << ", 18, "
+                       << kMiddle << ", 18, " << kMiddle << ", 18, " << kMiddle << "]}";
+  std::string err;
+  CHECK(load_game_tables(table.string(), err), "%s", err.c_str());
+  int low = 0, high = 0;
+  for (const int on : {1, 3, 60})
+    for (int off = 1; off <= 12; ++off) {
+      const int duck = off % 3 ? 0 : 90;  // (he lands at the 50th frame)
+      Play a(data, Lights, GLOVE), b(data, NoLights, GLOVE);
+      for (Play* p : {&a, &b}) const_cast<Player&>(p->g.player()).hit(true, 3);
+      bool landed = false;
+      int down = 0, longest = 0;
+      for (int k = 0; k < 150; ++k) {
+        const int held = (k % (on + off) >= off ? BTN_ATTACK : 0) | (k < duck ? BTN_DOWN : 0);
+        a.run(1, held), b.run(1, held);
+        const Player& p = a.g.player();
+        const bool crouched = p.state == PlayerState::Crouch;
+        landed |= crouched;
+        down = crouched && k >= duck ? down + 1 : 0;
+        longest = std::max(longest, down);
+        if (!landed) continue;  // (in the air: the other checks')
+        const Lit l = differ(a, b);
+        const bool out = p.swing.active && p.anim.pose >= 2 && p.anim.pose <= 4;
+        CHECK((l.dots > 0) == out, "held %d of %d, frame %d: %d dots, pose %d", on, on + off, k, l.dots, p.anim.pose);
+        if (!l.dots) continue;
+        const int fist = crouched ? kLow : kHigh;
+        CHECK(l.y0 >= fist - 9 && l.y1 <= fist + 9, "held %d of %d, frame %d: %d to %d, his fist at %d", on, on + off, k, l.y0, l.y1, fist);
+        (crouched ? low : high) += 1;
+      }
+      CHECK(landed && longest <= 31 + 24 + 12, "held %d of %d: down for %d frames", on, on + off, longest);
+      CHECK(a.g.state_hash() == b.g.state_hash(), "pictures change nothing in play");
+    }
+  CHECK(low > 20 && high > 100, "punches of both kinds (%d, %d frames)", low, high);
+  clear_game_tables();
+}
+
+// What lies over the burst: the number of the blow, and the box with a name.
+static void test_what_is_over_the_burst() {
+  const PlayerAnimData data = poses();
+  Play a(data, Lights, GLOVE);
+  const auto numbers = [&]() -> HitNumbers& { return const_cast<HitNumbers&>(a.g.hit_numbers()); };
+  Game::Notice& name = const_cast<Game::Notice&>(a.g.notice());
+  // In the room, where the box stands: all over the corner.
+  const HitNumbers::Spot corner{a.g.view_x() + 426 - 40, a.g.camera_y() + 20};
+  const Framebuffer plain = a.picture();
+  name = {"Made Up Long Knight", 100, true};
+  const Framebuffer boxed = a.picture();
+  numbers().burst(corner);
+  const Framebuffer all = a.picture();
+  int box = 0;
+  for (int y = 0; y < plain.height(); ++y)
+    for (int x = 0; x < plain.width(); ++x) {
+      const bool in_box = plain.get(x, y) != boxed.get(x, y), burst = all.get(x, y) == psx_rgb(0x001F);
+      box += in_box;
+      CHECK(!(in_box && burst), "the burst is over the name at %d, %d", x, y);
+    }
+  CHECK(box > 100, "there is a box (%d dots)", box);
+  // And the number of the blow, right on the burst.
+  name = {};
+  numbers().clear();
+  const HitNumbers::Spot by_him{a.x() + 40, a.y() - 30};
+  numbers().strike(HitNumbers::Blow::Plain, 88, by_him);
+  a.run(8);
+  const Framebuffer number = a.picture();
+  numbers().burst(by_him);
+  const Framebuffer both = a.picture();
+  int figures = 0;
+  for (int y = 0; y < plain.height(); ++y)
+    for (int x = 0; x < plain.width(); ++x) {
+      if (number.get(x, y) == plain.get(x, y)) continue;
+      ++figures;
+      CHECK(both.get(x, y) != psx_rgb(0x001F), "the burst is over the number at %d, %d", x, y);
+    }
+  CHECK(figures > 20, "there is a number (%d dots)", figures);
+  CHECK(count(both, 0x001F) > 200, "and a burst about it");
+}
+
 int main() {
   test_streak();
   test_bare_hand();
   test_burst();
+  test_after_a_blow();
+  test_what_is_over_the_burst();
   std::printf(g_failures ? "%d failures\n" : "glove tests passed\n", g_failures);
   return g_failures ? 1 : 0;
 }

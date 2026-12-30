@@ -3,6 +3,33 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the eleven fixes below in one version
+
+The next eleven entries were each written alone on top of `main` (f4c95d1) and joined here.
+**Importer 65: one new disc import is needed**, for the librarian's table and ladder, the
+chapel's torches and the Skull Lord's pupil. Where an entry says "Importer unchanged (64)",
+that is of its own change. All tests run together in the cloud, without a disc or a Mac.
+
+- No fault came of joining them. Looked through for it: the burst of a blow goes under its
+  number and under the box with a name; the gloves' streak follows him from the crouch
+  after a blow to his feet; the hidden lift's floor hides it too; the order that
+  `draw_shared_frame` turned round is only that of sets 6 and 12, and right for a background
+  block from them too; the stages' own sets were drawn first part on top already.
+- Not known without a disc: the library's set 1 is cut with one named bank (7), as before,
+  not in parts as the chapel's now is. Should the table show scrambled while the ladder is
+  right, that is where to look.
+- State hashes change where he is struck and gets up sooner.
+- Seen on the way, on `main` before these too, not changed: an AddressSanitizer build stops
+  in `first_look_tests`, whose made-up objects have parameters past the end of Olrox's
+  furniture table (`update_furniture`, `olrox.cpp`) and of `scylla->gates`. The other tests
+  are clean in it.
+
+Tests: `test_after_a_blow` and `test_what_is_over_the_burst` in `tests/glove_tests.cpp`.
+
+To do on the Mac: build, `ctest`, `requiem_disc import`, then `tools/standin_sweep.sh`,
+`tools/regression.sh` (it will report the importer's new and changed files) and
+`tools/similarity_check.py`. What to look at is under each entry.
+
 ## Done 2026-12-30: the save rooms' ornament hangs in front of their arch
 
 On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for
