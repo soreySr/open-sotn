@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the eight fixes below in one version
+
+The next eight entries were each written alone on top of `main` (79eb8e7) and joined here.
+**Importer 66: one new disc import is needed**, for the flames of the Bone Pillar and the
+Fishhead. Where an entry says "Importer unchanged (65)", that is of its own change. All
+tests run together in the cloud, without a disc or a Mac.
+
+- No fault came of joining them. The halls' outsides and the brown under the stairs changed
+  the same function, `draw_chapel_scenery`: it does both now, each in a function of its own.
+- Looked at where they share a picture: a hall goes on through the place of the loose strip,
+  which would have stopped it, because the strip's tiles go as he comes in; the clouds are
+  behind the halls and the brown, and reach every edge over them.
+- State hashes change where spikes strike him.
+
+Test: `tests/chapel_together_tests.cpp`.
+
+To do on the Mac: build, `ctest`, `requiem_disc import`, then `tools/standin_sweep.sh`,
+`tools/regression.sh` (it will report the importer's new and changed files) and
+`tools/similarity_check.py`. What to look at is under each entry.
+
 ## Done 2026-12-30: the flames of the Bone Pillar and of the Fishhead
 
 On top of `main` (79eb8e7). **Importer 66: a new disc import is needed.** Asked for by the

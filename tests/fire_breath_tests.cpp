@@ -179,7 +179,7 @@ static void test_breath(const Breath& who) {
   const fs::path dir = fs::temp_directory_path() / "requiem_fire_breath_test";
   make_pack(dir, who);
   for (GameTableBase* t : game_tables())
-    if (t->id() == who.table) {
+    if (std::string(t->id()) == who.table) {
       std::vector<long long> play;
       for (int n = 1; n <= kPictures; ++n) play.push_back(3), play.push_back(n);
       play.push_back(0xFF);
