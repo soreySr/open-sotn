@@ -67,6 +67,9 @@ struct SoundLibrary {
   struct Sequence { std::vector<uint8_t> bytes; std::string bank; int volume = 127, reverb = 0; bool once = false; };
   std::map<int, Sequence> sequences;
   ReverbRegisters echo{};  // the echo's setting (all zeros: none)
+  // Packs' own sounds, by effect id: a recording played through once.
+  struct Own { std::vector<int16_t> pcm; int rate = 44100, volume = 127; };
+  std::map<int, Own> own;
   bool empty() const { return effects.empty(); }
   // The bank an effect's bank number means in a stage ("" if none).
   static std::string bank_name(int bank, const std::string& stage);
@@ -75,6 +78,11 @@ struct SoundLibrary {
 // Reads sfx.txt and the banks in `audio_dir` (every bank folder found);
 // false if there's no effect table.
 bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::string& error);
+
+// A pack's own sound: its effect id (0x1000 to 0x7FFF), a mono 16-bit .wav and its volume.
+struct OwnSound { int id = 0; std::string file; int volume = 127; };
+// Adds them to a library, after its disc's are read. How many could be read.
+int add_own_sounds(const std::vector<OwnSound>& sounds, SoundLibrary& out);
 
 // Music: the soundtrack's songs (import_music.cpp: content/music,
 // music.txt and xa_NNN.wav). Music ID n (the decomp's MU_ values) is table
@@ -115,7 +123,8 @@ class Mixer {
   // loops fall silent for the pause menu, and start again after it (its 0xA3
   // and 0xA7, 0xA4 and 0xA8).
   enum Command { FADE_OUT = 0x80, FADE_OUT_SLOW = 0x81, RELEASE_RAIN = 0xA1, HOLD_LOOPS = 0xA3, RESUME_LOOPS = 0xA4,
-                 RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0 };
+                 RELEASE_LOOP = 0xA6, LOOP_LEVEL = 0xFFF0,
+                 HUSH_OWN = 0xFFF1 };  // (ours) packs' own sounds die away at once
   // Play a song: `first` once, then `loop` over and over (or `first` again
   // if `loop` is empty and `first_loops`). An empty `first` stops the music.
   void set_music(MusicTrack first, MusicTrack loop, bool first_loops);
@@ -197,6 +206,7 @@ class Mixer {
   bool group_busy(int g) const;
   void key_off(int g);                  // release the group's voices
   void cut(int g);                      // stop them at once (keyed on again)
+  static constexpr int kOwnGroup = 10;  // packs' own sounds: any number, none in another's way
   bool key_on(int group, int bank, int program, int tone, int note, int volume, const std::string& stage);
   void step_scripts();
   void level_loop(int g, int volume, int pan);

@@ -8,6 +8,13 @@
  "trapdoor_open": "soul_of_bat",
  "enemy_defs": "enemies.json",
  "music": "music",
+ "effects": [
+  {
+   "id": 4096,
+   "file": "effects/spout_jet.wav",
+   "volume": 100
+  }
+ ],
  "relics": [
   {
    "number": 30,
@@ -19,6 +26,10 @@
   }
  ],
  "room_edits": [
+  {
+   "room": "np3_22",
+   "objects_from": "no3_25"
+  },
   {
    "room": "no3_01",
    "x": 0,

@@ -1,0 +1,168 @@
+// The owner's list of Dec 30 2026: enemies' names as they are shown, a sound
+// that went on for ever, the spout's jet heard, the shaft's roof, and a room
+// given another's objects. Sounds and packs here are made up, but for the
+// Northern Channel's own.
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "requiem/enemy.h"
+#include "requiem/game.h"
+#include "requiem/sfx_ids.h"
+#include "requiem/sound.h"
+
+using namespace rq;
+namespace fs = std::filesystem;
+
+static int g_failures = 0;
+#define CHECK(cond, ...)                                          \
+  do {                                                            \
+    if (!(cond)) {                                                \
+      ++g_failures;                                               \
+      std::printf("FAIL %s:%d: %s  ", __FILE__, __LINE__, #cond); \
+      std::printf(__VA_ARGS__);                                   \
+      std::printf("\n");                                          \
+    }                                                             \
+  } while (0)
+
+static const Room* room_called(const Game& g, const std::string& id, int* index = nullptr) {
+  for (int i = 0; i < g.room_count(); ++i)
+    if (g.world_room(i).id == id) {
+      if (index) *index = i;
+      return &g.world_room(i);
+    }
+  return nullptr;
+}
+
+static int loudest(Mixer& m, int frames) {
+  std::vector<int16_t> out(size_t(frames) * 2);
+  m.mix(out.data(), frames);
+  int top = 0;
+  for (int16_t v : out) top = std::max(top, std::abs(int(v)));
+  return top;
+}
+
+static void test_names(const Game& g) {
+  int seen = 0;
+  for (const auto& [id, def] : g.enemy_defs()) {
+    if (def.title.empty()) continue;
+    ++seen;
+    CHECK(def.title.find('_') == std::string::npos && !(def.title[0] >= 'a' && def.title[0] <= 'z'), "%s is shown as \"%s\"", id.c_str(), def.title.c_str());
+  }
+  CHECK(seen > 50, "(%d names)", seen);
+  const auto title = [&](const char* id) { const auto it = g.enemy_defs().find(id); return it == g.enemy_defs().end() ? std::string() : it->second.title; };
+  CHECK(title("silt_leech") == "Silt Leech" && title("sluice_wraith") == "Sluice Wraith" && title("gargoyle_spout") == "Gargoyle Spout", "the channel's three");
+}
+
+// A script whose first note is a looping sample and whose last is a short
+// one: as on the console, each note ends the one before it on its channels.
+static void test_script_ends() {
+  SoundLibrary lib;
+  SoundBank bank;
+  for (int k = 0; k < 2; ++k) {
+    SoundBank::Tone t;
+    t.program = k + 1;
+    t.sample = k + 1;
+    t.adsr1 = t.adsr2 = 0;
+    bank.tones.push_back(t);
+  }
+  bank.samples = {std::vector<int16_t>(400, 8000), std::vector<int16_t>(400, 8000)};
+  bank.loop_start = {0, -1};
+  lib.banks["SD_COMMON"] = bank;
+  SoundLibrary::Effect scrape;
+  scrape.bank = 9;
+  scrape.program = 0;
+  lib.effects[sfx::RAPID_SCRAPE_3X] = scrape;
+  lib.scripts[1] = {{0, 1, 60, 0, 127, 2}, {0, 1, 60, 0, 127, 2}, {0, 2, 60, 0, 127, 2}};
+  Mixer m;
+  for (int k = 0; k < 12; ++k) {  // under water, then out of it
+    CHECK(m.play(lib, sfx::RAPID_SCRAPE_3X, "nch"), "it plays");
+    CHECK(loudest(m, 7350) > 0, "and is heard");
+  }
+  loudest(m, 44100);
+  CHECK(loudest(m, 44100) == 0 && m.voices() == 0, "nothing goes on once it is over (%d voices)", m.voices());
+}
+
+static void test_jet_heard(Game& g) {
+  int at = -1;
+  const Room* r = room_called(g, "nch_04", &at);
+  CHECK(r != nullptr, "the falls gallery");
+  if (!r) return;
+  g.enter_room(at);
+  const auto spout = std::find_if(r->enemies.begin(), r->enemies.end(), [](const Room::EnemySpawn& e) { return e.kind == "gargoyle_spout"; });
+  CHECK(spout != r->enemies.end(), "a spout");
+  if (spout == r->enemies.end()) return;
+  int heard = 0;
+  for (int k = 0; k < 600; ++k) {
+    g.mutable_player().x = fx_from_int(spout->x + 60);  // near it, out of the jet
+    g.step({});
+    for (int e : g.take_sound_events()) heard += e == sfx::CHANNEL_JET;
+  }
+  CHECK(heard >= 2, "its jet is heard each time (%d)", heard);
+
+  SoundLibrary lib;
+  CHECK(add_own_sounds(g.pack_media().effects, lib) == 1 && lib.own.count(sfx::CHANNEL_JET), "the pack brings the sound (python3 tools/northern_channel.py makes it)");
+  Mixer m;
+  CHECK(m.play(lib, sfx::CHANNEL_JET, "nch") && m.play(lib, sfx::CHANNEL_JET, "nch") && m.voices() == 2, "two at once");
+  CHECK(loudest(m, 22050) > 3000, "loud enough");
+  loudest(m, 44100 * 2);
+  CHECK(m.voices() == 0, "played through once");
+  m.play(lib, sfx::CHANNEL_JET, "nch");
+  loudest(m, 11025);
+  m.play(lib, Mixer::HUSH_OWN, "nch");
+  loudest(m, 22050);
+  CHECK(m.voices() == 0, "broken, it falls silent");
+}
+
+// Where the first room is stone underneath, the shaft below it has a roof.
+static void test_roof(const Game& g) {
+  const Room *top = room_called(g, "nch_00"), *shaft = room_called(g, "nch_01");
+  CHECK(top && shaft, "both rooms");
+  if (!top || !shaft) return;
+  int open = 0;
+  for (int x = 0; x < shaft->width; ++x) {
+    const bool above = top->codes[size_t((top->height - 1) * top->width + x)] == 0, below = shaft->codes[size_t(x)] == 0;
+    CHECK(above == below, "column %d", x);
+    open += below;
+  }
+  CHECK(open == 3, "and the hole is where it was (%d)", open);
+}
+
+static void test_objects_from() {
+  const fs::path dir = fs::temp_directory_path() / ("requiem_objects_from_" + std::to_string(std::rand()));
+  fs::create_directories(dir / "a" / "rooms");
+  const auto room = [&](const char* id, const char* object) {
+    std::ofstream(dir / "a" / "rooms" / (std::string(id) + ".json"))
+        << "{\"id\": \"" << id << "\", \"stage\": \"t\", \"grid\": [\"################\", \"#..P...........#\", \"################\"], \"objects\": [{\"name\": \"" << object
+        << "\", \"x\": 20, \"y\": 20, \"params\": 1}]}";
+  };
+  room("t_00", "good");
+  room("t_01", "bad");
+  std::ofstream(dir / "a" / "pack.json") << R"({"format": 1, "id": "a", "room_edits": [{"room": "t_01", "objects_from": "t_00"}, {"room": "t_00", "objects_from": "t_77"}]})";
+  Game g;
+  std::string err;
+  CHECK(g.load_packs({dir.string()}, err) == 2, "%s", err.c_str());
+  for (const char* id : {"t_00", "t_01"}) {
+    const Room* r = room_called(g, id);
+    CHECK(r && r->objects.size() == 1 && r->objects[0].name == "good", "%s: the other's, and none lost to a room that isn't there", id);
+  }
+  fs::remove_all(dir);
+}
+
+int main() {
+  Game g;
+  std::string err;
+  CHECK(g.load_packs({(fs::path(REQUIEM_CONTENT_DIR) / "packs").string()}, err) > 0, "%s", err.c_str());
+  test_names(g);
+  test_script_ends();
+  test_roof(g);
+  test_jet_heard(g);
+  test_objects_from();
+  if (g_failures) { std::printf("%d failures\n", g_failures); return 1; }
+  std::printf("channel fixes tests passed\n");
+  return 0;
+}

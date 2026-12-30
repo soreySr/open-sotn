@@ -385,20 +385,21 @@ static void test_display() {
   for (int y = 0; y < SCREEN_H; ++y)
     for (int x = 0; x < two.width(); ++x)
       if (one.get(x, y) != two.get(x, y)) x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
-  // The box ends at row 22 + 24 of the disc's, which go up by 19 less the edge.
-  const int left = 90 - 2 + HUD_EDGE, under = 22 + 24 - 19 + HUD_EDGE;
-  CHECK(x0 == left - 2 && x1 == left + 17 && y0 == under && y1 == under + 19, "a small frame under the box (%d,%d to %d,%d)", x0, y0, x1, y1);
-  const uint32_t kept = two.get(left + 8, under + 10), held = two.get(left + 8, 25 - 19 + HUD_EDGE + 8);
-  CHECK(green(kept) > 120 && green(kept) < 230 && blue(kept) < 80, "the second in it, dimmer (%d %d)", green(kept), blue(kept));
-  CHECK(blue(held) > 230 && green(held) < 80, "the first in the box");
+  // The box's end again, to the right of it, where the box ends at column 34 + 72 of the disc's.
+  const int icon = 90 - 2 + HUD_EDGE, end = 34 + 72 - 2 + HUD_EDGE, top = 22 - 19 + HUD_EDGE, mid = 25 - 19 + HUD_EDGE + 8;
+  CHECK(x0 >= end && x1 == end + HUD_RESERVE - 1 && y0 == top && y1 == top + 23, "beside the box, as high as it (%d,%d to %d,%d)", x0, y0, x1, y1);
+  const uint32_t kept = two.get(icon + HUD_RESERVE + 8, mid), held = two.get(icon + 8, mid), bare = one.get(icon + HUD_RESERVE + 8, mid);
+  CHECK(green(kept) > green(bare) + 40 && green(kept) < 200 && blue(kept) < green(kept), "the second in it, faded (%d %d)", green(kept), blue(kept));
+  CHECK(blue(held) > 230 && green(held) < 160, "the first in the box (%d %d)", green(held), blue(held));
   h.tap(BTN_L2);
   const Framebuffer swapped = look();
-  CHECK(blue(swapped.get(left + 8, under + 10)) > 120 && green(swapped.get(left + 8, 25 - 19 + HUD_EDGE + 8)) > 230, "they change places");
+  const uint32_t now = swapped.get(icon + HUD_RESERVE + 8, mid);
+  CHECK(blue(now) > green(now) && green(swapped.get(icon + 8, mid)) > 230, "they change places");
   h.tap(BTN_L2);
   h.g.mutable_relics().twin_emblem = false;
   h.run(0);
   const Framebuffer off = look();
-  CHECK(off.get(left + 8, under + 10) == one.get(left + 8, under + 10), "and with the relic off it is gone");
+  CHECK(off.get(icon + HUD_RESERVE + 8, mid) == bare, "and with the relic off it is gone");
 }
 
 // --- the touch screen ----------------------------------------------------------

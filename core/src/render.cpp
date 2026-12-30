@@ -3781,24 +3781,30 @@ void draw_enemy_body(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
       draw_sprite(fb, g_sprite_bank->palettes, set, 18, x0 + (x1 - x0) * k / std::max(n, 1) - cam_x,
                   y0 + (y1 - y0) * k / std::max(n, 1) - cam_y, d);
   }
-  if (e.kind == EnemyKind::SpoutJet && enemy_set(e) && enemy_set(e)->has_frame(21)) {
-    // A run of falling water down its length, or a run flying sideways.
+  if (e.kind == EnemyKind::SpoutJet && enemy_set(e) && enemy_set(e)->has_frame(33)) {
+    // A tight, twisting run of water down its length, or one flying sideways.
     const SpriteSet& set = *enemy_set(e);
     SpriteDraw d;
     d.palette = 0x8000 | e.palette;
     d.blend = 0x10;
     const Rect b = e.body();
     const int t = e.frame;
+    // How far a 32 px run would stand out past the jet's end: the last one is
+    // laid that much further back, in the picture whose twist meets the one before.
+    const auto past = [](int to, int end, int all) { return all >= 32 ? std::max(0, to - end) : 0; };
     if (e.params == 0) {
-      for (int y = b.y; y < b.y + b.h; y += 32)
-        for (int x = b.x; x < b.x + b.w; x += 16)
-          draw_sprite(fb, g_sprite_bank->palettes, set, 1 + (t / 2 + (x >> 4)) % 8, x - cam_x, y - cam_y, d);
+      for (int y = b.y; y < b.y + b.h; y += 32) {
+        const int over = past(y + 32, b.y + b.h, b.h);
+        draw_sprite(fb, g_sprite_bank->palettes, set, 26 + (t + over / 4) % 8, fx_floor(e.x) - cam_x, y - over - cam_y, d);
+      }
       draw_sprite(fb, g_sprite_bank->palettes, set, 9 + (t / 4) % 4, fx_floor(e.x) - 16 - cam_x, b.y + b.h - 12 - cam_y, d);
     } else {
       d.flip = e.params == 2;
-      for (int x = b.x; x < b.x + b.w; x += 32)
-        draw_sprite(fb, g_sprite_bank->palettes, set, 14 + (t / 2) % 8, (d.flip ? x + 32 : x) - cam_x,
+      for (int x = b.x; x < b.x + b.w; x += 32) {
+        const int over = past(x + 32, b.x + b.w, b.w), on = d.flip ? over / 4 : 8 - over / 4;
+        draw_sprite(fb, g_sprite_bank->palettes, set, 14 + (t + on) % 8, (d.flip ? x + 32 : x) - over - cam_x,
                     fx_floor(e.y) - cam_y, d);
+      }
       // Where it breaks against the wall: spray thrown back (frames 22-25).
       if (set.has_frame(25))
         draw_sprite(fb, g_sprite_bank->palettes, set, 22 + (t / 3) % 4, (d.flip ? b.x + b.w : b.x) - cam_x,

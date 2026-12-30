@@ -167,21 +167,32 @@ void draw_hud(Framebuffer& fb, const SpriteBank& bank, const HudLayout& layout, 
   draw_mp_gauge(fb, bank, gauge, rows, at);
 
   // The sub-weapon: its icon added in, the sparkle, the corner piece.
-  if (subweapon > 0 && subweapon < 10) {
-    draw_frame(fb, bank, hud_frame::ICON + subweapon, at.x + sp[0].x, at.y + sp[0].y, 0x8000 | sp[0].palette, blend_mode::ADD);
+  const auto held = [&](int which, int x) {
+    draw_frame(fb, bank, hud_frame::ICON + which, x + sp[0].x, at.y + sp[0].y, 0x8000 | sp[0].palette, blend_mode::ADD);
     if (state.sparkle > 0)
-      draw_frame(fb, bank, hud_frame::SPARKLE + state.sparkle - 1, at.x + sp[1].x, at.y + sp[1].y);
-    draw_frame(fb, bank, hud_frame::SPRITE + 2, at.x, at.y);
-  }
+      draw_frame(fb, bank, hud_frame::SPARKLE + state.sparkle - 1, x + sp[1].x, at.y + sp[1].y);
+    draw_frame(fb, bank, hud_frame::SPRITE + 2, x, at.y);
+  };
+  if (subweapon > 0 && subweapon < 10) held(subweapon, at.x);
 
-  // The one in reserve: under the box, in a frame of its own as dark as the
-  // box is, so that the icon added in reads over a bright room.
+  // The one in reserve, beside it: the box's round end and all that is in it
+  // drawn again further right, then let through what was there before.
   if (reserve > 0 && reserve < 10) {
-    const int w = std::max(sp[0].w, 1), h = std::max(sp[0].h, 1);
-    const int x = at.x + sp[0].x, y = at.y + sp[3].y + sp[3].h + 2;
-    fb.fill_rect(x - 2, y - 2, w + 4, h + 4, rgb(0x68, 0x58, 0x38));
-    fb.fill_rect(x - 1, y - 1, w + 2, h + 2, rgb(0x10, 0x0C, 0x18));
-    draw_frame(fb, bank, hud_frame::ICON + reserve, x, y, 0x8000 | sp[0].palette, blend_mode::ADD, 0x58);
+    const int left = std::clamp(at.x + sp[0].x - 2 + HUD_RESERVE, 0, fb.width());
+    const int right = std::clamp(at.x + std::max(sp[3].x + sp[3].w, sp[0].x + sp[0].w) + HUD_RESERVE, 0, fb.width());
+    const int foot = std::clamp(at.y + sp[3].y + sp[3].h + 8, 0, fb.height());
+    std::vector<uint32_t> before(size_t(right) * size_t(foot));
+    for (int y = 0; y < foot; ++y)
+      for (int x = 0; x < right; ++x) before[size_t(y) * size_t(right) + size_t(x)] = fb.get(x, y);
+    draw_frame(fb, bank, hud_frame::SPRITE + 3, at.x + HUD_RESERVE, at.y);
+    held(reserve, at.x + HUD_RESERVE);
+    const auto part = [](int was, int is) { return uint8_t(was + (is - was) * HUD_RESERVE_SHOWS / 256); };
+    for (int y = 0; y < foot; ++y)
+      for (int x = 0; x < right; ++x) {
+        const uint32_t was = before[size_t(y) * size_t(right) + size_t(x)], is = fb.get(x, y);
+        if (was == is) continue;
+        fb.put(x, y, x < left ? was : rgb(part(red(was), red(is)), part(green(was), green(is)), part(blue(was), blue(is))));
+      }
   }
 
   // HP: up to four digits, leading zeros hidden; spread out below 100.

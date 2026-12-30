@@ -1,6 +1,7 @@
 {
  "sluice_wraith": {
   "behavior": "sluice_wraith",
+  "title": "Sluice Wraith",
   "hp": 48,
   "attack": 20,
   "defense": 0,
@@ -27,6 +28,7 @@
  },
  "gargoyle_spout": {
   "behavior": "gargoyle_spout",
+  "title": "Gargoyle Spout",
   "hp": 0,
   "attack": 0,
   "defense": 0,
@@ -51,6 +53,7 @@
  },
  "silt_leech": {
   "behavior": "silt_leech",
+  "title": "Silt Leech",
   "hp": 8,
   "attack": 13,
   "defense": 0,

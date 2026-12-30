@@ -21,6 +21,7 @@ import sys
 import nch_art
 import nch_paint
 import nch_rooms
+import nch_sound
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PACK = os.path.join(ROOT, "content", "packs", "northern-channel")
@@ -91,6 +92,7 @@ def main():
             f.write("\n")
     tiles.write(os.path.join(PACK, "art", "nch.tiles"))
     nch_art.build_sprites()
+    nch_sound.write(os.path.join(PACK, "effects"))
     with open(os.path.join(PACK, "stage.json"), "w") as f:
         json.dump(stage_data(), f, indent=1)
         f.write("\n")

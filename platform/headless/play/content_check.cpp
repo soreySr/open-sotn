@@ -156,6 +156,7 @@ void check_asked(Game& g, const Asked& a, const Tell& tell) {
   SoundLibrary lib;
   std::string error;
   if (!g.pack_media().sounds.empty() && load_sound_library(g.pack_media().sounds, lib, error)) {
+    add_own_sounds(g.pack_media().effects, lib);
     int good = 0;
     for (const auto& [stage, id] : a.sounds) {
       if (id < 0x100 || id >= 0xF000) continue;  // a command to the mixer

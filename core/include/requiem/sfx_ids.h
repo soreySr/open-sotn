@@ -719,6 +719,8 @@ enum : int {
   UNUSED_ANIME_SWORD = 0x8cf,
   UNUSED_8D0 = 0x8d0,
   SUCCUBUS_DELICIOUS = 0x8d1,
+  // Packs' own sounds ("effects" in pack.json) go from 0x1000 up.
+  CHANNEL_JET = 0x1000,  // the Gargoyle Spout's jet (the Northern Channel's)
 };
 
 }  // namespace rq::sfx

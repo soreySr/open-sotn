@@ -18,8 +18,8 @@
 //   Full, it glows (palette 0x162).
 // - The HP digits stand out when full and turn yellow at a quarter or less;
 //   the hearts flicker while there are enough for the sub-weapon.
-// - With the Twin Emblem (our own), the sub-weapon in reserve shows in a small
-//   dark frame under the box's icon, at less than full light.
+// - With the Twin Emblem (our own), the sub-weapon in reserve shows to the right
+//   of the box: the same round holder and icon again, all of it faded.
 // - The sparkle runs through fourteen pictures at random moments, a few
 //   times in a row.
 // - An announcement is fourteen 8 px strips of its text picture, bent along
@@ -76,6 +76,9 @@ constexpr int SPRITE = 0, HP_DIGIT = 20, HEART_DIGIT = 30, SPARKLE = 40, ICON = 
 
 // The display's distance from what it keeps clear of, and its size.
 constexpr int HUD_EDGE = 2, HUD_W = 104, HUD_H = 32;
+// How far to the right of the sub-weapon the one in reserve shows, and how
+// much of it does (of 256).
+constexpr int HUD_RESERVE = 20, HUD_RESERVE_SHOWS = 0x70;
 // How far the layout's places move to put it in the picture's corner: its orb,
 // the piece furthest up and left, HUD_EDGE px inside the margins.
 struct HudShift { int x = 0, y = 0; };

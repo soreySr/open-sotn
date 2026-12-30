@@ -18,6 +18,8 @@ std::string SoundLibrary::bank_name(int bank, const std::string& stage) {
 
 namespace {
 constexpr int kScriptGroup = 4, kGroup20 = 7, kGroup22 = 8;
+// How a pack's own sound is held (level: the slowest rate) and let go (about a tenth of a second).
+constexpr int kHushRate = 0x1F << 8 | 0x2A;
 constexpr int kFramesPerTick = 735;  // 44100 / 60: the driver runs once a frame
 
 // One step of the SPU's envelope, once per output sample (44100 Hz), as
@@ -68,13 +70,16 @@ void Mixer::cut(int g) {
 }
 
 // SsUtKeyOnV for a tone and the next one in its program (the driver keys
-// both, func_80132A04): pitched from the tone's centre note to `note`, at
+// both, func_80132A04), on the group's own two channels, so whatever still
+// sounded there ends (else a looping sample keyed by a script's earlier step
+// would sound for ever): pitched from the tone's centre note to `note`, at
 // `volume` (0-127) x the tone's, the program's and the bank's volumes.
 bool Mixer::key_on(int group, int bank_no, int program, int tone, int note, int volume, const std::string& stage) {
   if (!lib_) return false;
   const auto b = lib_->banks.find(SoundLibrary::bank_name(bank_no, stage));
   if (b == lib_->banks.end()) return false;
   const SoundBank& bank = b->second;
+  cut(group);
   bool any = false;
   for (int k = 0; k < 2; ++k) {
     const SoundBank::Tone* t = bank.find(program, tone + k);
@@ -174,6 +179,24 @@ bool Mixer::play(const SoundLibrary& lib, int effect, const std::string& stage, 
     level_loop(kGroup22, volume, pan_);
     loops_[1].volume = volume;
     loops_[1].pan = pan_;
+    return true;
+  }
+  if (effect == HUSH_OWN) { key_off(kOwnGroup); return true; }
+  if (const auto o = lib.own.find(effect); o != lib.own.end()) {
+    const SoundLibrary::Own& own = o->second;
+    if (own.pcm.empty()) return false;
+    const float level = 0.5f * float(std::clamp(own.volume, 0, 127) * std::clamp(volume, 0, 127)) / (127.f * 127.f), side = float(pan_) / 8.f;
+    Voice v;
+    v.pcm = &own.pcm;
+    v.step = own.rate / 44100.0;
+    v.left = level * std::min(1.f, 1 - side);
+    v.right = level * std::min(1.f, 1 + side);
+    v.adsr2 = kHushRate;
+    v.phase = 2;
+    v.level = 0x7FFF;
+    v.group = kOwnGroup;
+    if (voices_.size() >= 24) voices_.erase(voices_.begin());
+    voices_.push_back(v);
     return true;
   }
   const auto e = lib.effects.find(effect);

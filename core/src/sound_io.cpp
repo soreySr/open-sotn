@@ -155,6 +155,18 @@ bool load_sound_library(const std::string& audio_dir, SoundLibrary& out, std::st
   return true;
 }
 
+int add_own_sounds(const std::vector<OwnSound>& sounds, SoundLibrary& out) {
+  int read = 0;
+  for (const OwnSound& s : sounds) {
+    SoundLibrary::Own own;
+    own.volume = s.volume;
+    if (!read_wav(s.file, own.pcm, &own.rate) || own.pcm.empty() || own.rate <= 0) continue;
+    out.own[s.id] = std::move(own);
+    ++read;
+  }
+  return read;
+}
+
 namespace {
 
 // Ends a song at `until` seconds and has it go round from `from`. Its last

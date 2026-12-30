@@ -5736,7 +5736,7 @@ Rect Game::draw_notice(Framebuffer& fb) const {
   constexpr int kOrnament = 6, kRise = 5;  // the frame's ends stand out this far beyond the box, sideways and up
   const int x0 = fb.width() - margins_.right - HUD_EDGE - kOrnament - 0x20 - width;
   int y0 = margins_.top + HUD_EDGE + kRise;
-  if (x0 - kOrnament < margins_.left + HUD_EDGE + HUD_W + HUD_EDGE) y0 += HUD_H + HUD_EDGE;
+  if (x0 - kOrnament < margins_.left + HUD_EDGE + HUD_W + (reserve() ? HUD_RESERVE : 0) + HUD_EDGE) y0 += HUD_H + HUD_EDGE;
   const int x1 = x0 + width + 0x20, y1 = y0 + 15;
   for (int y = y0; y <= y1; ++y) {
     const int top = (enemy ? 0x5F : 0xAF) * (y1 - y) / (y1 - y0);

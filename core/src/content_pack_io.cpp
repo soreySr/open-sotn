@@ -175,6 +175,20 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       if (!pack_path(p, j["music"], "music", dir, error)) return 0;
       media.music.push_back(dir);
     }
+    if (j.has("effects")) {  // sounds of its own; one that can't be read is left out
+      if (!j["effects"].is_array()) { error = p.id + ": \"effects\" must be a list"; return 0; }
+      for (const Json& e : j["effects"].a) {
+        OwnSound s;
+        s.id = e.is_object() ? e["id"].as_int(-1) : -1;
+        s.volume = e.is_object() ? e["volume"].as_int(127) : 0;
+        if (s.id < 0x1000 || s.id > 0x7FFF || s.volume < 0 || s.volume > 127) {
+          error = p.id + ": each of \"effects\" needs an \"id\" (4096 to 32767) and a \"file\", and may have a \"volume\" (0 to 127)";
+          return 0;
+        }
+        if (!pack_path(p, e["file"], "file", s.file, error)) return 0;
+        media.effects.push_back(std::move(s));
+      }
+    }
     if (j.has("menu") && !pack_path(p, j["menu"], "menu", media.menu, error)) return 0;
     // The game's number tables (importer.cpp): each one named
     // replaces what earlier packs set.
@@ -239,13 +253,17 @@ int Game::load_packs(const std::vector<std::string>& dirs, std::string& error) {
       };
       for (const Json& e : j["room_edits"].a) {
         const bool tiles = e.has("x") && e.has("y");
-        if (!e.is_object() || !e.has("room") || !(tiles || e.has("add_objects"))) {
-          error = p.id + ": a room edit needs \"room\" and either \"x\" and \"y\" or \"add_objects\"";
+        if (!e.is_object() || !e.has("room") || !(tiles || e.has("add_objects") || e.has("objects_from"))) {
+          error = p.id + ": a room edit needs \"room\" and either \"x\" and \"y\", \"add_objects\" or \"objects_from\"";
           return 0;
         }
         const int k = find(e["room"].as_string());
         if (k < 0) continue;
         Room& r = rooms[size_t(k)];
+        if (e.has("objects_from")) {  // another room's objects instead of its own
+          if (!valid_content_id(e["objects_from"].as_string())) { error = p.id + ": \"objects_from\" must be a room id"; return 0; }
+          if (const int from = find(e["objects_from"].as_string()); from >= 0) r.objects = std::vector<Room::Object>(rooms[size_t(from)].objects);
+        }
         if (e.has("add_objects")) {  // after the room's own, so their numbers don't move
           if (!e["add_objects"].is_array()) { error = p.id + ": \"add_objects\" must be a list"; return 0; }
           for (const Json& o : e["add_objects"].a) {

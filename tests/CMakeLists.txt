@@ -251,3 +251,8 @@ add_executable(requiem_pack_song_tests pack_song_tests.cpp)
 target_link_libraries(requiem_pack_song_tests PRIVATE requiem_core)
 target_compile_definitions(requiem_pack_song_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
 add_test(NAME pack_song_tests COMMAND requiem_pack_song_tests)
+
+add_executable(requiem_channel_fixes_tests channel_fixes_tests.cpp)
+target_link_libraries(requiem_channel_fixes_tests PRIVATE requiem_core)
+target_compile_definitions(requiem_channel_fixes_tests PRIVATE REQUIEM_CONTENT_DIR="${REQUIEM_CONTENT_DIR}")
+add_test(NAME channel_fixes_tests COMMAND requiem_channel_fixes_tests)

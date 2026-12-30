@@ -569,7 +569,7 @@ int main(int argc, char** argv) {
     // Sound effects and music from the packs ("sounds" and "music"; your
     // disc's come from the importer). Without them the game is silent.
     const PackMedia& media = game->pack_media();
-    if (!media.sounds.empty() || !media.music.empty()) {
+    if (!media.sounds.empty() || !media.music.empty() || !media.effects.empty()) {
       const std::string& audio_dir = media.sounds;
       std::string sound_err;
       std::string music_err;
@@ -577,7 +577,9 @@ int main(int argc, char** argv) {
         SDL_Log("music: %zu songs and lines from %zu packs", audio->music.entries.size(), media.music.size());
       else
         SDL_Log("no music (%s)", music_err.c_str());
-      if ((!audio_dir.empty() && load_sound_library(audio_dir, audio->library, sound_err)) || !audio->music.empty()) {
+      const bool disc_sounds = !audio_dir.empty() && load_sound_library(audio_dir, audio->library, sound_err);
+      const int own_sounds = add_own_sounds(media.effects, audio->library);
+      if (disc_sounds || own_sounds || !audio->music.empty()) {
         SDL_AudioSpec spec;
         spec.format = SDL_AUDIO_S16;
         spec.channels = 2;

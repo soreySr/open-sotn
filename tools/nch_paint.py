@@ -515,7 +515,7 @@ def link(cv, x, y, k, r, dim=1.0):
 
 
 def d_lamp_chain(cv, room, th, x, top, bottom):
-    for k, y in enumerate(range(top * T, bottom * T + 1)):
+    for k, y in enumerate(range(int(top * T), bottom * T + 1)):
         link(cv, x * T + 8, y, k, IRON)
 
 
@@ -676,66 +676,8 @@ def d_window(cv, room, th, x, y):
                     cv.tone(xx, yy, glass[pane], 0.62 - 0.3 * dy / r + 0.16 * math.sin(dx * 0.6 + dy * 0.9))
 
 
-def d_gate(cv, room, th, x, y):
-    """The great water gate: bronze leaves under a carved arch, chained shut."""
-    cx, fy, half = int(x * T) + 8, int(y * T), 40
-    spring = fy - 66
-    for yy in range(fy - 130, fy):
-        for xx in range(cx - half - 18, cx + half + 19):
-            dx, dy = xx + 0.5 - cx, yy - spring
-            d = arch(dx, dy, half)
-            if d <= -18 or (d <= -12 and yy > spring and yy % 30 < 2):
-                continue
-            if d <= 0:                              # the arch, in three steps
-                k = -d
-                v = (0.2, 0.98, 0.86, 0.6, 0.2, 0.7, 0.8, 0.74, 0.66, 0.58, 0.2, 0.9, 0.8, 0.66, 0.6, 0.5, 0.4, 0.12)[min(17, int(k))]
-                if dx > 0:
-                    v *= 0.8
-                a = math.atan2(-dy, abs(dx) + 1) if dy < 0 else 0
-                if 5 <= k < 10 and ((a * 16) % 1 < 0.16 if dy < 0 else yy % 16 == 0):
-                    v = 0.14
-                cv.tone(xx, yy, th.stone, v)
-                continue
-            if abs(dx) < 1.5:
-                cv.tone(xx, yy, th.metal, 0.03)
-                continue
-            # The leaves: rows of panels, each with a wave worked in it.
-            px, py = int(abs(dx) - 2) % 18, (yy - spring) % 22
-            v = 0.42 - 0.18 * dx / half + 0.1 * (cloud()[yy & 255][xx & 255] - 0.5)
-            if px in (0, 17) or py in (0, 21):
-                v = 0.78 if px == 0 or py == 0 else 0.12
-            elif px in (1, 16) or py in (1, 20):
-                v = 0.2 if px == 1 or py == 1 else 0.6
-            else:
-                w = math.sin((px + (dx < 0) * 9) * 0.7 + py * 0.5) + math.sin(py * 0.9)
-                v += 0.22 if w > 0.7 else -0.12 if w < -0.7 else 0
-            if d < 3:
-                v *= 0.4
-            cv.tone(xx, yy, th.metal, v)
-    for side in (-1, 1):                            # ring handles in beasts' mouths
-        hx = cx + side * 12
-        cv.blob(hx, fy - 44, 6, 6, th.metal)
-        for a in range(40):
-            t = a / 40.0 * math.tau
-            cv.tone(int(hx + 6 * math.cos(t)), int(fy - 36 + 7 * math.sin(t)), th.metal, 0.9 if math.sin(t) < 0 else 0.5)
-        cv.tone(hx - 2, fy - 46, th.metal, 0.0)
-        cv.tone(hx + 2, fy - 46, th.metal, 0.0)
-    for k in range(64):                             # chains across it, and their lock
-        for side in (-1, 1):
-            link(cv, cx + side * (k - 32), fy - 60 + int(k * 0.62), k, IRON, 1.1)
-    cv.slab(cx - 6, fy - 46, cx + 6, fy - 33, BRONZE, 0.6)
-    cv.blob(cx, fy - 40, 2, 3, BRONZE, 0.0, 0.05)
-    # The keystone: a face with water running from its mouth, long dry.
-    ky = spring - 58
-    cv.slab(cx - 11, ky - 12, cx + 11, ky + 12, th.stone, 0.6)
-    cv.blob(cx, ky, 9, 11, th.stone, 0.3, 1.0)
-    for dx in (-4, 4):
-        cv.blob(cx + dx, ky - 2, 2.2, 1.8, th.stone, 0.0, 0.06)
-    cv.blob(cx, ky + 6, 3.2, 3, th.stone, 0.0, 0.08)
-
-
 DECOR = {"lamp_chain": d_lamp_chain, "chain": d_chain, "wheel": d_wheel, "pipe_v": d_pipe_v, "pipe_h": d_pipe_h, "grate": d_grate,
-         "statue": d_statue, "bones": d_bones, "window": d_window, "gate": d_gate}
+         "statue": d_statue, "bones": d_bones, "window": d_window}
 
 
 # --- the loading room ---------------------------------------------------------------------

@@ -106,6 +106,7 @@ def build():
     r = Room("nch_01", "Northern Channel: Overflow Shaft", (1, 43), (1, 3), "aqueduct")
     r.box(2, 0, 13, 43)
     r.door("top", 0, (2, 4))
+    r.box(2, 0, 10, 1, "#")       # the roof, under the first room's floor, but for its hole (columns 2-4 once turned)
     r.door("right", 2)
     for i, y in enumerate(range(6, 38, 4)):
         if i % 2:
@@ -327,15 +328,14 @@ def build():
     r.spawn = (3, 11)
     rooms.append(r)
 
-    # 11. The channel's end: a great gate, shut for good. The way on is left
-    # for later.
+    # 11. The channel's end: a raised hall between two statues. The way on is
+    # left for later.
     r = Room("nch_11", "Northern Channel: Channel's End", (27, 46), (2, 1), "reservoir")
     r.box(1, 3, 28, 11)
     r.box(7, 2, 24, 2)
     r.door("left", 0)
     r.ramp(9, 12, 2)
     r.box(11, 10, 28, 12, "#")
-    r.add("gate", 21, 10)
     r.add("statue", 13.5, 10)
     r.add("statue", 27, 10)
     r.spawn = (4, 11)
@@ -398,8 +398,8 @@ def mirror(rooms):
     will take the ground to the east). Every mirrored room is turned left for
     right about the overflow shaft's column (map x 1): x becomes 3 - x - width.
     The first room stays as drawn: its doorway faces the shaft on its right,
-    and its hole (columns 2-4) still drops into the shaft, which is open
-    across its whole top."""
+    and its hole (columns 2-4) still drops into the shaft, whose roof is open
+    under it."""
     sides = {"left": "right", "right": "left", "top": "top", "bottom": "bottom"}
     for r in rooms:
         if not r.mirrored:
@@ -494,7 +494,7 @@ DAGGER, AXE, CROSS, HOLY_WATER, STOPWATCH, BIBLE, REBOUND, VIBHUTI, AGUNEA = ran
 
 TORCHES = {  # (kind, tile x, tile y, what it holds): the lantern's or fish's tile; the brazier's floor row
     "nch_00": [(SCONCE, 5, 7, SMALL_HEART), (SCONCE, 10, 7, SMALL_HEART)],
-    "nch_01": [(SCONCE, 8, 4, SMALL_HEART), (LANTERN, 5, 13, SMALL_HEART), (SCONCE, 2, 20, BIG_HEART), (LANTERN, 10, 29, GOLD_25),
+    "nch_01": [(SCONCE, 8, 4, SMALL_HEART), (LANTERN, 5, 13, SMALL_HEART), (SCONCE, 2, 20, BIG_HEART), (LANTERN, 10, 26, GOLD_25),
                (SCONCE, 4, 41, HOLY_WATER)],
     "nch_02": [(LANTERN, 80, 6, SMALL_HEART), (LANTERN, 69, 6, SMALL_HEART), (LANTERN, 57, 6, GOLD_50), (BRAZIER, 51, 10, BIG_HEART),
                (BRAZIER, 44, 10, SMALL_HEART), (LANTERN, 33, 6, SMALL_HEART), (LANTERN, 21, 5, AXE), (LANTERN, 9, 6, SMALL_HEART)],
@@ -538,8 +538,7 @@ ITEMS = {  # (prize, tile x, floor row)
 # --- relics -------------------------------------------------------------------------
 #
 # The Twin Emblem (relic 30, the owner's own: pack.json's "relics"), floating
-# past the great gate, by the stone of its arch (its gold is lost against the
-# gate itself), where he walks into it.
+# at the far end of the hall, where he walks into it.
 RELICS = {"nch_11": [(30, 136, 120)]}  # (number, x, y in the room's pixels)
 
 
@@ -568,10 +567,12 @@ def place(rooms):
                 assert r.g[y][x] == "#", f"{r.id}: brazier at ({x}, {y}) has no floor"
             r.objects.append(("breakable", x * 16 + 8, ty * 16 + (0 if foot else 8), kind << 12 | holds))
             if kind == LANTERN:  # its chain goes up to the ceiling (or the ledge over it)
+                assert r.g[y + 1][x] in ".~", f"{r.id}: the lantern at ({x}, {y}) hangs into what is under it"
                 top = y
                 while r.g[top - 1][x] not in "#-":
                     top -= 1
-                r.decor.append(("lamp_chain", x, top, y))
+                # (A ledge is the upper half of its tile: up to its underside.)
+                r.decor.append(("lamp_chain", x, top - 0.5 if r.g[top - 1][x] == "-" else top, y))
         for name, x, y in ITEMS.get(r.id, []):
             assert r.g[y][x] in "#-" and r.g[y - 1][x] != "#", f"{r.id}: {name} at ({x}, {y}) has no floor"
             r.objects.append(("persistent_item_drop", x * 16 + 8, y * 16 - 8, prize[name]))
@@ -658,7 +659,7 @@ def check(rooms):
             for x in range(r.w):
                 c = r.g[y][x]
                 for side, there, t in (("left", x == 0, y), ("right", x == r.w - 1, y), ("top", y == 0, x), ("bottom", y == r.h - 1, x)):
-                    if there and c != "#" and (side, t) not in doors and r.id != "nch_01":
+                    if there and c != "#" and (side, t) not in doors:
                         bad.append(f"{r.id}: open to the {side} at ({x}, {y}) without a doorway")
                 if c != "~":
                     continue

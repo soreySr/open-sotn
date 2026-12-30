@@ -11,6 +11,7 @@
 
 #include "requiem/json.h"
 #include "requiem/room.h"
+#include "requiem/sound.h"
 
 namespace rq {
 
@@ -71,6 +72,7 @@ struct PackInfo {
 struct PackMedia {
   std::string sounds;  // folder: sfx.txt, scripts.txt and the bank folders
   std::vector<std::string> music;  // folders, in load order: music.txt and the songs
+  std::vector<OwnSound> effects;   // the packs' own sound effects, in load order
   std::string menu;    // file: the front end's pictures (.rqmn)
 };
 

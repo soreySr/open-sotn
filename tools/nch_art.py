@@ -776,26 +776,56 @@ def spout_frames():
     return side + down + rubble
 
 
+JET_PAL = 0x6008
+
+
+def jet_palette(pals):
+    """A spout's jet: a hard white core in a clear, bright blue, where the falls are dull and see-through."""
+    pals.add(JET_PAL, [((14, 52, 96), True), ((22, 92, 156), True), ((44, 146, 206), True), ((112, 206, 238), False),
+                       ((198, 242, 252), False), ((255, 255, 255), False), ((10, 34, 70), True)])
+
+
+def jet_run(along, across, k):
+    """The colour of a jet's water `along` px down it, `across` (0-11) its
+    width, in its k-th picture: two strands wound round a white core, 4 px
+    further on each time. It repeats every 32 px and 8 pictures."""
+    a = (along - 4 * k) % 32
+    turn = a / 16.0 * math.tau
+    d = across - 5.5
+    edge = 5.2 + 0.7 * math.sin(a / 32.0 * math.tau * 3)
+    if abs(d) > edge:
+        return 0
+    strand = math.sin(turn + d * 0.55)
+    if abs(d) < 1.6:
+        return 6 if strand > -0.6 else 5
+    if strand > 0.62:
+        return 6 if abs(d) < 3.4 else 5
+    if strand < -0.7:
+        return 2 if abs(d) > 2.6 else 3
+    return 4 if abs(d) < 3.6 else 3
+
+
 def jet_frames():
-    """For waterfall sets: frames 14-21, a 32 x 12 run of water flying left
-    (a spout's sideways jet), each 4 px further on."""
-    rnd = random.Random(7)
-    rows = []
-    for y in range(12):
-        row = [3 if 2 < y < 9 else 2] * 32
-        for _ in range(2):
-            s, n = rnd.randrange(32), rnd.randint(4, 10)
-            for i in range(n):
-                row[(s + i) % 32] = 5 if 3 < y < 8 else 4
-        rows.append(row)
+    """For waterfall sets: frames 14-21, a 32 x 12 run of a spout's sideways
+    jet flying left, each 4 px further on."""
     out = []
     for k in range(8):
         f = Frame(32, 12, 0, -6)
         for y in range(12):
-            if y in (0, 11) and k % 2:
-                continue
             for x in range(32):
-                f.put(x, y, rows[y][(x + k * 4) % 32])
+                f.put(x, y, jet_run(31 - x, y, k))
+        out.append(f)
+    return out
+
+
+def down_jet_frames():
+    """For waterfall sets: frames 26-33, the same jet straight down, 12 x 32."""
+    out = []
+    for k in range(8):
+        f = Frame(12, 32, -6, 0)
+        for y in range(32):
+            for x in range(12):
+                f.put(x, y, jet_run(y, x, k))
         out.append(f)
     return out
 
@@ -1084,7 +1114,8 @@ def build_sprites():
     os.makedirs(out, exist_ok=True)
     pals = Palettes()
     waterfall_palette(pals)
-    write_sprites(os.path.join(out, "nch_waterfall.isprites"), waterfall_frames() + jet_frames() + spray_frames())
+    jet_palette(pals)
+    write_sprites(os.path.join(out, "nch_waterfall.isprites"), waterfall_frames() + jet_frames() + spray_frames() + down_jet_frames())
     leech_palette(pals)
     write_sprites(os.path.join(out, "silt_leech.isprites"), leech_frames())
     wraith_palette(pals)
@@ -1108,7 +1139,7 @@ def main():
         os.makedirs(out, exist_ok=True)
         for name, pal, frames, cols in (("silt_leech", LEECH_PAL, leech_frames(), 8), ("sluice_wraith", WRAITH_PAL, wraith_frames(), 8),
                                         ("gargoyle_spout", SPOUT_PAL, [f for f in spout_frames() if f], 9),
-                                        ("nch_waterfall", WATERFALL_PAL, waterfall_frames() + jet_frames() + spray_frames(), 9),
+                                        ("nch_waterfall", WATERFALL_PAL, waterfall_frames() + jet_frames() + spray_frames() + down_jet_frames(), 9),
                                         ("nch_torches", TORCH_PAL, torch_frames()[:15], 5)):
             write_png(os.path.join(out, name + ".png"), frame_sheet(frames, pals.table[pal], cols), 3)
         name = Pic(232, 40, argb((24, 24, 28)))

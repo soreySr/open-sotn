@@ -18,6 +18,7 @@
 #include "requiem/doppelganger.h"
 #include "requiem/giant_brothers.h"
 #include "requiem/sfx_ids.h"
+#include "requiem/sound.h"
 #include "requiem/json.h"
 #include "requiem/room.h"
 #include "requiem/sprites.h"
@@ -470,12 +471,24 @@ bool enemy_kind_from_name(const std::string& name, EnemyKind& out) {
   return false;
 }
 
+// A definition's name as a title, for those that nothing gives one: its words
+// apart, each with a capital ("silt_leech": "Silt Leech").
+static std::string title_of(std::string name) {
+  bool first = true;
+  for (char& c : name) {
+    if (c == '_') c = ' ';
+    else if (first && c >= 'a' && c <= 'z') c = char(c - 32);
+    first = c == ' ';
+  }
+  return name;
+}
+
 EnemyDefs builtin_enemy_defs() {
   EnemyDefs d;
   auto add = [&](const char* name, EnemyKind k, int hp, int atk, int w, int h) {
     EnemyDef e;
     e.name = name;
-    e.title = name;
+    e.title = title_of(name);
     e.behavior = k;
     e.hp = hp;
     e.attack = atk;
@@ -10130,6 +10143,7 @@ void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
     c.sfx_at(e.aux_state >= kBreakAt ? sfx::WALL_DEBRIS_A : sfx::STONE_MOVE_A, px(e) - c.cam_x, py(e) - c.cam_y);
     if (e.aux_state >= kBreakAt) {
       // Silent for good: its jet stops and it can't be struck again.
+      if (e.step == JET) c.sfx(Mixer::HUSH_OWN);
       if (c.everyone)
         for (Enemy& j : *c.everyone)
           if (j.kind == EnemyKind::SpoutJet && j.aux_x == e.x && j.aux_y == e.y) j.gone = true;
@@ -10178,9 +10192,9 @@ void update_gargoyle_spout(Enemy& e, EnemyContext& c) {
         jet.aux_x = e.x;  // whose jet it is
         jet.aux_y = e.y;
         jet.def_name = "nch_waterfall";  // drawn from the waterfall's pictures, when a pack has them
-        jet.palette = 0x6000;
+        jet.palette = 0x6008;            // in colours of its own
         spawn(c, jet);
-        c.sfx_at(sfx::WATER_SPLASH_MOVE, px(e) - c.cam_x, py(e) - c.cam_y);
+        c.sfx_at(sfx::CHANNEL_JET, px(e) - c.cam_x, py(e) - c.cam_y);
       }
       e.timer = kJet;
       set_step(e, JET);
