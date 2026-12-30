@@ -3,6 +3,22 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Started 2026-12-30: the Twin Emblem, a relic of our own (the icon only)
+
+The owner's own addition: a relic at the end of the Northern Channel to hold two
+sub-weapons at once. Only its picture is made, by `tools/twin_emblem.py` (original art,
+three looks; the owner chose
+`gold`, the script's default). The game doesn't know it yet.
+
+- It is as the disc's item icons are: 16 x 16, up to 15 colours and one see-through, drawn
+  about its centre. The one picture serves the relic floating in its room and the
+  librarian's shop. The Relics page and the "Obtained" box show no icon, only its name.
+- To show it: a set of its own in the pack's `sprites` (not `items`, which would replace the
+  disc's whole set), a palette from 0x6000 on (0x6007 is free), and `relic_orb` in
+  `render.cpp` reading them for this relic, where it now reads only the `items` set.
+- The relic itself also needs a number (30 and 31 are free in `Relics::found`), a name and a
+  description outside the disc's list of 30, a line on the Relics page, and the save.
+
 ## Done 2026-12-30: "A passage opened at the castle entrance."
 
 On top of `main` (a2a37b9). Importer unchanged (66): no new import for this. The owner's own
