@@ -18,7 +18,12 @@ const GameTable<uint8_t> kSmoke("arena.smoke", 28);
 const GameTable<uint8_t> kPuff("minotaur.puff", 28);
 
 constexpr int kMinotaurX = 0x160, kMinotaurY = 0xA8, kWerewolfX = 0xA0, kWerewolfY = 0xB5;
-constexpr int kColumnX[2] = {0x150, 0xA0};
+// The fire each comes in is in line with him, the owner's word (Dec 30 2026).
+// We had the Minotaur's 16 px nearer the middle (0x150), INFERRED to be the
+// original's (its code for this isn't in the decomp to check): his own
+// place is at the very edge of its screen there, and in our wider picture the
+// fire stood beside him.
+constexpr int kColumnX[2] = {kMinotaurX, kWerewolfX};
 
 // Who does what from how far, a row a turn: the Minotaur's distance and
 // move, then the Werewolf's (the disc's table without its end mark; with no
@@ -154,15 +159,22 @@ void update_portal(Enemy& e, EnemyContext& c) {
       return;
   }
   if (e.sub < 4 || (c.timer & 1)) return;
+  // From either half, leaning any way, so that together they stand evenly
+  // about the middle; each speeds up the way it leans. Over all the fighters
+  // and Alucard (0x94), as in the original.
   Enemy s = shade(e, EnemyKind::ArenaSmoke, 0);
-  const int out = 0x40 + c.rnd(), side = c.rnd() & 1 ? 1 : -1;
-  s.x += fx_from_int(-side * (e.sub * 2 / 3));
-  s.vx = side * isin(out) * 0x28;
-  s.vy = -icos(out) * 0x28;
-  s.ay = -((c.rnd() & 0xFF) * 16 + 0x1000);
+  const int half = c.rnd() & 1 ? 1 : -1;
+  s.x += fx_from_int(half * (e.sub / 2 + (c.rnd() & 0xF)));
+  s.rotate = -half * (0x40 + c.rnd());
+  s.flip = c.rnd() & 1;
+  const int lean = s.flip ? -s.rotate : s.rotate, push = c.rnd() * 16 + 0x1000;
+  s.vx = isin(lean) * 0x28;
+  s.vy = -icos(lean) * 0x28;
+  s.ax = int(int64_t(isin(lean)) * push >> 12);
+  s.ay = -int(int64_t(icos(lean)) * push >> 12);
   s.anchor = px(e);
   s.sub = e.sub;
-  s.z = e.z + 1;
+  s.z = 0xA0 + e.params * 4;
   s.anim_set = 0xE;
   s.palette = 0x227;
   s.blend = blend_mode::ADD;
@@ -174,6 +186,7 @@ void update_portal(Enemy& e, EnemyContext& c) {
 
 void update_smoke(Enemy& e) {
   drift(e);
+  e.vx += e.ax;
   e.vy += e.ay;
   e.opacity -= 2;
   if (e.opacity <= 0 || !play(e, kSmoke)) e.gone = true;

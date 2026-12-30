@@ -2,6 +2,7 @@
 // pictures: the dark columns with their smoke, the fire where the Werewolf
 // comes down, and Richter in the talk before it (arena_scene.h).
 #include <algorithm>
+#include <cstdlib>
 #include <vector>
 
 #include "arena_fight.h"
@@ -36,11 +37,13 @@ void draw_column(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 void draw_smoke(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   const SpriteSet* set = sprite_set_of(e);
   if (!set || !set->has_frame(e.frame)) return;
-  constexpr int kReach = 40;
+  int reach = 0;  // how far its picture gets from its place, whichever way it leans
+  for (const SpriteSet::Part& p : set->frames[size_t(e.frame)])
+    reach = std::max(reach, std::abs(p.x) + p.w + (std::abs(p.y) + p.h) * e.scale_y / 0x100 + 2);
   const int x = fx_floor(e.x) - cam_x, y = fx_floor(e.y) - cam_y;
   const int from = e.anchor - e.sub - cam_x, to = e.anchor + e.sub - cam_x;
-  const int left = std::max(0, x - kReach), right = std::min(fb.width(), x + kReach);
-  const int top = std::max(0, y - 2 * kReach), bottom = std::min(fb.height(), y + 2 * kReach);
+  const int left = std::max(0, x - reach), right = std::min(fb.width(), x + reach);
+  const int top = std::max(0, y - reach), bottom = std::min(fb.height(), y + reach);
   if (left >= right || top >= bottom) return;
   std::vector<uint32_t> was(size_t(right - left) * size_t(bottom - top));
   const auto at = [&](int i, int j) -> uint32_t& { return was[size_t(j - top) * size_t(right - left) + size_t(i - left)]; };
@@ -48,9 +51,11 @@ void draw_smoke(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     for (int i = left; i < right; ++i) at(i, j) = fb.get(i, j);
   SpriteDraw d;
   d.palette = e.palette;
+  d.flip = e.flip;
   d.blend = e.blend;
   d.opacity = e.opacity;
   d.scale_y = e.scale_y;
+  d.rotate = e.rotate;
   draw_sprite(fb, g_sprite_bank->palettes, *set, e.frame, x, y, d);
   for (int j = top; j < bottom; ++j)
     for (int i = left; i < right; ++i)

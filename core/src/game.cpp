@@ -2878,7 +2878,8 @@ int Game::music_id() const {
   if (twin_.active && twin_.music >= 0) return twin_.music;  // the twin boss fight's silence or theme
   if (lib_demon_.active && lib_demon_.music >= 0) return lib_demon_.music;  // the Lesser Demon's theme
   if (kara_.active && kara_.music >= 0) return kara_.music;  // Karasuman's theme, then quiet
-  if (lair_.active && lair_.music >= 0) return lair_.music;  // Cerberus's or Granfaloon's theme, then quiet
+  // A gated boss's theme, then quiet; but what is said there is heard (Alucard's last word in the arena).
+  if (lair_.active && lair_.music >= 0 && !(dialogue_.voice_left > 0 && dialogue_.voice)) return lair_.music;
   if (hip_.active && hip_.music >= 0) return hip_.music;    // the Hippogryph's theme, then quiet
   if (ric_.active && ric_.music >= 0 && !(dialogue_.voice_left > 0 && dialogue_.voice)) return ric_.music;  // Richter's theme, quiet round the talks
   if (scylla_stage() && !room_.loading_room) return scylla_.music;
@@ -4173,6 +4174,8 @@ void Game::step_room(uint16_t pressed) {
       (ferry_talk_ ? castle_flags_.met_ferryman_1 : castle_flags_.met_ferryman_2) = true;
       ferry_talk_ = -1;
     }
+  } else if (dialogue_.voice_left > 0) {
+    --dialogue_.voice_left;  // a line that outlasts its script is said to its end, then gives the music back
   }
   if (maria_.active()) update_maria_scene();
   if (dream_.active) update_dream();

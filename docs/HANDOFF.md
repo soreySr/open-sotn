@@ -3,6 +3,28 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: Alucard's last word in the arena is heard, and the fire is over the two
+
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by
+the owner. Written and tested without a disc.
+
+- **The last word** (boss/bo2): once both are beaten the fight keeps the music silent, and
+  `Game::music_id` gave that silence out before it looked for a spoken line. A line comes
+  first now, in any fight of `lair_fight.h`. Richter's lines before the fight were heard
+  already. A line that outlasts its script is said to its end, then the music comes back
+  (its count stood still, in any scene).
+- **The fire they come in** was behind them (0x81; they are at 0x88 and 0x90). It is at
+  0xA0 and 0xA4, as the original's, so over Alucard too. The flames lean and turn either
+  way from both halves; they all leaned in, unturned, and hung to one side.
+- The Minotaur's fire was 16 px nearer the middle than he is. INFERRED to be the original's
+  (that code isn't in the decomp to check), as his place is at the edge of its screen. The owner wants it in line, so it is at his place now.
+- Seen, not changed: the original's fire (func_us_801A460C) has no dark column behind it:
+  what we took for one is the area its flames are cut to. Ours still has it.
+- State hashes change from the arena's fire on.
+
+Test: `tests/arena_scene_tests.cpp`, the old code fails it for each. To see with the disc:
+the last word after the fight; both of them coming, by the talk and without it.
+
 ## Done 2026-12-30: the Agunea's shot is purple, with no white line
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by the
