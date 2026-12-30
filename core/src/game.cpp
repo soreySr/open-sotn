@@ -1945,7 +1945,11 @@ void Game::spawn_object(int i) {
   else if (o.name == "end_confessional_chime") confession_bells_ = false;  // and the stage's music from its start
   else if (o.name == "room_foreground") {
     RoomForeground fg;
-    if (make_room_foreground(i, o.x, o.y, o.params, fg)) room_fgs_.push_back(fg);
+    if (make_room_foreground(i, o.x, o.y, o.params, fg)) {
+      fg.slot = o.slot;  // (kept in drawing order: the lowest slot last, on top)
+      room_fgs_.insert(std::find_if(room_fgs_.begin(), room_fgs_.end(),
+                                    [&fg](const RoomForeground& f) { return f.slot < fg.slot; }), fg);
+    }
   }
   else if ((set_clock_inputs(), mechanisms_.spawn(o, i, room_, player_, cam_y_, castle_flags_))) {  // castle_mechanisms.h
     // The tables and chairs by the save room take the stage's colours for

@@ -4306,7 +4306,10 @@ void draw_shared_frame(Framebuffer& fb, int set, int frame, int ox, int oy, bool
   if (!g_shared_sets) return;
   const auto it = g_shared_sets->find(set);
   if (it == g_shared_sets->end() || frame < 0 || frame >= int(it->second.frames.size())) return;
-  for (const ObjectSprites::Part& part : it->second.frames[size_t(frame)])
+  // The first part on top (sprites.cpp): the save rooms' ornament lies over their arch.
+  const std::vector<ObjectSprites::Part>& parts = it->second.frames[size_t(frame)];
+  for (size_t k = parts.size(); k-- > 0;) {
+    const ObjectSprites::Part& part = parts[k];
     for (int y = 0; y < part.h; ++y)
       for (int x = 0; x < part.w; ++x) {
         const uint32_t c = part.pixels[size_t(y) * size_t(part.w) + size_t(x)];
@@ -4317,6 +4320,7 @@ void draw_shared_frame(Framebuffer& fb, int set, int frame, int ox, int oy, bool
         if ((c >> 24) != 0xFF) fb.put(px, py, blend(fb.get(px, py), c, blend_mode::HALF));
         else fb.put(px, py, c);
       }
+  }
 }
 
 void draw_room_foregrounds(Framebuffer& fb, int cam_x, int cam_y, bool front) {

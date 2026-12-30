@@ -165,7 +165,8 @@ struct StageNameBanner {
 // The parameter picks the kind from the original's table (US: six kinds;
 // above 4 the picture is turned half round). Their pictures come from
 // DRA.BIN's graphics lists 3 (set 12) and 4 (set 6), which the game loads
-// into video memory (import_sprites.cpp).
+// into video memory (import_sprites.cpp). A picture's first part is on top:
+// the save rooms' ornament and the arch it hangs from are parts of one.
 struct RoomForeground {
   int object = -1;
   int x = 0, y = 0;    // room px
@@ -173,6 +174,7 @@ struct RoomForeground {
   int frame = 1;
   int z = 0x1EC;       // draw priority (kPlayerZ and above: in front of the player)
   bool turned = false; // drawn turned half round
+  int slot = -1;       // its object's: of two pieces at one priority the lower slot is on top
 };
 // The piece for a "room_foreground" object (false: a parameter beyond the table).
 bool make_room_foreground(int object, int x, int y, int params, RoomForeground& out);

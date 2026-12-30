@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the save rooms' ornament hangs in front of their arch
+
+On top of `main` (f4c95d1). Importer unchanged (64): no new import for this. Asked for
+by the owner, with a photo. Written and tested without a disc.
+
+- The ornament and the arch are parts of the shared pictures that `room_foreground`
+  objects show (sets 6 and 12). `draw_shared_frame` laid each part over the ones before
+  it; the original's first part is on top (sprites.cpp has it so). It goes that way now.
+- Two pieces at one priority went by the room's order. The lower slot is on top now.
+- INFERRED: that both are parts of set 12, from the photo (the ornament shows above the
+  arch and through the 2 px between its halves) and a map sheet of the original's room.
+- Seen, not changed: background blocks, the candles, the lightning, Marble Gallery's sky
+  and the entrance's wildlife still draw their parts the old way round, which only
+  shows where parts overlap.
+
+Test: `tests/save_room_arch_tests.cpp`, the old code fails it.
+
+To see with the disc: any save room, the ornament whole at the top; and the corridors
+between areas (set 6), which draw the same way.
+
 ## Done 2026-12-30: the room above the Royal Chapel's entrance
 
 On top of `main` (f4c95d1). **Importer 65: a new disc import is needed**, for the torches.
