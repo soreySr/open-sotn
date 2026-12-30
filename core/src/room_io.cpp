@@ -352,7 +352,7 @@ void Game::install_stage_files(std::vector<Room>& rooms, const std::map<std::str
     }
   }
   for (Room& r : rooms) {
-    const auto it = art.find(r.stage);
+    const auto it = art.find(r.art_stage.empty() ? r.stage : r.art_stage);
     if (it == art.end()) continue;
     r.tiles = it->second.tiles;
     r.lit_tiles = it->second.lit;

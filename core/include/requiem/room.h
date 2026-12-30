@@ -78,6 +78,9 @@ struct Room {
   int bg_scroll_mode = 0;
   // The original's layer flags (LAYER_* below), per layer.
   int fg_flags = 0, bg_flags = 0;
+  // The stage whose tile pictures fg and bg number, when it isn't the room's
+  // own (a pack's room that looks like one of another stage). "": its own.
+  std::string art_stage;
   const Tileset* tiles = nullptr;
   bool has_art() const { return tiles && !fg.empty(); }
   bool has_map = false;

@@ -73,7 +73,7 @@ draws the plans running east and turns them round (`mirror`).
 | nch_09 | Northern Channel: Reservoir | reservoir | A great flooded hall; both routes in, the way on halfway up, an end room above and one below |
 | nch_10 | Northern Channel: Long Channel | reservoir | Along the channel, pits into the water |
 | nch_11 | Northern Channel: Channel's End | reservoir | The west end: a raised hall between two statues (the way on is left for later). Luminus, Life vessel, the Twin Emblem |
-| nch_12 | Northern Channel: Water Door | loading | The loading room between the two red doors |
+| nch_12 | Northern Channel: Water Door | loading | The loading room between the two red doors. Looks like the castle's own (`"look_from": "no3_24"`), whose doorways are rows 6-9: nch_00's door stands there too, up a small ramp |
 | nch_13 | Northern Channel: Lock Keeper's Rest | save | The save room |
 | nch_14 | Northern Channel: Keeper's Loft | tower | End room over the reservoir. Elven cloak |
 | nch_15 | Northern Channel: Drowned Vault | drowned | End room under the water. Coral circlet |

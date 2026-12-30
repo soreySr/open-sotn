@@ -3,6 +3,20 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: damage numbers, the Valhalla Knight's noise, the library's bars, the way to the Channel
+
+From the owner's list. Importer unchanged.
+
+- **Damage numbers** show only when a blow takes HP (`Game::hit_enemy`): none on the immune, on what drinks the blow,
+  or on a shield, weapon or limb without HP. The original's "GUARD" and blue number are gone on purpose (the owner's rule).
+- **The Valhalla Knight's death** could be heard until he left the room: what is off the screen is only removed once its
+  `step` isn't 0, and the pieces stayed at 0, falling for ever, the first bursting every 8 frames. The Wereskeleton's
+  pieces and the Paranthropus' skull had the same fault. **A piece with DESTROY_OFF must leave step 0.** `fallen_pieces_tests`.
+- **Black bars in lib_05 and lib_12** (and lib_08's bottom): their outermost row is one flat olive tile, which counted as
+  filled. `painted_over` in `room_edges.cpp`: a row of one bright colour, one tile deep, over nine tenths of the width.
+- **nch_12 looks like the castle's loading rooms** (all 48 are one design) by a new `room_edits` field, `look_from`:
+  another room's tiles, drawn with its stage's pictures (`Room::art_stage`). Nothing of the disc's is in the pack.
+
 ## Done 2026-12-30: the owner's Northern Channel list
 
 Importer unchanged: no new import. Run `python3 tools/northern_channel.py` and CMake again.

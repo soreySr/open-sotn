@@ -205,6 +205,7 @@ void part(Enemy& e, EnemyContext& c) {
 }
 
 void piece(Enemy& e, EnemyContext& c) {
+  e.step = 1;  // begun: from now on it is removed once off the screen
   drift(e);
   e.vy += FX(0.0625);
   e.rotate = (e.rotate + e.spin) & 0xFFF;
@@ -811,6 +812,7 @@ void bone(Enemy& e, const EnemyContext& c) {
 }
 
 void skull(Enemy& e, const EnemyContext& c) {
+  e.step = 1;  // begun: from now on it is removed once off the screen
   if (kSkullGround.loaded() && !enemy_land(e, c, kSkullGround.data())) e.rotate = (e.rotate + 0x10) & 0xFFF;
 }
 }  // namespace giant

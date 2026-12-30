@@ -683,131 +683,13 @@ DECOR = {"lamp_chain": d_lamp_chain, "chain": d_chain, "wheel": d_wheel, "pipe_v
 # --- the loading room ---------------------------------------------------------------------
 
 def paint_loading(room):
-    """A carved water gate hanging in the dark: two sea beasts hold up an
-    arch, waves on its keystone, and the walk between the red doors."""
+    """A plain passage in the dark: only a stand-in, for the room has the
+    looks of the castle's own loading rooms wherever a disc is imported."""
     cv = Canvas(256, 256)
-    white = THEMES["save"].stone
-    teal = ramp((6, 14, 24), (16, 46, 60), (34, 88, 96), (92, 150, 140))
-    deep = ramp((6, 8, 24), (20, 26, 62), (44, 56, 104), (104, 122, 160))
-    black = argb((0, 0, 0))
-    for i in range(256 * 256):
-        cv.px[i] = black
-    cl, gr = cloud(), grain()
-    mid, spring = 127.5, 126
-    for y in range(40, 192):                         # the wall between the doors: scales
+    first, last = room.doors[0][1] * 16, room.doors[0][2] * 16 + 15
+    for y in range(256):
         for x in range(256):
-            rx, ry = (x - mid) / 122.0, (y - spring) / 78.0
-            if y < spring and rx * rx + ry * ry > 1:
-                continue
-            if y >= 176:
-                v = (0.9, 0.62, 0.5, 0.2, 0.36, 0.42, 0.44, 0.44, 0.42, 0.4, 0.36, 0.34, 0.2, 0.6, 0.5, 0.2)[y - 176]
-                cv.tone(x, y, BRONZE, v * (0.9 if x % 32 else 0.4))
-                continue
-            row = (y + 4) // 9
-            sx, sy = (x + (row % 2) * 8) % 16 - 7.5, (y + 4) % 9
-            d = math.hypot(sx, sy - 0.5)
-            v = 0.2 if 7.4 < d < 8.6 else 0.62 - d * 0.045
-            shade = 0.55 + 0.45 * min(1.0, (y - 48) / 90.0) if y < 138 else 1.0
-            cv.tone(x, y, teal if hashed(row, (x + (row % 2) * 8) // 16) % 5 else deep, v * shade)
-    for x0 in (62, 186):                             # two bands of bronze up the wall
-        for y in range(70, 176):
-            for k in range(9):
-                cv.tone(x0 + k, y, BRONZE, (0.15, 0.8, 0.5, 0.3, 0.55, 0.3, 0.5, 0.35, 0.1)[k] + (0.2 if y % 12 < 2 and 2 < k < 6 else 0))
-    for y in range(28, 140):                         # the arch over it
-        for x in range(256):
-            rx, ry = (x - mid) / 122.0, (y - spring) / 80.0
-            if y > spring:
-                continue
-            r = math.hypot(rx, ry)
-            if 0.86 < r <= 1.08:
-                k = (r - 0.86) / 0.22
-                a = math.atan2(-ry, rx)
-                v = 0.25 if k < 0.06 else 0.9 if k < 0.16 else 0.35 if k < 0.24 else 0.62 if k < 0.78 else 0.3 if k < 0.84 else 0.95 if k < 0.94 else 0.2
-                if 0.24 <= k < 0.78:                 # a running wave cut in the face
-                    w = math.sin(a * 34 + math.sin(k * 6) * 1.6)
-                    v = 0.82 if w > 0.35 else 0.28 if w < -0.5 else 0.55
-                cv.tone(x, y, white, v - 0.14 * rx + (gr[y][x] - 0.5) * 0.12)
-    # The keystone: a shell over a shield.
-    for y in range(26, 84):
-        for x in range(98, 158):
-            dx, dy = x + 0.5 - 128, y - 62
-            d = math.hypot(dx, dy * 1.05)
-            if dy < 8 and d < 30 + 2.4 * math.cos(math.atan2(dy, dx) * 18):
-                a = math.atan2(dy, dx)
-                v = 0.62 + 0.3 * math.sin(a * 18) * min(1, d / 14.0) - 0.006 * dx - d * 0.006
-                cv.tone(x, y, white, 0.12 if d > 28.6 else v)
-    for y in range(58, 88):
-        half = 13 - max(0, y - 72) * 0.8
-        for x in range(int(128 - half), int(128 + half) + 1):
-            e = min(x - (128 - half), 128 + half - x, y - 58)
-            cv.tone(x, y, white if e < 3 else deep, (0.95, 0.7, 0.2)[int(e)] if e < 3 else 0.4 - (y - 70) * 0.012)
-    for x in range(120, 137):                        # three waves on it
-        for k in range(3):
-            cv.tone(x, 66 + k * 5 + int(1.6 * math.sin(x * 0.9 + k)), white, 0.85)
-    # The beasts: a long scaled neck curling down each side, a finned head in.
-    for side in (-1, 1):
-        path = []
-        for k in range(150):
-            t = k / 149.0
-            px = 128 + side * (118 - 40 * math.sin(t * 2.6) * (1 - t) - 4 * math.sin(t * 9))
-            path.append((px, 206 - 128 * t, 13 - 7.5 * t))
-        for px, py, r in path:
-            for yy in range(int(py - 2), int(py + 2)):
-                for xx in range(int(px - r), int(px + r) + 1):
-                    u = (xx - px) / r
-                    scale = 0.12 * math.sin(yy * 1.0 + abs(u) * 4) + 0.08 * math.sin(xx * 1.3)
-                    cv.tone(xx, yy, white, 0.1 if abs(u) > 0.92 else 0.62 - 0.36 * u - 0.24 * u * u + scale)
-            if int(py) % 9 == 0:                     # its back fin
-                for k in range(int(6 + r * 0.4)):
-                    cv.tone(int(px + side * (r + k)), int(py + k * 0.7), teal, 0.9 - k * 0.07)
-                    cv.tone(int(px + side * (r + k)), int(py + k * 0.7 + 1), teal, 0.4)
-        # The head: a long jaw, open, with fangs; a crest of fins behind it.
-        hx, hy = path[-1][0] - side * 4, path[-1][1] - 2
-        for k in range(7):
-            for d in range(22 - k * 2):
-                fx, fy = hx + side * (4 + d * (0.95 - k * 0.07)), hy - 3 - d * (0.1 + k * 0.2)
-                cv.tone(int(fx), int(fy), teal, 0.95 - d * 0.035)
-                cv.tone(int(fx), int(fy) + 1, teal, 0.5)
-                cv.tone(int(fx), int(fy) + 2, teal, 0.25)
-        for k in range(26):                          # upper jaw, tapering to a hooked snout
-            t = k / 25.0
-            top = hy - 7 + 6 * t * t
-            for yy in range(int(top), int(hy + 4 - t * 2)):
-                cv.tone(int(hx - side * k), yy, white, 0.92 - (yy - top) * 0.07 - (0.12 if side > 0 else 0) if yy > top else 0.98)
-        for k in range(21):                          # lower jaw, hanging open
-            top = hy + 6 + k * 0.32
-            for yy in range(int(top), int(top + 5 - k * 0.12)):
-                cv.tone(int(hx + side * 3 - side * k), yy, white, 0.7 - (yy - top) * 0.13)
-            for yy in range(int(hy + 4 - k * 0.08), int(top)):
-                cv.tone(int(hx + side * 3 - side * k), yy, deep, 0.05)
-        for k in (9, 14, 19, 23):                    # fangs
-            for d in range(5 if k == 23 else 3):
-                cv.tone(int(hx - side * k), int(hy + 2 + d), BONE, 0.95)
-        cv.blob(hx, hy - 1, 9, 8, white)
-        cv.blob(hx - side * 5, hy - 3, 2.6, 2, BRONZE, 0.4, 1.0)
-        cv.tone(int(hx - side * 5), int(hy - 3), BRONZE, 0.0)
-        for k in range(8):                           # the brow
-            cv.tone(int(hx - side * (1 + k)), int(hy - 6 + k * 0.3), white, 0.12)
-        for k in range(10):                          # and a horn swept back
-            cv.tone(int(hx + side * (1 + k)), int(hy - 8 - k * 0.55), BONE, 0.9)
-            cv.tone(int(hx + side * (1 + k)), int(hy - 7 - k * 0.55), BONE, 0.45)
-    # The floor: capped stone, a frieze under it, fading out.
-    for y in range(192, 226):
-        for x in range(256):
-            k = y - 192
-            if k < 8:
-                v = (0.98, 0.9, 0.7, 0.64, 0.58, 0.5, 0.34, 0.1)[k]
-                if x % 32 == 0 and k < 7:
-                    v = 0.1
-                cv.tone(x, y, white, v + (gr[y][x] - 0.5) * 0.14)
-            elif k < 22:
-                w = math.sin(x * math.tau / 32) * 3 + 15
-                v = 0.85 if abs(k - w) < 1.6 else 0.45 if k > w else 0.2
-                cv.tone(x, y, teal, v)
-            elif k < 25:
-                cv.tone(x, y, white, (0.8, 0.5, 0.15)[k - 22])
-            else:
-                cv.tone(x, y, white, max(0.0, 0.3 - (k - 25) * 0.04) * (cl[y][x] + 0.3))
+            cv.px[y * 256 + x] = argb((52, 56, 64) if first <= y <= last else (110, 112, 104) if last < y <= last + 8 else (0, 0, 0))
     return cv
 
 

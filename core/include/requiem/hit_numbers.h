@@ -7,8 +7,9 @@
 //   in the room, rise half a pixel a frame, flicker between two colours and
 //   are there for 63 frames, the last 5 see-through. A plain number falls
 //   together out of a wide, flat smear; a critical one swells and settles
-//   again under "CRITICAL!!"; "GUARD" stands where a blow did nothing; and an
-//   enemy that drinks the blow shows what it drank in blue.
+//   again under "CRITICAL!!". (The original also has "GUARD" where a blow did
+//   nothing and what an enemy drank of one in blue. Both can be drawn, but the
+//   game asks for neither: the owner wants a number only where HP is lost.)
 // - What he loses or is given (dra/7879C.c): it swells twice as it rises from
 //   him, waits, then flies in 16 frames, small and with a loop, to his health
 //   display, dropping specks. There it swells twice more, rests, and is pulled
