@@ -3,6 +3,26 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the chapel's forest goes on behind its walls
+
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by
+the owner, with a picture. Written and tested without a disc.
+
+- The picture is of another room than the porch: stairs go down to the right in it, and he
+  stands at a wall some way inside the room. The forest's layer has bare columns at its near
+  end, which the original's screen never reaches from there. A wide picture sees them over
+  the wall (23 px of clouds). `longer_layer` only went on past a layer's end.
+- `mended_rows` (longer_layer.cpp): in any room of `dai` with a half-speed background, rows
+  of tiles that stop with a straight, solid side, and that repeat, go on with their own
+  tiles: as far as the wide picture can see past the original's, no further. Outlines and
+  things that come but once stay. At the original's width nothing changes.
+- The pale specks inside the trees are see-through dots of the forest's own tiles, the
+  same every 64 px, with the clouds behind them. INFERRED to show in the original too. Left.
+
+Test: `tests/chapel_forest_tests.cpp`, the old code fails it. To see with the disc: that
+room, at its left wall, and the other rooms with trees behind them: no clouds beside the
+trees with a straight edge, and no trees where the sky was open before.
+
 ## Done 2026-12-30: the tall vases and the busts are struck standing
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. The owner's own

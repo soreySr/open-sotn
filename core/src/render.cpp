@@ -1114,6 +1114,7 @@ struct LongerBackground {
   const uint32_t* pixels = nullptr;
   std::vector<uint16_t> ids;
   int w = 0, first = 0, last = 0, extra = 0;
+  bool forest = false;
   TileLayer layer;
 };
 std::vector<LongerBackground> g_longer_bgs;
@@ -1128,13 +1129,16 @@ const LongerBackground* longer_background(const Room& room) {
   background_scroll(room, far, 0, stop, y);
   if (next - start != 1) return nullptr;  // still, or along with the room
   const int first = start >> 4, last = (stop + ORIGINAL_SCREEN_W - 1) >> 4, extra = g_screen_off / 32 + 2;
+  const bool forest = room.stage == "dai";  // the chapel's stops short of its layer's end, behind a wall
   for (const LongerBackground& b : g_longer_bgs)
     if (b.tiles == room.tiles && b.pixels == room.tiles->pixels.data() && b.w == room.bg_width && b.first == first && b.last == last &&
-        b.extra == extra && b.ids == room.bg)
+        b.extra == extra && b.forest == forest && b.ids == room.bg)
       return &b;
   if (g_longer_bgs.size() > 8) g_longer_bgs.erase(g_longer_bgs.begin());
-  LongerBackground b{room.tiles, room.tiles->pixels.data(), room.bg, room.bg_width, first, last, extra, {}};
-  b.layer = longer_layer(room.bg, room.bg_width, room.bg_height, first, last, extra, [&](int id) { return room.tiles->tile(id); });
+  LongerBackground b{room.tiles, room.tiles->pixels.data(), room.bg, room.bg_width, first, last, extra, forest, {}};
+  const auto tile = [&](int id) { return room.tiles->tile(id); };
+  b.layer = longer_layer(forest ? mended_rows(room.bg, room.bg_width, room.bg_height, g_screen_off / 16 + 2, tile) : room.bg, room.bg_width,
+                         room.bg_height, first, last, extra, tile);
   g_longer_bgs.push_back(std::move(b));
   return &g_longer_bgs.back();
 }

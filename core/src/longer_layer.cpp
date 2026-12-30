@@ -96,4 +96,64 @@ TileLayer longer_layer(const std::vector<uint16_t>& ids, int w, int h, int first
   return out;
 }
 
+std::vector<uint16_t> mended_rows(const std::vector<uint16_t>& ids, int w, int h, int reach,
+                                  const std::function<const uint32_t*(int)>& tile) {
+  std::vector<uint16_t> out = ids;
+  if (w <= 0 || h <= 0 || ids.size() < size_t(w) * size_t(h)) return out;
+  const auto at = [&](int x, int y) { return size_t(y) * size_t(w) + size_t(x); };
+  std::vector<uint8_t> shown(ids.size(), 0);
+  for (size_t k = 0; k < size_t(w) * size_t(h); ++k)
+    if (const uint32_t* t = tile(ids[k])) shown[k] = std::any_of(t, t + 256, [](uint32_t c) { return c >> 24; });
+  const auto same = [&](int a, int b) { return a == b || std::equal(tile(a), tile(a) + 256, tile(b)); };
+
+  for (const int way : {-1, 1}) {
+    const auto ends = [&](int x, int y) {
+      return y < h && x + way >= 0 && x + way < w && shown[at(x, y)] && !shown[at(x + way, y)];
+    };
+    for (int x = 0; x < w; ++x)
+      for (int top = 0; top < h; ++top) {
+        // The rows under each other that all end here, and the picture each has behind it.
+        std::vector<int> run;
+        int solid = 0;  // dots along their outer side
+        for (int y = top; ends(x, y); ++y) {
+          int n = 1;
+          while (x - way * n >= 0 && x - way * n < w && shown[at(x - way * n, y)]) ++n;
+          run.push_back(n);
+          const uint32_t* t = tile(ids[at(x, y)]);
+          for (int k = 0; k < 16; ++k) solid += t[k * 16 + (way > 0 ? 15 : 0)] >> 24 ? 1 : 0;
+        }
+        const int rows = int(run.size());
+        if (rows == 0) continue;
+        // How many tiles from the end back are the same `period` further in.
+        const auto alike = [&](int k, int period) {
+          int n = 0;
+          while (n + period < run[size_t(k)] && same(ids[at(x - way * n, top + k)], ids[at(x - way * (n + period), top + k)])) ++n;
+          return n;
+        };
+        // The step at which most rows repeat; of those, the one at which they do for longest.
+        int period = 0, repeat = 0, length = 0;
+        for (int p = 1; p < *std::max_element(run.begin(), run.end()); ++p) {
+          int count = 0, sum = 0;
+          for (int k = 0; k < rows; ++k)
+            if (const int n = alike(k, p)) ++count, sum += n;
+          if (count > repeat || (count == repeat && sum > length)) period = p, repeat = count, length = sum;
+        }
+        if (solid * 2 >= rows * 16 && repeat * 2 >= rows)
+          for (int k = 0; k < rows; ++k) {
+            int step = std::min(period, run[size_t(k)]), most = alike(k, step);
+            for (int p = 1; !most && p < run[size_t(k)]; ++p)
+              if (alike(k, p)) step = p, most = 1;  // a row with a step of its own
+            for (int s = 1; s <= reach; ++s) {
+              const int to = x + way * s;
+              if (to < 0 || to >= w || shown[at(to, top + k)]) break;
+              uint16_t& cell = out[at(to, top + k)];
+              if (cell == ids[at(to, top + k)]) cell = ids[at(x - way * (step - 1 - (s - 1) % step), top + k)];
+            }
+          }
+        top += rows - 1;
+      }
+  }
+  return out;
+}
+
 }  // namespace rq

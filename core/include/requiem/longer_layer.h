@@ -28,4 +28,12 @@ struct TileLayer {
 TileLayer longer_layer(const std::vector<uint16_t>& ids, int w, int h, int first, int last, int extra,
                        const std::function<const uint32_t*(int)>& tile);
 
+// Such a background can also stop short within itself, where a wall in front
+// keeps him, and so the original's screen, away from its end: the last tiles
+// have a straight side against nothing, though their rows repeat. Those rows
+// go on, by `reach` columns at most, with what follows the same tiles further
+// in. What ends in an outline of its own, or only once, stays as it is.
+std::vector<uint16_t> mended_rows(const std::vector<uint16_t>& ids, int w, int h, int reach,
+                                  const std::function<const uint32_t*(int)>& tile);
+
 }  // namespace rq
