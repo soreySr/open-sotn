@@ -12,7 +12,8 @@ flooded halls. It is the content pack `content/packs/northern-channel`
 | `tools/nch_rooms.py` | The plans, water, enemies, falls, torches and items. **Edit here**, never `rooms/*.json` |
 | `tools/nch_paint.py` | Paints each room and the far backgrounds, and cuts them into tiles |
 | `tools/nch_art.py` | The sprites, torches, falling water, title and palettes |
-| `tools/northern_channel.py` | Checks the plans, then writes `rooms/`, `stage.json` and the git-ignored `art/` and `sprites/` |
+| `tools/nch_sound.py` | The stage's own sounds: the spout's jet |
+| `tools/northern_channel.py` | Checks the plans, then writes `rooms/`, `stage.json` and the git-ignored `art/`, `sprites/` and `effects/` |
 
 `python3 tools/northern_channel.py` does all of it in a few seconds. **The
 pictures are git-ignored, so run it once after a fresh clone.** It refuses to
@@ -71,7 +72,7 @@ draws the plans running east and turns them round (`mirror`).
 | nch_08 | Northern Channel: Lower Conduit | drowned | The lower route: a half-flooded pipe |
 | nch_09 | Northern Channel: Reservoir | reservoir | A great flooded hall; both routes in, the way on halfway up, an end room above and one below |
 | nch_10 | Northern Channel: Long Channel | reservoir | Along the channel, pits into the water |
-| nch_11 | Northern Channel: Channel's End | reservoir | The west end: a locked great gate (the way on is left for later). Luminus, Life vessel, the Twin Emblem |
+| nch_11 | Northern Channel: Channel's End | reservoir | The west end: a raised hall between two statues (the way on is left for later). Luminus, Life vessel, the Twin Emblem |
 | nch_12 | Northern Channel: Water Door | loading | The loading room between the two red doors |
 | nch_13 | Northern Channel: Lock Keeper's Rest | save | The save room |
 | nch_14 | Northern Channel: Keeper's Loft | tower | End room over the reservoir. Elven cloak |
@@ -113,12 +114,12 @@ ffmpeg -i cut.wav -map_metadata -1 -c:a adpcm_ima_wav -trellis 8 -block_size 204
 ## Torches and items
 
 Three torches of the stage's own (`stage.json`, set `nch_ovl33`): a caged
-lantern, a bronze fish, a standing brazier. What one holds (hearts, money or a
+lantern (it needs the tile under its own free, which `place()` enforces), a bronze fish, a standing brazier. What one holds (hearts, money or a
 sub-weapon) comes out every time, with or without the Cube of Zoe. The items
 lie in the end rooms and off the path; none of the equipment is placed
 anywhere else in the castle.
 
-The **Twin Emblem** (the owner's own relic, number 30) floats past the great gate
+The **Twin Emblem** (the owner's own relic, number 30) floats at the far end
 of nch_11 (`RELICS` in `nch_rooms.py`; its name and picture are in `pack.json`'s
 `"relics"`, drawn by `tools/twin_emblem.py`). With it he holds two sub-weapons.
 
@@ -190,6 +191,9 @@ left, 2 right, plus 4 times a delay in frames). Wall spouts sit one tile
 higher than first planned, at sword and chest height over their ledges.
 Tested: jets on their beat, the warning trickle, the push off a ledge, 10
 hits break it for the visit. A broken spout drops a heart one time in four.
+Since Dec 30 2026 the jet is a tight, twisting beam with a white core and colours
+of its own (0x6008), unlike the falls, and has its own sound: `sfx::CHANNEL_JET`,
+`effects/spout_jet.wav`, its volume in `pack.json`'s `"effects"`.
 
 ### Silt Leech
 
@@ -221,5 +225,5 @@ lower conduit and the reservoir. The end rooms are for rewards.
 
 ## Not done yet
 
-- The way on past the great gate in nch_11, and a boss.
+- The way on from nch_11, and a boss. (Its locked great gate was taken out on Dec 30 2026, the owner's word.)
 - Fights were watched with scripted buttons, not yet played by a person.
