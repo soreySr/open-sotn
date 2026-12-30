@@ -22,7 +22,12 @@ if(NOT SDL3_FOUND)
 endif()
 
 if(IOS)
-  add_executable(requiem MACOSX_BUNDLE main.cpp ios/ios_device.mm ios/external_display.mm)
+  # The app's icon (tools/app_icon.py draws it). As a resource, Xcode compiles
+  # the catalog; the target's APPICON_NAME below says which picture is the icon.
+  set(_requiem_ios_assets "${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets")
+  set_source_files_properties("${_requiem_ios_assets}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  add_executable(requiem MACOSX_BUNDLE main.cpp ios/ios_device.mm ios/external_display.mm
+                 "${_requiem_ios_assets}")
   target_link_libraries(requiem PRIVATE requiem_core SDL3::SDL3 "-framework UIKit" "-framework Foundation"
                         "-framework UniformTypeIdentifiers")
 else()
@@ -49,6 +54,7 @@ if(IOS)
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
     MACOSX_BUNDLE_GUI_IDENTIFIER "${REQUIEM_IOS_BUNDLE_ID}"
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${REQUIEM_IOS_BUNDLE_ID}"
+    XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
     XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
     XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "17.0"
     XCODE_ATTRIBUTE_CODE_SIGN_STYLE "Automatic"

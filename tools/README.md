@@ -63,6 +63,8 @@ requiem_disc import <your .cue> ~/Documents/Requiem-assets/disc-cache
 - `standin_sweep.sh HEADLESS DISC_CACHE [SCRIPT]`: every room with and
   without pictures must play the same.
 - `check_clean.py`: nothing from the game, and no decomp code, in the repo.
+- `app_icon.py`: draws the iPhone app's icon (original art) into
+  `platform/sdl3/ios/Assets.xcassets`.
 - `similarity_check.py DECOMP_DIR`: flags functions that read too much like
   the decompilation.
 - `find_game_tables.py`: locates the engine's game tables on the disc for

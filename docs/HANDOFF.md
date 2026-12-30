@@ -3,6 +3,27 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: an icon for the iPhone app
+
+Branch `claude/ios-bat-icon-jo964d`, on top of `main` (24272e6). Importer unchanged
+(63): no new import. Asked for by the owner, who chose the picture. **Never built in
+Xcode**: written where there is none.
+
+- A pixel bat in front of the moon, original art drawn by `tools/app_icon.py`, in the
+  new `platform/sdl3/ios/Assets.xcassets`. One 1024 x 1024 picture; iOS makes the rest.
+- `platform/sdl3/CMakeLists.txt` (iOS only) gives the target the catalog as a resource
+  and names the icon (`ASSETCATALOG_COMPILER_APPICON_NAME`). Bundle id, team and
+  `Info.plist.in` are as they were; Xcode adds the icon's own keys to the plist.
+- It is the only binary picture in the repo. `tools/check_clean.py` lets it through by
+  its whole path (`OWN_PICTURES`); any other picture there is still reported.
+- The Mac app has no icon yet.
+
+To do on the Mac: `cmake build-ios` (`docs/IOS.md`), then build and run over the
+installed app, never deleting it, as its saves would go. The build log should have a
+`CompileAssetCatalog` step and the Home Screen the bat. No such step would mean that
+CMake didn't pass the catalog on as a resource: look for it under the target's Build
+Phases > Copy Bundle Resources.
+
 ## Done 2026-12-30: the Long Library's name on the way in
 
 Branch `claude/library-area-name-1tmjut`, on top of `main` (ce7503d). **Importer 63: a

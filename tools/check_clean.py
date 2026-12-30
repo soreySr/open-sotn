@@ -8,7 +8,8 @@ untracked files that aren't ignored) and fails if any of them:
   - has a disc or game-data extension (.bin, .cue, .VB, .TIM, ...)
   - is one of the formats the importer writes from the disc
     (.sprites, .isprites, .tiles, .pages, .anim, .links, .room from a stage)
-  - is an image or sound outside the stand-in folders
+  - is an image or sound outside the stand-in folders (the app's icon, which
+    we drew, is let through by name: OWN_PICTURES)
   - is larger than the size limit
   - starts with a PlayStation file signature (PS-X EXE, VAB, TIM, ISO9660)
   - is byte-identical to a file in the assets folder (with --assets)
@@ -31,6 +32,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # Folders whose images and sounds are our own stand-in or documentation art.
 STANDIN_DIRS = ("content/standin/", "docs/images/")
+# Single pictures of our own that have to sit elsewhere, each by its whole path.
+OWN_PICTURES = {
+    # drawn by tools/app_icon.py; Xcode wants it inside the asset catalog
+    "platform/sdl3/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+}
 
 DISC_EXTS = {".bin", ".cue", ".iso", ".chd", ".img", ".vb", ".vh", ".seq",
              ".xa", ".str", ".tim", ".vab", ".dat"}
@@ -96,7 +102,8 @@ def check(rel, by_size):
         problems.append("disc or game-data file type")
     if ext in CONVERTED_EXTS:
         problems.append("imported game data (belongs in the disc cache)")
-    if ext in MEDIA_EXTS and not rel.startswith(STANDIN_DIRS):
+    if (ext in MEDIA_EXTS and not rel.startswith(STANDIN_DIRS)
+            and rel not in OWN_PICTURES):
         problems.append("image or sound outside " + " / ".join(STANDIN_DIRS))
     try:
         size = path.stat().st_size

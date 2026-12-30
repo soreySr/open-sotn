@@ -24,6 +24,22 @@ times as long and a phone can't always keep up. If the game still slows down,
 switch on "Debug Info" in the pause menu's System page and send a picture of the
 yellow lines: the second one names the last late picture and what took its time.
 
+## The app's icon
+
+`platform/sdl3/ios/Assets.xcassets` holds one 1024 x 1024 picture, from which iOS
+makes every size. It is our own art, drawn by `tools/app_icon.py`: change the drawing
+there and run it again, rather than editing the picture.
+
+An Xcode project made before the icon was added needs CMake once more, in the same
+folder (it remembers your team and bundle id):
+
+```bash
+cmake build-ios
+```
+
+If the phone goes on showing the old icon, restart it. Don't delete the app for that:
+its saves and the imported disc go with it.
+
 ## Give it your disc
 
 The app reads the disc image through the system's file picker, so the files
