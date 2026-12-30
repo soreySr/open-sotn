@@ -384,18 +384,19 @@ void draw_wolf_pieces(const Canvas& cv, const Player& pl, int cx, int cy, int fr
     for (size_t k = 0; k < parts.size(); ++k)
       items.push_back({pose.depth + (parts[k].raised ? 4 : 0), piece, int(k), &parts[k], pose});
   };
+  const WolfBody& w = pl.wolf_body;
   WolfBody::Pose front;
-  front.x = pl.x;
-  front.y = pl.y;
+  front.x = w.from_x;
+  front.y = w.from_y;
   front.frame = front_frame >= 0 ? front_frame : pl.anim.frame();
   add(0, front);
-  for (int i = 0; i < WolfBody::PieceCount; ++i) add(i + 1, pl.wolf_body.pieces[i]);
+  for (int i = 0; i < WolfBody::PieceCount; ++i) add(i + 1, w.pieces[i]);
   std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
     if (a.depth != b.depth) return a.depth < b.depth;
     if (a.piece != b.piece) return a.piece > b.piece;
     return a.part > b.part;
   });
-  const int wx = fx_floor(pl.x), wy = fx_floor(pl.y);
+  const int wx = fx_floor(w.from_x), wy = fx_floor(w.from_y);  // (not where he is now: see WolfBody)
   for (const Item& it : items)
     draw_wolf_part(cv, *it.p, it.pose, cx + fx_floor(it.pose.x) - wx, cy + fx_floor(it.pose.y) - wy, pl.facing_left);
 }

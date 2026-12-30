@@ -107,9 +107,9 @@ void Player::place_hind_legs(const Room& room) {
 
   if (!on_ground) {
     // In the air the hind legs swing on the body's tilt.
-    const int a = facing_left ? 0x800 - w.angle : w.angle;
-    hx = px + polar_x(a, w.reach);
-    hy = py - polar_y(a, w.reach);
+    angle = facing_left ? 0x800 - w.angle : w.angle;  // (turned back below: the tilt stays as it is)
+    hx = px + polar_x(angle, w.reach);
+    hy = py - polar_y(angle, w.reach);
   } else {
     // Walk back from the front feet, a pixel at a time and stepping down,
     // until the ground there is far enough away; within the first 5 px with
@@ -198,6 +198,8 @@ void Player::update_wolf_body(const Room& room) {
   WolfBody& w = wolf_body;
   using P = WolfBody;
   ++w.clock;
+  w.from_x = x;
+  w.from_y = y;
   if (!w.started) {
     w.started = true;
     for (int& t : w.tail_turn) t = w.angle;

@@ -66,6 +66,36 @@ Test: `test_the_name_on_its_line` in `tests/menu_tests.cpp`, which the old code 
 To see with the disc: the name in the middle of its line. The 8 px come from the
 code's numbers, not from the window's picture, which wasn't at hand; if it is a pixel
 or two off, `kNameY` is the one number to change.
+## Done 2026-12-29: the wolf level as he changes, and whole as he changes back
+
+Branch `claude/wolf-changes-oc7zrn`, on top of `main` (ce7503d). Importer unchanged
+(61): no new import. From the owner's own play; written without a disc.
+
+- **The back end that went up.** Facing left and off the ground, the wolf's tilt was
+  turned over every frame (`place_hind_legs`, `wolf_body.cpp`: 0x800 became 0, then
+  0x200). So in the hop that ends the change his hind legs went up 8 px and his body
+  turned over, until he landed. It now keeps its tilt in the air. Changing in the air
+  and every jump and fall to the left had the same fault; facing right had none.
+- **The wolf that broke up.** His pieces are placed only while he is the wolf. Turning
+  back at a dash he slides on (some 35 px, more with the Power of Wolf) while the ripple
+  still shows the wolf, and only the front legs went along. The pieces now remember where
+  he stood when they were placed (`WolfBody::from_x`, `from_y`) and are drawn as far from
+  him as they were then. So they also keep up with what moves him after his own step:
+  a lift, running water, the next room.
+- While he turns back the wolf keeps the pose he had; sliding from the flat onto a slope
+  he isn't tilted anew. The copies behind a dash still go at once. TODO(verify): the
+  original on both.
+- Only pictures: nothing he can do has changed.
+
+Tests: `tests/wolf_tests.cpp` (the change on the ground and in the air, both ways; slopes,
+ledges and jumps against their mirror image; turning back at a dash and out of a leap,
+with and without the Power of Wolf). The old code fails all three.
+
+To see with the disc: change on flat ground facing left, then right: level through the
+hop and down. Jump as the wolf to the left. Dash and change back, both ways, on the
+ground and in a leap: one whole wolf sways and becomes Alucard. If the back end still
+rises facing right, it is the pose held during the change (animation 0xE8, pose 4), which
+only the disc's pictures show.
 
 ## Done 2026-12-29: the Doppelganger's stones in line with the floor
 

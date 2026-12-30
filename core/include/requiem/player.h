@@ -340,6 +340,10 @@ struct WolfBody {
   Trail trails[5];
   uint32_t clock = 0;
   Pose pieces[PieceCount];
+  // Where he stood when the pieces were placed. They are drawn as far from him
+  // as they were from here, so they go along with whatever moves him after:
+  // sliding on while he turns back, a lift, the next room.
+  fx from_x = 0, from_y = 0;
   bool started = false;
 
   void reset() { *this = WolfBody{}; }
