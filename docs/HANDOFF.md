@@ -3,6 +3,23 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Lesser Demon's light stays where he hangs
+
+On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by
+the owner. Written and tested without a disc.
+
+- The light he calls minions up in was kept in screen px, so it slid with the view as
+  Alucard walked. The original does the same (`func_us_801BD268` never moves it with the
+  scroll); standing still is the owner's choice. In a wide picture it was also off from the
+  start, by as much as the picture is held at the arena's edge.
+- Its pieces are in room px now, up and down too (`beam` in `lesser_demon.cpp`).
+- It opened 16 px from where the minion comes, on the wrong side of him. Both are 8 px
+  behind his middle, as in the original.
+- His other lights (spit, punch, blast, the poison) were in room px already. No state changes.
+
+Test: `tests/demon_beam_tests.cpp`, the old code fails it. To see with the disc: walk and
+jump about while he calls one up; the light stays under him and the minion comes in it.
+
 ## Done 2026-12-30: the lights before a boss's Life Max Up move as the original's
 
 On top of `main` (2f221a2). Importer unchanged (66): no new import for this. Asked for by the

@@ -20,7 +20,6 @@ namespace rq {
 
 extern const SpriteBank* g_sprite_bank;
 extern std::string g_sprite_stage;
-extern int g_screen_off;
 
 namespace {
 
@@ -97,7 +96,7 @@ void draw_charge(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
 }
 
 // The summoning beam's pieces, in front (front true) or behind it.
-void draw_beam(Framebuffer& fb, const Enemy& e, bool front) {
+void draw_beam(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y, bool front) {
   if (!kBeamColours.loaded()) return;
   constexpr int N = 10;
   for (size_t k = 0; k + N <= e.path.size(); k += N) {
@@ -109,8 +108,8 @@ void draw_beam(Framebuffer& fb, const Enemy& e, bool front) {
       c.g = std::max(0, kBeamColours[size_t(at + 1)] + 0x20 - fade);
       c.b = std::max(0, kBeamColours[size_t(at + 2)] + 0x20 - fade);
     };
-    const double ox = g_screen_off;
-    Corner q[4] = {{p[0] + ox, double(p[2])}, {p[1] + ox, double(p[3])}, {p[0] + ox, double(p[4])}, {p[1] + ox, double(p[5])}};
+    const double x0 = p[0] - cam_x, x1 = p[1] - cam_x;
+    Corner q[4] = {{x0, double(p[2] - cam_y)}, {x1, double(p[3] - cam_y)}, {x0, double(p[4] - cam_y)}, {x1, double(p[5] - cam_y)}};
     colour(q[0], top);
     colour(q[1], top);
     colour(q[2], bottom);
@@ -234,7 +233,7 @@ void shade_quad(Framebuffer& fb, const Framebuffer* pic, const Corner (&q)[4], i
 void draw_lib_fight_extras(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y, bool front) {
   switch (e.kind) {
     case EnemyKind::LesserDemon:
-      if (e.step == lib_fight::SUMMON) draw_beam(fb, e, front);
+      if (e.step == lib_fight::SUMMON) draw_beam(fb, e, cam_x, cam_y, front);
       if (!front) return;
       if (e.step == lib_fight::SPIT) draw_sparks(fb, e, cam_x, cam_y);
       if (e.step == lib_fight::DIVE) draw_punch_flash(fb, e, cam_x, cam_y);

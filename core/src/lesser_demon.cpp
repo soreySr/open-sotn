@@ -256,7 +256,9 @@ void charge_glow(Enemy& e, EnemyContext& c) {
 // it, one in front and one behind, each made of 32 px pieces that hand on
 // to the next as they come up into view and then fade. The bands widen,
 // a minion appears, and when the spell ends they narrow and are gone.
-// path: pieces of BEAM_INTS each (screen px):
+// It stands in the room, where the demon hangs: the original keeps it on its
+// screen, where it slides off him as the view moves (the owner's choice).
+// path: pieces of BEAM_INTS each (room px):
 //   x0, x1, y0, y1, y2, y3, colour (1-6), front, state, fade.
 constexpr int BEAM_INTS = 10, BEAM_MAX = 30;
 enum BeamSlot { BX0, BX1, BY0, BY1, BY2, BY3, BCOLOUR, BFRONT, BSTATE, BFADE };
@@ -266,14 +268,14 @@ void add_piece(Enemy& e, const int* p) {
   e.path.insert(e.path.end(), p, p + BEAM_INTS);
 }
 
-void beam_pieces(Enemy& e) {
+void beam_pieces(Enemy& e, const EnemyContext& c) {
   const size_t count = e.path.size() / BEAM_INTS;
   for (size_t k = 0; k < count; ++k) {
     int* p = &e.path[k * BEAM_INTS];
     if (p[BSTATE] == 0) {
       p[BSTATE] = 1;
     } else if (p[BSTATE] == 1) {
-      if (p[BY1] >= 0xF0) continue;
+      if (p[BY1] - c.cam_y >= 0xF0) continue;
       const int below[BEAM_INTS] = {p[BX0], p[BX1], p[BY2], p[BY3], p[BY2] + 0x20, p[BY3] + 0x20,
                                     p[BCOLOUR] % 6 + 1, p[BFRONT], 0, 0};
       p[BSTATE] = 2;
@@ -286,7 +288,7 @@ void beam_pieces(Enemy& e) {
   // Faded pieces gone off the top go.
   for (size_t k = e.path.size() / BEAM_INTS; k-- > 0;) {
     const int* p = &e.path[k * BEAM_INTS];
-    if (p[BSTATE] == 2 && p[BY2] < 0)
+    if (p[BSTATE] == 2 && p[BY2] - c.cam_y < 0)
       e.path.erase(e.path.begin() + long(k * BEAM_INTS), e.path.begin() + long((k + 1) * BEAM_INTS));
   }
 }
@@ -304,6 +306,9 @@ void lift_pieces(Enemy& e, int spread) {
   }
 }
 
+// The beam and the minion that comes in it: 8 px behind his middle.
+int minion_side(const Enemy& e) { return e.flip ? -8 : 8; }
+
 void call_minion(Enemy& e, EnemyContext& c) {
   const int roll = c.rnd() & 3;
   const char* name = roll < 2 ? "mudman" : roll == 2 ? "ectoplasm" : "skeleton";
@@ -319,7 +324,7 @@ void call_minion(Enemy& e, EnemyContext& c) {
     if (it == builtin.end()) return;
     def = it->second;
   }
-  Enemy m = make_enemy(def, px(e) + (e.flip ? -8 : 8), py(e) + 0x30);
+  Enemy m = make_enemy(def, px(e) + minion_side(e), py(e) + 0x30);
   m.flip = e.flip;
   m.params = 0x10;
   m.flags |= 0x2000;
@@ -335,9 +340,9 @@ void beam(Enemy& e, EnemyContext& c) {
       e.sub = 1;
       break;
     case 1: {
-      const int side = e.flip ? 8 : -8, sx = on_screen_x(e, c);
-      const int front[BEAM_INTS] = {sx - 1 + side, sx + 1 + side, 0x120, 0x100, 0x140, 0x120, 1, 1, 0, 0};
-      const int back[BEAM_INTS] = {sx + 1 + side, sx - 1 + side, 0x140, 0x120, 0x160, 0x140, 1, 0, 0, 0};
+      const int mid = px(e) + minion_side(e), y = c.cam_y + 0x100;  // from below the picture
+      const int front[BEAM_INTS] = {mid - 1, mid + 1, y + 0x20, y, y + 0x40, y + 0x20, 1, 1, 0, 0};
+      const int back[BEAM_INTS] = {mid + 1, mid - 1, y + 0x40, y + 0x20, y + 0x60, y + 0x40, 1, 0, 0, 0};
       add_piece(e, front);
       add_piece(e, back);
       e.anchor = 0x18;
@@ -345,7 +350,7 @@ void beam(Enemy& e, EnemyContext& c) {
       break;
     }
     case 2:
-      beam_pieces(e);
+      beam_pieces(e, c);
       lift_pieces(e, odd ? 1 : 0);
       if (odd && --e.anchor == 0) {
         e.sub = 3;
@@ -353,7 +358,7 @@ void beam(Enemy& e, EnemyContext& c) {
       }
       break;
     case 3:
-      beam_pieces(e);
+      beam_pieces(e, c);
       lift_pieces(e, 0);
       if (e.anchor && --e.anchor == 0) {
         e.anchor = 0x18;
@@ -361,7 +366,7 @@ void beam(Enemy& e, EnemyContext& c) {
       }
       break;
     case 4:
-      beam_pieces(e);
+      beam_pieces(e, c);
       lift_pieces(e, -1);
       if (++e.anchor > 0x18) e.sub = 5;
       break;
