@@ -56,6 +56,28 @@ std::vector<Frame> read_set(const Memory& m, uint32_t list, const Vram& vram, in
   return frames;
 }
 
+// A set nothing draws as it stands: its entity takes only the corners of each
+// picture's first part and stretches what is between them over a shape of its
+// own, off a texture page it names itself. So neither the part's page nor its
+// trims and flips count: a frame is that rectangle of `page`, whole.
+std::vector<Frame> read_stretched_set(const Memory& m, uint32_t list, const Vram& vram, int page) {
+  std::vector<Frame> frames;
+  for (int i = 0; i < kMaxFrames && m.has(list + 4 * uint32_t(i), 4); ++i) {
+    const uint32_t p = m.u32(list + 4 * uint32_t(i));
+    if (i > 0 && p && !m.has(p, 24)) break;
+    Frame& frame = frames.emplace_back();
+    if (!p || !m.has(p, 24) || m.u16(p) == 0 || m.u16(p) > 32) continue;
+    const int left = s16(m, p + 16), top = s16(m, p + 18), w = s16(m, p + 20) - left, h = s16(m, p + 22) - top;
+    if (left < 0 || top < 0 || w <= 0 || h <= 0 || left + w > 256 || top + h > 256) continue;
+    Part cut{0, 0, w, h, 0, {}};
+    cut.index.reserve(size_t(w * h));
+    for (int k = 0; k < w * h; ++k) cut.index.push_back(uint8_t(vram.texel4(page, left + k % w, top + k / w)));
+    frame.push_back(std::move(cut));
+  }
+  while (!frames.empty() && frames.back().empty()) frames.pop_back();
+  return frames;
+}
+
 // A set kept the way the player's pictures are: a list of frames, each 8
 // bytes (sprite number, its top bit set; the pivot's x and y; 0) naming one sprite of
 // a sheet (a list of addresses; at each the width, height and place, then
@@ -408,6 +430,26 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
         return false;
       }
     }
+    // The bank of the room objects of type `type` stand in, or -1.
+    auto bank_of_object = [&](int type) {
+      StageFile layout;
+      std::string why;
+      return layout.parse(program, why) ? layout.bank_with_object(type) : -1;
+    };
+    // Sets whose pictures are only stretched over shapes: [texture page, the
+    // type of the object whose room's bank has them].
+    for (const auto& [key, s] : scfg["stretched_sets"].o) {
+      const uint32_t at = sets + 4 * uint32_t(std::stoul(key));
+      const int bank = bank_of_object(s.a[1].as_int());
+      std::vector<Frame> frames;
+      if (bank >= 0 && ovl.has(at, 4) && ovl.has(ovl.u32(at), 4)) frames = read_stretched_set(ovl, ovl.u32(at), stage_vram(bank), s.a[0].as_int());
+      std::printf("sprites: %s set %s, stretched: %d pictures from graphics bank %d\n", stage.c_str(), key.c_str(), std::max(0, int(frames.size()) - 1), bank);
+      if (frames.empty()) continue;
+      if (!write_set(out / (stage + "_ovl" + key + ".isprites"), frames)) {
+        error = "cannot write " + stage + "_ovl" + key + ".isprites";
+        return false;
+      }
+    }
     // Pictures cut straight from the texture pages: frame 0 empty, then one
     // rectangle a frame.
     for (const auto& [name, rects] : scfg["rects"].o) {
@@ -420,9 +462,7 @@ bool import_sprite_sets(DiscImage& disc, const std::string& content_dir, const s
         if (it != set_banks.end()) bank = it->second;
       }
       if (which.is_string() && which.s.rfind("object ", 0) == 0) {
-        StageFile layout;
-        std::string why;
-        const int found = layout.parse(program, why) ? layout.bank_with_object(std::stoi(which.s.substr(7))) : -1;
+        const int found = bank_of_object(std::stoi(which.s.substr(7)));
         if (found >= 0) bank = found;
         std::printf("sprites: %s %s from graphics bank %d%s\n", stage.c_str(), name.c_str(), bank, found >= 0 ? "" : " (a guess: no room has the object)");
       }

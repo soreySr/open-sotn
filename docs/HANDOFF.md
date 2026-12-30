@@ -3,6 +3,29 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the Bone Pillar's flames
+
+On top of `main` (79eb8e7). **Importer 66: a new disc import is needed.** Asked for by the
+owner, with a picture of a solid wedge of coloured blocks. Written without a disc.
+
+- The flame has a list of pictures of its own, overlay set 6 of the chapel, which was never
+  imported. It was drawn from the pillar's set 5, whose frames 1 to 11 are the skulls: a
+  skull's picture stretched over the flame's shape, in the flame's colours.
+- The original takes only the corners of each picture there, off texture page 19, and
+  stretches it (decomp: `st/dai/e_bone_pillar.c`). The importer does so for any set named
+  in a stage's `stretched_sets` (`read_stretched_set` in `import_sprites.cpp`). Shape,
+  colours, timing and solid drawing were right already. No state changes.
+- INFERRED: that the list is set 6. The decomp names it by its place among the stage's
+  sets, one after the pillar's own. The import should say "dai set 6, stretched: 11
+  pictures"; with 0 the flame is a plain orange wedge.
+- Seen, not changed: the Fishhead's breath in the Underground Caverns has the same fault
+  (its flame is most likely the caverns' set 5, off page 30's right half).
+
+Test: `tests/bone_pillar_tests.cpp`, the old code fails it.
+
+To see with the disc: a pillar on the chapel's stairs, both skulls: the flame grows and
+dies away in eleven pictures, with ragged edges.
+
 ## Done 2026-12-30: spikes strike as in the original, and are heard
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for

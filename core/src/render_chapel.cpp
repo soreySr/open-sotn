@@ -154,7 +154,10 @@ Framebuffer part_picture(const SpriteSet::Part& p, int palette) {
 }
 
 // A Bone Pillar's breath: its picture stretched along a slant away from the
-// skull, up and right from the upper one, down and left from the lower.
+// skull, up and right from the upper one, down and left from the lower. The
+// flame has a set to itself (the pillar's own, 5, has the skulls in the frames
+// of the same numbers), brought by the importer's `stretched_sets`.
+constexpr int kBreathSet = 6;
 void draw_breath(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
   static constexpr int kUpX[4] = {48, -4, 64, 4}, kUpY[4] = {-96, -8, -32, 8};
   static constexpr int kDownX[4] = {-64, -4, -48, 4}, kDownY[4] = {0, -8, 64, 8};
@@ -163,14 +166,14 @@ void draw_breath(Framebuffer& fb, const Enemy& e, int cam_x, int cam_y) {
     x[k] = fx_floor(e.x) + (e.flip ? kUpX[k] : kDownX[k]);
     y[k] = fx_floor(e.y) + (e.flip ? kUpY[k] : kDownY[k]);
   }
-  const SpriteSet* set = sprite_set_of(e);
+  const SpriteSet* set = stage_overlay_set(kBreathSet);
   if (!set || !set->has_frame(e.frame)) {
     draw_picture_quad(fb, nullptr, x, y, {0, 1, 0, 1}, {0, 0, 1, 1}, rgb(230, 120, 40), cam_x, cam_y);
     return;
   }
   const SpriteSet::Part& part = set->frames[size_t(e.frame)][0];
   const Framebuffer pic = part_picture(part, e.pal2);
-  const int w = pic.width() - 1, h = pic.height() - 1;
+  const int w = pic.width(), h = pic.height();
   draw_picture_quad(fb, &pic, x, y, {0, w, 0, w}, {0, 0, h, h}, rgb(230, 120, 40), cam_x, cam_y);
 }
 

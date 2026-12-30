@@ -94,7 +94,10 @@ the core tests guard the importer's output. A developer cache:
   overlap on the map end where an exit stands, `Game::inner_right`). Next:
   the chapel's sky and scenery, its enemies and mechanisms, the Hippogryph,
   the Keep. Maria's talk in the chapel is done (`chapel_meeting.h`, script
-  `cutscene.json` "dai", her pictures overlay set 15 in palette 0x251). Richter's fight is done (`richter.cpp`): its
+  `cutscene.json` "dai", her pictures overlay set 15 in palette 0x251). `stretched_sets` in
+  `sprites.json` (since version 66) names sets whose pictures are only stretched over a
+  shape, as the Bone Pillar's breath: each frame is its first part's rectangle, whole,
+  off the page given. Richter's fight is done (`richter.cpp`): its
   pictures are bo6's sets in `sprites.json`, its numbers the `ric.*` game
   tables. `sheet_sets` there names sets kept as a list of pointers to
   records that cut their frames from a sheet (bo6 and top's Richter).
