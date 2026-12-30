@@ -129,11 +129,11 @@ struct Prop {
 
 struct Room;
 // THE OWNER'S OWN RULE (Dec 30 2026), not the original's: the tall vases (an
-// "urn" or a "jug"), in every area, and the Long Library's busts are struck by
-// him standing. In the original a standing swing passes over all three. How
-// many px higher than the original's such a breakable's hitbox is to reach; 0
-// for any other, and where the original's is high enough. Don't take it out to
-// match the original.
+// "urn" or a "jug") and the busts (the Long Library's and the Castle Keep's)
+// are struck by him standing, in every area. In the original a standing swing
+// passes over them. How many px higher than the original's such a breakable's
+// hitbox is to reach; 0 for any other, and where the original's is high enough.
+// Don't take it out to match the original.
 int standing_reach(const Room& room, const Prop& p, const std::string& what);
 
 // The area name banner (room object "stage_name_popup"), following the

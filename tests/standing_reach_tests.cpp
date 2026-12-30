@@ -1,5 +1,5 @@
-// Checks of the owner's own rule (Dec 30 2026): a tall vase, in any area, and
-// the Long Library's busts are struck by him standing (standing_reach in
+// Checks of the owner's own rule (Dec 30 2026): the tall vases and the
+// busts are struck by him standing, in any area (standing_reach in
 // scenery.h). In the original they are not. Rooms, blades and pictures are
 // made up for the tests.
 #include <algorithm>
@@ -122,7 +122,7 @@ struct Play {
 // tried with the spot at several heights.
 static const std::vector<Thing> kReached = {{Urn, 16, "lib"}, {Urn, 8, "no2"}, {Urn, 16, "dai"}, {Urn, 20, "cat"}, {Urn, 16, "no4"},
                                             {Urn, 16, "no1"}, {Jug, 16, "top"}, {Jug, 24, "no1"}, {Jug, 24, "dai"}, {Bust, 16, "lib"},
-                                            {Bust, 23, "lib"}};
+                                            {Bust, 23, "lib"}, {Bust, 16, "top"}, {Bust, 23, "top"}};
 
 static void test_standing() {
   const PlayerAnimData data = poses();
@@ -176,8 +176,8 @@ static void test_the_rest_as_it_was() {
     p.run(12, BTN_DOWN);
     CHECK(p.attack(BTN_DOWN), "a %s, crouching", kNames[t.kind]);
   }
-  // Not these: a candelabrum, a bust elsewhere, a vase on a table or hung up.
-  for (const Thing& t : {Thing{Candelabrum, 16, "no1"}, Thing{Bust, 16, "top"}, Thing{Bust, 16, "no1"}, Thing{Urn, 46, "top"}, Thing{Jug, 90, "no1"}}) {
+  // Not these: a candelabrum, a vase on a table or hung up.
+  for (const Thing& t : {Thing{Candelabrum, 16, "no1"}, Thing{Urn, 46, "top"}, Thing{Jug, 90, "no1"}}) {
     Play p(t);
     const bool stand = t.kind == Candelabrum;
     const Rect now = p.prop().hitbox();

@@ -95,7 +95,7 @@ int standing_reach(const Room& room, const Prop& p, const std::string& what) {
   // urn is only 32, and a blade held level passes 34 or 35 px over the floor,
   // so it is struck a little over its rim too.
   constexpr int JUG = 48, BUST = 46, URN = 40;
-  const int tall = what == "jug" ? JUG : what == "urn" ? URN : what == "bust" && room.stage == "lib" ? BUST : 0;
+  const int tall = what == "jug" ? JUG : what == "urn" ? URN : what == "bust" ? BUST : 0;
   if (!tall) return 0;
   // From the floor it stands on. On a table it is high enough as it is.
   for (int down = 0; down < tall; ++down)
