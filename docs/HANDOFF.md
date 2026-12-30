@@ -3,6 +3,33 @@
 Read `CLAUDE.md` first (the project rules), then this note, then the
 "Open items" section of `docs/IMPORTER.md`, which is the running to-do list.
 
+## Done 2026-12-30: the sky round the Royal Chapel's towers
+
+On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by
+the owner, with two recordings. Written and tested without a disc.
+
+- **The clouds** (`draw_chapel_sky`; the Hippogryph's room too). Cells of the cloud planes
+  were left out once their near edge was outside the picture, though their far edge was in
+  it: straight-edged holes at the far left and right, high up. Now and then the topmost
+  rows had none at all, being nearer than the first row of cells (the original never shows
+  rows 0 to 19). Each dot now looks up its place on the plane, so no edge is bare.
+- **Unlike the original**: it lays a cell as two flat triangles, which bends the nearest
+  clouds and makes their dots up to 7 px large at the top. Ours are 4 at most there now.
+  The clouds' places, drift and light are the same.
+- **The stray wall** is in the original's own room: a strip of stone two tiles wide and some
+  eighteen high in the open sky beside the tall tower (a ripped map of the chapel shows it).
+  At most its first 9 px or so came into the original's screen; the phone shows all of it.
+  `clear_loose_stones` takes its pictures out as he comes in, and only in a room of `dai` with
+  tower exits and clouds, for tiles that touch no others, two across at most, eight high at
+  least. Collision stays. It is no part of the halls' outsides (`castle_wall_1`, `_2`).
+- Seen, not changed: in the original a clouds object with a parameter leaves out the lower
+  layer (`e_clouds.h`); ours always draws all three.
+
+Test: `tests/tower_sky_tests.cpp`, the old code fails it.
+
+To see with the disc: the tall tower, climbing along its right wall (no strip in the sky),
+and any tower's roof for half a minute (clouds to both corners and the top).
+
 ## Done 2026-12-30: the Winged Guards and the prizes in glass stay right side up
 
 On top of `main` (79eb8e7). Importer unchanged (65): no new import for this. Asked for by

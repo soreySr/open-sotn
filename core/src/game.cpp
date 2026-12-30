@@ -20,6 +20,7 @@
 #include "render_quad.h"
 #include "requiem/collision.h"
 #include "requiem/font.h"
+#include "requiem/loose_stones.h"
 #include "requiem/menu.h"
 
 namespace rq {
@@ -1817,6 +1818,7 @@ void Game::start_room_scenery() {
   medusa_spawners_.clear();
   camera_locks_.clear();
   cam_bounds_ = {0, 0, room_.pixel_width(), room_.pixel_height()};
+  clear_loose_stones(room_);
   room_ends_ = filled_ends(room_);  // as he finds it: no bar comes or goes while he is there
   water_index_ = -1;
   water_count_ = 0;
