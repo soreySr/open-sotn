@@ -116,6 +116,41 @@ static void test_water_let_go(Game& g) {
   CHECK(!hurt && hushed == 1, "and its sounds stop as he leaves (%d, %d)", hurt, hushed);
 }
 
+// Standing on the bottom counts as much as swimming; a tile of water, or dry stone, doesn't hurt.
+static void test_on_the_bottom(Game& g) {
+  int in = -1;
+  const Room* r = room_called(g, "nch_02", &in);
+  CHECK(r != nullptr, "the aqueduct");
+  if (!r) return;
+  const auto code = [&](int x, int y) { return r->codes[size_t(y * r->width + x)]; };
+  constexpr int kWater = 0xED, kStone = 3;
+  int wet = 0, dry = 0;
+  for (int x = 2; x < r->width - 2 && (wet < 3 || dry < 3); x += 3)
+    for (int y = 4; y < r->height - 1; ++y) {
+      if (code(x, y + 1) != kStone || code(x, y) == kStone || code(x - 1, y) != code(x, y) || code(x + 1, y) != code(x, y)) continue;
+      int deep = 0;
+      while (code(x, y - deep) == kWater) ++deep;
+      if (deep == 1 || (deep ? wet : dry) >= 3) continue;
+      g.enter_room(in);
+      g.mutable_player().x = fx_from_int(x * 16 + 8);
+      g.mutable_player().y = fx_from_int((y + 1) * 16 - 25);
+      g.status_mut().hp = 70;
+      int scrapes = 0;
+      for (int k = 0; k < 60; ++k) {
+        g.step({});
+        for (int e : g.take_sound_events()) scrapes += e == sfx::RAPID_SCRAPE_3X;
+      }
+      ++(deep ? wet : dry);
+      if (deep) {
+        CHECK(scrapes >= 5 && g.player().water_depth == deep * 16, "%d tiles at (%d, %d): hurt %d times, %d px deep", deep, x, y, scrapes, g.player().water_depth);
+      } else {
+        CHECK(!scrapes && !g.player().water_depth, "dry at (%d, %d): hurt %d times", x, y, scrapes);
+      }
+      break;
+    }
+  CHECK(wet && dry, "places of both kinds (%d, %d)", wet, dry);
+}
+
 static void test_jet_heard(Game& g) {
   int at = -1;
   const Room* r = room_called(g, "nch_04", &at);
@@ -226,6 +261,7 @@ int main() {
   test_script_ends();
   test_roof(g);
   test_water_let_go(g);
+  test_on_the_bottom(g);
   test_jet_heard(g);
   test_objects_from();
   test_look_from();

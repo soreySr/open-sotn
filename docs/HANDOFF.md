@@ -27,8 +27,10 @@ Importer unchanged: no new import. Run `python3 tools/northern_channel.py` and C
   disc's sounds either (1,400 dips; the game stops asking for it at once, and its samples don't loop).
   Its last scrape and cry did run on for up to 0.7 s: now `Mixer::HUSH_WATER` stops both as he
   leaves the deep, whatever holds them. Also, each group has two channels, as on the console, so
-  `Mixer::key_on` ends what is on them first. **Open**: in the channel, standing on the bottom counts as dry
-  (`Game::water_round` measures from the floor tile), so deep water only hurts him while he swims or jumps.
+  `Mixer::key_on` ends what is on them first.
+- **Standing on the bottom** of a pack room's water counted as dry (`Game::water_round` measured from
+  the floor tile), so deep water hurt and slowed him only while he swam or jumped. Now it does both
+  there too, as in the castle's own water (the owner's word). One tile of water still doesn't hurt.
 - **The spout's jet** has its own pictures and sound (`docs/NORTHERN_CHANNEL.md`). Packs can now
   bring sound effects (`"effects"`, `docs/CONTENT_PACKS.md`).
 - **The second sub-weapon** shows to the right of the first in the same holder, all of it

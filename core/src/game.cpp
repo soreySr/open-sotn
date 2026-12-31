@@ -3453,8 +3453,9 @@ WaterReading Game::water_round(const WaterEffects::Wader& w) const {
     if (water_index_ >= 0) at = WaterEffects::read(scylla_.water(), water_index_, water_count_, w.x, w.y);
   } else if (sd != stage_data_.end() && !sd->second.water.empty()) {
     if (water_index_ >= 0) at = WaterEffects::read(sd->second.water, water_index_, water_count_, w.x, w.y);
-  } else if (water_tile(w.x, w.y)) {
-    int surface = w.y - (w.y & 15);
+  } else if (const bool below = water_tile(w.x, w.y);  // standing, the point is in the floor itself: the water is the tile over it
+             below || (water_tile(w.x, w.y - 16) && classify(room_, w.x, w.y).effects & fx_bits::SOLID)) {
+    int surface = (w.y - (w.y & 15)) - (below ? 0 : 16);
     while (surface > 0 && water_tile(w.x, surface - 1)) surface -= 16;
     at.in = true;
     at.depth = w.y - surface;
