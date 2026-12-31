@@ -173,6 +173,66 @@ static void test_leech_is_silent(Game& g) {
   CHECK(darts > 0 && !bubbles, "it darts (%d frames), silent (%d)", darts, bubbles);
 }
 
+// The Sluice Wraith takes three times the beating it did, and goes with an explosion.
+static void test_wraith(Game& g) {
+  int in = -1;
+  CHECK(room_called(g, "nch_14", &in), "a room without enemies");
+  if (in < 0) return;
+  g.enter_room(in);
+  g.spawn_enemy(EnemyKind::SluiceWraith, 128, 150);
+  const auto wraith = [&]() -> const Enemy* {
+    for (const Enemy& e : g.enemies())
+      if (e.kind == EnemyKind::SluiceWraith && !e.gone) return &e;
+    return nullptr;
+  };
+  CHECK(wraith() && wraith()->hp == 144, "%d HP", wraith() ? int(wraith()->hp) : -1);
+  int blasts = 0, splashes = 0;
+  for (int k = 0; k < 60; ++k) {
+    if (k == 10) g.beat_everything();
+    g.step({});
+    for (int e : g.take_sound_events()) blasts += e == sfx::EXPLODE_B, splashes += e == sfx::WATER_SPLASH_JUMP;
+  }
+  CHECK(!wraith() && blasts == 1 && !splashes, "beaten, it goes with an explosion (%d, %d)", blasts, splashes);
+}
+
+// Every lantern on a stand has its foot on the floor, and a blow from the floor beside it breaks it.
+static void test_standing_lanterns(Game& g) {
+  int seen = 0;
+  for (int at = 0; at < g.room_count(); ++at) {
+    const Room& r = g.world_room(at);
+    if (r.stage != "nch") continue;
+    for (size_t k = 0; k < r.objects.size(); ++k) {
+      const Room::Object& o = r.objects[k];
+      if (o.name != "breakable" || o.params >> 12 != 2) continue;
+      ++seen;
+      const int foot = o.y + 32, under = r.codes[size_t(foot / 16 * r.width + o.x / 16)];
+      CHECK(foot % 16 == 0 && (under == 3 || under == 0xE7), "%s: on the floor at (%d, %d)", r.id.c_str(), o.x, foot);
+      bool broke = false;
+      for (int side : {-22, 22}) {
+        g.enter_room(at);
+        const auto here = [&](const Prop& q) { return q.breakable() && std::abs(q.x - o.x) < 2 && std::abs(q.y - o.y) < 2; };
+        for (int f = 0; f < 300 && std::none_of(g.props().begin(), g.props().end(), here); ++f) {
+          g.place_player(o.x + side, foot - 23);  // held there while the view comes along, and the lantern with it
+          g.step({});
+        }
+        g.beat_everything();  // (no leech to knock him about)
+        for (int f = 0; f < 60; ++f) g.step({});
+        g.place_player(o.x + side, foot - 23);
+        for (int f = 0; f < 3; ++f) g.step({});
+        g.step(InputFrame{uint16_t(side < 0 ? BTN_RIGHT : BTN_LEFT)});
+        g.step(InputFrame{BTN_ATTACK});
+        for (int f = 0; f < 30; ++f) {
+          for (const Prop& q : g.props()) broke |= here(q) && q.broken;
+          g.step({});
+        }
+        if (broke) break;
+      }
+      CHECK(broke, "%s: the one at (%d, %d) breaks", r.id.c_str(), o.x, o.y);
+    }
+  }
+  CHECK(seen == 14, "%d of them", seen);
+}
+
 static void test_jet_heard(Game& g) {
   int at = -1;
   const Room* r = room_called(g, "nch_04", &at);
@@ -285,6 +345,8 @@ int main() {
   test_water_let_go(g);
   test_on_the_bottom(g);
   test_leech_is_silent(g);
+  test_wraith(g);
+  test_standing_lanterns(g);
   test_jet_heard(g);
   test_objects_from();
   test_look_from();

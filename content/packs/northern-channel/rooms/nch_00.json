@@ -80,14 +80,14 @@
  "objects": [
   {
    "name": "breakable",
-   "x": 88,
-   "y": 120,
+   "x": 104,
+   "y": 160,
    "params": 8192
   },
   {
    "name": "breakable",
-   "x": 168,
-   "y": 120,
+   "x": 200,
+   "y": 128,
    "params": 8192
   },
   {

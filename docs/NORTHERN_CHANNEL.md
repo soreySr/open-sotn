@@ -114,7 +114,8 @@ ffmpeg -i cut.wav -map_metadata -1 -c:a adpcm_ima_wav -trellis 8 -block_size 204
 ## Torches and items
 
 Three torches of the stage's own (`stage.json`, set `nch_ovl33`): a caged
-lantern (it needs the tile under its own free, which `place()` enforces), a bronze fish, a standing brazier. What one holds (hearts, money or a
+lantern (it needs the tile under its own free, which `place()` enforces), the same
+lantern on a stand, a standing brazier. What one holds (hearts, money or a
 sub-weapon) comes out every time, with or without the Cube of Zoe. The items
 lie in the end rooms and off the path; none of the equipment is placed
 anywhere else in the castle.
@@ -151,10 +152,10 @@ chains, a lantern-like glow where its face should be.
   second, which can drag him off a ledge. Hitting the hook mid-flight
   knocks it back.
 - **Touch** hurts, and its body is cold water: no blood, a splash when hit.
-- **Stats:** HP 48, attack 20 (touch) / 18 (hook), weak to fire and holy,
+- **Stats:** HP 144, attack 20 (touch) / 18 (hook), weak to fire and holy,
   resists water. Not stunned by ordinary hits; it flinches and drifts
   back briefly.
-- **Death:** collapses into a splash, the chains clattering to the floor.
+- **Death:** collapses with an explosion's sound, the chains falling to the floor.
 
 **Built (2026-12-06)** as the `sluice_wraith` behaviour (`enemy.cpp`,
 namespace `wraith`), defined in this pack's `enemies.json` and drawn by

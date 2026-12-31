@@ -685,7 +685,7 @@ EnemyDefs builtin_enemy_defs() {
   d["diplocephalus"].big_shot_attack = 6;
   d["diplocephalus"].part_attack = 6;
   // The Northern Channel's (original; its pack sets them too).
-  add("sluice_wraith", EnemyKind::SluiceWraith, 48, 20, 8, 20);
+  add("sluice_wraith", EnemyKind::SluiceWraith, 144, 20, 8, 20);
   d["sluice_wraith"].shot_attack = 18;
   d["sluice_wraith"].shot_w = d["sluice_wraith"].shot_h = 5;
   d["sluice_wraith"].flags = eflag::DROP_B | eflag::COUNTS_KILL;
@@ -9982,8 +9982,7 @@ void update_sluice_wraith(Enemy& e, EnemyContext& c) {
   using namespace wraith;
   if (e.defeated) {
     // The water it is made of falls in on itself, and the chains drop.
-    c.sfx_at(sfx::WATER_SPLASH_JUMP, px(e) - c.cam_x, py(e) - c.cam_y);
-    c.sfx_at(sfx::MARIONETTE_RATTLE, px(e) - c.cam_x, py(e) - c.cam_y);
+    c.sfx_at(sfx::EXPLODE_B, px(e) - c.cam_x, py(e) - c.cam_y);
     spawn(c, bits::piece(e, bits::COLLAPSE, 0, 0, 0, 0));
     for (int k = 0; k < 7; ++k)
       spawn(c, bits::piece(e, k == 0 ? bits::HOOK : bits::LINK, (k * 5) % 17 - 8, k * 5 - 18,

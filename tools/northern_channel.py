@@ -32,8 +32,8 @@ CODES = {".": 0x00, "#": 0x03, "-": 0xE7, "~": 0xED, "/": 0x80, "\\": 0x83}
 UNDER_SLOPE = 0x81
 WRAP_WHOLE = 0x10000  # the far background repeats at its own size
 
-ABOUT = ["The Northern Channel's own tables, written by tools/northern_channel.py. breakables: 1 the hanging lantern, 2 the bronze",
-         "fish, 3 the brazier (0 is the game's candle), drawn from this pack's nch_ovl33; drop -3: what a torch holds comes out with or",
+ABOUT = ["The Northern Channel's own tables, written by tools/northern_channel.py. breakables: 1 the hanging lantern, 2 the same",
+         "on a stand, 3 the brazier (0 is the game's candle), drawn from this pack's nch_ovl33; drop -3: what a torch holds comes out with or",
          "without the Cube of Zoe. prize_drops: the items lying in its rooms, by persistent_item_drop objects' params."]
 
 

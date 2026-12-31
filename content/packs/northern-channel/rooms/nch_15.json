@@ -105,8 +105,8 @@
  "objects": [
   {
    "name": "breakable",
-   "x": 136,
-   "y": 56,
+   "x": 88,
+   "y": 48,
    "params": 8193
   },
   {

@@ -833,7 +833,7 @@ def down_jet_frames():
 # --- torches -----------------------------------------------------------------------
 #
 # The stage's animation set 33 (nch_ovl33), its breakables: frames 1-4 the
-# lantern lit, 5 broken; 6-9 the fish sconce, 10 broken; 11-14 the brazier, 15
+# lantern lit, 5 broken; 6-9 the same on a stand, 10 broken; 11-14 the brazier, 15
 # broken; 16-17 their glow, added to what is behind. Placed by their middle.
 
 TORCH_PAL, GLOW_PAL = 0x6004, 0x6005
@@ -864,27 +864,32 @@ def flame(f, cx, foot, h, w, k):
         f.put(int(cx + math.sin(ph + j * 3) * w), int(foot - h - 1 - (k * 2 + j * 3) % 6), 11)
 
 
+def caged(f, k, broken, top):
+    """The caged flame both lanterns are: its cap's point is at row `top`."""
+    cx = 12
+    for y, half in enumerate((1, 2, 4, 6, 8, 8), top):                   # the cap
+        for x in range(cx - half, cx + half + 1):
+            f.tone(x, y, T_BRONZE, 0.85 - (x - cx + half) / (2.0 * half + 1) * 0.7 + (0.15 if y - top in (0, 4) else 0))
+    if not broken:
+        flame(f, cx, top + 23, 14, 4.2, k)
+    for y in range(6, 25):                                               # the cage, swelling in the middle
+        half = 6 + 2.6 * math.sin((y - 6) / 18.0 * math.pi)
+        for q in (-1, -0.42, 0.42, 1):
+            if broken and q in (-0.42, 1) and 10 < y < 20:
+                continue
+            f.tone(cx + q * half, top + y, T_IRON, 0.85 if q < 0 else 0.4)
+        if y in (6, 15, 24) and not (broken and y == 15):
+            for x in range(int(cx - half), int(cx + half) + 1):
+                f.tone(x, top + y, T_IRON, 0.75 if x < cx else 0.4)
+
+
 def lantern(k, broken=False):
     f = Frame(24, 40, -12, -16, TORCH_PAL)
     cx = 12
-    for y, half in ((3, 1), (4, 2), (5, 4), (6, 6), (7, 8), (8, 8)):      # the cap
-        for x in range(cx - half, cx + half + 1):
-            f.tone(x, y, T_BRONZE, 0.85 - (x - cx + half) / (2.0 * half + 1) * 0.7 + (0.15 if y in (3, 7) else 0))
     for a in range(12):                                                  # the ring it hangs by
         t = a / 12 * math.tau
         f.tone(cx + 2.4 * math.cos(t), 1.6 + 1.8 * math.sin(t), T_IRON, 0.7)
-    if not broken:
-        flame(f, cx, 26, 14, 4.2, k)
-    for y in range(9, 28):                                               # the cage, swelling in the middle
-        t = (y - 9) / 18.0
-        half = 6 + 2.6 * math.sin(t * math.pi)
-        for q in (-1, -0.42, 0.42, 1):
-            if broken and q in (-0.42, 1) and 13 < y < 23:
-                continue
-            f.tone(cx + q * half, y, T_IRON, 0.85 if q < 0 else 0.4)
-        if y in (9, 18, 27) and not (broken and y == 18):
-            for x in range(int(cx - half), int(cx + half) + 1):
-                f.tone(x, y, T_IRON, 0.75 if x < cx else 0.4)
+    caged(f, k, broken, 3)
     for y, half in ((28, 7), (29, 6), (30, 4), (31, 2), (32, 1), (33, 1), (34, 0)):  # the foot, a drop
         for x in range(cx - half, cx + half + 1):
             f.tone(x, y, T_BRONZE, 0.7 - (x - cx + half) / (2.0 * half + 1) * 0.6)
@@ -892,34 +897,18 @@ def lantern(k, broken=False):
     return f
 
 
-def sconce(k, broken=False):
-    """A bronze fish leaping up the wall, the flame in its open mouth."""
-    f = Frame(28, 44, -14, -24, TORCH_PAL)
-    if not broken:
-        flame(f, 14, 17, 15, 4.6, k)
-    for i in range(40):                       # the body, curving down to its tail
-        t = i / 39.0
-        x, y = 14 + math.sin(t * 3.0) * 4.5, 18 + t * 18
-        f.ball(x, y, 5.6 - 3.8 * t, 3.2 - 1.2 * t, T_GREEN if i % 6 < 3 else T_BRONZE, 0.1, 0.95)
-    for d in range(7):                        # the tail's two flukes
-        for w in range(3):
-            f.tone(14.6 - d * 0.9, 36 + d * 0.5 + w, T_BRONZE, 0.9 - d * 0.08 - w * 0.2)
-            f.tone(15 + d * 0.9, 36 + d * 0.5 + w, T_BRONZE, 0.6 - d * 0.06 - w * 0.2)
-    for d in range(6):                        # side fins
-        f.tone(8 - d, 24 + d * 0.8, T_BRONZE, 0.95 - d * 0.1)
-        f.tone(8 - d, 25 + d * 0.8, T_BRONZE, 0.4)
-        f.tone(20 + d, 24 + d * 0.8, T_BRONZE, 0.7 - d * 0.1)
-        f.tone(20 + d, 25 + d * 0.8, T_BRONZE, 0.3)
-    for x in range(7, 22):                    # thick lips, open upward
-        y = 17 + 2.6 * (1 - ((x - 14) / 7.5) ** 2) ** 0.5
-        if broken and x > 16:
-            continue
-        for w in range(3):
-            f.tone(x, y + w, T_BRONZE, 0.95 - w * 0.25 - (x - 7) * 0.02)
-    for x in (10, 18):
-        if not (broken and x == 18):
-            f.put(x, 22, 12 if not broken else 1)
-            f.put(x, 23, 1)
+def standing_lantern(k, broken=False):
+    """The same lantern on an iron post; its foot is 32 px under its middle."""
+    f = Frame(24, 48, -12, -16, TORCH_PAL)
+    cx = 12
+    for y in range(28, 46):                                              # the post, with a knot in it
+        half = 3 if y == 35 else 2 if y in (34, 36) else 1
+        for x in range(cx - half, cx + half + 1):
+            f.tone(x, y, T_BRONZE if 34 <= y <= 36 else T_IRON, 0.85 - 0.6 * (x - cx + half) / (2.0 * half + 1))
+    for y, half in ((26, 7), (27, 5), (28, 3), (44, 3), (45, 6), (46, 8)):  # the dish it sits in, and the foot
+        for x in range(cx - half, cx + half + 1):
+            f.tone(x, y, T_BRONZE, 0.8 - (x - cx + half) / (2.0 * half + 1) * 0.6)
+    caged(f, k, broken, 1)
     outline(f, 1)
     return f
 
@@ -965,7 +954,7 @@ def glow(size):
 
 def torch_frames():
     out = []
-    for make in (lantern, sconce, brazier):
+    for make in (lantern, standing_lantern, brazier):
         out += [make(k) for k in range(4)] + [make(0, broken=True)]
     return out + [glow(33), glow(30)]
 

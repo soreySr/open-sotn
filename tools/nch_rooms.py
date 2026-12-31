@@ -492,37 +492,37 @@ FALLS = {
 # --- torches ---------------------------------------------------------------------
 #
 # The stage's own (its stage data's "breakables", drawn by nch_art.py): 1 a
-# caged lantern on a chain, 2 a bronze fish on the wall with a flame in its
-# mouth, 3 a standing brazier (its foot at the object's y + 16). What one
+# caged lantern on a chain, 2 the same lantern on a stand (its foot at the
+# object's y + 32), 3 a standing brazier (its foot at y + 16). What one
 # holds comes out whenever it is broken; it is lit again the next visit.
-LANTERN, SCONCE, BRAZIER = 1, 2, 3
+LANTERN, STAND, BRAZIER = 1, 2, 3
 SMALL_HEART, BIG_HEART, GOLD_1, GOLD_5, GOLD_25, GOLD_50, GOLD_100 = 0, 1, 2, 3, 4, 5, 6
 DAGGER, AXE, CROSS, HOLY_WATER, STOPWATCH, BIBLE, REBOUND, VIBHUTI, AGUNEA = range(14, 23)
 
-TORCHES = {  # (kind, tile x, tile y, what it holds): the lantern's or fish's tile; the brazier's floor row
-    "nch_00": [(SCONCE, 5, 7, SMALL_HEART), (SCONCE, 10, 7, SMALL_HEART)],
-    "nch_01": [(SCONCE, 8, 4, SMALL_HEART), (LANTERN, 5, 13, SMALL_HEART), (SCONCE, 2, 20, BIG_HEART), (LANTERN, 10, 26, GOLD_25),
-               (SCONCE, 4, 41, HOLY_WATER)],
+TORCHES = {  # (kind, tile x, tile y, what it holds): the hanging lantern's tile; the others' floor row
+    "nch_00": [(STAND, 6, 12, SMALL_HEART), (STAND, 12, 10, SMALL_HEART)],
+    "nch_01": [(STAND, 8, 6, SMALL_HEART), (LANTERN, 5, 13, SMALL_HEART), (STAND, 2, 18, BIG_HEART), (LANTERN, 10, 26, GOLD_25),
+               (STAND, 4, 44, HOLY_WATER)],
     "nch_02": [(LANTERN, 80, 6, SMALL_HEART), (LANTERN, 69, 6, SMALL_HEART), (LANTERN, 57, 6, GOLD_50), (BRAZIER, 51, 10, BIG_HEART),
                (BRAZIER, 44, 10, SMALL_HEART), (LANTERN, 33, 6, SMALL_HEART), (LANTERN, 21, 5, AXE), (LANTERN, 9, 6, SMALL_HEART)],
-    "nch_03": [(SCONCE, 26, 8, SMALL_HEART), (LANTERN, 18, 10, SMALL_HEART), (LANTERN, 9, 14, GOLD_25), (LANTERN, 20, 20, BIG_HEART),
+    "nch_03": [(STAND, 26, 12, SMALL_HEART), (LANTERN, 18, 10, SMALL_HEART), (LANTERN, 9, 14, GOLD_25), (LANTERN, 20, 20, BIG_HEART),
                (BRAZIER, 6, 28, SMALL_HEART), (LANTERN, 21, 27, CROSS), (LANTERN, 11, 32, SMALL_HEART), (LANTERN, 23, 36, BIG_HEART)],
     "nch_04": [(LANTERN, 36, 7, SMALL_HEART), (LANTERN, 30, 5, BIG_HEART), (LANTERN, 23, 7, SMALL_HEART), (LANTERN, 16, 5, SMALL_HEART),
                (BRAZIER, 3, 12, GOLD_50)],
-    "nch_05": [(LANTERN, 8, 12, SMALL_HEART), (SCONCE, 5, 18, BIG_HEART), (SCONCE, 9, 26, SMALL_HEART), (LANTERN, 7, 36, SMALL_HEART),
-               (SCONCE, 11, 41, STOPWATCH)],
+    "nch_05": [(LANTERN, 8, 12, SMALL_HEART), (STAND, 5, 20, BIG_HEART), (STAND, 11, 28, SMALL_HEART), (LANTERN, 7, 36, SMALL_HEART),
+               (STAND, 10, 40, STOPWATCH)],
     "nch_07": [(LANTERN, 55, 6, SMALL_HEART), (LANTERN, 42, 5, SMALL_HEART), (BRAZIER, 33, 8, BIG_HEART), (BRAZIER, 28, 8, GOLD_50),
                (LANTERN, 15, 5, SMALL_HEART), (LANTERN, 6, 5, SMALL_HEART)],
-    "nch_08": [(SCONCE, 57, 8, SMALL_HEART), (LANTERN, 46, 8, SMALL_HEART), (LANTERN, 40, 7, BIG_HEART), (LANTERN, 24, 7, SMALL_HEART),
-               (LANTERN, 17, 8, HOLY_WATER), (SCONCE, 6, 8, SMALL_HEART)],
+    "nch_08": [(STAND, 57, 12, SMALL_HEART), (LANTERN, 46, 8, SMALL_HEART), (LANTERN, 40, 7, BIG_HEART), (LANTERN, 24, 7, SMALL_HEART),
+               (LANTERN, 17, 8, HOLY_WATER), (STAND, 6, 12, SMALL_HEART)],
     "nch_09": [(LANTERN, 36, 11, SMALL_HEART), (LANTERN, 28, 9, SMALL_HEART), (LANTERN, 13, 9, BIG_HEART), (LANTERN, 28, 15, GOLD_100),
                (LANTERN, 12, 20, SMALL_HEART), (LANTERN, 39, 24, SMALL_HEART), (BRAZIER, 5, 28, BIG_HEART), (LANTERN, 23, 32, SMALL_HEART),
                (LANTERN, 32, 36, SMALL_HEART), (BRAZIER, 42, 44, BIBLE), (LANTERN, 14, 36, BIG_HEART)],
     "nch_10": [(LANTERN, 87, 7, SMALL_HEART), (LANTERN, 78, 6, SMALL_HEART), (LANTERN, 66, 6, BIG_HEART), (BRAZIER, 53, 9, SMALL_HEART),
                (BRAZIER, 45, 9, GOLD_100), (LANTERN, 30, 6, SMALL_HEART), (LANTERN, 18, 6, BIG_HEART), (LANTERN, 8, 7, SMALL_HEART)],
     "nch_11": [(BRAZIER, 25, 12, BIG_HEART), (BRAZIER, 14, 10, GOLD_100), (BRAZIER, 6, 10, BIG_HEART)],
-    "nch_14": [(SCONCE, 11, 7, SMALL_HEART), (SCONCE, 4, 7, BIG_HEART)],
-    "nch_15": [(SCONCE, 8, 3, BIG_HEART)],
+    "nch_14": [(STAND, 8, 12, SMALL_HEART), (STAND, 2, 11, BIG_HEART)],
+    "nch_15": [(STAND, 5, 5, BIG_HEART)],
 }
 
 # --- items, once each -------------------------------------------------------------
@@ -567,12 +567,15 @@ def place(rooms):
                     assert r.g[y + h][c] == "~", f"{r.id}: the fall at ({x}, {y}) doesn't land in water at column {c}"
             r.enemies.append((k, x, y, params[0] if params else None))
         for kind, x, y, holds in TORCHES.get(r.id, []):
-            foot = kind == BRAZIER
-            ty = y - 1 if foot else y
-            assert r.g[ty][x] == ".", f"{r.id}: torch at ({x}, {y}) is not in the open"
-            if foot:
-                assert r.g[y][x] == "#", f"{r.id}: brazier at ({x}, {y}) has no floor"
-            r.objects.append(("breakable", x * 16 + 8, ty * 16 + (0 if foot else 8), kind << 12 | holds))
+            high = {STAND: 3, BRAZIER: 2}.get(kind, 0)   # tiles it takes over its floor
+            for up in range(1, high + 1):
+                assert r.g[y - up][x] == ".", f"{r.id}: no room for the torch standing at ({x}, {y})"
+            if high:
+                assert r.g[y][x] in "#-", f"{r.id}: the torch standing at ({x}, {y}) has no floor"
+            else:
+                assert r.g[y][x] == ".", f"{r.id}: the lantern at ({x}, {y}) is not in the open"
+            middle = {STAND: y * 16 - 32, BRAZIER: y * 16 - 16}.get(kind, y * 16 + 8)
+            r.objects.append(("breakable", x * 16 + 8, middle, kind << 12 | holds))
             if kind == LANTERN:  # its chain goes up to the ceiling (or the ledge over it)
                 assert r.g[y + 1][x] in ".~", f"{r.id}: the lantern at ({x}, {y}) hangs into what is under it"
                 top = y

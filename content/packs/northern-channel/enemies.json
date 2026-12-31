@@ -2,7 +2,7 @@
  "sluice_wraith": {
   "behavior": "sluice_wraith",
   "title": "Sluice Wraith",
-  "hp": 48,
+  "hp": 144,
   "attack": 20,
   "defense": 0,
   "hitbox": [
