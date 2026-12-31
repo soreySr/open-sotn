@@ -214,7 +214,8 @@ segmented, a round mouth of small teeth. The stage's common enemy.
 **Built (2026-12-07)** as `silt_leech`. Tested: hangs, drops when Alucard
 passes under, crawls after him, bites, burrows after about 3 seconds. In the
 Drowned Passage the leeches dart through the water after him, bite, and
-stay in the water.
+stay in the water. Their darts make no sound (owner's request, 2026-12-30: it
+was too like the sound of Alucard hurt by the water).
 
 ### Spread through the level
 

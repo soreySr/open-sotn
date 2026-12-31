@@ -151,6 +151,28 @@ static void test_on_the_bottom(Game& g) {
   CHECK(wet && dry, "places of both kinds (%d, %d)", wet, dry);
 }
 
+// A silt leech darts through the water after him without a sound of its own.
+static void test_leech_is_silent(Game& g) {
+  int in = -1;
+  const Room* r = room_called(g, "nch_06", &in);
+  CHECK(r != nullptr, "the flooded passage");
+  if (!r) return;
+  const auto leech = std::find_if(r->enemies.begin(), r->enemies.end(), [](const Room::EnemySpawn& e) { return e.kind == "silt_leech"; });
+  CHECK(leech != r->enemies.end(), "a leech");
+  if (leech == r->enemies.end()) return;
+  g.enter_room(in);
+  int bubbles = 0, darts = 0;
+  for (int k = 0; k < 400; ++k) {
+    g.status_mut().hp = 70;
+    g.mutable_player().x = fx_from_int(leech->x + 50);
+    g.mutable_player().y = fx_from_int(leech->y);
+    g.step({});
+    for (int e : g.take_sound_events()) bubbles += e == sfx::WATER_BUBBLE;
+    for (const Enemy& e : g.enemies()) darts += e.kind == EnemyKind::SiltLeech && e.vx > FX(1);
+  }
+  CHECK(darts > 0 && !bubbles, "it darts (%d frames), silent (%d)", darts, bubbles);
+}
+
 static void test_jet_heard(Game& g) {
   int at = -1;
   const Room* r = room_called(g, "nch_04", &at);
@@ -262,6 +284,7 @@ int main() {
   test_roof(g);
   test_water_let_go(g);
   test_on_the_bottom(g);
+  test_leech_is_silent(g);
   test_jet_heard(g);
   test_objects_from();
   test_look_from();

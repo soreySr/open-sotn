@@ -10325,7 +10325,7 @@ void update_silt_leech(Enemy& e, EnemyContext& c) {
         e.vx = fx(int64_t(kDart) * icos(angle) >> 12);
         e.vy = fx(int64_t(kDart) * isin(angle) >> 12);
         e.timer = kDartEvery;
-        c.sfx_at(sfx::WATER_BUBBLE, px(e) - c.cam_x, py(e) - c.cam_y);
+        // Silent: the bubbling sounded like Alucard being hurt by the water.
       }
       // Glides to a stop; never leaves the water, nor goes through walls.
       e.vx -= e.vx / 16;

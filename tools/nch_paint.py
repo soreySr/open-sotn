@@ -529,9 +529,14 @@ def d_chain(cv, room, th, x, y, n):
 def d_wheel(cv, room, th, x, y, r):
     """A sluice wheel on the back wall: rim, spokes, hub, and its rack."""
     cx, cy = x * T + 8, y * T
+
+    def tone(xx, yy, ramp, v):      # on the wall behind: never over the stone in front
+        if not solid_at(room, xx, yy):
+            cv.tone(xx, yy, ramp, v)
+
     for yy in range(int(cy - r * 2.1), int(cy + r * 2.1)):    # the rack it lifts
         for k in range(8):
-            cv.tone(int(cx + r + 3 + k), yy, IRON, (0.6, 0.5, 0.42, 0.36, 0.3, 0.26, 0.2, 0.1)[k] if yy % 9 > 2 or k > 3 else 0.06)
+            tone(int(cx + r + 3 + k), yy, IRON, (0.6, 0.5, 0.42, 0.36, 0.3, 0.26, 0.2, 0.1)[k] if yy % 9 > 2 or k > 3 else 0.06)
     for yy in range(int(cy - r - 5), int(cy + r + 6)):
         for xx in range(int(cx - r - 5), int(cx + r + 6)):
             dx, dy = xx + 0.5 - cx, yy + 0.5 - cy
@@ -539,15 +544,15 @@ def d_wheel(cv, room, th, x, y, r):
             a = math.atan2(dy, dx)
             lit = 0.5 - 0.3 * (dx + dy) / (r * 1.2)
             if r < d < r + 5 and math.sin(a * 16) > 0.1:
-                cv.tone(xx, yy, th.metal, lit * 0.8)
+                tone(xx, yy, th.metal, lit * 0.8)
             elif r - 5 < d <= r:
-                cv.tone(xx, yy, th.metal, lit + (0.24 if d > r - 1.5 else -0.2 if d < r - 4 else 0))
+                tone(xx, yy, th.metal, lit + (0.24 if d > r - 1.5 else -0.2 if d < r - 4 else 0))
             elif d <= 7:
-                cv.tone(xx, yy, th.metal, 0.9 - d * 0.09 if d > 3 else 0.12)
+                tone(xx, yy, th.metal, 0.9 - d * 0.09 if d > 3 else 0.12)
             elif d <= r - 5:
                 q = abs(math.sin(a * 3)) * d
                 if q < 2.6:
-                    cv.tone(xx, yy, th.metal, 0.7 - q * 0.17)
+                    tone(xx, yy, th.metal, 0.7 - q * 0.17)
 
 
 def d_pipe_v(cv, room, th, x, y, n):
